@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>義肢奧運會 — 玩法驗證原型</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="lobby" class="overlay">
+    <div class="card lobby-card">
+      <h1>《義肢奧運會》<small>Prosthetic Olympics</small></h1>
+      <p class="tag">玩法驗證原型（2D 側視）— 拼裝義肢、把零件綁到按鍵、撞斷了就撿別人的來裝</p>
+      <div class="cols">
+        <section>
+          <h2>加入玩家（1–4 人，同一台電腦）</h2>
+          <div id="slots" class="slots"></div>
+          <ul id="joinHelp" class="join-help"></ul>
+        </section>
+        <section>
+          <h2>設定</h2>
+          <form id="settings" autocomplete="off">
+            <fieldset>
+              <legend>比賽項目（依序進行）</legend>
+              <label><input type="checkbox" name="ev" value="bridge" checked> 窄橋衝刺</label>
+              <label><input type="checkbox" name="ev" value="ring" checked> 旋轉擂台</label>
+              <label><input type="checkbox" name="ev" value="heist" checked> 皇冠搶奪</label>
+            </fieldset>
+            <div class="grid">
+              <label>每局比賽秒數 <input type="number" name="event" min="15" max="300" value="60"></label>
+              <label>初始組裝秒數 <input type="number" name="build" min="10" max="600" value="60"></label>
+              <label>局間重組秒數 <input type="number" name="rebuild" min="5" max="300" value="25"></label>
+              <label>零件點數
+                <select name="budgetMode">
+                  <option value="limited">有限點數</option>
+                  <option value="unlimited">無限（自由模式）</option>
+                </select>
+              </label>
+              <label>初始點數 <input type="number" name="budget" min="1" max="99" value="12"></label>
+              <label>每局追加點數 <input type="number" name="perRound" min="0" max="99" value="6"></label>
+            </div>
+            <label class="range">零件耐打度（越高越難斷）<input type="range" name="breakMul" min="0.4" max="2.5" step="0.1" value="1"><output name="breakOut">1.0</output></label>
+            <label class="range">馬達強度 <input type="range" name="motorMul" min="0.5" max="2" step="0.1" value="1"><output name="motorOut">1.0</output></label>
+          </form>
+        </section>
+      </div>
+      <div class="actions">
+        <button id="startBtn" class="primary">開始比賽（Enter）</button>
+        <span id="lobbyMsg" class="msg"></span>
+      </div>
+      <details class="howto">
+        <summary>怎麼玩？</summary>
+        <ol>
+          <li><b>組裝</b>：左右鍵選插槽（黃色箭頭），上鍵輪換零件預覽，按動作鍵放上去並綁定那顆鍵。選到已裝的零件時，按動作鍵可加綁/反向/取消。下鍵切換到「試駕」實際跑跑看。</li>
+          <li><b>比賽</b>：左右移動、上鍵小跳（1.5 秒冷卻，翻倒時會順便轉正）。動作鍵觸發綁定的零件，一顆鍵可以同時驅動很多零件。</li>
+          <li><b>斷肢</b>：被大力撞擊時關節會斷，掉下來的零件會留在場上。靠近後<b>按住下鍵 1 秒</b>就能撿來裝在自己身上。</li>
+          <li><b>投票</b>：每局結束後重播每個人最誇張的 3 秒（0.5x 慢動作），投給最好笑或最強的設計（不能投自己）。</li>
+          <li><b>重組</b>：下一局保留殘存結構，用追加的點數快速修補。總分 = 競技名次分 + 人氣票。</li>
+        </ol>
+        <p>比賽中：Enter 提前結束目前階段、Esc 暫停、F2 即時調整耐打度與馬達強度。</p>
+      </details>
+    </div>
+  </div>
+
+  <div id="pause" class="overlay hidden">
+    <div class="card small">
+      <h2>暫停</h2>
+      <div class="actions">
+        <button id="resumeBtn" class="primary">繼續（Esc）</button>
+        <button id="pauseLobbyBtn">回大廳</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="final" class="overlay hidden">
+    <div class="card">
+      <h1>🏆 總結算</h1>
+      <div id="finalBody"></div>
+      <div class="actions">
+        <button id="againBtn" class="primary">再來一場（Enter）</button>
+        <button id="finalLobbyBtn">回大廳</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="tuning" class="tuning hidden">
+    <b>即時調整（F2 關閉）</b>
+    <label>零件耐打度 <input type="range" id="tuneBreak" min="0.4" max="2.5" step="0.1"><output id="tuneBreakOut"></output></label>
+    <label>馬達強度 <input type="range" id="tuneMotor" min="0.5" max="2" step="0.1"><output id="tuneMotorOut"></output></label>
+  </div>
+
+  <script src="lib/planck.min.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/parts.js"></script>
+  <script src="js/blueprint.js"></script>
+  <script src="js/sim.js"></script>
+  <script src="js/rig.js"></script>
+  <script src="js/levels.js"></script>
+  <script src="js/replay.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/effects.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/build.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
