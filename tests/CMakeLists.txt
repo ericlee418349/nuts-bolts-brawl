@@ -1,0 +1,9 @@
+include(Catch)
+
+add_executable(po_tests
+    unit/test_assert.cpp)
+target_link_libraries(po_tests PRIVATE po_engine Catch2::Catch2WithMain)
+target_compile_definitions(po_tests PRIVATE PO_ENABLE_ASSERTS)
+po_set_warnings(po_tests)
+
+catch_discover_tests(po_tests)
