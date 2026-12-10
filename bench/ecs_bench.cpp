@@ -1,14 +1,16 @@
 // ECS benchmark: po::ecs (archetype) vs a pure sparse-set registry vs naive OOP GameObjects.
 //
 // Every scenario is first run through a correctness gate: the same deterministic workload is
-// applied to all three implementations and their Pos sums must agree (relative 1e-3, double
-// accumulation), otherwise the program prints the offending scenario and exits with 1.
+// applied to all three implementations and their Pos (and Rot) digests must agree: an exact
+// order-independent hash of the bit patterns plus the entity count, and the double-accumulated
+// sum within relative 1e-3. Otherwise the program prints the offending scenario and exits with 1.
 // Only then are the timed runs executed. Setup always happens outside the timed region.
 
 #define ANKERL_NANOBENCH_IMPLEMENT
 #include <nanobench.h>
 
 #include <algorithm>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -28,6 +30,7 @@ namespace {
 using po::f32;
 using po::f64;
 using po::u32;
+using po::u64;
 
 // ---- Bench-local component types ----------------------------------------------------------
 
@@ -64,6 +67,39 @@ namespace {
 constexpr f32 kDt = 1.0f / 60.0f;
 constexpr int kChecksumSteps = 10;
 constexpr f64 kRelTolerance = 1e-3;
+
+// Order-independent fingerprint of a multiset of float values. All three implementations
+// perform exactly the same float operations per entity (same expression, /fp:precise), so
+// every value must be bit-identical across them regardless of iteration order. `hash` is a
+// wrapping sum of mixed bit patterns: one skipped, duplicated or un-updated entity changes it.
+// `sum` (double accumulation) is kept as a human-readable, tolerance-compared value.
+struct Digest {
+    f64 sum = 0.0;
+    u64 hash = 0;
+    u32 count = 0;
+
+    static u64 mix(u64 z) { // splitmix64 finalizer
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+        return z ^ (z >> 31);
+    }
+    void add(f32 a, f32 b) {
+        sum += f64{a} + f64{b};
+        hash += mix((u64{std::bit_cast<u32>(a)} << 32) | u64{std::bit_cast<u32>(b)});
+        ++count;
+    }
+    void add(f32 a) {
+        sum += f64{a};
+        hash += mix(u64{std::bit_cast<u32>(a)});
+        ++count;
+    }
+    Digest& operator+=(const Digest& o) {
+        sum += o.sum;
+        hash += o.hash;
+        count += o.count;
+        return *this;
+    }
+};
 
 // Initial values shared by all implementations.
 struct InitData {
@@ -179,20 +215,20 @@ public:
         }
     }
 
-    f64 sumPos() {
-        f64 s = 0.0;
-        world_.query<Pos>().each([&s](po::ecs::Entity, Pos& p) { s += f64{p.x} + f64{p.y}; });
+    Digest sumPos() {
+        Digest s;
+        world_.query<Pos>().each([&s](po::ecs::Entity, Pos& p) { s.add(p.x, p.y); });
         return s;
     }
-    f64 sumRot() {
-        f64 s = 0.0;
-        world_.query<Rot>().each([&s](po::ecs::Entity, Rot& r) { s += f64{r.angle}; });
+    Digest sumRot() {
+        Digest s;
+        world_.query<Rot>().each([&s](po::ecs::Entity, Rot& r) { s.add(r.angle); });
         return s;
     }
     template <class Stunned>
-    f64 sumStunnedPos() {
-        f64 s = 0.0;
-        world_.query<Pos, Stunned>().each([&s](po::ecs::Entity, Pos& p, Stunned&) { s += f64{p.x} + f64{p.y}; });
+    Digest sumStunnedPos() {
+        Digest s;
+        world_.query<Pos, Stunned>().each([&s](po::ecs::Entity, Pos& p, Stunned&) { s.add(p.x, p.y); });
         return s;
     }
     template <class Stunned>
@@ -265,20 +301,20 @@ public:
         }
     }
 
-    f64 sumPos() {
-        f64 s = 0.0;
-        reg_.each<Pos>([&s](Entity, Pos& p) { s += f64{p.x} + f64{p.y}; });
+    Digest sumPos() {
+        Digest s;
+        reg_.each<Pos>([&s](Entity, Pos& p) { s.add(p.x, p.y); });
         return s;
     }
-    f64 sumRot() {
-        f64 s = 0.0;
-        reg_.each<Rot>([&s](Entity, Rot& r) { s += f64{r.angle}; });
+    Digest sumRot() {
+        Digest s;
+        reg_.each<Rot>([&s](Entity, Rot& r) { s.add(r.angle); });
         return s;
     }
     template <class Stunned>
-    f64 sumStunnedPos() {
-        f64 s = 0.0;
-        reg_.each<Pos, Stunned>([&s](Entity, Pos& p, Stunned&) { s += f64{p.x} + f64{p.y}; });
+    Digest sumStunnedPos() {
+        Digest s;
+        reg_.each<Pos, Stunned>([&s](Entity, Pos& p, Stunned&) { s.add(p.x, p.y); });
         return s;
     }
     template <class Stunned>
@@ -334,32 +370,32 @@ public:
         }
     }
 
-    f64 sumPos() {
-        f64 s = 0.0;
+    Digest sumPos() {
+        Digest s;
         for (std::size_t i = 0; i < scene_.size(); ++i) {
             if (const auto* p = scene_.at(i).getComponent<po::bench::oop::PosComponent>()) {
-                s += f64{p->x} + f64{p->y};
+                s.add(p->x, p->y);
             }
         }
         return s;
     }
-    f64 sumRot() {
-        f64 s = 0.0;
+    Digest sumRot() {
+        Digest s;
         for (std::size_t i = 0; i < scene_.size(); ++i) {
             if (const auto* r = scene_.at(i).getComponent<po::bench::oop::RotComponent>()) {
-                s += f64{r->angle};
+                s.add(r->angle);
             }
         }
         return s;
     }
     template <class Stunned>
-    f64 sumStunnedPos() {
-        f64 s = 0.0;
+    Digest sumStunnedPos() {
+        Digest s;
         for (std::size_t i = 0; i < scene_.size(); ++i) {
             po::bench::oop::GameObject& o = scene_.at(i);
             if (o.getComponent<po::bench::oop::StunnedComponent>() != nullptr) {
                 const auto* p = o.getComponent<po::bench::oop::PosComponent>();
-                s += f64{p->x} + f64{p->y};
+                s.add(p->x, p->y);
             }
         }
         return s;
@@ -395,9 +431,9 @@ const char* scenarioName(Scenario s) {
 
 // Values every implementation must agree on after the gate workload of a scenario.
 struct Checksum {
-    f64 pos = 0.0;
-    f64 rot = 0.0;
-    f64 stunnedPos = 0.0;
+    Digest pos;
+    Digest rot;
+    Digest stunnedPos;
     u32 stunned = 0;            // after the add phase
     u32 stunnedAfterRemove = 0; // must be 0
     u32 alive = 0;
@@ -465,14 +501,23 @@ bool closeEnough(f64 a, f64 b) {
     return std::fabs(a - b) <= kRelTolerance * scale;
 }
 
+bool sameDigest(const Digest& a, const Digest& b) {
+    return a.hash == b.hash && a.count == b.count && closeEnough(a.sum, b.sum);
+}
+
 bool sameChecksum(const Checksum& a, const Checksum& b) {
-    return closeEnough(a.pos, b.pos) && closeEnough(a.rot, b.rot) && closeEnough(a.stunnedPos, b.stunnedPos) &&
+    return sameDigest(a.pos, b.pos) && sameDigest(a.rot, b.rot) && sameDigest(a.stunnedPos, b.stunnedPos) &&
            a.stunned == b.stunned && a.stunnedAfterRemove == b.stunnedAfterRemove && a.alive == b.alive;
 }
 
 void printChecksum(const char* impl, const Checksum& c) {
-    std::fprintf(stderr, "  %-16s pos=%.6f rot=%.6f stunnedPos=%.6f stunned=%u stunnedAfterRemove=%u alive=%u\n",
-                 impl, c.pos, c.rot, c.stunnedPos, c.stunned, c.stunnedAfterRemove, c.alive);
+    std::fprintf(stderr,
+                 "  %-16s pos=%.6f/%016llx/%u rot=%.6f/%016llx/%u stunnedPos=%.6f/%016llx/%u (sum/hash/count) "
+                 "stunned=%u stunnedAfterRemove=%u alive=%u\n",
+                 impl, c.pos.sum, static_cast<unsigned long long>(c.pos.hash), c.pos.count, c.rot.sum,
+                 static_cast<unsigned long long>(c.rot.hash), c.rot.count, c.stunnedPos.sum,
+                 static_cast<unsigned long long>(c.stunnedPos.hash), c.stunnedPos.count, c.stunned,
+                 c.stunnedAfterRemove, c.alive);
 }
 
 // Returns false (after printing a diagnostic) if the implementations disagree.
@@ -483,10 +528,11 @@ bool checkScenario(Scenario s, u32 n, const std::vector<InitData>& init, const s
     const bool sparseOk = sameChecksum(ecs, sparse);
     const bool oopOk = sameChecksum(ecs, oop);
     if (sparseOk && oopOk) {
-        std::printf("checksum ok: %-16s n=%-6u pos=%.3f\n", scenarioName(s), n, ecs.pos);
+        std::printf("checksum ok: %-16s n=%-6u pos=%.3f hash=%016llx count=%u\n", scenarioName(s), n, ecs.pos.sum,
+                    static_cast<unsigned long long>(ecs.pos.hash), ecs.pos.count);
         return true;
     }
-    std::fprintf(stderr, "CHECKSUM MISMATCH in scenario '%s' (n=%u): %s%s differ from %s\n", scenarioName(s), n,
+    std::fprintf(stderr, "CHECKSUM MISMATCH in scenario '%s' (n=%u): %s%s disagree with %s\n", scenarioName(s), n,
                  sparseOk ? "" : SparseImpl::kName, oopOk ? "" : (sparseOk ? OopImpl::kName : " and baseline_oop"),
                  EcsImpl::kName);
     printChecksum(EcsImpl::kName, ecs);
@@ -535,7 +581,7 @@ f64 benchScenario(ankerl::nanobench::Bench& bench, Scenario s, const std::vector
         break;
     }
     // Reading the final state keeps every store of the timed region observable.
-    nb::doNotOptimizeAway(impl.sumPos());
+    nb::doNotOptimizeAway(impl.sumPos().hash);
     // Result::median is seconds per run() iteration; divide by the batch size for per-unit time.
     return bench.results().back().median(nb::Result::Measure::elapsed) / bench.batch() * 1e9;
 }

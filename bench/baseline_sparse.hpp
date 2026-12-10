@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <limits>
 #include <tuple>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -63,6 +64,7 @@ public:
 
     u32 size() const { return static_cast<u32>(dense_.size()); }
     const std::vector<Entity>& entities() const { return dense_; }
+    T* values() { return values_.data(); }
 
 private:
     std::vector<u32> sparse_; // entity -> dense index
@@ -104,7 +106,8 @@ public:
 
     u32 aliveCount() const { return next_ - static_cast<u32>(free_.size()); }
 
-    // fn(Entity, Ts&...) for every entity that has all of Ts.
+    // fn(Entity, Ts&...) for every entity that has all of Ts. Walks the smallest set in dense
+    // order, reads its own value by dense position and checks `contains` only on the others.
     template <class... Ts, class Fn>
     void each(Fn&& fn) {
         const std::array<u32, sizeof...(Ts)> sizes{set<Ts>().size()...};
@@ -114,19 +117,51 @@ public:
                 smallest = k;
             }
         }
-        const std::array<const std::vector<Entity>*, sizeof...(Ts)> drivers{&set<Ts>().entities()...};
-        // Index loop: the driver set is not modified during iteration.
-        const std::vector<Entity>& driver = *drivers[smallest];
-        const std::size_t n = driver.size();
-        for (std::size_t i = 0; i < n; ++i) {
-            const Entity e = driver[i];
-            if ((set<Ts>().contains(e) && ...)) {
-                fn(e, set<Ts>().get(e)...);
-            }
-        }
+        [&]<std::size_t... I>(std::index_sequence<I...>) {
+            ((I == smallest ? walk<I, Ts...>(fn) : void()), ...);
+        }(std::index_sequence_for<Ts...>{});
     }
 
 private:
+    // Iteration driven by the D-th type of Ts.
+    template <std::size_t D, class... Ts, class Fn>
+    void walk(Fn& fn) {
+        using Driver = std::tuple_element_t<D, std::tuple<Ts...>>;
+        SparseSet<Driver>& driver = set<Driver>();
+        const std::vector<Entity>& entities = driver.entities();
+        Driver* values = driver.values();
+        const std::size_t n = entities.size();
+        for (std::size_t i = 0; i < n; ++i) {
+            const Entity e = entities[i];
+            if (!(otherHas<Driver, Ts>(e) && ...)) {
+                continue;
+            }
+            fn(e, valueOf<Driver, Ts>(values, i, e)...);
+        }
+    }
+
+    template <class Driver, class T>
+    bool otherHas(Entity e) {
+        if constexpr (std::is_same_v<Driver, T>) {
+            (void)e;
+            return true;
+        } else {
+            return set<T>().contains(e);
+        }
+    }
+
+    template <class Driver, class T>
+    T& valueOf(Driver* driverValues, std::size_t i, Entity e) {
+        if constexpr (std::is_same_v<Driver, T>) {
+            (void)e;
+            return driverValues[i];
+        } else {
+            (void)driverValues;
+            (void)i;
+            return set<T>().get(e);
+        }
+    }
+
     std::tuple<SparseSet<Cs>...> sets_;
     std::vector<Entity> free_;
     Entity next_ = 0;
