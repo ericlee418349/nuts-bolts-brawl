@@ -21,6 +21,14 @@
       "cacheVariables": {}
     },
     {
+      "name": "windows-msvc-bench",
+      "inherits": "windows-msvc-release",
+      "cacheVariables": {
+        "PO_ENABLE_ASSERTS": "OFF",
+        "PO_BUILD_TESTS": "OFF"
+      }
+    },
+    {
       "name": "linux-clang-debug",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
@@ -58,6 +66,11 @@
     {
       "name": "windows-msvc-release",
       "configurePreset": "windows-msvc-release",
+      "configuration": "Release"
+    },
+    {
+      "name": "windows-msvc-bench",
+      "configurePreset": "windows-msvc-bench",
       "configuration": "Release"
     },
     {

@@ -23,3 +23,15 @@ FetchContent_Declare(
     GIT_TAG release-3.2.30
     GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(SDL3)
+
+# nanobench (header-only). SOURCE_SUBDIR points at a directory without a CMakeLists.txt so
+# FetchContent only downloads the sources; bench/CMakeLists.txt adds the include path.
+if(PO_BUILD_BENCH)
+    FetchContent_Declare(
+        nanobench
+        GIT_REPOSITORY https://github.com/martinus/nanobench.git
+        GIT_TAG v4.3.11
+        GIT_SHALLOW TRUE
+        SOURCE_SUBDIR do-not-add-subdirectory)
+    FetchContent_MakeAvailable(nanobench)
+endif()

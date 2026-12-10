@@ -7,7 +7,7 @@
 namespace po::ecs {
 
 World::World() {
-    const u32 empty = findOrCreateArchetype({});
+    [[maybe_unused]] const u32 empty = findOrCreateArchetype({});
     PO_ASSERT(empty == kEmptyArchetype, "World: the empty archetype must have id 0");
 }
 
