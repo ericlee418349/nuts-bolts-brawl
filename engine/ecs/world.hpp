@@ -11,6 +11,7 @@
 #include "ecs/chunk_allocator.hpp"
 #include "ecs/component.hpp"
 #include "ecs/entity.hpp"
+#include "ecs/query.hpp"
 #include "ecs/sparse_set.hpp"
 
 namespace po::ecs {
@@ -74,7 +75,37 @@ public:
     const ComponentTypes& types() const { return types_; }
     ChunkAllocator& chunks() { return chunks_; }
 
+    // Entities with every component in Include and none in Exclude. Matching archetypes are
+    // cached per query shape and updated incrementally as new archetypes appear.
+    template <class... Include, class... Exclude>
+    QueryView<Include...> query(Without<Exclude...> = {});
+    QueryCacheStats queryCacheStats() const { return queryStats_; }
+
 private:
+    template <class... Ts>
+    friend class QueryView;
+
+    // Marks the World as being iterated for its lifetime; restores the depth even when
+    // the iteration callback throws.
+    class IterationGuard {
+    public:
+        explicit IterationGuard(World& w) : world_(w) { ++world_.iterationDepth_; }
+        ~IterationGuard() { --world_.iterationDepth_; }
+        IterationGuard(const IterationGuard&) = delete;
+        IterationGuard& operator=(const IterationGuard&) = delete;
+
+    private:
+        World& world_;
+    };
+
+    void assertNotIterating() const {
+        PO_ASSERT(iterationDepth_ == 0, "structural change during iteration; use commands()");
+    }
+
+    // Index into queryCache_ of the entry for this shape (created on first use), after
+    // testing every archetype created since the entry was last brought up to date.
+    u32 queryCacheEntry(ComponentMask includeTable, ComponentMask excludeTable);
+
     static constexpr u32 kEmptyArchetype = 0;
 
     // Returns the archetype for exactly these (strictly ascending) Table ids, creating it if needed.
@@ -108,8 +139,13 @@ private:
     std::vector<EntityRecord> records_;
     std::deque<u32> freeIndices_;
     u32 aliveCount_ = 0;
+    // Linear search: there are only a handful of distinct query shapes.
+    std::vector<detail::QueryCacheEntry> queryCache_;
+    QueryCacheStats queryStats_{0, 0};
+    u32 iterationDepth_ = 0;
 };
 
 } // namespace po::ecs
 
 #include "ecs/world.inl"
+#include "ecs/query.inl"

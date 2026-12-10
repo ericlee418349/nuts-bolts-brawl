@@ -17,12 +17,14 @@ World::~World() {
 }
 
 Entity World::spawn() {
+    assertNotIterating();
     const Entity e = allocateEntity();
     place(e, kEmptyArchetype);
     return e;
 }
 
 void World::destroy(Entity e) {
+    assertNotIterating();
     PO_ASSERT(alive(e), "World::destroy: entity is not alive");
     if (!alive(e)) {
         return;
@@ -97,6 +99,30 @@ u32 World::neighbour(u32 src, ComponentId id, bool add) {
         archetypes_[dst]->setAddEdge(id, src);
     }
     return dst;
+}
+
+u32 World::queryCacheEntry(ComponentMask includeTable, ComponentMask excludeTable) {
+    ++queryStats_.lookups;
+    u32 index = 0;
+    while (index < queryCache_.size() &&
+           !(queryCache_[index].include == includeTable && queryCache_[index].exclude == excludeTable)) {
+        ++index;
+    }
+    if (index == queryCache_.size()) {
+        queryCache_.push_back(detail::QueryCacheEntry{includeTable, excludeTable, {}, 0});
+    }
+
+    detail::QueryCacheEntry& entry = queryCache_[index];
+    const u32 total = static_cast<u32>(archetypes_.size());
+    for (u32 id = entry.scannedUpTo; id < total; ++id) {
+        const ComponentMask mask = archetypes_[id]->mask();
+        if (mask.containsAll(includeTable) && !mask.intersects(excludeTable)) {
+            entry.archetypes.push_back(id);
+        }
+    }
+    queryStats_.archetypesScanned += total - entry.scannedUpTo;
+    entry.scannedUpTo = total;
+    return index;
 }
 
 RowSlot World::migrate(Entity e, u32 dst) {

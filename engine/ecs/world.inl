@@ -42,6 +42,7 @@ ComponentId World::registerComponent(const char* name) {
 template <class... Ts>
 Entity World::spawnWith(Ts&&... comps) {
     static_assert(detail::AllDistinct<std::decay_t<Ts>...>::value, "spawnWith: duplicate component types");
+    assertNotIterating();
     if constexpr (sizeof...(Ts) == 0) {
         return spawn();
     } else {
@@ -67,6 +68,7 @@ Entity World::spawnWith(Ts&&... comps) {
 
 template <class T, class... A>
 T& World::add(Entity e, A&&... args) {
+    assertNotIterating();
     PO_ASSERT(alive(e), "World::add: entity is not alive");
     const ComponentId id = types_.id<T>();
     if constexpr (kStorageOf<T> == Storage::Sparse) {
@@ -88,6 +90,7 @@ T& World::add(Entity e, A&&... args) {
 
 template <class T>
 void World::remove(Entity e) {
+    assertNotIterating();
     PO_ASSERT(alive(e), "World::remove: entity is not alive");
     if (!alive(e)) {
         return;
