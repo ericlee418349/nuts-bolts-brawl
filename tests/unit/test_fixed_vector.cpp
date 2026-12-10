@@ -1,4 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
+#include <stdexcept>
+#include <type_traits>
 #include <vector>
 
 #include "assert_capture.hpp"
@@ -56,4 +58,35 @@ TEST_CASE("FixedVector move and assignment keep lifetimes balanced", "[core][fix
         a.clear();
     }
     REQUIRE(LifetimeTracker::alive() == 0);
+}
+
+TEST_CASE("FixedVector copy constructor cleans up when an element copy throws", "[core][fixedvector]") {
+    using po::test::LifetimeTracker;
+    using po::test::ThrowOnCopy;
+    LifetimeTracker::reset();
+    {
+        po::FixedVector<ThrowOnCopy, 8> src;
+        for (int i = 0; i < 5; ++i) {
+            src.emplace_back(i);
+        }
+        const int alive = LifetimeTracker::alive();
+        ThrowOnCopy::copiesBeforeThrow = 2; // the third copy throws
+        using Vec = po::FixedVector<ThrowOnCopy, 8>;
+        REQUIRE_THROWS_AS(Vec(src), std::runtime_error);
+        ThrowOnCopy::copiesBeforeThrow = -1;
+        REQUIRE(LifetimeTracker::alive() == alive); // the two finished copies were destroyed
+    }
+    REQUIRE(LifetimeTracker::alive() == 0);
+}
+
+TEST_CASE("FixedVector move operations propagate noexcept", "[core][fixedvector]") {
+    struct ThrowingMove {
+        ThrowingMove() = default;
+        ThrowingMove(ThrowingMove&&) noexcept(false) {}
+        ThrowingMove& operator=(ThrowingMove&&) noexcept(false) { return *this; }
+    };
+    STATIC_REQUIRE(std::is_nothrow_move_constructible_v<po::FixedVector<int, 4>>);
+    STATIC_REQUIRE(std::is_nothrow_move_assignable_v<po::FixedVector<int, 4>>);
+    STATIC_REQUIRE_FALSE(std::is_nothrow_move_constructible_v<po::FixedVector<ThrowingMove, 4>>);
+    STATIC_REQUIRE_FALSE(std::is_nothrow_move_assignable_v<po::FixedVector<ThrowingMove, 4>>);
 }

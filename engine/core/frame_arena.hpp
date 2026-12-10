@@ -17,6 +17,12 @@ class FrameArena {
 public:
     explicit FrameArena(std::size_t capacityBytes);
 
+    FrameArena(const FrameArena&) = delete;
+    FrameArena& operator=(const FrameArena&) = delete;
+    // A moved-from arena is empty (capacity 0): every non-empty allocation fails.
+    FrameArena(FrameArena&& other) noexcept;
+    FrameArena& operator=(FrameArena&& other) noexcept;
+
     // Returns nullptr (after PO_ASSERT) if the request does not fit. State is untouched on failure.
     void* allocate(std::size_t size, std::size_t align);
 
@@ -52,7 +58,7 @@ public:
 
 private:
     std::unique_ptr<std::byte[]> buffer_;
-    std::size_t capacity_;
+    std::size_t capacity_ = 0;
     std::size_t used_ = 0;
     std::size_t highWater_ = 0;
 };

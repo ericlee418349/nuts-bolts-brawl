@@ -18,18 +18,28 @@ class SlotMap {
 public:
     using HandleType = Handle<Tag>;
 
+    // Strong guarantee: every allocation, and the move of value into storage, happens before
+    // any bookkeeping changes, so a throw leaves the map unchanged.
     HandleType insert(T value) {
+        const bool fresh = freeHead_ == kNoSlot;
+        if (fresh) {
+            PO_ASSERT(slots_.size() <= HandleType::kMaxIndex, "SlotMap index overflow");
+            reserveOneMore(slots_);
+        }
+        reserveOneMore(values_);
+        reserveOneMore(denseToSlot_);
+        values_.push_back(std::move(value));
+
+        // Nothing below can throw: capacity is reserved.
         u32 slot;
-        if (freeHead_ != kNoSlot) {
+        if (!fresh) {
             slot = freeHead_;
             freeHead_ = slots_[slot].denseOrNextFree;
         } else {
-            PO_ASSERT(slots_.size() <= HandleType::kMaxIndex, "SlotMap index overflow");
             slot = static_cast<u32>(slots_.size());
             slots_.push_back(Slot{0, 1});
         }
-        slots_[slot].denseOrNextFree = static_cast<u32>(values_.size());
-        values_.push_back(std::move(value));
+        slots_[slot].denseOrNextFree = static_cast<u32>(values_.size() - 1);
         denseToSlot_.push_back(slot);
         return HandleType::make(slot, slots_[slot].generation);
     }
@@ -83,6 +93,15 @@ public:
 
 private:
     static constexpr u32 kNoSlot = 0xFFFFFFFFu;
+
+    // Ensures one more push_back cannot reallocate (geometric growth).
+    template <class V>
+    static void reserveOneMore(V& v) {
+        if (v.size() == v.capacity()) {
+            v.reserve(v.empty() ? 8 : v.size() * 2);
+        }
+    }
+
     struct Slot {
         u32 denseOrNextFree;
         u32 generation;

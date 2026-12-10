@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstdint>
+#include <utility>
 
 #include "alloc_counter.hpp"
 #include "assert_capture.hpp"
@@ -35,6 +36,31 @@ TEST_CASE("FrameArena make and makeArray", "[core][arena]") {
     REQUIRE(arr.size() == 4);
     for (int v : arr) REQUIRE(v == 0);
     REQUIRE(a.capacity() == 256);
+}
+
+TEST_CASE("FrameArena move leaves the source empty", "[core][arena]") {
+    po::FrameArena a(256);
+    int* first = a.make<int>(42);
+    const std::size_t used = a.used();
+
+    po::FrameArena b(std::move(a));
+    REQUIRE(b.capacity() == 256);
+    REQUIRE(b.used() == used);
+    REQUIRE(*first == 42); // the buffer moved, it was not copied
+    REQUIRE(a.capacity() == 0);
+    REQUIRE(a.used() == 0);
+    REQUIRE(a.highWater() == 0);
+    {
+        po::test::ScopedThrowingAsserts guard;
+        REQUIRE_THROWS(a.allocate(1, 1)); // no longer claims capacity it does not have
+    }
+
+    po::FrameArena c(16);
+    c = std::move(b);
+    REQUIRE(c.capacity() == 256);
+    REQUIRE(c.make<int>(1) != nullptr);
+    REQUIRE(b.capacity() == 0);
+    REQUIRE(b.used() == 0);
 }
 
 TEST_CASE("PoolAllocator reuses freed slots without heap traffic", "[core][pool]") {

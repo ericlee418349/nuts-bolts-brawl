@@ -23,7 +23,11 @@ namespace detail {
         }                                                                                                    \
     } while (false)
 #else
+// Disabled: cond and msg are still named (inside unevaluated sizeof) so they keep compiling
+// and variables used only in asserts do not trigger unused warnings, but nothing is evaluated.
 #define PO_ASSERT(cond, msg)                                                                                 \
     do {                                                                                                     \
+        (void)sizeof(!(cond));                                                                               \
+        (void)sizeof(msg);                                                                                   \
     } while (false)
 #endif

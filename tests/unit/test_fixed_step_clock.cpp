@@ -1,6 +1,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <limits>
+
 #include "assert_capture.hpp"
 #include "core/fixed_step_clock.hpp"
 
@@ -35,4 +37,19 @@ TEST_CASE("FixedStepClock validates construction", "[core][clock]") {
     REQUIRE_THROWS_AS(po::FixedStepClock(-0.01, 5), AssertFailure);
     REQUIRE_THROWS_AS(po::FixedStepClock(0.01, 0), AssertFailure);
     REQUIRE(po::FixedStepClock(0.02, 1).tickSeconds() == 0.02);
+}
+
+TEST_CASE("FixedStepClock rejects non-finite frame time", "[core][clock]") {
+    ScopedThrowingAsserts asserts;
+    po::FixedStepClock c(0.01, 5);
+    REQUIRE(c.advance(0.025) == 2);
+    const double alpha = c.alpha();
+    REQUIRE_THROWS_AS(c.advance(std::numeric_limits<double>::infinity()), AssertFailure);
+    REQUIRE_THROWS_AS(c.advance(-std::numeric_limits<double>::infinity()), AssertFailure);
+    REQUIRE_THROWS_AS(c.advance(std::numeric_limits<double>::quiet_NaN()), AssertFailure);
+    // The clock is unchanged and keeps working.
+    REQUIRE(c.tickCount() == 2);
+    REQUIRE(c.alpha() == alpha);
+    REQUIRE(c.advance(0.005) == 1);
+    REQUIRE(c.tickCount() == 3);
 }

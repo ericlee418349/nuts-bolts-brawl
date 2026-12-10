@@ -10,7 +10,8 @@ class FixedStepClock {
 public:
     explicit FixedStepClock(f64 tickSeconds = 1.0 / 60.0, int maxStepsPerFrame = 5);
 
-    // Adds frameSeconds (negative values are clamped to 0) and returns how many steps to run
+    // Adds frameSeconds (negative values are clamped to 0; non-finite values assert and,
+    // with asserts disabled, are treated as 0) and returns how many steps to run
     // this frame, at most maxStepsPerFrame. When the cap is hit, whole ticks beyond it are
     // dropped (not caught up later) and only the fractional remainder is kept.
     int advance(f64 frameSeconds);

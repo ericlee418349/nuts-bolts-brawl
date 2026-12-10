@@ -30,7 +30,7 @@ TEST_CASE("Pcg32 nextFloat01 and range stay in bounds", "[core][rng]") {
         REQUIRE(f < 1.0f);
         const float g = r.range(-2.0f, 5.0f);
         REQUIRE(g >= -2.0f);
-        REQUIRE(g < 5.0f);
+        REQUIRE(g <= 5.0f); // range() is documented as [lo, hi]: rounding may reach hi
     }
 }
 

@@ -13,7 +13,10 @@ FixedStepClock::FixedStepClock(f64 tickSeconds, int maxStepsPerFrame)
 }
 
 int FixedStepClock::advance(f64 frameSeconds) {
-    if (frameSeconds > 0.0) {
+    // NaN or infinity would poison the accumulator (and static_cast<int>(NaN) is UB).
+    // With asserts disabled such a frame counts as zero time.
+    PO_ASSERT(std::isfinite(frameSeconds), "FixedStepClock::advance: frame time must be finite");
+    if (std::isfinite(frameSeconds) && frameSeconds > 0.0) {
         accumulator_ += frameSeconds;
     }
     const f64 whole = std::floor(accumulator_ / tickSeconds_);
@@ -26,7 +29,7 @@ int FixedStepClock::advance(f64 frameSeconds) {
         steps = static_cast<int>(whole);
         accumulator_ -= static_cast<f64>(steps) * tickSeconds_;
     }
-    // Guard against rounding leaving a tiny negative or a value equal to tickSeconds.
+    // Guard against rounding leaving a tiny negative remainder.
     if (accumulator_ < 0.0) {
         accumulator_ = 0.0;
     }

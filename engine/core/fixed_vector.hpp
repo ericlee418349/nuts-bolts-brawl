@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <new>
+#include <type_traits>
 #include <utility>
 
 #include "core/assert.hpp"
@@ -15,17 +16,25 @@ class FixedVector {
 public:
     FixedVector() = default;
     FixedVector(const FixedVector& o) {
-        for (u32 i = 0; i < o.size_; ++i) {
-            ::new (slot(i)) T(o[i]);
-            ++size_;
+        // A throwing copy must not leak the elements already copied: the destructor does
+        // not run for a constructor that throws.
+        try {
+            for (u32 i = 0; i < o.size_; ++i) {
+                ::new (slot(i)) T(o[i]);
+                ++size_;
+            }
+        } catch (...) {
+            clear();
+            throw;
         }
     }
-    FixedVector(FixedVector&& o) noexcept {
+    FixedVector(FixedVector&& o) noexcept(std::is_nothrow_move_constructible_v<T>) {
         for (u32 i = 0; i < o.size_; ++i) {
             ::new (slot(i)) T(std::move(o[i]));
             ++size_;
         }
     }
+    // Basic guarantee: if a copy throws, the elements copied so far remain.
     FixedVector& operator=(const FixedVector& o) {
         if (this != &o) {
             clear();
@@ -36,7 +45,8 @@ public:
         }
         return *this;
     }
-    FixedVector& operator=(FixedVector&& o) noexcept {
+    FixedVector& operator=(FixedVector&& o) noexcept(std::is_nothrow_move_constructible_v<T> &&
+                                                     std::is_nothrow_destructible_v<T>) {
         if (this != &o) {
             clear();
             for (u32 i = 0; i < o.size_; ++i) {

@@ -1,11 +1,26 @@
 #include "core/frame_arena.hpp"
 
 #include <cstdint>
+#include <utility>
 
 namespace po {
 
 FrameArena::FrameArena(std::size_t capacityBytes)
     : buffer_(std::make_unique<std::byte[]>(capacityBytes)), capacity_(capacityBytes) {}
+
+FrameArena::FrameArena(FrameArena&& other) noexcept
+    : buffer_(std::move(other.buffer_)), capacity_(std::exchange(other.capacity_, 0)),
+      used_(std::exchange(other.used_, 0)), highWater_(std::exchange(other.highWater_, 0)) {}
+
+FrameArena& FrameArena::operator=(FrameArena&& other) noexcept {
+    if (this != &other) {
+        buffer_ = std::move(other.buffer_);
+        capacity_ = std::exchange(other.capacity_, 0);
+        used_ = std::exchange(other.used_, 0);
+        highWater_ = std::exchange(other.highWater_, 0);
+    }
+    return *this;
+}
 
 void* FrameArena::allocate(std::size_t size, std::size_t align) {
     // All checks happen before any state is mutated, so a throwing assert handler leaves the arena intact.
