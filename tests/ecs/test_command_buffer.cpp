@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -27,6 +28,24 @@ namespace {
 struct Named {
     LifetimeTracker tracker;
     std::string name;
+};
+
+// Sparse component whose move assignment can be made to throw; overwriting an existing
+// value through the buffer then fails in the middle of a flush.
+struct Fragile {
+    static inline bool throwOnAssign = false;
+    LifetimeTracker tracker;
+    int v = 0;
+    Fragile() = default;
+    explicit Fragile(int value) : v(value) {}
+    Fragile(Fragile&& o) noexcept : tracker(std::move(o.tracker)), v(o.v) {}
+    Fragile& operator=(Fragile&& o) {
+        if (throwOnAssign) {
+            throw std::runtime_error("Fragile move assignment");
+        }
+        v = o.v;
+        return *this;
+    }
 };
 
 void registerAll(World& w) {
@@ -226,4 +245,42 @@ TEST_CASE("Steady-state flush does not allocate", "[ecs][cmd][alloc]") {
     round();
     REQUIRE(scope.count() == 0);
     REQUIRE(w.entityCount() == kCount);
+}
+
+template <>
+inline constexpr po::ecs::Storage po::ecs::kStorageOf<Fragile> = po::ecs::Storage::Sparse;
+
+TEST_CASE("CommandBuffer flush is exception safe", "[ecs][cmd][lifetime]") {
+    LifetimeTracker::reset();
+    {
+        World w;
+        w.registerComponent<Fragile>("Fragile");
+        const Entity a = w.spawn();
+        const Entity b = w.spawn();
+        const Entity c = w.spawn();
+        w.commands().add<Fragile>(b, Fragile{1});
+        w.commands().flush(w); // b now holds a Fragile
+        REQUIRE(LifetimeTracker::alive() == 1);
+
+        // Ops: a ok, b fails (overwrite throws), c is never reached.
+        w.commands().add<Fragile>(a, Fragile{2});
+        w.commands().add<Fragile>(b, Fragile{3});
+        w.commands().add<Fragile>(c, Fragile{4});
+        Fragile::throwOnAssign = true;
+        REQUIRE_THROWS_AS(w.commands().flush(w), std::runtime_error);
+        Fragile::throwOnAssign = false;
+
+        REQUIRE(w.commands().pending() == 0);
+        // b's original and a's new value live in the world; the failed and unreached payloads are gone.
+        REQUIRE(LifetimeTracker::alive() == 2);
+        REQUIRE(w.get<Fragile>(a)->v == 2);
+        REQUIRE(w.get<Fragile>(b)->v == 1);
+        REQUIRE_FALSE(w.has<Fragile>(c));
+
+        // A second flush must not re-apply anything, and clear() must not destroy twice.
+        w.commands().flush(w);
+        w.commands().clear();
+        REQUIRE(LifetimeTracker::alive() == 2);
+    }
+    REQUIRE(LifetimeTracker::alive() == 0);
 }

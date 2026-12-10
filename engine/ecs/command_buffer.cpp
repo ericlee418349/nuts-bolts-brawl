@@ -51,12 +51,7 @@ void CommandBuffer::release() {
 
 void CommandBuffer::clear() {
     for (const Op& op : ops_) {
-        if (op.kind == Kind::Add) {
-            const ComponentInfo& info = types_.info(op.component);
-            if (!info.trivial) {
-                info.destroy(payload_ + op.offset);
-            }
-        }
+        destroyPayload(op);
     }
     ops_.clear();
     payloadSize_ = 0;
@@ -64,37 +59,57 @@ void CommandBuffer::clear() {
 
 void CommandBuffer::flush(World& w) {
     w.assertNotIterating();
-    for (const Op& op : ops_) {
-        const bool live = w.alive(op.entity);
-        switch (op.kind) {
-        case Kind::Add:
-            if (live) {
-                w.addErased(op.entity, op.component, payload_ + op.offset); // consumes the payload
-            } else {
-                const ComponentInfo& info = types_.info(op.component);
-                if (!info.trivial) {
-                    info.destroy(payload_ + op.offset);
+    std::size_t i = 0;
+    try {
+        for (; i < ops_.size(); ++i) {
+            const Op& op = ops_[i];
+            const bool live = w.alive(op.entity);
+            switch (op.kind) {
+            case Kind::Add:
+                if (live) {
+                    w.addErased(op.entity, op.component, payload_ + op.offset); // consumes the payload
+                } else {
+                    destroyPayload(op);
                 }
+                break;
+            case Kind::Remove:
+                if (live) {
+                    w.removeErased(op.entity, op.component);
+                }
+                break;
+            case Kind::Destroy:
+                if (live) {
+                    w.destroy(op.entity);
+                }
+                break;
             }
-            break;
-        case Kind::Remove:
-            if (live) {
-                w.removeErased(op.entity, op.component);
+            if (!live) {
+                ++skipped_;
             }
-            break;
-        case Kind::Destroy:
-            if (live) {
-                w.destroy(op.entity);
-            }
-            break;
         }
-        if (!live) {
-            ++skipped_;
+    } catch (...) {
+        // Op i failed before consuming its payload (addErased only constructs from the source
+        // as its last step), so payloads of ops i.. are still alive; earlier ones are consumed.
+        // Discard the rest so nothing is destroyed twice or re-applied by a later flush.
+        for (; i < ops_.size(); ++i) {
+            destroyPayload(ops_[i]);
         }
+        ops_.clear();
+        payloadSize_ = 0;
+        throw;
     }
     // Every payload was consumed or destroyed above; drop the ops without destroying again.
     ops_.clear();
     payloadSize_ = 0;
+}
+
+void CommandBuffer::destroyPayload(const Op& op) {
+    if (op.kind == Kind::Add) {
+        const ComponentInfo& info = types_.info(op.component);
+        if (!info.trivial) {
+            info.destroy(payload_ + op.offset);
+        }
+    }
 }
 
 } // namespace po::ecs

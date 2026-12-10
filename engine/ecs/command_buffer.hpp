@@ -51,6 +51,9 @@ public:
         static_assert(std::is_nothrow_move_constructible_v<T>, "components must be nothrow move constructible");
         static_assert(alignof(T) <= kMaxPayloadAlign, "component alignment exceeds CommandBuffer payload alignment");
         const ComponentId id = types_.id<T>();
+        // Allocate everything that can throw before constructing the payload, so a failure
+        // leaves neither a leaked value nor an advanced payload cursor.
+        ops_.reserve(ops_.size() + 1);
         const u32 offset = reservePayload(static_cast<u32>(sizeof(T)), static_cast<u32>(alignof(T)));
         ::new (payload_ + offset) T(std::move(value));
         ops_.push_back(Op{Kind::Add, e, id, offset});
@@ -87,6 +90,7 @@ private:
 
     // Returns the aligned offset of size bytes of new payload space (growing the buffer if needed).
     u32 reservePayload(u32 size, u32 align);
+    void destroyPayload(const Op& op); // no-op unless op is a non-trivial Add
     void growPayload(std::size_t minCapacity);
     void release();
 
