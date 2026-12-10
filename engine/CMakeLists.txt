@@ -1,6 +1,7 @@
 add_library(po_engine STATIC
     core/assert.cpp
     core/frame_arena.cpp
+    ecs/archetype.cpp
     ecs/chunk_allocator.cpp
     ecs/component.cpp)
 target_include_directories(po_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

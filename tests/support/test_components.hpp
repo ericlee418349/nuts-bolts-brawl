@@ -11,6 +11,9 @@ struct Pos {
     float x, y;
 };
 struct Tag {};
+struct alignas(64) Big {
+    float v[16];
+};
 struct Stunned {
     float t;
 };

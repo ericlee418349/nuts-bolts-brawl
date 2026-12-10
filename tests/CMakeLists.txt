@@ -5,6 +5,7 @@ endif()
 include(Catch)
 
 add_executable(po_tests
+    ecs/test_archetype.cpp
     ecs/test_chunk_allocator.cpp
     ecs/test_component.cpp
     unit/test_allocators.cpp
