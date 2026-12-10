@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <new>
 
 #include "alloc_counter.hpp"
 #include "core/ring_buffer.hpp"
@@ -33,6 +34,10 @@ TEST_CASE("RingBuffer push never allocates", "[core][ring][alloc]") {
     REQUIRE(n == 0);
 }
 
+namespace {
+void* volatile g_sink = nullptr;  // defeats allocation elision
+}
+
 TEST_CASE("AllocScope counts new/delete forms", "[core][alloc]") {
     po::test::AllocScope scope;
     int* a = new int(1);
@@ -40,6 +45,10 @@ TEST_CASE("AllocScope counts new/delete forms", "[core][alloc]") {
     int* c = new (std::nothrow) int(2);
     struct alignas(64) Big { char d[64]; };
     Big* d = new Big;
+    g_sink = a;
+    g_sink = b;
+    g_sink = c;
+    g_sink = d;
     delete a;
     delete[] b;
     delete c;
