@@ -5,3 +5,8 @@ add_library(po_engine STATIC
 target_include_directories(po_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(po_engine PUBLIC cxx_std_20)
 po_set_warnings(po_engine)
+
+# PUBLIC so every consumer sees the identical assert setting (avoids ODR violations).
+if(PO_ENABLE_ASSERTS)
+    target_compile_definitions(po_engine PUBLIC PO_ENABLE_ASSERTS)
+endif()

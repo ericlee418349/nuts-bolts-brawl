@@ -7,6 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(PO_BUILD_TESTS "Build unit tests" ON)
 option(PO_BUILD_BENCH "Build benchmarks" ON)
+option(PO_ENABLE_ASSERTS "Enable PO_ASSERT in all configurations" ON)
 option(PO_ENABLE_ASAN "Enable AddressSanitizer" OFF)
 option(PO_WARNINGS_AS_ERRORS "Treat warnings as errors" OFF)
 

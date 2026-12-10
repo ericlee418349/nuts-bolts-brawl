@@ -1,3 +1,7 @@
+if(NOT PO_ENABLE_ASSERTS)
+    message(FATAL_ERROR "po_tests requires PO_ENABLE_ASSERTS=ON")
+endif()
+
 include(Catch)
 
 add_executable(po_tests
@@ -11,7 +15,6 @@ add_executable(po_tests
     support/alloc_counter.cpp)
 target_link_libraries(po_tests PRIVATE po_engine Catch2::Catch2WithMain)
 target_include_directories(po_tests PRIVATE support)
-target_compile_definitions(po_tests PRIVATE PO_ENABLE_ASSERTS)
 po_set_warnings(po_tests)
 
 catch_discover_tests(po_tests)
