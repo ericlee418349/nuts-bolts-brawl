@@ -1,6 +1,7 @@
 include(Catch)
 
 add_executable(po_tests
+    ecs/test_component.cpp
     unit/test_allocators.cpp
     unit/test_assert.cpp
     unit/test_fixed_vector.cpp
