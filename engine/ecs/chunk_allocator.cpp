@@ -1,0 +1,71 @@
+#include "ecs/chunk_allocator.hpp"
+
+#include <algorithm>
+#include <new>
+#include <utility>
+
+#include "core/assert.hpp"
+
+namespace po::ecs {
+
+ChunkAllocator::~ChunkAllocator() { freeAll(); }
+
+ChunkAllocator::ChunkAllocator(ChunkAllocator&& other) noexcept
+    : all_(std::move(other.all_)), free_(std::move(other.free_)) {
+    other.all_.clear();
+    other.free_.clear();
+}
+
+ChunkAllocator& ChunkAllocator::operator=(ChunkAllocator&& other) noexcept {
+    if (this != &other) {
+        freeAll();
+        all_ = std::move(other.all_);
+        free_ = std::move(other.free_);
+        other.all_.clear();
+        other.free_.clear();
+    }
+    return *this;
+}
+
+void ChunkAllocator::freeAll() noexcept {
+    for (std::byte* chunk : all_) {
+        ::operator delete(chunk, std::align_val_t{kChunkAlign});
+    }
+    all_.clear();
+    free_.clear();
+}
+
+std::byte* ChunkAllocator::acquire() {
+    if (!free_.empty()) {
+        std::byte* chunk = free_.back();
+        free_.pop_back();
+        return chunk;
+    }
+    // Reserve bookkeeping first so a throw cannot leak the new chunk, and so
+    // that release() never has to grow the free list.
+    all_.reserve(all_.size() + 1);
+    free_.reserve(all_.capacity());
+    auto* chunk = static_cast<std::byte*>(::operator new(kChunkSize, std::align_val_t{kChunkAlign}));
+    all_.push_back(chunk);
+    return chunk;
+}
+
+void ChunkAllocator::release(std::byte* chunk) {
+    PO_ASSERT(chunk != nullptr, "ChunkAllocator::release(nullptr)");
+    if (chunk == nullptr) {
+        return;
+    }
+    const bool owned = std::find(all_.begin(), all_.end(), chunk) != all_.end();
+    PO_ASSERT(owned, "ChunkAllocator::release: chunk not owned by this allocator");
+    if (!owned) {
+        return;
+    }
+    const bool alreadyPooled = std::find(free_.begin(), free_.end(), chunk) != free_.end();
+    PO_ASSERT(!alreadyPooled, "ChunkAllocator::release: double release");
+    if (alreadyPooled) {
+        return;
+    }
+    free_.push_back(chunk);
+}
+
+}  // namespace po::ecs
