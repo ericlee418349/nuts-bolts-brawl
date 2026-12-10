@@ -9,3 +9,17 @@ if(PO_BUILD_TESTS)
     FetchContent_MakeAvailable(Catch2)
     list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 endif()
+
+# SDL3 (static). Warnings are not applied to SDL targets; po_set_warnings is only
+# called on our own targets.
+set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+# Headless Linux CI can pass -DSDL_UNIX_CONSOLE_BUILD=ON; it is intentionally not forced here.
+FetchContent_Declare(
+    SDL3
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+    GIT_TAG release-3.2.30
+    GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(SDL3)

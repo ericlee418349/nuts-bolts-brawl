@@ -1,0 +1,59 @@
+#include "platform/window.hpp"
+
+#include <SDL3/SDL.h>
+
+namespace po {
+
+std::optional<Window> Window::create(const char* title, int w, int h) {
+    SDL_Window* window = nullptr;
+    SDL_Renderer* renderer = nullptr;
+    if (!SDL_CreateWindowAndRenderer(title, w, h, 0, &window, &renderer)) {
+        SDL_Log("SDL_CreateWindowAndRenderer failed: %s", SDL_GetError());
+        return std::nullopt;
+    }
+    return Window(window, renderer);
+}
+
+Window::~Window() {
+    destroy();
+}
+
+void Window::destroy() {
+    if (renderer_ != nullptr) {
+        SDL_DestroyRenderer(renderer_);
+    }
+    if (window_ != nullptr) {
+        SDL_DestroyWindow(window_);
+    }
+    renderer_ = nullptr;
+    window_ = nullptr;
+}
+
+Window::Window(Window&& other) noexcept : window_(other.window_), renderer_(other.renderer_) {
+    other.window_ = nullptr;
+    other.renderer_ = nullptr;
+}
+
+Window& Window::operator=(Window&& other) noexcept {
+    if (this != &other) {
+        destroy();
+        window_ = other.window_;
+        renderer_ = other.renderer_;
+        other.window_ = nullptr;
+        other.renderer_ = nullptr;
+    }
+    return *this;
+}
+
+bool Window::pumpEvents() {
+    bool keepRunning = true;
+    SDL_Event ev;
+    while (SDL_PollEvent(&ev)) {
+        if (ev.type == SDL_EVENT_QUIT || ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+            keepRunning = false;
+        }
+    }
+    return keepRunning;
+}
+
+} // namespace po

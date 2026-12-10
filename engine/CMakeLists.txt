@@ -7,9 +7,12 @@ add_library(po_engine STATIC
     ecs/command_buffer.cpp
     ecs/component.cpp
     ecs/scheduler.cpp
-    ecs/world.cpp)
+    ecs/world.cpp
+    platform/sdl_context.cpp
+    platform/window.cpp)
 target_include_directories(po_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(po_engine PUBLIC cxx_std_20)
+target_link_libraries(po_engine PUBLIC SDL3::SDL3-static)
 po_set_warnings(po_engine)
 
 # PUBLIC so every consumer sees the identical assert setting (avoids ODR violations).

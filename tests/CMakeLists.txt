@@ -25,3 +25,6 @@ target_include_directories(po_tests PRIVATE support)
 po_set_warnings(po_tests)
 
 catch_discover_tests(po_tests)
+
+add_test(NAME headless_determinism
+         COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:po_game> -P ${CMAKE_CURRENT_SOURCE_DIR}/headless_determinism.cmake)
