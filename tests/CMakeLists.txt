@@ -3,7 +3,9 @@ include(Catch)
 add_executable(po_tests
     unit/test_assert.cpp
     unit/test_fixed_vector.cpp
-    unit/test_slot_map.cpp)
+    unit/test_ring_buffer.cpp
+    unit/test_slot_map.cpp
+    support/alloc_counter.cpp)
 target_link_libraries(po_tests PRIVATE po_engine Catch2::Catch2WithMain)
 target_include_directories(po_tests PRIVATE support)
 target_compile_definitions(po_tests PRIVATE PO_ENABLE_ASSERTS)
