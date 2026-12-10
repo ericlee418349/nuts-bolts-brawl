@@ -34,7 +34,7 @@ graph TD
 
 全專案共通，面試時可以直接講（來自規格 2.3）：
 
-1. **比賽進行中，`sim.tick()` 不配置堆積記憶體。** 用自訂的全域 `operator new` 計數器，在測試中驗證。
+1. **比賽進行中，`sim.tick()` 不配置堆積記憶體（暖機之後的穩定狀態）。** 用自訂的全域 `operator new` 計數器，在測試中驗證：暖機後反覆 `spawnWith`／`destroy`、在既有 archetype 之間 add/remove、`CommandBuffer` 的 record/flush 與 `Scheduler::tick` 都是 0 次配置。第一次出現的 archetype、chunk、sparse 分頁或 buffer 容量仍會配置（屬於暖機）。
 2. **擁有權只用 `std::unique_ptr` 或值語意。** 借用用參考、`std::span`，或 handle。
 3. **跨幀參照一律用 handle，不能保存元件指標**，因為 archetype 搬移和 swap-remove 都會移動元件。
 4. **遍歷容器時不能刪除元素**：刪除一律延後到 `CommandBuffer`，在 tick 結束時統一執行。
@@ -47,7 +47,8 @@ graph TD
 
 ECS 的設計見規格 2.4（archetype + 16 KiB chunk 的 SoA 儲存，加上 `Storage::Sparse` 的 sparse-set 元件）。使用時必須記得：
 
-- **結構變更會讓元件指標失效。** 加上／拿掉 Table 元件會把整列資料搬到另一個 archetype，建立與刪除 entity 也會移動 chunk 內的資料。因此元件指標、參考或 `std::span` 不能跨過任何一次結構變更（包括 `CommandBuffer` 的套用）；需要長期參照時保存 `Entity` handle，用的時候再查。遍歷期間的結構變更一律寫進 `CommandBuffer`，在 `Scheduler::tick` 全部系統執行完後依寫入順序套用。
+- **結構變更會讓元件指標失效。** 加上／拿掉 Table 元件會把整列資料搬到另一個 archetype，建立與刪除 entity 也會移動 chunk 內的資料。因此元件指標、參考或 `std::span` 不能跨過任何一次結構變更（包括 `CommandBuffer` 的套用）；需要長期參照時保存 `Entity` handle，用的時候再查。遍歷期間的結構變更一律寫進 `CommandBuffer`，在 `Scheduler::tick` 全部系統執行完後依寫入順序套用。唯一的例外是 `CommandBuffer::spawn()`：它會**立即**在空 archetype 建立 entity（查詢不會走訪空 archetype，所以遍歷中也安全），只有它的元件 add 是延後的；如果之後 `clear()` 或 flush 中途丟出例外，這個 entity 會留下來、沒有任何元件。
+- **元件的儲存方式用型別內的 trait 宣告。** 在元件型別裡寫 `static constexpr po::ecs::Storage kStorage = po::ecs::Storage::Sparse;`，這個宣告跟著型別走，每個翻譯單元看到的都一樣。舊的方式（特化 `po::ecs::kStorageOf<T>`）仍然支援，但特化必須在每個使用 `T` 的翻譯單元都看得到，否則那些翻譯單元會默默當成 `Storage::Table`（違反 ODR）；`ComponentTypes::id<T>()` 會在執行期以 `PO_ASSERT` 比對註冊時的儲存方式，抓出這種不一致。兩者都有時以型別內的 trait 為準。
 - **swap-remove 會改變遍歷順序。** 刪除 entity 時，chunk 內最後一列會補到被刪除的位置。遍歷順序 = archetype 建立順序 → chunk 順序 → chunk 內的列順序，只要操作序列是確定的，順序就是確定的；但規則邏輯不能依賴「第一個遍歷到的實體」，也不能假設實體的順序和建立順序一致。需要穩定順序時，要明確排序（用 entity 的索引等確定性的 key，不用指標位址）。
 
 ## 決策：元件型別 ID 依註冊順序分配
@@ -65,7 +66,7 @@ ECS 的設計見規格 2.4（archetype + 16 KiB chunk 的 SoA 儲存，加上 `S
 ## 主迴圈與排程
 
 - 固定步長 60 Hz 模擬（`FixedStepClock`，每個繪製幀最多補跑 5 步）；模擬只寫 ECS 狀態，呈現只讀。
-- `Scheduler` 的系統是普通函式指標 `void(World&, const TickContext&)`，依階段 `Input → PreSim → Physics → PostSim → Rules → Record` 執行，同一階段內依加入順序；全部跑完後 flush `World` 的 `CommandBuffer`。`tick()` 不配置記憶體。
+- `Scheduler` 的系統是普通函式指標 `void(World&, const TickContext&)`，依階段 `Input → PreSim → Physics → PostSim → Rules → Record` 執行，同一階段內依加入順序；全部跑完後 flush `World` 的 `CommandBuffer`。暖機後的穩定狀態下 `tick()` 不配置記憶體；flush 第一次產生新的 archetype 或 chunk 時仍會配置。
 
 ## 建置與 CI
 

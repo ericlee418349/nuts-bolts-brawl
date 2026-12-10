@@ -86,8 +86,15 @@ int runHeadless(po::u64 ticks) {
             digest = demo.hashPositions();
         }
     }
-    std::printf("ticks=%llu hash=%016llx\n", static_cast<unsigned long long>(ticks),
+    // Report the ticks actually simulated, not the ticks requested.
+    std::printf("ticks=%llu hash=%016llx\n", static_cast<unsigned long long>(clock.tickCount()),
                 static_cast<unsigned long long>(digest));
+    if (clock.tickCount() != ticks) {
+        std::fprintf(stderr, "po_game: simulated %llu ticks, expected %llu\n",
+                     static_cast<unsigned long long>(clock.tickCount()),
+                     static_cast<unsigned long long>(ticks));
+        return 1;
+    }
     return 0;
 }
 

@@ -52,8 +52,8 @@ ctest --preset linux-clang-debug
 以下為 Windows 11 / MSVC 19.44 / Ryzen 7 7700、Release 的結果（3 次執行的中位數，完整條件與變異見 [docs/benchmarks.md](docs/benchmarks.md)）：
 
 - **線性遍歷較快：** 遍歷 2～4 種元件時，比 sparse-set baseline 快約 1.8～2.2 倍，比 OOP 快約 6～9 倍（每個實體約 0.5～0.9 ns）。
-- **結構變更較慢（這是 archetype 的代價）：** 加上／拿掉 Table 元件（需搬移 archetype）比 sparse-set baseline 慢約 13～18 倍，在 10k 實體時甚至比 OOP 慢；
-  大量建立／刪除實體（churn）比 sparse-set baseline 慢約 8 倍。把常切換的元件標成 `Storage::Sparse` 可降到約 13～21 ns，但仍比純 sparse-set 慢約 3 倍。
+- **結構變更較慢（這是 archetype 的代價）：** 加上／拿掉 Table 元件（需搬移 archetype）比 sparse-set baseline 慢約 13～19 倍，在 10k 實體時甚至比 OOP 慢；
+  大量建立／刪除實體（churn）比 sparse-set baseline 慢約 5 倍。把常切換的元件標成 `Storage::Sparse` 可降到約 13～23 ns，但仍比純 sparse-set 慢約 3～4 倍。
 - 本遊戲比賽中的實體只有數百個，三種實作的差異在遊戲內都不會成為瓶頸；採用 archetype ECS 是刻意的作品集展示。
 
 重現方式見 [docs/benchmarks.md](docs/benchmarks.md#重現方式)。
@@ -61,3 +61,4 @@ ctest --preset linux-clang-debug
 ## CI
 
 `.github/workflows/ci.yml`：Windows（MSVC Debug）、Linux（Clang Debug）、Linux（Clang ASan + UBSan）建置並執行 ctest（含 `headless_determinism`），另有 clang-format 檢查。
+目前尚未推送到遠端，CI 還沒有實際執行過；以上設定僅經過審查與本機（Windows/MSVC）驗證，Linux 工作要等第一次推送後才會跑。

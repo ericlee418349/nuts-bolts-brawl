@@ -11,7 +11,8 @@ concurrency:
 
 jobs:
   windows:
-    runs-on: windows-latest
+    # Pinned: the presets hard-code the "Visual Studio 17 2022" generator.
+    runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
       - name: Configure

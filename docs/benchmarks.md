@@ -18,7 +18,7 @@ setup（生成實體等）一律在計時區之外；計時區內三種實作做
 | `iterate2` | 實體有 `{Pos, Vel}`，執行一次 `pos += vel * dt` | ns / 實體 |
 | `iterate4` | 實體有 `{Pos, Vel, Rot, AngVel}`，一次遍歷中同時做 `pos += vel * dt` 和 `rot += angVel * dt` | ns / 實體 |
 | `toggle (Table)` | 用 `Pcg32(1, 1)` 以部分 Fisher-Yates 選出 10% 不重複的實體，全部加上 `StunnedTable`，再全部拿掉。`po::ecs` 會在 archetype 之間搬移（migration） | ns / 被切換的實體 |
-| `toggle (Sparse)` | 同上，但元件是 `StunnedSparse`（`kStorageOf` 特化為 `Storage::Sparse`），`po::ecs` 不會搬移 archetype | ns / 被切換的實體 |
+| `toggle (Sparse)` | 同上，但元件是 `StunnedSparse`（以型別內的 `static constexpr Storage kStorage = Storage::Sparse;` 宣告），`po::ecs` 不會搬移 archetype | ns / 被切換的實體 |
 | `churn` | 生成 n 個 `{Pos, Vel}` 實體，再全部刪除 | ns / 實體 |
 
 `baseline_sparse` 的兩種 toggle 都只是 set 的 insert/remove；`baseline_oop` 的兩種 toggle 都是 `push_back` 一個 `StunnedComponent` 再 `erase` 掉，所以這兩個 baseline 在兩列中做的是一樣的事。
@@ -56,44 +56,44 @@ setup（生成實體等）一律在計時區之外；計時區內三種實作做
 
 | 情境 | n | po::ecs | baseline_sparse | baseline_oop | sparse / ecs | oop / ecs |
 |---|---:|---:|---:|---:|---:|---:|
-| iterate2 | 10,000 | 0.52 | 0.93 | 3.18 | 1.8x | 6.1x |
-| iterate4 | 10,000 | 0.83 | 1.84 | 6.16 | 2.2x | 7.4x |
-| toggle (Table) | 10,000 | 83.93 | 4.73 | 61.36 | 0.06x | 0.73x |
-| toggle (Sparse) | 10,000 | 14.83 | 4.65 | 60.83 | 0.31x | 4.1x |
-| churn* | 10,000 | 89.28 | 10.61 | 162.09 | 0.12x | 1.8x |
-| iterate2 | 100,000 | 0.54 | 0.95 | 3.28 | 1.8x | 6.1x |
-| iterate4 | 100,000 | 0.86 | 1.88 | 8.07 | 2.2x | 9.4x |
-| toggle (Table) | 100,000 | 90.82 | 5.81 | 102.48 | 0.06x | 1.13x |
-| toggle (Sparse) | 100,000 | 21.45 | 5.86 | 103.70 | 0.27x | 4.8x |
-| churn* | 100,000 | 92.07 | 10.74 | 171.94 | 0.12x | 1.9x |
+| iterate2 | 10,000 | 0.52 | 0.91 | 3.13 | 1.8x | 6.0x |
+| iterate4 | 10,000 | 0.83 | 1.82 | 5.54 | 2.2x | 6.7x |
+| toggle (Table) | 10,000 | 86.77 | 4.66 | 60.27 | 0.05x | 0.69x |
+| toggle (Sparse) | 10,000 | 17.30 | 4.68 | 58.84 | 0.27x | 3.4x |
+| churn* | 10,000 | 54.71 | 10.55 | 159.51 | 0.19x | 2.9x |
+| iterate2 | 100,000 | 0.54 | 0.94 | 3.33 | 1.7x | 6.2x |
+| iterate4 | 100,000 | 0.86 | 1.86 | 7.53 | 2.2x | 8.8x |
+| toggle (Table) | 100,000 | 90.31 | 5.95 | 100.67 | 0.07x | 1.11x |
+| toggle (Sparse) | 100,000 | 22.60 | 5.81 | 102.64 | 0.26x | 4.5x |
+| churn* | 100,000 | 54.88 | 10.81 | 175.45 | 0.20x | 3.2x |
 
 ### 關閉 assert（`windows-msvc-bench`，`PO_ENABLE_ASSERTS=OFF`）
 
 | 情境 | n | po::ecs | baseline_sparse | baseline_oop | sparse / ecs | oop / ecs |
 |---|---:|---:|---:|---:|---:|---:|
-| iterate2 | 10,000 | 0.50 | 0.93 | 3.16 | 1.9x | 6.3x |
-| iterate4 | 10,000 | 0.82 | 1.80 | 5.49 | 2.2x | 6.7x |
-| toggle (Table) | 10,000 | 62.92 | 4.73 | 59.19 | 0.08x | 0.94x |
-| toggle (Sparse) | 10,000 | 12.93 | 4.72 | 59.41 | 0.37x | 4.6x |
-| churn* | 10,000 | 83.86 | 10.32 | 158.81 | 0.12x | 1.9x |
-| iterate2 | 100,000 | 0.53 | 0.94 | 3.28 | 1.8x | 6.2x |
-| iterate4 | 100,000 | 0.85 | 1.88 | 7.53 | 2.2x | 8.9x |
-| toggle (Table) | 100,000 | 78.59 | 5.91 | 102.26 | 0.08x | 1.30x |
-| toggle (Sparse) | 100,000 | 17.80 | 5.78 | 101.97 | 0.32x | 5.7x |
-| churn* | 100,000 | 86.67 | 10.66 | 165.52 | 0.12x | 1.9x |
+| iterate2 | 10,000 | 0.51 | 0.92 | 3.11 | 1.8x | 6.1x |
+| iterate4 | 10,000 | 0.82 | 1.81 | 5.56 | 2.2x | 6.8x |
+| toggle (Table) | 10,000 | 63.55 | 4.74 | 59.80 | 0.07x | 0.94x |
+| toggle (Sparse) | 10,000 | 12.79 | 4.73 | 59.77 | 0.37x | 4.7x |
+| churn* | 10,000 | 50.15 | 10.61 | 160.81 | 0.21x | 3.2x |
+| iterate2 | 100,000 | 0.53 | 0.95 | 3.30 | 1.8x | 6.2x |
+| iterate4 | 100,000 | 0.85 | 1.88 | 7.33 | 2.2x | 8.6x |
+| toggle (Table) | 100,000 | 77.89 | 5.88 | 102.75 | 0.08x | 1.32x |
+| toggle (Sparse) | 100,000 | 18.04 | 5.76 | 103.63 | 0.32x | 5.7x |
+| churn* | 100,000 | 51.04 | 10.78 | 166.45 | 0.21x | 3.3x |
 
 \* churn 中 `baseline_oop` 是用 `Scene::clear()` 一次清空，另外兩者是逐一 `destroy`，刪除方式不同，比值只能當參考。
 
 比值大於 1 表示 `po::ecs` 比較快。
 
-**變異：** 三次執行之間，大多數格子的最小值與最大值相差在 5% 以內。差異較大的有：`baseline_sparse` iterate4 100k 關 assert（1.85 到 2.20 ns，約 19%）、`po::ecs` churn 10k 關 assert（83.3 到 88.7 ns）、`baseline_oop` 的 toggle 與 churn（最多約 5%，其中一次 churn 10k 被 nanobench 標為 unstable，err% 5.5%）。`baseline_oop` 在 100k 的遍歷最受記憶體存取模式影響：這 6 次執行中 iterate4 落在 7.4 到 8.1 ns，但先前一次單獨執行曾量到 12.9 ns，所以 100k 的 OOP 遍歷數字請當作「至少這麼慢」。
+**變異：** 以上數字是 M0 最終修正（`spawnWith` 不再配置暫時的 `std::vector`、archetype 索引改以 `u64` mask 為 key、free list 改為侵入式）之後重新量測的 3 次結果。`po::ecs` 各格三次之間的最小值與最大值相差都在約 3% 以內（最大的是 toggle (Table) 100k 關 assert，76.3 到 78.5 ns）。`baseline_oop` 在 100k 的遍歷最受記憶體存取模式影響：先前曾單獨量到 iterate4 12.9 ns，所以 100k 的 OOP 遍歷數字請當作「至少這麼慢」。
+和修正前相比，churn 從約 84 到 92 ns 降到約 50 到 55 ns；開啟 assert 時 toggle (Sparse) 略慢（10k 14.8 → 17.3 ns），因為 `ComponentTypes::id<T>()` 多了一個比對儲存方式的 `PO_ASSERT`，關閉 assert 時沒有差異。
 
 ## 解讀
 
 - **線性遍歷是 archetype 的強項。** `iterate2`/`iterate4` 中 `po::ecs` 比 sparse-set 快約 1.8 到 2.2 倍、比 OOP 快約 6 到 9 倍（兩個組態都是）：每個 chunk 是連續的 SoA 陣列，內層迴圈沒有分支、沒有間接存取。sparse-set 只有驅動的集合是依序讀取，其他元件每個實體都要做 `contains` 檢查並經由 sparse 陣列間接取值；OOP 每個元件一次虛擬呼叫，加上透過快取指標存取另一塊 heap 記憶體。
-- **結構變更是 archetype 的代價。** `toggle (Table)` 每次加／拿元件都要把整列資料搬到另一個 archetype，約 63 到 91 ns，比 sparse-set 的 set insert/remove（約 5 到 6 ns）慢 13 到 18 倍。和 OOP 的 `make_unique` + `vector::erase` 相比：**在 10k 時 `po::ecs` 比 OOP 慢**（OOP 只花 `po::ecs` 的 0.73 倍到 0.94 倍時間），在 100k 時才略快（1.1 到 1.3 倍）。這正是引擎提供 `Storage::Sparse` 的原因：同樣的 toggle 改用 Sparse 元件後降到 13 到 21 ns，但仍比純 sparse-set baseline 慢約 2.7 到 3.7 倍（`World::add/remove` 多了存活檢查、元件 id 查找與分頁的 sparse 陣列）。
-- **`po::ecs` 的 spawn/destroy 目前比 sparse-set baseline 慢很多**（churn 約 84 到 92 ns 對 10 到 11 ns，約 8 倍）。部分是設計上的成本（要找 archetype、在 chunk 中配置列、destroy 時 swap-remove 並更新被搬移實體的紀錄），部分是目前實作還沒最佳化（例如 `spawnWith` 每次都建一個暫時的 `std::vector<ComponentId>` 並查 `std::map`）。對 OOP 約快 1.8 到 1.9 倍，但如上所述 OOP 用的是一次清空，比較方式不完全對等。
-- **assert 的成本：** 比較兩張表的 `po::ecs` 欄，遍歷的差異在 4% 以內（和執行間的雜訊同級），因為 assert 只在每個 chunk 檢查一次，不在每個實體的內層迴圈裡。結構變更則明顯變慢：churn 約 +6%，toggle 約 +15% 到 +33%（Table 10k +33%、100k +16%；Sparse 10k +15%、100k +21%）。
+- **結構變更是 archetype 的代價。** `toggle (Table)` 每次加／拿元件都要把整列資料搬到另一個 archetype，約 64 到 90 ns，比 sparse-set 的 set insert/remove（約 5 到 6 ns）慢 13 到 19 倍。和 OOP 的 `make_unique` + `vector::erase` 相比：**在 10k 時 `po::ecs` 比 OOP 慢**（OOP 只花 `po::ecs` 的 0.69 倍到 0.94 倍時間），在 100k 時才略快（1.1 到 1.3 倍）。這正是引擎提供 `Storage::Sparse` 的原因：同樣的 toggle 改用 Sparse 元件後降到 13 到 23 ns，但仍比純 sparse-set baseline 慢約 2.7 到 3.9 倍（`World::add/remove` 多了存活檢查、元件 id 查找與分頁的 sparse 陣列）。
+- **`po::ecs` 的 spawn/destroy 仍比 sparse-set baseline 慢**（churn 約 50 到 55 ns 對 10 到 11 ns，約 5 倍）。主要是設計上的成本：要找 archetype（以 `u64` mask 查 `std::map`）、在 chunk 中配置列、destroy 時 swap-remove 並更新被搬移實體的紀錄、清掉所有 sparse storage。對 OOP 約快 2.9 到 3.3 倍，但如上所述 OOP 用的是一次清空，比較方式不完全對等。
 - **OOP baseline 在這裡算是被「善待」了**：所有物件在一個乾淨的 heap 上依序配置，記憶體位置相當連續。真實遊戲中物件會在不同時間生成與銷毀，heap 碎片化後 OOP 的遍歷通常會更慢。
 
 ### 對這個遊戲而言
