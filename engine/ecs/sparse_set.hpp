@@ -19,6 +19,8 @@ public:
     virtual ~ISparseStorage() = default;
     virtual void remove(Entity e) = 0;
     virtual bool contains(Entity e) const = 0;
+    // Move-constructs a value for e from *src (overwriting an existing one), then destroys *src.
+    virtual void emplaceFrom(Entity e, void* src) = 0;
 };
 
 // Sparse-set storage for components that are added and removed often.
@@ -50,6 +52,12 @@ public:
         }
         slot = static_cast<u32>(values_.size() - 1);
         return values_.back();
+    }
+
+    void emplaceFrom(Entity e, void* src) override {
+        T* value = static_cast<T*>(src);
+        emplace(e, std::move(*value));
+        value->~T();
     }
 
     T* get(Entity e) {

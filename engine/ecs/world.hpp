@@ -9,6 +9,7 @@
 #include "core/types.hpp"
 #include "ecs/archetype.hpp"
 #include "ecs/chunk_allocator.hpp"
+#include "ecs/command_buffer.hpp"
 #include "ecs/component.hpp"
 #include "ecs/entity.hpp"
 #include "ecs/query.hpp"
@@ -81,9 +82,14 @@ public:
     QueryView<Include...> query(Without<Exclude...> = {});
     QueryCacheStats queryCacheStats() const { return queryStats_; }
 
+    // Deferred structural changes; applied by commands().flush(*this), which is safe to call
+    // only outside iteration. Recording is allowed during iteration.
+    CommandBuffer& commands() { return commands_; }
+
 private:
     template <class... Ts>
     friend class QueryView;
+    friend class CommandBuffer;
 
     // Marks the World as being iterated for its lifetime; restores the depth even when
     // the iteration callback throws.
@@ -101,6 +107,15 @@ private:
     void assertNotIterating() const {
         PO_ASSERT(iterationDepth_ == 0, "structural change during iteration; use commands()");
     }
+
+    // Entry points for CommandBuffer. spawnDeferred skips the iteration guard: the empty
+    // archetype is never visited by queries, so creating there during iteration is safe.
+    Entity spawnDeferred();
+    // Type-erased add: move-constructs component id from *src (which is destroyed) into e,
+    // overwriting an existing value. e must be alive.
+    void addErased(Entity e, ComponentId id, void* src);
+    // Type-erased remove; does nothing if e has no such component. e must be alive.
+    void removeErased(Entity e, ComponentId id);
 
     // Index into queryCache_ of the entry for this shape (created on first use), after
     // testing every archetype created since the entry was last brought up to date.
@@ -143,6 +158,8 @@ private:
     std::vector<detail::QueryCacheEntry> queryCache_;
     QueryCacheStats queryStats_{0, 0};
     u32 iterationDepth_ = 0;
+    // Declared after types_ (it reads component infos when discarding payloads on destruction).
+    CommandBuffer commands_{*this, types_};
 };
 
 } // namespace po::ecs

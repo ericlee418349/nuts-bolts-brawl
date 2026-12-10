@@ -1,0 +1,229 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <string>
+#include <vector>
+
+#include "alloc_counter.hpp"
+#include "assert_capture.hpp"
+#include "ecs/world.hpp"
+#include "lifetime_tracker.hpp"
+#include "test_components.hpp"
+
+using po::u32;
+using po::ecs::Entity;
+using po::ecs::World;
+using po::test::AllocScope;
+using po::test::AssertFailure;
+using po::test::Big;
+using po::test::LifetimeTracker;
+using po::test::Pos;
+using po::test::ScopedThrowingAsserts;
+using po::test::Stunned;
+using po::test::Vel;
+
+namespace {
+
+// Non-trivial component with heap state (string longer than SSO) and lifetime counting.
+struct Named {
+    LifetimeTracker tracker;
+    std::string name;
+};
+
+void registerAll(World& w) {
+    w.registerComponent<Pos>("Pos");
+    w.registerComponent<Vel>("Vel");
+    w.registerComponent<Big>("Big");
+    w.registerComponent<Stunned>("Stunned");
+}
+
+} // namespace
+
+TEST_CASE("CommandBuffer applies ops in recorded order", "[ecs][cmd]") {
+    constexpr u32 kCount = 100;
+    World w;
+    registerAll(w);
+    for (u32 i = 0; i < kCount; ++i) {
+        w.spawnWith(Pos{static_cast<float>(i), 0});
+    }
+
+    w.query<Pos>().each([&](Entity e, Pos& p) { w.commands().add<Vel>(e, Vel{p.x, 1}); });
+    REQUIRE(w.commands().pending() == kCount);
+    REQUIRE(w.query<Vel>().count() == 0);
+
+    w.commands().flush(w);
+    REQUIRE(w.commands().pending() == 0);
+    REQUIRE(w.query<Vel>().count() == kCount);
+    u32 checked = 0;
+    w.query<Pos, Vel>().each([&](Entity, Pos& p, Vel& v) {
+        REQUIRE(v.x == p.x);
+        ++checked;
+    });
+    REQUIRE(checked == kCount);
+
+    // Later ops see the effects of earlier ones: add, remove, then add again.
+    const Entity e = w.spawn();
+    w.commands().add<Vel>(e, Vel{1, 1});
+    w.commands().remove<Vel>(e);
+    w.commands().add<Vel>(e, Vel{2, 2});
+    w.commands().flush(w);
+    REQUIRE(w.get<Vel>(e)->x == 2);
+}
+
+TEST_CASE("CommandBuffer skips ops on entities destroyed earlier in the buffer", "[ecs][cmd]") {
+    World w;
+    registerAll(w);
+    const Entity e = w.spawnWith(Pos{1, 2});
+
+    w.commands().destroy(e);
+    w.commands().add<Vel>(e, Vel{});
+    REQUIRE_NOTHROW(w.commands().flush(w));
+    REQUIRE_FALSE(w.alive(e));
+    REQUIRE(w.commands().skippedOps() == 1);
+
+    // The index is reused with a new generation and must not inherit the skipped Vel.
+    const Entity fresh = w.spawn();
+    REQUIRE(fresh.index() == e.index());
+    REQUIRE(fresh != e);
+    REQUIRE_FALSE(w.has<Vel>(fresh));
+    REQUIRE(w.query<Vel>().count() == 0);
+}
+
+TEST_CASE("CommandBuffer spawn is immediate and safe during iteration", "[ecs][cmd]") {
+    World w;
+    registerAll(w);
+    w.spawnWith(Pos{0, 0});
+    std::vector<Entity> spawned;
+    w.query<Pos>().each([&](Entity, Pos&) {
+        const Entity s = w.commands().spawn();
+        spawned.push_back(s);
+        w.commands().add<Vel>(s, Vel{5, 5});
+    });
+    REQUIRE(spawned.size() == 1);
+    REQUIRE(w.alive(spawned[0]));
+    REQUIRE(w.archetypeOf(spawned[0]) == 0);
+    w.commands().flush(w);
+    REQUIRE(w.get<Vel>(spawned[0])->x == 5);
+}
+
+TEST_CASE("CommandBuffer handles sparse, over-aligned and buffer growth", "[ecs][cmd]") {
+    World w;
+    registerAll(w);
+    std::vector<Entity> es;
+    for (u32 i = 0; i < 200; ++i) {
+        es.push_back(w.spawn());
+    }
+    // Enough payload to force several reallocations of the payload buffer.
+    for (u32 i = 0; i < es.size(); ++i) {
+        w.commands().add<Stunned>(es[i], Stunned{static_cast<float>(i)});
+        Big b{};
+        b.v[0] = static_cast<float>(i);
+        w.commands().add<Big>(es[i], b);
+        w.commands().add<Pos>(es[i], Pos{static_cast<float>(i), 0});
+    }
+    w.commands().flush(w);
+    for (u32 i = 0; i < es.size(); ++i) {
+        REQUIRE(w.get<Stunned>(es[i])->t == static_cast<float>(i));
+        REQUIRE(w.get<Big>(es[i])->v[0] == static_cast<float>(i));
+        REQUIRE(reinterpret_cast<std::uintptr_t>(w.get<Big>(es[i])) % 64 == 0);
+        REQUIRE(w.get<Pos>(es[i])->x == static_cast<float>(i));
+    }
+    for (const Entity e : es) {
+        w.commands().remove<Stunned>(e);
+    }
+    w.commands().flush(w);
+    REQUIRE_FALSE(w.has<Stunned>(es[0]));
+}
+
+TEST_CASE("CommandBuffer flush during iteration asserts", "[ecs][cmd]") {
+    World w;
+    registerAll(w);
+    w.spawnWith(Pos{0, 0});
+    ScopedThrowingAsserts guard;
+    bool threw = false;
+    w.query<Pos>().each([&](Entity, Pos&) {
+        try {
+            w.commands().flush(w);
+        } catch (const AssertFailure&) {
+            threw = true;
+        }
+    });
+    REQUIRE(threw);
+}
+
+TEST_CASE("CommandBuffer destroys non-trivial payloads exactly once", "[ecs][cmd][lifetime]") {
+    LifetimeTracker::reset();
+    {
+        World w;
+        w.registerComponent<Named>("Named");
+        const Entity a = w.spawn();
+        const Entity b = w.spawn();
+
+        SECTION("flushed") {
+            w.commands().add<Named>(a, Named{{}, "a-component-name-longer-than-sso-buffer"});
+            w.commands().add<Named>(b, Named{{}, "b-component-name-longer-than-sso-buffer"});
+            w.commands().flush(w);
+            REQUIRE(w.get<Named>(a)->name == "a-component-name-longer-than-sso-buffer");
+            REQUIRE(w.get<Named>(b)->name == "b-component-name-longer-than-sso-buffer");
+            REQUIRE(LifetimeTracker::alive() == 2); // only the two stored in the World
+        }
+        SECTION("discarded by clear") {
+            w.commands().add<Named>(a, Named{{}, "a-component-name-longer-than-sso-buffer"});
+            REQUIRE(LifetimeTracker::alive() == 1);
+            w.commands().clear();
+            REQUIRE(w.commands().pending() == 0);
+            REQUIRE(LifetimeTracker::alive() == 0);
+            REQUIRE_FALSE(w.has<Named>(a));
+        }
+        SECTION("discarded by destruction without flush") {
+            w.commands().add<Named>(a, Named{{}, "a-component-name-longer-than-sso-buffer"});
+            w.commands().add<Named>(b, Named{{}, "b-component-name-longer-than-sso-buffer"});
+            REQUIRE(LifetimeTracker::alive() == 2);
+        }
+        SECTION("skipped because the entity died") {
+            w.commands().destroy(a);
+            w.commands().add<Named>(a, Named{{}, "a-component-name-longer-than-sso-buffer"});
+            w.commands().flush(w);
+            REQUIRE(LifetimeTracker::alive() == 0);
+            REQUIRE(w.commands().skippedOps() == 1);
+        }
+        SECTION("survives payload growth") {
+            for (u32 i = 0; i < 100; ++i) {
+                w.commands().add<Named>(a, Named{{}, std::to_string(i) + "-component-name-longer-than-sso-buffer"});
+            }
+            REQUIRE(LifetimeTracker::alive() == 100);
+            w.commands().flush(w);
+            REQUIRE(w.get<Named>(a)->name == "99-component-name-longer-than-sso-buffer");
+            REQUIRE(LifetimeTracker::alive() == 1);
+        }
+    }
+    REQUIRE(LifetimeTracker::alive() == 0);
+}
+
+TEST_CASE("Steady-state flush does not allocate", "[ecs][cmd][alloc]") {
+    constexpr u32 kCount = 64;
+    World w;
+    registerAll(w);
+    std::vector<Entity> es;
+    for (u32 i = 0; i < kCount; ++i) {
+        es.push_back(w.spawnWith(Pos{0, 0}));
+    }
+
+    auto round = [&] {
+        for (const Entity e : es) {
+            w.commands().add<Vel>(e, Vel{1, 1});
+            w.commands().add<Stunned>(e, Stunned{1});
+        }
+        w.commands().flush(w);
+        for (const Entity e : es) {
+            w.commands().remove<Vel>(e);
+            w.commands().remove<Stunned>(e);
+        }
+        w.commands().flush(w);
+    };
+
+    round(); // warm-up: creates the archetypes, pools chunks, sizes the buffers
+    AllocScope scope;
+    round();
+    REQUIRE(scope.count() == 0);
+    REQUIRE(w.entityCount() == kCount);
+}

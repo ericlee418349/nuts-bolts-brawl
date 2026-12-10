@@ -23,6 +23,50 @@ Entity World::spawn() {
     return e;
 }
 
+Entity World::spawnDeferred() {
+    const Entity e = allocateEntity();
+    place(e, kEmptyArchetype);
+    return e;
+}
+
+void World::addErased(Entity e, ComponentId id, void* src) {
+    assertNotIterating();
+    PO_ASSERT(alive(e), "World::addErased: entity is not alive");
+    const ComponentInfo& info = types_.info(id);
+    if (info.storage == Storage::Sparse) {
+        PO_ASSERT(sparse_[id] != nullptr, "World: sparse storage missing for component");
+        sparse_[id]->emplaceFrom(e, src);
+        return;
+    }
+    const EntityRecord& rec = records_[e.index()];
+    if (archetypes_[rec.archetype]->columnIndex(id) >= 0) {
+        void* existing = componentAt(rec.archetype, RowSlot{rec.chunk, rec.row}, id);
+        if (!info.trivial) {
+            info.destroy(existing);
+        }
+        info.moveConstruct(existing, src);
+        return;
+    }
+    const u32 dst = neighbour(rec.archetype, id, true);
+    const RowSlot slot = migrate(e, dst);
+    info.moveConstruct(componentAt(dst, slot, id), src);
+}
+
+void World::removeErased(Entity e, ComponentId id) {
+    assertNotIterating();
+    PO_ASSERT(alive(e), "World::removeErased: entity is not alive");
+    if (types_.info(id).storage == Storage::Sparse) {
+        PO_ASSERT(sparse_[id] != nullptr, "World: sparse storage missing for component");
+        sparse_[id]->remove(e);
+        return;
+    }
+    const u32 src = records_[e.index()].archetype;
+    if (archetypes_[src]->columnIndex(id) < 0) {
+        return;
+    }
+    migrate(e, neighbour(src, id, false));
+}
+
 void World::destroy(Entity e) {
     assertNotIterating();
     PO_ASSERT(alive(e), "World::destroy: entity is not alive");

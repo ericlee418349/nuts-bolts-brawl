@@ -3,6 +3,7 @@ add_library(po_engine STATIC
     core/frame_arena.cpp
     ecs/archetype.cpp
     ecs/chunk_allocator.cpp
+    ecs/command_buffer.cpp
     ecs/component.cpp
     ecs/world.cpp)
 target_include_directories(po_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
