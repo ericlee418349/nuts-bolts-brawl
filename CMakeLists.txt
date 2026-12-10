@@ -8,7 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 option(PO_BUILD_TESTS "Build unit tests" ON)
 option(PO_BUILD_BENCH "Build benchmarks" ON)
 option(PO_ENABLE_ASSERTS "Enable PO_ASSERT in all configurations" ON)
-option(PO_ENABLE_ASAN "Enable AddressSanitizer" OFF)
+option(PO_ENABLE_ASAN "Enable AddressSanitizer and UndefinedBehaviorSanitizer (non-MSVC)" OFF)
 option(PO_WARNINGS_AS_ERRORS "Treat warnings as errors" OFF)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
@@ -16,8 +16,9 @@ include(CompilerWarnings)
 include(Dependencies)
 
 if(PO_ENABLE_ASAN AND NOT MSVC)
-    add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
-    add_link_options(-fsanitize=address)
+    # UBSan findings abort the process (no recovery) so they fail the test instead of only logging.
+    add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer)
+    add_link_options(-fsanitize=address,undefined)
 endif()
 
 add_subdirectory(engine)

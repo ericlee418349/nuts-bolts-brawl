@@ -1,0 +1,46 @@
+# Not enforced in CI during M0; run manually, e.g.:
+#   clang-tidy -p build/linux-clang-debug engine/ecs/world.cpp
+Checks: >
+  -*,
+  bugprone-*,
+  performance-*,
+  modernize-use-override,
+  cppcoreguidelines-pro-type-member-init,
+  readability-identifier-naming
+HeaderFilterRegex: '(engine|game)/.*'
+WarningsAsErrors: ''
+CheckOptions:
+  # Files: snake_case (not checkable here). Types: PascalCase. Functions: camelCase.
+  - { key: readability-identifier-naming.NamespaceCase,            value: lower_case }
+  - { key: readability-identifier-naming.ClassCase,                value: CamelCase }
+  - { key: readability-identifier-naming.StructCase,               value: CamelCase }
+  - { key: readability-identifier-naming.EnumCase,                 value: CamelCase }
+  - { key: readability-identifier-naming.EnumConstantCase,         value: CamelCase }
+  - { key: readability-identifier-naming.UnionCase,                value: CamelCase }
+  - { key: readability-identifier-naming.TypeAliasCase,            value: CamelCase }
+  # Fixed-width aliases such as u32 / f64 live in core/types.hpp.
+  - { key: readability-identifier-naming.TypeAliasIgnoredRegexp,   value: '^[uif][0-9]+$' }
+  - { key: readability-identifier-naming.TypedefCase,              value: CamelCase }
+  - { key: readability-identifier-naming.TemplateParameterCase,    value: CamelCase }
+  - { key: readability-identifier-naming.FunctionCase,             value: camelBack }
+  - { key: readability-identifier-naming.MethodCase,               value: camelBack }
+  - { key: readability-identifier-naming.VariableCase,             value: camelBack }
+  - { key: readability-identifier-naming.ParameterCase,            value: camelBack }
+  # Private/protected data members of classes end with an underscore; public struct fields do not.
+  - { key: readability-identifier-naming.PrivateMemberCase,        value: camelBack }
+  - { key: readability-identifier-naming.PrivateMemberSuffix,      value: _ }
+  - { key: readability-identifier-naming.ProtectedMemberCase,      value: camelBack }
+  - { key: readability-identifier-naming.ProtectedMemberSuffix,    value: _ }
+  - { key: readability-identifier-naming.PublicMemberCase,         value: camelBack }
+  # Constants: kPascalCase.
+  - { key: readability-identifier-naming.ConstexprVariableCase,    value: CamelCase }
+  - { key: readability-identifier-naming.ConstexprVariablePrefix,  value: k }
+  - { key: readability-identifier-naming.GlobalConstantCase,       value: CamelCase }
+  - { key: readability-identifier-naming.GlobalConstantPrefix,     value: k }
+  - { key: readability-identifier-naming.ClassConstantCase,        value: CamelCase }
+  - { key: readability-identifier-naming.ClassConstantPrefix,      value: k }
+  - { key: readability-identifier-naming.StaticConstantCase,       value: CamelCase }
+  - { key: readability-identifier-naming.StaticConstantPrefix,     value: k }
+  - { key: readability-identifier-naming.MacroDefinitionCase,      value: UPPER_CASE }
+  # Common idioms in this codebase.
+  - { key: bugprone-easily-swappable-parameters.MinimumLength,     value: 3 }

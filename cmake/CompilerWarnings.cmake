@@ -6,6 +6,9 @@ function(po_set_warnings target)
         endif()
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
+        # Counterpart of MSVC /fp:precise: forbid fused multiply-add contraction so the
+        # determinism hash and the bench checksum stay bit-identical across builds.
+        target_compile_options(${target} PRIVATE -ffp-contract=off)
         if(PO_WARNINGS_AS_ERRORS)
             target_compile_options(${target} PRIVATE -Werror)
         endif()
