@@ -1,0 +1,64 @@
+#pragma once
+
+#include <cstddef>
+#include <memory>
+#include <new>
+#include <utility>
+
+#include "core/assert.hpp"
+#include "core/types.hpp"
+
+namespace po {
+
+// Fixed-capacity object pool with an intrusive free list threaded through unused slots.
+// Objects still alive when the pool is destroyed are not destructed.
+template <class T>
+class PoolAllocator {
+    union Slot {
+        Slot* next;
+        alignas(T) std::byte obj[sizeof(T)];
+    };
+
+public:
+    explicit PoolAllocator(u32 capacity) : slots_(std::make_unique<Slot[]>(capacity)), capacity_(capacity) {
+        for (u32 i = 0; i < capacity; ++i) slots_[i].next = (i + 1 < capacity) ? &slots_[i + 1] : nullptr;
+        freeHead_ = capacity > 0 ? &slots_[0] : nullptr;
+    }
+
+    PoolAllocator(const PoolAllocator&) = delete;
+    PoolAllocator& operator=(const PoolAllocator&) = delete;
+
+    // Returns nullptr when the pool is full.
+    template <class... A>
+    T* create(A&&... args) {
+        if (!freeHead_) return nullptr;
+        Slot* slot = freeHead_;
+        Slot* next = slot->next;  // must be read before construction overwrites the union
+        T* obj = ::new (static_cast<void*>(slot->obj)) T(std::forward<A>(args)...);
+        freeHead_ = next;
+        ++size_;
+        return obj;
+    }
+
+    void destroy(T* p) {
+        PO_ASSERT(p != nullptr, "PoolAllocator::destroy(nullptr)");
+        PO_ASSERT(size_ > 0, "PoolAllocator::destroy on empty pool");
+        p->~T();
+        Slot* slot = reinterpret_cast<Slot*>(p);
+        PO_ASSERT(slot >= slots_.get() && slot < slots_.get() + capacity_, "PoolAllocator::destroy of foreign pointer");
+        slot->next = freeHead_;
+        freeHead_ = slot;
+        --size_;
+    }
+
+    u32 size() const { return size_; }
+    u32 capacity() const { return capacity_; }
+
+private:
+    std::unique_ptr<Slot[]> slots_;
+    u32 capacity_;
+    u32 size_ = 0;
+    Slot* freeHead_ = nullptr;
+};
+
+}  // namespace po

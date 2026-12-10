@@ -1,0 +1,51 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <cstdint>
+
+#include "alloc_counter.hpp"
+#include "assert_capture.hpp"
+#include "core/frame_arena.hpp"
+#include "core/pool_allocator.hpp"
+
+TEST_CASE("FrameArena honours alignment and resets", "[core][arena]") {
+    po::FrameArena a(1024);
+    a.allocate(3, 1);
+    void* p = a.allocate(16, 64);
+    REQUIRE(reinterpret_cast<std::uintptr_t>(p) % 64 == 0);
+    auto used = a.used();
+    a.reset();
+    REQUIRE(a.used() == 0);
+    REQUIRE(a.highWater() >= used);
+}
+
+TEST_CASE("FrameArena overflow asserts", "[core][arena]") {
+    po::test::ScopedThrowingAsserts guard;
+    po::FrameArena a(64);
+    REQUIRE_THROWS(a.allocate(128, 8));
+    REQUIRE(a.used() == 0);
+    REQUIRE_THROWS(a.allocate(SIZE_MAX - 4, 64));
+    REQUIRE(a.used() == 0);
+}
+
+TEST_CASE("FrameArena make and makeArray", "[core][arena]") {
+    po::FrameArena a(256);
+    auto* i = a.make<int>(7);
+    REQUIRE(*i == 7);
+    auto arr = a.makeArray<int>(4);
+    REQUIRE(arr.size() == 4);
+    for (int v : arr) REQUIRE(v == 0);
+    REQUIRE(a.capacity() == 256);
+}
+
+TEST_CASE("PoolAllocator reuses freed slots without heap traffic", "[core][pool]") {
+    po::PoolAllocator<double> pool(2);
+    auto* x = pool.create(1.0);
+    auto* y = pool.create(2.0);
+    REQUIRE(pool.create(3.0) == nullptr);
+    po::test::AllocScope scope;
+    pool.destroy(x);
+    auto* z = pool.create(4.0);
+    REQUIRE(z == x);
+    REQUIRE(*y == 2.0);
+    REQUIRE(scope.count() == 0);
+}
