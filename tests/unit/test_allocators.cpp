@@ -49,3 +49,34 @@ TEST_CASE("PoolAllocator reuses freed slots without heap traffic", "[core][pool]
     REQUIRE(*y == 2.0);
     REQUIRE(scope.count() == 0);
 }
+
+namespace {
+struct Counted {
+    static inline int dtors = 0;
+    double v = 0;
+    ~Counted() { ++dtors; }
+};
+}  // namespace
+
+TEST_CASE("PoolAllocator::destroy validates before destructing", "[core][pool]") {
+    po::test::ScopedThrowingAsserts guard;
+    po::PoolAllocator<Counted> pool(2);
+    Counted* a = pool.create();
+    Counted::dtors = 0;
+
+    Counted foreign;
+    Counted::dtors = 0;
+    REQUIRE_THROWS_AS(pool.destroy(&foreign), po::test::AssertFailure);
+    REQUIRE(Counted::dtors == 0);
+    REQUIRE(pool.size() == 1);
+
+    auto* misaligned = reinterpret_cast<Counted*>(reinterpret_cast<std::byte*>(a) + 1);
+    REQUIRE_THROWS_AS(pool.destroy(misaligned), po::test::AssertFailure);
+    REQUIRE(Counted::dtors == 0);
+    REQUIRE(pool.size() == 1);
+
+    pool.destroy(a);
+    REQUIRE(Counted::dtors == 1);
+    REQUIRE(pool.size() == 0);
+    Counted::dtors = 0;
+}

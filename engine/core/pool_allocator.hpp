@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <new>
 #include <utility>
@@ -43,9 +44,13 @@ public:
     void destroy(T* p) {
         PO_ASSERT(p != nullptr, "PoolAllocator::destroy(nullptr)");
         PO_ASSERT(size_ > 0, "PoolAllocator::destroy on empty pool");
-        p->~T();
+        // All validation happens before any mutation (including the destructor call).
+        const auto addr = reinterpret_cast<std::uintptr_t>(p);
+        const auto base = reinterpret_cast<std::uintptr_t>(slots_.get());
+        const bool inRange = addr >= base && addr - base < static_cast<std::uintptr_t>(capacity_) * sizeof(Slot);
+        PO_ASSERT(inRange && (addr - base) % sizeof(Slot) == 0, "PoolAllocator::destroy of foreign pointer");
         Slot* slot = reinterpret_cast<Slot*>(p);
-        PO_ASSERT(slot >= slots_.get() && slot < slots_.get() + capacity_, "PoolAllocator::destroy of foreign pointer");
+        p->~T();
         slot->next = freeHead_;
         freeHead_ = slot;
         --size_;
