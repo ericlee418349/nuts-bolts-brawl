@@ -34,7 +34,7 @@ public:
     T* create(A&&... args) {
         if (!freeHead_) return nullptr;
         Slot* slot = freeHead_;
-        Slot* next = slot->next;  // must be read before construction overwrites the union
+        Slot* next = slot->next; // must be read before construction overwrites the union
         T* obj = ::new (static_cast<void*>(slot->obj)) T(std::forward<A>(args)...);
         freeHead_ = next;
         ++size_;
@@ -47,7 +47,8 @@ public:
         // All validation happens before any mutation (including the destructor call).
         const auto addr = reinterpret_cast<std::uintptr_t>(p);
         const auto base = reinterpret_cast<std::uintptr_t>(slots_.get());
-        const bool inRange = addr >= base && addr - base < static_cast<std::uintptr_t>(capacity_) * sizeof(Slot);
+        const bool inRange =
+            addr >= base && addr - base < static_cast<std::uintptr_t>(capacity_) * sizeof(Slot);
         PO_ASSERT(inRange && (addr - base) % sizeof(Slot) == 0, "PoolAllocator::destroy of foreign pointer");
         Slot* slot = reinterpret_cast<Slot*>(p);
         p->~T();
@@ -66,4 +67,4 @@ private:
     Slot* freeHead_ = nullptr;
 };
 
-}  // namespace po
+} // namespace po

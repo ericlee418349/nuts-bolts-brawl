@@ -6,7 +6,9 @@
 
 namespace po::ecs {
 
-Entity CommandBuffer::spawn() { return owner_.spawnDeferred(); }
+Entity CommandBuffer::spawn() {
+    return owner_.spawnDeferred();
+}
 
 u32 CommandBuffer::reservePayload(u32 size, u32 align) {
     const std::size_t offset = (payloadSize_ + align - 1) / align * align;

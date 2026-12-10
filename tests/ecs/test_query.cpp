@@ -124,9 +124,9 @@ TEST_CASE("Structural change during iteration asserts", "[ecs][query]") {
         REQUIRE_THROWS_AS(w.query<Pos>().each([&](Entity, Pos&) { w.remove<Pos>(e); }), AssertFailure);
         REQUIRE_THROWS_AS(w.query<Pos>().each([&](Entity, Pos&) { w.spawn(); }), AssertFailure);
         REQUIRE_THROWS_AS(w.query<Pos>().each([&](Entity, Pos&) { w.destroy(e); }), AssertFailure);
-        REQUIRE_THROWS_AS(
-            w.query<Pos>().eachChunk([&](std::span<Entity>, std::span<Pos>) { w.add<Stunned>(e, Stunned{}); }),
-            AssertFailure);
+        REQUIRE_THROWS_AS(w.query<Pos>().eachChunk(
+                              [&](std::span<Entity>, std::span<Pos>) { w.add<Stunned>(e, Stunned{}); }),
+                          AssertFailure);
     }
 
     // The guard unwound with the exception: the World is unchanged and accepts structural changes again.

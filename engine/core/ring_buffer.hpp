@@ -56,4 +56,4 @@ private:
     u32 size_ = 0;
 };
 
-}  // namespace po
+} // namespace po

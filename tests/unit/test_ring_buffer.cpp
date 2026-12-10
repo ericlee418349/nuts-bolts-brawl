@@ -35,7 +35,7 @@ TEST_CASE("RingBuffer push never allocates", "[core][ring][alloc]") {
 }
 
 namespace {
-void* volatile g_sink = nullptr;  // defeats allocation elision
+void* volatile g_sink = nullptr; // defeats allocation elision
 }
 
 TEST_CASE("AllocScope counts new/delete forms", "[core][alloc]") {
@@ -43,7 +43,9 @@ TEST_CASE("AllocScope counts new/delete forms", "[core][alloc]") {
     int* a = new int(1);
     int* b = new int[4];
     int* c = new (std::nothrow) int(2);
-    struct alignas(64) Big { char d[64]; };
+    struct alignas(64) Big {
+        char d[64];
+    };
     Big* d = new Big;
     g_sink = a;
     g_sink = b;

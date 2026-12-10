@@ -39,8 +39,9 @@ public:
             const u64 bits = std::bit_cast<u64>(n);
             bytes(&bits, sizeof bits);
         } else {
-            static_assert(std::has_unique_object_representations_v<T>,
-                          "Fnv1a64::value: type has padding or non-unique representation; hash fields individually");
+            static_assert(
+                std::has_unique_object_representations_v<T>,
+                "Fnv1a64::value: type has padding or non-unique representation; hash fields individually");
             bytes(&v, sizeof(T));
         }
     }

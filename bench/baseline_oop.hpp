@@ -59,9 +59,10 @@ public:
     // Removes (and destroys) the first component of type T, if any.
     template <class T>
     void removeComponent() {
-        const auto it = std::find_if(components_.begin(), components_.end(), [](const std::unique_ptr<Component>& c) {
-            return dynamic_cast<T*>(c.get()) != nullptr;
-        });
+        const auto it =
+            std::find_if(components_.begin(), components_.end(), [](const std::unique_ptr<Component>& c) {
+                return dynamic_cast<T*>(c.get()) != nullptr;
+            });
         if (it != components_.end()) {
             components_.erase(it);
         }

@@ -31,8 +31,8 @@ public:
 private:
     void freeAll() noexcept;
 
-    std::vector<std::byte*> all_;   // every chunk ever allocated (owned)
-    std::vector<std::byte*> free_;  // subset of all_ currently pooled
+    std::vector<std::byte*> all_;  // every chunk ever allocated (owned)
+    std::vector<std::byte*> free_; // subset of all_ currently pooled
 };
 
-}  // namespace po::ecs
+} // namespace po::ecs

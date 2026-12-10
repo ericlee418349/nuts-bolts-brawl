@@ -36,7 +36,9 @@ struct TrackedFlag {
     u32 value = 0;
 };
 
-std::string nameFor(u32 i) { return "entity-with-a-long-name-" + std::to_string(i); }
+std::string nameFor(u32 i) {
+    return "entity-with-a-long-name-" + std::to_string(i);
+}
 
 } // namespace
 
@@ -262,7 +264,7 @@ TEST_CASE("SparseSet stores values densely and swap-and-pops", "[ecs][sparse]") 
     s.emplace(c, Stunned{3});
     REQUIRE(s.size() == 3);
     REQUIRE(s.contains(b));
-    REQUIRE_FALSE(s.contains(Entity::make(3, 2))); // stale generation of a
+    REQUIRE_FALSE(s.contains(Entity::make(3, 2)));                                 // stale generation of a
     REQUIRE_FALSE(s.contains(Entity::make(SparseSet<Stunned>::kPageSize + 1, 1))); // unallocated page
     REQUIRE(s.get(Entity::make(3, 2)) == nullptr);
 

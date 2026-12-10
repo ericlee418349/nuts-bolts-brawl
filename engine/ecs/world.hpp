@@ -164,5 +164,8 @@ private:
 
 } // namespace po::ecs
 
+// The order matters: world.inl must precede query.inl.
+// clang-format off
 #include "ecs/world.inl"
 #include "ecs/query.inl"
+// clang-format on

@@ -56,7 +56,7 @@ struct Counted {
     double v = 0;
     ~Counted() { ++dtors; }
 };
-}  // namespace
+} // namespace
 
 TEST_CASE("PoolAllocator::destroy validates before destructing", "[core][pool]") {
     po::test::ScopedThrowingAsserts guard;

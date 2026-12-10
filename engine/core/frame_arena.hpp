@@ -22,7 +22,8 @@ public:
 
     template <class T, class... A>
     T* make(A&&... args) {
-        static_assert(std::is_trivially_destructible_v<T>, "FrameArena only holds trivially destructible types");
+        static_assert(std::is_trivially_destructible_v<T>,
+                      "FrameArena only holds trivially destructible types");
         void* p = allocate(sizeof(T), alignof(T));
         return p ? ::new (p) T(std::forward<A>(args)...) : nullptr;
     }
@@ -30,7 +31,8 @@ public:
     // Elements are value-initialized.
     template <class T>
     std::span<T> makeArray(std::size_t n) {
-        static_assert(std::is_trivially_destructible_v<T>, "FrameArena only holds trivially destructible types");
+        static_assert(std::is_trivially_destructible_v<T>,
+                      "FrameArena only holds trivially destructible types");
         if (n > capacity_ / sizeof(T)) {
             PO_ASSERT(false, "FrameArena array size overflow");
             return {};
@@ -55,4 +57,4 @@ private:
     std::size_t highWater_ = 0;
 };
 
-}  // namespace po
+} // namespace po

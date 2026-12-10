@@ -143,7 +143,9 @@ inline void integrate(Pos& p, const Vel& v, f32 dt) {
     p.x += v.x * dt;
     p.y += v.y * dt;
 }
-inline void integrate(Rot& r, const AngVel& w, f32 dt) { r.angle += w.omega * dt; }
+inline void integrate(Rot& r, const AngVel& w, f32 dt) {
+    r.angle += w.omega * dt;
+}
 
 // ---- Implementation adapters (identical interface, so scenarios are written once) ---------
 
@@ -182,17 +184,18 @@ public:
     }
 
     void iterate2(f32 dt) {
-        world_.query<Pos, Vel>().eachChunk([dt](std::span<po::ecs::Entity>, std::span<Pos> p, std::span<Vel> v) {
-            const std::size_t n = p.size();
-            for (std::size_t i = 0; i < n; ++i) {
-                integrate(p[i], v[i], dt);
-            }
-        });
+        world_.query<Pos, Vel>().eachChunk(
+            [dt](std::span<po::ecs::Entity>, std::span<Pos> p, std::span<Vel> v) {
+                const std::size_t n = p.size();
+                for (std::size_t i = 0; i < n; ++i) {
+                    integrate(p[i], v[i], dt);
+                }
+            });
     }
     void iterate4(f32 dt) {
         world_.query<Pos, Vel, Rot, AngVel>().eachChunk([dt](std::span<po::ecs::Entity>, std::span<Pos> p,
-                                                              std::span<Vel> v, std::span<Rot> r,
-                                                              std::span<AngVel> w) {
+                                                             std::span<Vel> v, std::span<Rot> r,
+                                                             std::span<AngVel> w) {
             const std::size_t n = p.size();
             for (std::size_t i = 0; i < n; ++i) {
                 integrate(p[i], v[i], dt);
@@ -420,11 +423,16 @@ enum class Scenario { Iterate2, Iterate4, ToggleTable, ToggleSparse, Churn };
 
 const char* scenarioName(Scenario s) {
     switch (s) {
-    case Scenario::Iterate2: return "iterate2";
-    case Scenario::Iterate4: return "iterate4";
-    case Scenario::ToggleTable: return "toggle (Table)";
-    case Scenario::ToggleSparse: return "toggle (Sparse)";
-    case Scenario::Churn: return "churn";
+    case Scenario::Iterate2:
+        return "iterate2";
+    case Scenario::Iterate4:
+        return "iterate4";
+    case Scenario::ToggleTable:
+        return "toggle (Table)";
+    case Scenario::ToggleSparse:
+        return "toggle (Sparse)";
+    case Scenario::Churn:
+        return "churn";
     }
     return "?";
 }
@@ -479,8 +487,12 @@ Checksum runChecksum(Scenario s, const std::vector<InitData>& init, const std::v
         c.alive = impl.aliveCount();
         break;
     }
-    case Scenario::ToggleTable: c = toggleChecksum<Impl, StunnedTable>(init, sel); break;
-    case Scenario::ToggleSparse: c = toggleChecksum<Impl, StunnedSparse>(init, sel); break;
+    case Scenario::ToggleTable:
+        c = toggleChecksum<Impl, StunnedTable>(init, sel);
+        break;
+    case Scenario::ToggleSparse:
+        c = toggleChecksum<Impl, StunnedSparse>(init, sel);
+        break;
     case Scenario::Churn: {
         Impl impl;
         // Twice, so the second round exercises index/slot reuse.
@@ -511,13 +523,14 @@ bool sameChecksum(const Checksum& a, const Checksum& b) {
 }
 
 void printChecksum(const char* impl, const Checksum& c) {
-    std::fprintf(stderr,
-                 "  %-16s pos=%.6f/%016llx/%u rot=%.6f/%016llx/%u stunnedPos=%.6f/%016llx/%u (sum/hash/count) "
-                 "stunned=%u stunnedAfterRemove=%u alive=%u\n",
-                 impl, c.pos.sum, static_cast<unsigned long long>(c.pos.hash), c.pos.count, c.rot.sum,
-                 static_cast<unsigned long long>(c.rot.hash), c.rot.count, c.stunnedPos.sum,
-                 static_cast<unsigned long long>(c.stunnedPos.hash), c.stunnedPos.count, c.stunned,
-                 c.stunnedAfterRemove, c.alive);
+    std::fprintf(
+        stderr,
+        "  %-16s pos=%.6f/%016llx/%u rot=%.6f/%016llx/%u stunnedPos=%.6f/%016llx/%u (sum/hash/count) "
+        "stunned=%u stunnedAfterRemove=%u alive=%u\n",
+        impl, c.pos.sum, static_cast<unsigned long long>(c.pos.hash), c.pos.count, c.rot.sum,
+        static_cast<unsigned long long>(c.rot.hash), c.rot.count, c.stunnedPos.sum,
+        static_cast<unsigned long long>(c.stunnedPos.hash), c.stunnedPos.count, c.stunned,
+        c.stunnedAfterRemove, c.alive);
 }
 
 // Returns false (after printing a diagnostic) if the implementations disagree.
@@ -528,13 +541,13 @@ bool checkScenario(Scenario s, u32 n, const std::vector<InitData>& init, const s
     const bool sparseOk = sameChecksum(ecs, sparse);
     const bool oopOk = sameChecksum(ecs, oop);
     if (sparseOk && oopOk) {
-        std::printf("checksum ok: %-16s n=%-6u pos=%.3f hash=%016llx count=%u\n", scenarioName(s), n, ecs.pos.sum,
-                    static_cast<unsigned long long>(ecs.pos.hash), ecs.pos.count);
+        std::printf("checksum ok: %-16s n=%-6u pos=%.3f hash=%016llx count=%u\n", scenarioName(s), n,
+                    ecs.pos.sum, static_cast<unsigned long long>(ecs.pos.hash), ecs.pos.count);
         return true;
     }
-    std::fprintf(stderr, "CHECKSUM MISMATCH in scenario '%s' (n=%u): %s%s disagree with %s\n", scenarioName(s), n,
-                 sparseOk ? "" : SparseImpl::kName, oopOk ? "" : (sparseOk ? OopImpl::kName : " and baseline_oop"),
-                 EcsImpl::kName);
+    std::fprintf(stderr, "CHECKSUM MISMATCH in scenario '%s' (n=%u): %s%s disagree with %s\n",
+                 scenarioName(s), n, sparseOk ? "" : SparseImpl::kName,
+                 oopOk ? "" : (sparseOk ? OopImpl::kName : " and baseline_oop"), EcsImpl::kName);
     printChecksum(EcsImpl::kName, ecs);
     printChecksum(SparseImpl::kName, sparse);
     printChecksum(OopImpl::kName, oop);
@@ -658,8 +671,8 @@ int main() {
     std::printf("| scenario | n | po::ecs | baseline_sparse | baseline_oop | oop / ecs |\n");
     std::printf("|---|---:|---:|---:|---:|---:|\n");
     for (const Row& r : rows) {
-        std::printf("| %s | %u | %.2f | %.2f | %.2f | %.2fx |\n", scenarioName(r.scenario), r.n, r.ecs, r.sparse, r.oop,
-                    r.oop / r.ecs);
+        std::printf("| %s | %u | %.2f | %.2f | %.2f | %.2fx |\n", scenarioName(r.scenario), r.n, r.ecs,
+                    r.sparse, r.oop, r.oop / r.ecs);
     }
     return 0;
 }

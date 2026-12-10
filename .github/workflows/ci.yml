@@ -2,7 +2,12 @@ name: CI
 
 on:
   push:
+    branches: [main, cpp-remake]
   pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   windows:
@@ -23,7 +28,7 @@ jobs:
       - name: Install toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-18 ninja-build
+          sudo apt-get install -y clang-18 libclang-rt-18-dev ninja-build
       - name: Configure
         # SDL_UNIX_CONSOLE_BUILD avoids needing X11/Wayland dev packages on a headless runner.
         run: >
@@ -43,7 +48,7 @@ jobs:
       - name: Install toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-18 ninja-build
+          sudo apt-get install -y clang-18 libclang-rt-18-dev ninja-build
       - name: Configure
         # The preset enables PO_ENABLE_ASAN, which adds -fsanitize=address,undefined
         # and -fno-omit-frame-pointer.

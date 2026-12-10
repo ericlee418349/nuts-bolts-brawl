@@ -8,7 +8,9 @@
 
 namespace po::ecs {
 
-ChunkAllocator::~ChunkAllocator() { freeAll(); }
+ChunkAllocator::~ChunkAllocator() {
+    freeAll();
+}
 
 ChunkAllocator::ChunkAllocator(ChunkAllocator&& other) noexcept
     : all_(std::move(other.all_)), free_(std::move(other.free_)) {
@@ -68,4 +70,4 @@ void ChunkAllocator::release(std::byte* chunk) {
     free_.push_back(chunk);
 }
 
-}  // namespace po::ecs
+} // namespace po::ecs

@@ -58,17 +58,21 @@ void* alignedAllocOrThrow(std::size_t size, std::align_val_t al) {
     }
 }
 
-}  // namespace
+} // namespace
 
 namespace po::test {
 u64 allocationCount() {
     return g_allocCount;
 }
-}  // namespace po::test
+} // namespace po::test
 
 // ---- Global replacements (only new counts) ----
-void* operator new(std::size_t n) { return allocOrThrow(n); }
-void* operator new[](std::size_t n) { return allocOrThrow(n); }
+void* operator new(std::size_t n) {
+    return allocOrThrow(n);
+}
+void* operator new[](std::size_t n) {
+    return allocOrThrow(n);
+}
 void* operator new(std::size_t n, const std::nothrow_t&) noexcept {
     ++g_allocCount;
     return rawAlloc(n);
@@ -77,8 +81,12 @@ void* operator new[](std::size_t n, const std::nothrow_t&) noexcept {
     ++g_allocCount;
     return rawAlloc(n);
 }
-void* operator new(std::size_t n, std::align_val_t a) { return alignedAllocOrThrow(n, a); }
-void* operator new[](std::size_t n, std::align_val_t a) { return alignedAllocOrThrow(n, a); }
+void* operator new(std::size_t n, std::align_val_t a) {
+    return alignedAllocOrThrow(n, a);
+}
+void* operator new[](std::size_t n, std::align_val_t a) {
+    return alignedAllocOrThrow(n, a);
+}
 void* operator new(std::size_t n, std::align_val_t a, const std::nothrow_t&) noexcept {
     ++g_allocCount;
     return rawAlignedAlloc(n, static_cast<std::size_t>(a));
@@ -88,15 +96,39 @@ void* operator new[](std::size_t n, std::align_val_t a, const std::nothrow_t&) n
     return rawAlignedAlloc(n, static_cast<std::size_t>(a));
 }
 
-void operator delete(void* p) noexcept { rawFree(p); }
-void operator delete[](void* p) noexcept { rawFree(p); }
-void operator delete(void* p, std::size_t) noexcept { rawFree(p); }
-void operator delete[](void* p, std::size_t) noexcept { rawFree(p); }
-void operator delete(void* p, const std::nothrow_t&) noexcept { rawFree(p); }
-void operator delete[](void* p, const std::nothrow_t&) noexcept { rawFree(p); }
-void operator delete(void* p, std::align_val_t) noexcept { rawAlignedFree(p); }
-void operator delete[](void* p, std::align_val_t) noexcept { rawAlignedFree(p); }
-void operator delete(void* p, std::size_t, std::align_val_t) noexcept { rawAlignedFree(p); }
-void operator delete[](void* p, std::size_t, std::align_val_t) noexcept { rawAlignedFree(p); }
-void operator delete(void* p, std::align_val_t, const std::nothrow_t&) noexcept { rawAlignedFree(p); }
-void operator delete[](void* p, std::align_val_t, const std::nothrow_t&) noexcept { rawAlignedFree(p); }
+void operator delete(void* p) noexcept {
+    rawFree(p);
+}
+void operator delete[](void* p) noexcept {
+    rawFree(p);
+}
+void operator delete(void* p, std::size_t) noexcept {
+    rawFree(p);
+}
+void operator delete[](void* p, std::size_t) noexcept {
+    rawFree(p);
+}
+void operator delete(void* p, const std::nothrow_t&) noexcept {
+    rawFree(p);
+}
+void operator delete[](void* p, const std::nothrow_t&) noexcept {
+    rawFree(p);
+}
+void operator delete(void* p, std::align_val_t) noexcept {
+    rawAlignedFree(p);
+}
+void operator delete[](void* p, std::align_val_t) noexcept {
+    rawAlignedFree(p);
+}
+void operator delete(void* p, std::size_t, std::align_val_t) noexcept {
+    rawAlignedFree(p);
+}
+void operator delete[](void* p, std::size_t, std::align_val_t) noexcept {
+    rawAlignedFree(p);
+}
+void operator delete(void* p, std::align_val_t, const std::nothrow_t&) noexcept {
+    rawAlignedFree(p);
+}
+void operator delete[](void* p, std::align_val_t, const std::nothrow_t&) noexcept {
+    rawAlignedFree(p);
+}

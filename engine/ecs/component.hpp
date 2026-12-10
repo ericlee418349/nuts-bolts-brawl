@@ -80,18 +80,16 @@ class ComponentTypes {
 public:
     template <class T>
     ComponentId registerType(const char* name) {
-        static_assert(std::is_nothrow_move_constructible_v<T>, "components must be nothrow move constructible");
+        static_assert(std::is_nothrow_move_constructible_v<T>,
+                      "components must be nothrow move constructible");
         const void* key = &detail::TypeKey<T>::value;
         PO_ASSERT(find(key) == kInvalidComponent, "component type registered twice");
         PO_ASSERT(infos_.size() < kMaxComponents, "too many component types");
         const ComponentId id = static_cast<ComponentId>(infos_.size());
-        infos_.push_back(ComponentInfo{name,
-                                       static_cast<u32>(sizeof(T)),
-                                       static_cast<u32>(alignof(T)),
+        infos_.push_back(ComponentInfo{name, static_cast<u32>(sizeof(T)), static_cast<u32>(alignof(T)),
                                        kStorageOf<T>,
                                        std::is_trivially_copyable_v<T> && std::is_trivially_destructible_v<T>,
-                                       &detail::moveConstructImpl<T>,
-                                       &detail::destroyImpl<T>});
+                                       &detail::moveConstructImpl<T>, &detail::destroyImpl<T>});
         keys_.push_back(key);
         return id;
     }

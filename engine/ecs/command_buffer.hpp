@@ -35,7 +35,10 @@ public:
 
     // owner and types must outlive the buffer (World declares its registry first).
     CommandBuffer(World& owner, const ComponentTypes& types) : owner_(owner), types_(types) {}
-    ~CommandBuffer() { clear(); release(); }
+    ~CommandBuffer() {
+        clear();
+        release();
+    }
 
     CommandBuffer(const CommandBuffer&) = delete;
     CommandBuffer& operator=(const CommandBuffer&) = delete;
@@ -48,8 +51,10 @@ public:
     // Records adding T (overwriting an existing T) to e.
     template <class T>
     void add(Entity e, T value) {
-        static_assert(std::is_nothrow_move_constructible_v<T>, "components must be nothrow move constructible");
-        static_assert(alignof(T) <= kMaxPayloadAlign, "component alignment exceeds CommandBuffer payload alignment");
+        static_assert(std::is_nothrow_move_constructible_v<T>,
+                      "components must be nothrow move constructible");
+        static_assert(alignof(T) <= kMaxPayloadAlign,
+                      "component alignment exceeds CommandBuffer payload alignment");
         const ComponentId id = types_.id<T>();
         // Allocate everything that can throw before constructing the payload, so a failure
         // leaves neither a leaked value nor an advanced payload cursor.

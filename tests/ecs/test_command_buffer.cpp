@@ -207,7 +207,8 @@ TEST_CASE("CommandBuffer destroys non-trivial payloads exactly once", "[ecs][cmd
         }
         SECTION("survives payload growth") {
             for (u32 i = 0; i < 100; ++i) {
-                w.commands().add<Named>(a, Named{{}, std::to_string(i) + "-component-name-longer-than-sso-buffer"});
+                w.commands().add<Named>(
+                    a, Named{{}, std::to_string(i) + "-component-name-longer-than-sso-buffer"});
             }
             REQUIRE(LifetimeTracker::alive() == 100);
             w.commands().flush(w);

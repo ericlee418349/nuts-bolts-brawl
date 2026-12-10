@@ -121,9 +121,7 @@ int runWindowed() {
         titleTimer += frameNs;
         if (titleTimer >= kSecondNs) {
             titleTimer -= kSecondNs;
-            const std::string title =
-                std::string(kTitle) + " - tick " +
-                std::to_string(clock.tickCount());
+            const std::string title = std::string(kTitle) + " - tick " + std::to_string(clock.tickCount());
             SDL_SetWindowTitle(window->sdl(), title.c_str());
         }
 

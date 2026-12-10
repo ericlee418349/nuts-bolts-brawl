@@ -21,17 +21,25 @@ namespace {
 
 std::vector<int> trace;
 
-void sysInput(World&, const TickContext&) { trace.push_back(1); }
-void sysPreSim(World&, const TickContext&) { trace.push_back(2); }
+void sysInput(World&, const TickContext&) {
+    trace.push_back(1);
+}
+void sysPreSim(World&, const TickContext&) {
+    trace.push_back(2);
+}
 void sysRules(World& w, const TickContext&) {
     trace.push_back(3);
     // Recorded during the tick; must be applied by the final flush.
     const po::ecs::Entity e = w.commands().spawn();
     w.commands().add(e, Pos{4.0f, 5.0f});
 }
-void sysRules2(World&, const TickContext&) { trace.push_back(4); }
+void sysRules2(World&, const TickContext&) {
+    trace.push_back(4);
+}
 void sysNoop(World&, const TickContext&) {}
-void sysCtx(World&, const TickContext& ctx) { trace.push_back(static_cast<int>(ctx.tick)); }
+void sysCtx(World&, const TickContext& ctx) {
+    trace.push_back(static_cast<int>(ctx.tick));
+}
 
 } // namespace
 

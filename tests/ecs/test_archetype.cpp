@@ -38,7 +38,9 @@ struct Huge {
     std::byte bytes[ChunkAllocator::kChunkSize];
 };
 
-Entity entityFor(u32 i) { return Entity::make(i, 1); }
+Entity entityFor(u32 i) {
+    return Entity::make(i, 1);
+}
 
 // Allocates a row and placement-constructs a Pos{i, -i} into it.
 RowSlot addPosRow(Archetype& a, ComponentId posId, u32 i) {

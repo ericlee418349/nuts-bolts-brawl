@@ -112,7 +112,8 @@ u32 World::findOrCreateArchetype(const std::vector<ComponentId>& sortedIds) {
         return it->second;
     }
     const u32 id = static_cast<u32>(archetypes_.size());
-    archetypes_.push_back(std::make_unique<Archetype>(id, std::span<const ComponentId>(sortedIds), types_, chunks_));
+    archetypes_.push_back(
+        std::make_unique<Archetype>(id, std::span<const ComponentId>(sortedIds), types_, chunks_));
     archetypeIndex_.emplace(sortedIds, id);
     return id;
 }

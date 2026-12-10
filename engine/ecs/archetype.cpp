@@ -7,7 +7,9 @@ namespace po::ecs {
 
 namespace {
 
-std::size_t alignUp(std::size_t v, std::size_t align) { return (v + align - 1) & ~(align - 1); }
+std::size_t alignUp(std::size_t v, std::size_t align) {
+    return (v + align - 1) & ~(align - 1);
+}
 
 } // namespace
 

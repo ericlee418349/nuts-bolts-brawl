@@ -1,6 +1,6 @@
-#include <catch2/catch_test_macros.hpp>
 #include "assert_capture.hpp"
 #include "core/assert.hpp"
+#include <catch2/catch_test_macros.hpp>
 
 TEST_CASE("PO_ASSERT calls installed handler on failure", "[core][assert]") {
     po::test::ScopedThrowingAsserts guard;
