@@ -17,11 +17,11 @@ namespace detail {
 // Per-chunk access to one included component: a column base pointer for Table
 // components, the component's SparseSet for Sparse ones.
 template <class T>
-using QueryColumn = std::conditional_t<kStorageOf<T> == Storage::Table, T*, SparseSet<T>*>;
+using QueryColumn = std::conditional_t<kComponentStorage<T> == Storage::Table, T*, SparseSet<T>*>;
 
 template <class T>
 bool queryHas(QueryColumn<T> column, Entity e) {
-    if constexpr (kStorageOf<T> == Storage::Table) {
+    if constexpr (kComponentStorage<T> == Storage::Table) {
         (void)column;
         (void)e;
         return true;
@@ -32,7 +32,7 @@ bool queryHas(QueryColumn<T> column, Entity e) {
 
 template <class T>
 T& queryAt(QueryColumn<T> column, Entity e, u32 row) {
-    if constexpr (kStorageOf<T> == Storage::Table) {
+    if constexpr (kComponentStorage<T> == Storage::Table) {
         (void)e;
         return column[row];
     } else {
@@ -50,7 +50,7 @@ QueryView<Include...> World::query(Without<Exclude...>) {
     ComponentMask excludeSparse;
     (
         [&] {
-            if constexpr (kStorageOf<Exclude> == Storage::Table) {
+            if constexpr (kComponentStorage<Exclude> == Storage::Table) {
                 excludeTable.set(types_.id<Exclude>());
             } else {
                 excludeSparse.set(types_.id<Exclude>());
@@ -65,7 +65,7 @@ QueryView<Ts...>::QueryView(World& world, ComponentMask excludeTable, ComponentM
     : world_(&world), ids_{world.types().template id<Ts>()...}, excludeTable_(excludeTable),
       excludeSparse_(excludeSparse) {
     std::size_t k = 0;
-    ((kStorageOf<Ts> == Storage::Table ? includeTable_.set(ids_[k++]) : void(++k)), ...);
+    ((kComponentStorage<Ts> == Storage::Table ? includeTable_.set(ids_[k++]) : void(++k)), ...);
 }
 
 template <class... Ts>
@@ -82,7 +82,7 @@ void QueryView<Ts...>::each(Fn&& fn) {
 template <class... Ts>
 template <class Fn>
 void QueryView<Ts...>::eachChunk(Fn&& fn) {
-    static_assert(((kStorageOf<Ts> == Storage::Table) && ...),
+    static_assert(((kComponentStorage<Ts> == Storage::Table) && ...),
                   "eachChunk: only Table components can be viewed as contiguous spans");
     PO_ASSERT(excludeSparse_.bits == 0, "eachChunk: Sparse exclusions are filtered per entity; use each");
     World::IterationGuard guard(*world_);
@@ -99,7 +99,7 @@ void QueryView<Ts...>::eachChunk(Fn&& fn) {
                 continue;
             }
             [&]<std::size_t... I>(std::index_sequence<I...>) {
-                fn(std::span<Entity>(arch.entities(c), rows), arch.template span<Ts>(c, ids_[I])...);
+                fn(std::span<const Entity>(arch.entities(c), rows), arch.template span<Ts>(c, ids_[I])...);
             }(std::index_sequence_for<Ts...>{});
         }
     }
@@ -148,7 +148,7 @@ void QueryView<Ts...>::eachInArchetypes(Fn& fn) {
         for (u32 c = 0; c < chunks; ++c) {
             [&]<std::size_t... I>(std::index_sequence<I...>) {
                 const std::tuple<detail::QueryColumn<Ts>...> columns{[&]() -> detail::QueryColumn<Ts> {
-                    if constexpr (kStorageOf<Ts> == Storage::Table) {
+                    if constexpr (kComponentStorage<Ts> == Storage::Table) {
                         return static_cast<Ts*>(arch.column(c, ids_[I]));
                     } else {
                         return &world_->template sparseOf<Ts>(ids_[I]);
@@ -187,13 +187,14 @@ void QueryView<Ts...>::eachInSmallestSparse(Fn& fn) {
         }
         auto walk = [&](auto* driver) {
             // Stable for the whole walk: sparse storages cannot change while iterating.
-            const std::span<Entity> entities = driver->entities();
+            const std::span<const Entity> entities = driver->entities();
             for (const Entity e : entities) {
                 if (!(std::get<I>(sets)->contains(e) && ...)) {
                     continue;
                 }
                 if (excludeTable_.bits != 0 &&
-                    world_->archetypes_[world_->records_[e.index()].archetype]->mask().intersects(excludeTable_)) {
+                    world_->archetypes_[world_->records_[e.index()].archetype]->mask().intersects(
+                        excludeTable_)) {
                     continue;
                 }
                 if (excludeSparse_.bits != 0 && !passesSparseExclusions(e)) {

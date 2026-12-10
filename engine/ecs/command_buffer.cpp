@@ -60,6 +60,7 @@ void CommandBuffer::clear() {
 }
 
 void CommandBuffer::flush(World& w) {
+    PO_ASSERT(&w == &owner_, "CommandBuffer::flush: buffer belongs to another World");
     w.assertNotIterating();
     std::size_t i = 0;
     try {

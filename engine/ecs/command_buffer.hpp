@@ -43,9 +43,11 @@ public:
     CommandBuffer(const CommandBuffer&) = delete;
     CommandBuffer& operator=(const CommandBuffer&) = delete;
 
-    // Creates the entity immediately, in the empty archetype (id 0). Safe during iteration
-    // because queries never visit the empty archetype. Components are added with add() and applied
-    // at flush().
+    // Creates the entity immediately (NOT deferred), in the empty archetype (id 0). Safe during
+    // iteration because queries never visit the empty archetype. Components are added with add()
+    // and applied at flush(). Because the entity already exists, clear() or a flush that throws
+    // before reaching its add ops leaves it alive and component-less; record a destroy() or
+    // destroy it directly if that matters.
     Entity spawn();
 
     // Records adding T (overwriting an existing T) to e.
@@ -73,7 +75,8 @@ public:
     // Records destroying e.
     void destroy(Entity e) { ops_.push_back(Op{Kind::Destroy, e, kInvalidComponent, 0}); }
 
-    // Applies all recorded ops in order, then clears. Must not be called during iteration.
+    // Applies all recorded ops in order, then clears. w must be the owning World, and flush
+    // must not be called during iteration.
     void flush(World& w);
 
     // Drops all recorded ops, destroying unapplied payloads. Keeps capacity.

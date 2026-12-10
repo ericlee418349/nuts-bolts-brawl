@@ -1,13 +1,15 @@
 #include "ecs/world.hpp"
 
-#include <algorithm>
+#include <bit>
 #include <cstring>
 #include <span>
+
+#include "core/fixed_vector.hpp"
 
 namespace po::ecs {
 
 World::World() {
-    [[maybe_unused]] const u32 empty = findOrCreateArchetype({});
+    [[maybe_unused]] const u32 empty = findOrCreateArchetype(ComponentMask{});
     PO_ASSERT(empty == kEmptyArchetype, "World: the empty archetype must have id 0");
 }
 
@@ -85,9 +87,7 @@ void World::destroy(Entity e) {
             storage->remove(e);
         }
     }
-    rec.generation = nextGeneration(rec.generation);
-    rec.archetype = kNoArchetype;
-    freeIndices_.push_back(e.index());
+    freeIndex(e.index());
     --aliveCount_;
 }
 
@@ -106,15 +106,26 @@ u32 World::archetypeOf(Entity e) const {
     return alive(e) ? records_[e.index()].archetype : kNoArchetype;
 }
 
-u32 World::findOrCreateArchetype(const std::vector<ComponentId>& sortedIds) {
-    const auto it = archetypeIndex_.find(sortedIds);
+u32 World::findOrCreateArchetype(ComponentMask tableMask) {
+    const auto it = archetypeIndex_.find(tableMask.bits);
     if (it != archetypeIndex_.end()) {
         return it->second;
     }
+    // Set bits in ascending order give the strictly ascending id list Archetype expects.
+    FixedVector<ComponentId, kMaxComponents> ids;
+    for (u64 bits = tableMask.bits; bits != 0; bits &= bits - 1) {
+        ids.push_back(static_cast<ComponentId>(std::countr_zero(bits)));
+    }
     const u32 id = static_cast<u32>(archetypes_.size());
-    archetypes_.push_back(
-        std::make_unique<Archetype>(id, std::span<const ComponentId>(sortedIds), types_, chunks_));
-    archetypeIndex_.emplace(sortedIds, id);
+    // Allocate everything first so the final push_back cannot throw and leave the index and
+    // the archetype list out of sync.
+    if (archetypes_.size() == archetypes_.capacity()) {
+        archetypes_.reserve(archetypes_.empty() ? 8 : archetypes_.size() * 2);
+    }
+    auto created = std::make_unique<Archetype>(id, std::span<const ComponentId>(ids.begin(), ids.end()),
+                                               types_, chunks_);
+    archetypeIndex_.emplace(tableMask.bits, id);
+    archetypes_.push_back(std::move(created));
     return id;
 }
 
@@ -125,15 +136,14 @@ u32 World::neighbour(u32 src, ComponentId id, bool add) {
         return cached;
     }
 
-    const std::span<const ComponentId> current = from.componentIds();
-    std::vector<ComponentId> ids(current.begin(), current.end());
+    ComponentMask mask = from.mask();
     if (add) {
-        ids.insert(std::lower_bound(ids.begin(), ids.end(), id), id);
+        mask.set(id);
     } else {
-        ids.erase(std::find(ids.begin(), ids.end(), id));
+        mask.reset(id);
     }
     // Archetypes are owned through unique_ptr, so `from` stays valid if this creates one.
-    const u32 dst = findOrCreateArchetype(ids);
+    const u32 dst = findOrCreateArchetype(mask);
 
     // Cache both directions: the reverse edge of "src + id -> dst" is "dst - id -> src".
     if (add) {
@@ -207,15 +217,31 @@ RowSlot World::migrate(Entity e, u32 dst) {
 
 Entity World::allocateEntity() {
     u32 index;
-    if (!freeIndices_.empty()) {
-        index = freeIndices_.front();
-        freeIndices_.pop_front();
+    if (freeHead_ != kNoFreeIndex) {
+        index = freeHead_;
+        freeHead_ = records_[index].chunk;
+        if (freeHead_ == kNoFreeIndex) {
+            freeTail_ = kNoFreeIndex;
+        }
     } else {
         index = static_cast<u32>(records_.size());
         PO_ASSERT(index <= Entity::kMaxIndex, "World: entity index space exhausted");
-        records_.push_back(EntityRecord{kNoArchetype, 0, 0, 1});
+        records_.push_back(EntityRecord{kNoArchetype, kNoFreeIndex, 0, 1});
     }
     return Entity::make(index, records_[index].generation);
+}
+
+void World::freeIndex(u32 index) {
+    EntityRecord& rec = records_[index];
+    rec.generation = nextGeneration(rec.generation);
+    rec.archetype = kNoArchetype;
+    rec.chunk = kNoFreeIndex;
+    if (freeTail_ == kNoFreeIndex) {
+        freeHead_ = index;
+    } else {
+        records_[freeTail_].chunk = index;
+    }
+    freeTail_ = index;
 }
 
 RowSlot World::place(Entity e, u32 arch) {

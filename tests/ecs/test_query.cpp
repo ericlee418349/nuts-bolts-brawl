@@ -91,7 +91,7 @@ TEST_CASE("eachChunk yields contiguous spans", "[ecs][query]") {
 
     u32 chunks = 0;
     u32 total = 0;
-    w.query<Pos, Vel>().eachChunk([&](std::span<Entity> ents, std::span<Pos> pos, std::span<Vel> vel) {
+    w.query<Pos, Vel>().eachChunk([&](std::span<const Entity> ents, std::span<Pos> pos, std::span<Vel> vel) {
         REQUIRE(ents.size() == pos.size());
         REQUIRE(pos.size() == vel.size());
         for (std::size_t i = 0; i < pos.size(); ++i) {
@@ -125,7 +125,7 @@ TEST_CASE("Structural change during iteration asserts", "[ecs][query]") {
         REQUIRE_THROWS_AS(w.query<Pos>().each([&](Entity, Pos&) { w.spawn(); }), AssertFailure);
         REQUIRE_THROWS_AS(w.query<Pos>().each([&](Entity, Pos&) { w.destroy(e); }), AssertFailure);
         REQUIRE_THROWS_AS(w.query<Pos>().eachChunk(
-                              [&](std::span<Entity>, std::span<Pos>) { w.add<Stunned>(e, Stunned{}); }),
+                              [&](std::span<const Entity>, std::span<Pos>) { w.add<Stunned>(e, Stunned{}); }),
                           AssertFailure);
     }
 

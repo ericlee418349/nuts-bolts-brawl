@@ -49,7 +49,8 @@ public:
     // fn(Entity, Ts&...)
     template <class Fn>
     void each(Fn&& fn);
-    // fn(std::span<Entity>, std::span<Ts>...), once per non-empty chunk. Table components only.
+    // fn(std::span<const Entity>, std::span<Ts>...), once per non-empty chunk. Table components
+    // only. The entity span is read-only: rewriting it would desynchronize the World's records.
     template <class Fn>
     void eachChunk(Fn&& fn);
     u32 count();
@@ -57,8 +58,8 @@ public:
 private:
     friend class World;
 
-    static constexpr bool kAllSparse = ((kStorageOf<Ts> == Storage::Sparse) && ...);
-    static constexpr bool kAnySparse = ((kStorageOf<Ts> == Storage::Sparse) || ...);
+    static constexpr bool kAllSparse = ((kComponentStorage<Ts> == Storage::Sparse) && ...);
+    static constexpr bool kAnySparse = ((kComponentStorage<Ts> == Storage::Sparse) || ...);
 
     QueryView(World& world, ComponentMask excludeTable, ComponentMask excludeSparse);
 

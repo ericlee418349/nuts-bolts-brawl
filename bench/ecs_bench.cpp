@@ -52,17 +52,9 @@ struct StunnedTable {
     f32 seconds;
 };
 struct StunnedSparse {
+    static constexpr po::ecs::Storage kStorage = po::ecs::Storage::Sparse;
     f32 seconds;
 };
-
-} // namespace
-
-namespace po::ecs {
-template <>
-inline constexpr Storage kStorageOf<StunnedSparse> = Storage::Sparse;
-} // namespace po::ecs
-
-namespace {
 
 constexpr f32 kDt = 1.0f / 60.0f;
 constexpr int kChecksumSteps = 10;
@@ -185,7 +177,7 @@ public:
 
     void iterate2(f32 dt) {
         world_.query<Pos, Vel>().eachChunk(
-            [dt](std::span<po::ecs::Entity>, std::span<Pos> p, std::span<Vel> v) {
+            [dt](std::span<const po::ecs::Entity>, std::span<Pos> p, std::span<Vel> v) {
                 const std::size_t n = p.size();
                 for (std::size_t i = 0; i < n; ++i) {
                     integrate(p[i], v[i], dt);
@@ -193,9 +185,9 @@ public:
             });
     }
     void iterate4(f32 dt) {
-        world_.query<Pos, Vel, Rot, AngVel>().eachChunk([dt](std::span<po::ecs::Entity>, std::span<Pos> p,
-                                                             std::span<Vel> v, std::span<Rot> r,
-                                                             std::span<AngVel> w) {
+        world_.query<Pos, Vel, Rot, AngVel>().eachChunk([dt](std::span<const po::ecs::Entity>,
+                                                             std::span<Pos> p, std::span<Vel> v,
+                                                             std::span<Rot> r, std::span<AngVel> w) {
             const std::size_t n = p.size();
             for (std::size_t i = 0; i < n; ++i) {
                 integrate(p[i], v[i], dt);

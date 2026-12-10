@@ -8,6 +8,7 @@
 #include "ecs/entity.hpp"
 #include "test_components.hpp"
 
+using po::test::Poisoned;
 using po::test::Pos;
 using po::test::Stunned;
 using po::test::Tag;
@@ -24,6 +25,38 @@ TEST_CASE("Component ids follow registration order", "[ecs][component]") {
     REQUIRE(types.info(1).storage == po::ecs::Storage::Sparse);
     REQUIRE(types.info(0).storage == po::ecs::Storage::Table);
     REQUIRE(types.info(0).trivial);
+}
+
+namespace {
+
+// The in-type trait wins over a kStorageOf specialization.
+struct TraitBeatsSpecialization {
+    static constexpr po::ecs::Storage kStorage = po::ecs::Storage::Table;
+    int v;
+};
+// A member named kStorage of another type is not a storage trait.
+struct UnrelatedMember {
+    static constexpr int kStorage = 1;
+};
+
+} // namespace
+
+template <>
+inline constexpr po::ecs::Storage po::ecs::kStorageOf<TraitBeatsSpecialization> = po::ecs::Storage::Sparse;
+
+TEST_CASE("Component storage comes from the in-type trait, then kStorageOf", "[ecs][component]") {
+    using po::ecs::kComponentStorage;
+    using po::ecs::Storage;
+    STATIC_REQUIRE(kComponentStorage<Pos> == Storage::Table);       // default
+    STATIC_REQUIRE(kComponentStorage<Stunned> == Storage::Sparse);  // kStorageOf fallback
+    STATIC_REQUIRE(kComponentStorage<Poisoned> == Storage::Sparse); // in-type trait
+    STATIC_REQUIRE(kComponentStorage<TraitBeatsSpecialization> == Storage::Table);
+    STATIC_REQUIRE(kComponentStorage<UnrelatedMember> == Storage::Table);
+
+    po::ecs::ComponentTypes types;
+    const auto id = types.registerType<Poisoned>("Poisoned");
+    REQUIRE(types.info(id).storage == Storage::Sparse);
+    REQUIRE(types.id<Poisoned>() == id);
 }
 
 TEST_CASE("Unregistered component asserts", "[ecs][component]") {

@@ -1,9 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "alloc_counter.hpp"
 #include "assert_capture.hpp"
 #include "core/rng.hpp"
 #include "ecs/sparse_set.hpp"
@@ -15,11 +17,14 @@ using po::u32;
 using po::ecs::Entity;
 using po::ecs::SparseSet;
 using po::ecs::World;
+using po::test::AllocScope;
 using po::test::AssertFailure;
 using po::test::LifetimeTracker;
+using po::test::Poisoned;
 using po::test::Pos;
 using po::test::ScopedThrowingAsserts;
 using po::test::Stunned;
+using po::test::ThrowOnCopy;
 using po::test::Vel;
 
 namespace {
@@ -30,10 +35,17 @@ struct Named {
     std::string name;
 };
 
-// Non-trivial Sparse component.
+// Non-trivial Sparse component (in-type storage trait).
 struct TrackedFlag {
+    static constexpr po::ecs::Storage kStorage = po::ecs::Storage::Sparse;
     LifetimeTracker tracker;
     u32 value = 0;
+};
+
+// Sparse component that tests deliberately never register.
+struct UnregisteredSparse {
+    static constexpr po::ecs::Storage kStorage = po::ecs::Storage::Sparse;
+    float v;
 };
 
 std::string nameFor(u32 i) {
@@ -41,9 +53,6 @@ std::string nameFor(u32 i) {
 }
 
 } // namespace
-
-template <>
-inline constexpr po::ecs::Storage po::ecs::kStorageOf<TrackedFlag> = po::ecs::Storage::Sparse;
 
 TEST_CASE("World add/remove migrates between archetypes", "[ecs][world]") {
     World w;
@@ -282,4 +291,175 @@ TEST_CASE("SparseSet stores values densely and swap-and-pops", "[ecs][sparse]") 
 
     s.remove(a); // removing an absent entity is a no-op
     REQUIRE(s.size() == 2);
+}
+
+TEST_CASE("World fixes up records when rows move across chunks", "[ecs][world]") {
+    World w;
+    w.registerComponent<Pos>("Pos");
+    w.registerComponent<Vel>("Vel");
+    const Entity probe = w.spawnWith(Pos{}, Vel{});
+    const u32 arch = w.archetypeOf(probe);
+    const u32 cap = w.archetype(arch).capacityPerChunk();
+    w.destroy(probe);
+
+    // Four chunks: three full, the last one half full.
+    const u32 n = cap * 3 + cap / 2;
+    std::vector<Entity> es;
+    for (u32 i = 0; i < n; ++i) {
+        es.push_back(w.spawnWith(Pos{static_cast<float>(i), 0}, Vel{0, static_cast<float>(i)}));
+    }
+    REQUIRE(w.archetype(arch).chunkCount() == 4);
+    REQUIRE(w.chunks().pooledChunks() == 0);
+
+    // Destroy cap/2 entities spread over chunks 0 and 1. Every hole is filled from the last
+    // chunk, which therefore empties and goes back to the pool.
+    std::vector<bool> destroyed(n, false);
+    for (u32 k = 0; k < cap / 2; ++k) {
+        const u32 i = k * 3;
+        w.destroy(es[i]);
+        destroyed[i] = true;
+    }
+    REQUIRE(w.archetype(arch).chunkCount() == 3);
+    REQUIRE(w.chunks().pooledChunks() == 1);
+    REQUIRE(w.entityCount() == n - cap / 2);
+
+    // Migration variant: removing Vel from cap entities in the early chunks moves them to {Pos}
+    // and refills their rows from the (current) last chunk, which empties as well.
+    std::vector<bool> migrated(n, false);
+    for (u32 k = 0; k < cap; ++k) {
+        const u32 i = k * 3 + 1;
+        w.remove<Vel>(es[i]);
+        migrated[i] = true;
+    }
+    REQUIRE(w.archetype(arch).chunkCount() == 2);
+    REQUIRE(w.archetype(arch).size() == n - cap / 2 - cap);
+
+    for (u32 i = 0; i < n; ++i) {
+        if (destroyed[i]) {
+            REQUIRE_FALSE(w.alive(es[i]));
+            continue;
+        }
+        REQUIRE(w.alive(es[i]));
+        REQUIRE(w.get<Pos>(es[i])->x == static_cast<float>(i));
+        if (migrated[i]) {
+            REQUIRE_FALSE(w.has<Vel>(es[i]));
+        } else {
+            REQUIRE(w.archetypeOf(es[i]) == arch);
+            REQUIRE(w.get<Vel>(es[i])->y == static_cast<float>(i));
+        }
+    }
+    u32 visited = 0;
+    w.query<Pos, Vel>().each([&](Entity e, Pos& p, Vel& v) {
+        REQUIRE(p.x == v.y);
+        REQUIRE(es[static_cast<u32>(p.x)] == e);
+        ++visited;
+    });
+    REQUIRE(visited == n - cap / 2 - cap);
+}
+
+TEST_CASE("World steady-state spawn/destroy and migration allocate nothing", "[ecs][world][alloc]") {
+    World w;
+    w.registerComponent<Pos>("Pos");
+    w.registerComponent<Vel>("Vel");
+    w.registerComponent<Stunned>("Stunned");
+    constexpr u32 kLive = 256;
+    std::vector<Entity> live;
+    for (u32 i = 0; i < kLive; ++i) {
+        live.push_back(w.spawnWith(Pos{}, Vel{}, Stunned{}));
+    }
+
+    // Each step recycles the oldest entity through the FIFO free list and migrates another one
+    // {Pos, Vel} -> {Pos} -> {Pos, Vel} between archetypes that already exist.
+    const auto step = [&](u32 i) {
+        const u32 slot = i % kLive;
+        w.destroy(live[slot]);
+        live[slot] = w.spawnWith(Pos{static_cast<float>(i), 0}, Vel{1, 1}, Stunned{0.5f});
+        const Entity m = live[(i * 7 + 3) % kLive];
+        w.remove<Vel>(m);
+        w.add<Vel>(m, Vel{2, 2});
+    };
+    for (u32 i = 0; i < kLive; ++i) {
+        step(i); // warm-up: every archetype, chunk and sparse page now exists
+    }
+
+    AllocScope scope;
+    for (u32 i = kLive; i < kLive + 1000; ++i) {
+        step(i);
+    }
+    REQUIRE(scope.count() == 0);
+    REQUIRE(w.entityCount() == kLive);
+}
+
+TEST_CASE("spawnWith leaves the World unchanged when copying a component throws", "[ecs][world][lifetime]") {
+    LifetimeTracker::reset();
+    {
+        World w;
+        w.registerComponent<Pos>("Pos");
+        w.registerComponent<Named>("Named");
+        w.registerComponent<ThrowOnCopy>("ThrowOnCopy");
+        const Entity keep = w.spawnWith(Pos{1, 2}, Named{{}, nameFor(1)}, ThrowOnCopy{7});
+        const u32 arch = w.archetypeOf(keep);
+        const u32 count = w.entityCount();
+        const u32 rows = w.archetype(arch).size();
+
+        const Named named{{}, nameFor(2)};
+        const ThrowOnCopy bad{8};
+        const int alive = LifetimeTracker::alive();
+        ThrowOnCopy::copiesBeforeThrow = 0;
+        REQUIRE_THROWS_AS(w.spawnWith(Pos{3, 4}, named, bad), std::runtime_error);
+        ThrowOnCopy::copiesBeforeThrow = -1;
+
+        REQUIRE(w.entityCount() == count);
+        REQUIRE(w.archetype(arch).size() == rows);
+        REQUIRE(LifetimeTracker::alive() == alive);
+        REQUIRE(w.get<ThrowOnCopy>(keep)->value == 7);
+
+        // The World stays usable.
+        const Entity next = w.spawnWith(Pos{5, 6}, named, bad);
+        REQUIRE(w.get<Named>(next)->name == nameFor(2));
+        REQUIRE(w.get<ThrowOnCopy>(next)->value == 8);
+        REQUIRE(w.entityCount() == count + 1);
+    }
+    REQUIRE(LifetimeTracker::alive() == 0);
+}
+
+TEST_CASE("spawnWith with an unregistered Sparse component leaves no half-built entity",
+          "[ecs][world][sparse]") {
+    ScopedThrowingAsserts asserts;
+    World w;
+    w.registerComponent<Pos>("Pos");
+    const u32 archetypes = w.archetypeCount();
+
+    REQUIRE_THROWS_AS(w.spawnWith(Pos{1, 2}, UnregisteredSparse{1}), AssertFailure);
+    REQUIRE(w.entityCount() == 0);
+    REQUIRE(w.archetypeCount() == archetypes);
+
+    // No index was consumed.
+    const Entity e = w.spawnWith(Pos{3, 4});
+    REQUIRE(e.index() == 0);
+    REQUIRE(e.generation() == 1);
+    REQUIRE(w.entityCount() == 1);
+}
+
+TEST_CASE("In-type kStorage trait stores a component sparsely", "[ecs][world][sparse]") {
+    World w;
+    w.registerComponent<Pos>("Pos");
+    w.registerComponent<Poisoned>("Poisoned");
+    const Entity e = w.spawnWith(Pos{1, 1}, Poisoned{2.0f});
+    const u32 arch = w.archetypeOf(e);
+    REQUIRE(w.archetype(arch).componentIds().size() == 1); // Poisoned is not a column
+    REQUIRE(w.get<Poisoned>(e)->dps == 2.0f);
+
+    w.remove<Poisoned>(e);
+    REQUIRE(w.archetypeOf(e) == arch);
+    REQUIRE_FALSE(w.has<Poisoned>(e));
+    w.add<Poisoned>(e, Poisoned{3.0f});
+    REQUIRE(w.archetypeOf(e) == arch);
+
+    u32 visited = 0;
+    w.query<Pos, Poisoned>().each([&](Entity, Pos&, Poisoned& p) {
+        REQUIRE(p.dps == 3.0f);
+        ++visited;
+    });
+    REQUIRE(visited == 1);
 }

@@ -1,7 +1,6 @@
 #pragma once
 
 #include <array>
-#include <deque>
 #include <map>
 #include <memory>
 #include <vector>
@@ -18,7 +17,8 @@
 namespace po::ecs {
 
 // Where a live entity's Table components are stored. Indexed by entity index.
-// archetype is kNoArchetype while the index is free.
+// archetype is kNoArchetype while the index is free; chunk then holds the next index of the
+// intrusive FIFO free list (kNoFreeIndex at the tail), so recycling never allocates.
 struct EntityRecord {
     u32 archetype;
     u32 chunk;
@@ -46,7 +46,9 @@ public:
     // Creates an entity in the empty archetype.
     Entity spawn();
     // Creates an entity directly in the archetype for the Table components among Ts,
-    // and stores the Sparse ones in their sparse sets.
+    // and stores the Sparse ones in their sparse sets. Strong guarantee: if resolving an id
+    // asserts (with a throwing handler) or a copy/allocation throws, the World is unchanged
+    // apart from possibly a newly created (empty) archetype.
     template <class... Ts>
     Entity spawnWith(Ts&&... comps);
 
@@ -122,9 +124,10 @@ private:
     u32 queryCacheEntry(ComponentMask includeTable, ComponentMask excludeTable);
 
     static constexpr u32 kEmptyArchetype = 0;
+    static constexpr u32 kNoFreeIndex = 0xFFFFFFFF;
 
-    // Returns the archetype for exactly these (strictly ascending) Table ids, creating it if needed.
-    u32 findOrCreateArchetype(const std::vector<ComponentId>& sortedIds);
+    // Returns the archetype for exactly this set of Table components, creating it if needed.
+    u32 findOrCreateArchetype(ComponentMask tableMask);
     // Archetype reached from src by adding (add=true) or removing id; uses and fills the edge cache.
     u32 neighbour(u32 src, ComponentId id, bool add);
     // Moves e's row into archetype dst: shared components are relocated, components missing
@@ -132,14 +135,13 @@ private:
     RowSlot migrate(Entity e, u32 dst);
     // Takes a free index (FIFO) or a fresh one and returns a handle with its current generation.
     Entity allocateEntity();
+    // Bumps the generation of a no-longer-placed index and appends it to the free list.
+    void freeIndex(u32 index);
     // Appends a row for e in archetype arch and records it. Columns are left uninitialized.
     RowSlot place(Entity e, u32 arch);
     // Address of component id in row slot of archetype arch; the archetype must have that column.
     void* componentAt(u32 arch, RowSlot slot, ComponentId id);
 
-    // Constructs one spawnWith component in its Table column or Sparse storage.
-    template <class T>
-    void constructIn(Entity e, u32 arch, RowSlot slot, T&& value);
     template <class T>
     SparseSet<T>& sparseOf(ComponentId id);
 
@@ -148,11 +150,13 @@ private:
     ComponentTypes types_;
     ChunkAllocator chunks_;
     std::vector<std::unique_ptr<Archetype>> archetypes_;
-    // Only consulted when an edge is not cached yet; never iterated for simulation.
-    std::map<std::vector<ComponentId>, u32> archetypeIndex_;
+    // Table component mask -> archetype id. A u64 key, so lookups never allocate. Only
+    // consulted when an edge is not cached yet or by spawnWith; never iterated for simulation.
+    std::map<u64, u32> archetypeIndex_;
     std::array<std::unique_ptr<ISparseStorage>, kMaxComponents> sparse_;
     std::vector<EntityRecord> records_;
-    std::deque<u32> freeIndices_;
+    u32 freeHead_ = kNoFreeIndex; // oldest free index (reused first)
+    u32 freeTail_ = kNoFreeIndex; // most recently freed index
     u32 aliveCount_ = 0;
     // Linear search: there are only a handful of distinct query shapes.
     std::vector<detail::QueryCacheEntry> queryCache_;

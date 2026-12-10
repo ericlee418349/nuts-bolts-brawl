@@ -84,7 +84,7 @@ public:
         slotFor(e.index()) = kNone;
     }
 
-    std::span<Entity> entities() { return entities_; }
+    std::span<const Entity> entities() const { return entities_; }
     std::span<T> values() { return values_; }
     u32 size() const { return static_cast<u32>(values_.size()); }
 

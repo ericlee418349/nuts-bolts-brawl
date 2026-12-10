@@ -33,6 +33,7 @@ struct Named {
 // Sparse component whose move assignment can be made to throw; overwriting an existing
 // value through the buffer then fails in the middle of a flush.
 struct Fragile {
+    static constexpr po::ecs::Storage kStorage = po::ecs::Storage::Sparse;
     static inline bool throwOnAssign = false;
     LifetimeTracker tracker;
     int v = 0;
@@ -248,9 +249,6 @@ TEST_CASE("Steady-state flush does not allocate", "[ecs][cmd][alloc]") {
     REQUIRE(w.entityCount() == kCount);
 }
 
-template <>
-inline constexpr po::ecs::Storage po::ecs::kStorageOf<Fragile> = po::ecs::Storage::Sparse;
-
 TEST_CASE("CommandBuffer flush is exception safe", "[ecs][cmd][lifetime]") {
     LifetimeTracker::reset();
     {
@@ -284,4 +282,42 @@ TEST_CASE("CommandBuffer flush is exception safe", "[ecs][cmd][lifetime]") {
         REQUIRE(LifetimeTracker::alive() == 2);
     }
     REQUIRE(LifetimeTracker::alive() == 0);
+}
+
+TEST_CASE("CommandBuffer skips ops whose entity index was reused before flush", "[ecs][cmd]") {
+    World w;
+    registerAll(w);
+    const Entity e = w.spawn();
+    w.commands().add<Pos>(e, Pos{1, 1});
+    w.commands().destroy(e);
+
+    // Destroy directly and let a new entity take over the same index before the flush.
+    w.destroy(e);
+    const Entity reused = w.spawn();
+    REQUIRE(reused.index() == e.index());
+    REQUIRE(reused.generation() != e.generation());
+
+    const u32 skippedBefore = w.commands().skippedOps();
+    w.commands().flush(w);
+    REQUIRE(w.commands().skippedOps() == skippedBefore + 2);
+    REQUIRE(w.alive(reused));
+    REQUIRE_FALSE(w.has<Pos>(reused));
+    REQUIRE(w.entityCount() == 1);
+}
+
+TEST_CASE("CommandBuffer flush asserts when given another World", "[ecs][cmd]") {
+    World owner;
+    World other;
+    registerAll(owner);
+    registerAll(other);
+    const Entity e = owner.spawn();
+    owner.commands().add<Pos>(e, Pos{1, 2});
+    {
+        ScopedThrowingAsserts asserts;
+        REQUIRE_THROWS_AS(owner.commands().flush(other), AssertFailure);
+    }
+    // Nothing was applied or dropped; flushing into the owner still works.
+    REQUIRE(owner.commands().pending() == 1);
+    owner.commands().flush(owner);
+    REQUIRE(owner.get<Pos>(e)->y == 2);
 }
