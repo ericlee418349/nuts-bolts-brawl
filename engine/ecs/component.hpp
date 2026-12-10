@@ -53,10 +53,12 @@ struct ComponentMask {
 
 namespace detail {
 
-// The address of Key<T>::value uniquely identifies T without RTTI.
+// The address of TypeKey<T>::value uniquely identifies T without RTTI.
+// It must stay non-const: identical const objects are read-only COMDAT candidates that
+// the linker (e.g. MSVC /OPT:ICF) may fold to one address, which would break uniqueness.
 template <class T>
 struct TypeKey {
-    static inline const char value = 0;
+    static inline char value{};
 };
 
 template <class T>
