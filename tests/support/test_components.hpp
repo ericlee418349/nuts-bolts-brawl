@@ -10,6 +10,9 @@ namespace po::test {
 struct Pos {
     float x, y;
 };
+struct Vel {
+    float x, y;
+};
 struct Tag {};
 struct alignas(64) Big {
     float v[16];

@@ -1,0 +1,115 @@
+#pragma once
+
+#include <array>
+#include <deque>
+#include <map>
+#include <memory>
+#include <vector>
+
+#include "core/types.hpp"
+#include "ecs/archetype.hpp"
+#include "ecs/chunk_allocator.hpp"
+#include "ecs/component.hpp"
+#include "ecs/entity.hpp"
+#include "ecs/sparse_set.hpp"
+
+namespace po::ecs {
+
+// Where a live entity's Table components are stored. Indexed by entity index.
+// archetype is kNoArchetype while the index is free.
+struct EntityRecord {
+    u32 archetype;
+    u32 chunk;
+    u32 row;
+    u32 generation;
+};
+
+// Owns all entities and components of one simulation.
+//
+// Table components live in archetypes (one per distinct set of Table component ids);
+// adding or removing one migrates the entity along a cached add/remove edge.
+// Sparse components live in a SparseSet<T> per type and never change the archetype.
+// The empty archetype (no Table components) always has id 0.
+class World {
+public:
+    World();
+    ~World();
+
+    World(const World&) = delete;
+    World& operator=(const World&) = delete;
+
+    template <class T>
+    ComponentId registerComponent(const char* name);
+
+    // Creates an entity in the empty archetype.
+    Entity spawn();
+    // Creates an entity directly in the archetype for the Table components among Ts,
+    // and stores the Sparse ones in their sparse sets.
+    template <class... Ts>
+    Entity spawnWith(Ts&&... comps);
+
+    // Destroys Table components, removes e from every sparse storage, bumps the
+    // generation and queues the index for reuse (FIFO).
+    void destroy(Entity e);
+    bool alive(Entity e) const;
+
+    // Constructs T from args; overwrites the value if e already has a T.
+    template <class T, class... A>
+    T& add(Entity e, A&&... args);
+    // Does nothing if e has no T.
+    template <class T>
+    void remove(Entity e);
+    // nullptr if e is not alive or has no T.
+    template <class T>
+    T* get(Entity e);
+    template <class T>
+    bool has(Entity e) const;
+
+    u32 entityCount() const { return aliveCount_; }
+    u32 archetypeCount() const { return static_cast<u32>(archetypes_.size()); }
+    const Archetype& archetype(u32 id) const;
+    // Archetype id of a live entity, kNoArchetype if e is not alive.
+    u32 archetypeOf(Entity e) const;
+
+    const ComponentTypes& types() const { return types_; }
+    ChunkAllocator& chunks() { return chunks_; }
+
+private:
+    static constexpr u32 kEmptyArchetype = 0;
+
+    // Returns the archetype for exactly these (strictly ascending) Table ids, creating it if needed.
+    u32 findOrCreateArchetype(const std::vector<ComponentId>& sortedIds);
+    // Archetype reached from src by adding (add=true) or removing id; uses and fills the edge cache.
+    u32 neighbour(u32 src, ComponentId id, bool add);
+    // Moves e's row into archetype dst: shared components are relocated, components missing
+    // from dst are destroyed. Columns that exist only in dst are left uninitialized.
+    RowSlot migrate(Entity e, u32 dst);
+    // Takes a free index (FIFO) or a fresh one and returns a handle with its current generation.
+    Entity allocateEntity();
+    // Appends a row for e in archetype arch and records it. Columns are left uninitialized.
+    RowSlot place(Entity e, u32 arch);
+    // Address of component id in row slot of archetype arch; the archetype must have that column.
+    void* componentAt(u32 arch, RowSlot slot, ComponentId id);
+
+    // Constructs one spawnWith component in its Table column or Sparse storage.
+    template <class T>
+    void constructIn(Entity e, u32 arch, RowSlot slot, T&& value);
+    template <class T>
+    SparseSet<T>& sparseOf(ComponentId id);
+
+    // Member order matters: archetypes_ return chunks to chunks_ when destroyed, so
+    // chunks_ must be declared first (destroyed last).
+    ComponentTypes types_;
+    ChunkAllocator chunks_;
+    std::vector<std::unique_ptr<Archetype>> archetypes_;
+    // Only consulted when an edge is not cached yet; never iterated for simulation.
+    std::map<std::vector<ComponentId>, u32> archetypeIndex_;
+    std::array<std::unique_ptr<ISparseStorage>, kMaxComponents> sparse_;
+    std::vector<EntityRecord> records_;
+    std::deque<u32> freeIndices_;
+    u32 aliveCount_ = 0;
+};
+
+} // namespace po::ecs
+
+#include "ecs/world.inl"

@@ -8,6 +8,7 @@ add_executable(po_tests
     ecs/test_archetype.cpp
     ecs/test_chunk_allocator.cpp
     ecs/test_component.cpp
+    ecs/test_world.cpp
     unit/test_allocators.cpp
     unit/test_assert.cpp
     unit/test_fixed_vector.cpp

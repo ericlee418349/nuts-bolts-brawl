@@ -1,0 +1,166 @@
+#include "ecs/world.hpp"
+
+#include <algorithm>
+#include <cstring>
+#include <span>
+
+namespace po::ecs {
+
+World::World() {
+    const u32 empty = findOrCreateArchetype({});
+    PO_ASSERT(empty == kEmptyArchetype, "World: the empty archetype must have id 0");
+}
+
+World::~World() {
+    // Destroy remaining Table components and return chunks while chunks_ is still alive.
+    archetypes_.clear();
+}
+
+Entity World::spawn() {
+    const Entity e = allocateEntity();
+    place(e, kEmptyArchetype);
+    return e;
+}
+
+void World::destroy(Entity e) {
+    PO_ASSERT(alive(e), "World::destroy: entity is not alive");
+    if (!alive(e)) {
+        return;
+    }
+    EntityRecord& rec = records_[e.index()];
+    const RowSlot slot{rec.chunk, rec.row};
+    const Entity moved = archetypes_[rec.archetype]->removeRow(slot, true);
+    if (!moved.isNull()) {
+        records_[moved.index()].chunk = slot.chunk;
+        records_[moved.index()].row = slot.row;
+    }
+    for (const std::unique_ptr<ISparseStorage>& storage : sparse_) {
+        if (storage != nullptr) {
+            storage->remove(e);
+        }
+    }
+    rec.generation = nextGeneration(rec.generation);
+    rec.archetype = kNoArchetype;
+    freeIndices_.push_back(e.index());
+    --aliveCount_;
+}
+
+bool World::alive(Entity e) const {
+    const u32 index = e.index();
+    return !e.isNull() && index < records_.size() && records_[index].generation == e.generation() &&
+           records_[index].archetype != kNoArchetype;
+}
+
+const Archetype& World::archetype(u32 id) const {
+    PO_ASSERT(id < archetypes_.size(), "World::archetype: id out of range");
+    return *archetypes_[id];
+}
+
+u32 World::archetypeOf(Entity e) const {
+    return alive(e) ? records_[e.index()].archetype : kNoArchetype;
+}
+
+u32 World::findOrCreateArchetype(const std::vector<ComponentId>& sortedIds) {
+    const auto it = archetypeIndex_.find(sortedIds);
+    if (it != archetypeIndex_.end()) {
+        return it->second;
+    }
+    const u32 id = static_cast<u32>(archetypes_.size());
+    archetypes_.push_back(std::make_unique<Archetype>(id, std::span<const ComponentId>(sortedIds), types_, chunks_));
+    archetypeIndex_.emplace(sortedIds, id);
+    return id;
+}
+
+u32 World::neighbour(u32 src, ComponentId id, bool add) {
+    Archetype& from = *archetypes_[src];
+    const u32 cached = add ? from.addEdge(id) : from.removeEdge(id);
+    if (cached != kNoArchetype) {
+        return cached;
+    }
+
+    const std::span<const ComponentId> current = from.componentIds();
+    std::vector<ComponentId> ids(current.begin(), current.end());
+    if (add) {
+        ids.insert(std::lower_bound(ids.begin(), ids.end(), id), id);
+    } else {
+        ids.erase(std::find(ids.begin(), ids.end(), id));
+    }
+    // Archetypes are owned through unique_ptr, so `from` stays valid if this creates one.
+    const u32 dst = findOrCreateArchetype(ids);
+
+    // Cache both directions: the reverse edge of "src + id -> dst" is "dst - id -> src".
+    if (add) {
+        from.setAddEdge(id, dst);
+        archetypes_[dst]->setRemoveEdge(id, src);
+    } else {
+        from.setRemoveEdge(id, dst);
+        archetypes_[dst]->setAddEdge(id, src);
+    }
+    return dst;
+}
+
+RowSlot World::migrate(Entity e, u32 dst) {
+    EntityRecord& rec = records_[e.index()];
+    const u32 srcId = rec.archetype;
+    PO_ASSERT(srcId != dst, "World::migrate: source and destination are the same archetype");
+    Archetype& src = *archetypes_[srcId];
+    const RowSlot from{rec.chunk, rec.row};
+    const RowSlot to = archetypes_[dst]->allocateRow(e);
+
+    for (const ComponentId id : src.componentIds()) {
+        const ComponentInfo& info = types_.info(id);
+        void* source = componentAt(srcId, from, id);
+        if (archetypes_[dst]->columnIndex(id) >= 0) {
+            void* target = componentAt(dst, to, id);
+            if (info.trivial) {
+                std::memcpy(target, source, info.size);
+            } else {
+                info.moveConstruct(target, source);
+            }
+        } else if (!info.trivial) {
+            info.destroy(source);
+        }
+    }
+
+    // Components were moved out (or destroyed) above, so removeRow must not destroy them.
+    const Entity moved = src.removeRow(from, false);
+    if (!moved.isNull()) {
+        records_[moved.index()].chunk = from.chunk;
+        records_[moved.index()].row = from.row;
+    }
+    rec.archetype = dst;
+    rec.chunk = to.chunk;
+    rec.row = to.row;
+    return to;
+}
+
+Entity World::allocateEntity() {
+    u32 index;
+    if (!freeIndices_.empty()) {
+        index = freeIndices_.front();
+        freeIndices_.pop_front();
+    } else {
+        index = static_cast<u32>(records_.size());
+        PO_ASSERT(index <= Entity::kMaxIndex, "World: entity index space exhausted");
+        records_.push_back(EntityRecord{kNoArchetype, 0, 0, 1});
+    }
+    return Entity::make(index, records_[index].generation);
+}
+
+RowSlot World::place(Entity e, u32 arch) {
+    const RowSlot slot = archetypes_[arch]->allocateRow(e);
+    EntityRecord& rec = records_[e.index()];
+    rec.archetype = arch;
+    rec.chunk = slot.chunk;
+    rec.row = slot.row;
+    ++aliveCount_;
+    return slot;
+}
+
+void* World::componentAt(u32 arch, RowSlot slot, ComponentId id) {
+    void* column = archetypes_[arch]->column(slot.chunk, id);
+    PO_ASSERT(column != nullptr, "World: archetype has no column for component");
+    return static_cast<std::byte*>(column) + static_cast<std::size_t>(slot.row) * types_.info(id).size;
+}
+
+} // namespace po::ecs
