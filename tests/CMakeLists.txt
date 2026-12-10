@@ -10,9 +10,11 @@ add_executable(po_tests
     ecs/test_chunk_allocator.cpp
     ecs/test_component.cpp
     ecs/test_query.cpp
+    ecs/test_scheduler.cpp
     ecs/test_world.cpp
     unit/test_allocators.cpp
     unit/test_assert.cpp
+    unit/test_fixed_step_clock.cpp
     unit/test_fixed_vector.cpp
     unit/test_ring_buffer.cpp
     unit/test_rng_hash.cpp

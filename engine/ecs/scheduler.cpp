@@ -1,0 +1,48 @@
+#include "ecs/scheduler.hpp"
+
+#include <chrono>
+#include <cstddef>
+
+#include "core/assert.hpp"
+#include "ecs/world.hpp"
+
+namespace po::ecs {
+
+namespace {
+constexpr f64 kEmaAlpha = 0.1;
+}
+
+void Scheduler::add(Phase phase, const char* name, SystemFn fn) {
+    PO_ASSERT(phase < Phase::Count, "invalid phase");
+    PO_ASSERT(name != nullptr, "system name must not be null");
+    PO_ASSERT(fn != nullptr, "system function must not be null");
+
+    // Insert after the last system whose phase is <= phase: ascending by phase, stable.
+    size_t pos = stats_.size();
+    while (pos > 0 && stats_[pos - 1].phase > phase) {
+        --pos;
+    }
+    systems_.reserve(systems_.size() + 1);
+    stats_.reserve(stats_.size() + 1);
+    const auto idx = static_cast<std::ptrdiff_t>(pos);
+    systems_.insert(systems_.begin() + idx, Entry{fn, false});
+    stats_.insert(stats_.begin() + idx, SystemStat{name, phase, 0.0, 0.0});
+}
+
+void Scheduler::tick(World& w, const TickContext& ctx) {
+    using Clock = std::chrono::steady_clock;
+    for (size_t i = 0; i < systems_.size(); ++i) {
+        const auto t0 = Clock::now();
+        systems_[i].fn(w, ctx);
+        const auto t1 = Clock::now();
+        const f64 ms = std::chrono::duration<f64, std::milli>(t1 - t0).count();
+        SystemStat& st = stats_[i];
+        // The first sample seeds the average.
+        st.avgMs = systems_[i].sampled ? st.avgMs + kEmaAlpha * (ms - st.avgMs) : ms;
+        systems_[i].sampled = true;
+        st.lastMs = ms;
+    }
+    w.commands().flush(w);
+}
+
+} // namespace po::ecs
