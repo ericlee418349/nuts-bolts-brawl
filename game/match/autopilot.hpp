@@ -14,7 +14,7 @@ namespace prosthetic::game {
 // and the screens after an event move on by their own timers.
 class Autopilot {
 public:
-    explicit Autopilot(u64 seed) : seed_(seed) {}
+    explicit Autopilot(u64 seed) : seed_(seed), brain_(makeBot(BotKind::Utility, kHumanSeat, seed)) {}
 
     // Queues this tick's clicks on m and returns the person's frame for the tick.
     InputFrame step(MatchFlow& m, f32 dt);
@@ -29,7 +29,7 @@ private:
     MatchPhase phase_ = MatchPhase::Count;
     f32 time_ = 0.0f; // seconds in the current phase
     bool finished_ = false;
-    BotBrain brain_{};
+    BotBrain brain_; // remade at the start of every event
 };
 
 } // namespace prosthetic::game
