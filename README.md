@@ -34,13 +34,41 @@ cmake --build --preset linux-clang-debug
 ctest --preset linux-clang-debug
 ```
 
-執行 demo（256 個實體在場地內移動並環繞邊界，`Esc` 關閉）：
+執行 demo（256 個實體在場地內移動並環繞邊界，另有 4 個可操控的玩家圓點，`Esc` 關閉）：
 
 ```
 build/windows-msvc-debug/game/Debug/po_game.exe                       # 視窗模式
+build/windows-msvc-debug/game/Debug/po_game.exe --touch               # 顯示觸控介面，滑鼠可當手指測試
 build/windows-msvc-debug/game/Debug/po_game.exe --headless-ticks 600  # 無畫面，印出狀態 hash
 build/windows-msvc-debug/game/Debug/po_game.exe --screenshot out.bmp  # 跑 120 幀後存成 BMP 並結束
 ```
+
+### 操作
+
+每位玩家的輸入每 tick 整理成 4 bytes 的 `InputFrame`（移動軸、跳、撿、4 個動作鍵）。模擬只讀這個結構，所以鍵盤、手把、觸控對遊戲邏輯來說沒有差別。
+
+| 裝置 | 移動 | 跳 | 撿 | 動作 1–4 | 控制哪位玩家 |
+|---|---|---|---|---|---|
+| 鍵盤左 | A / D（W / S 上下） | W | S | Q E R F | P1 |
+| 鍵盤中 | J / L（I / K 上下） | I | K | U O P ; | P2 |
+| 鍵盤右 | 方向鍵 | ↑ | ↓ | 數字鍵盤 1 2 3 0 | P3 |
+| 手把（依連線順序） | 左搖桿 / 十字鍵 | LB / RB / RT | LT | A B X Y | P1–P4 |
+| 觸控 | 左半邊任意處按下即為浮動搖桿 | JUMP 鈕 | PICK 鈕 | 1–4 鈕 | P1 |
+
+demo 中按住「跳」會加速，按住動作鍵會在玩家上方顯示標記，按住「撿」會顯示外圈。
+觸控介面在 iOS 上一律顯示；桌面版在第一次收到觸控事件或使用 `--touch` 時顯示。
+
+### iOS
+
+需要 macOS 與 Xcode 16 以上：
+
+```
+cmake --preset ios
+cmake --build --preset ios-simulator   # 產生 build/ios/game/Release-iphonesimulator/po_game.app
+cmake --build --preset ios-device      # 未簽章的實機版本
+```
+
+模擬器版本可以直接拖進已開機的 iOS Simulator 執行。實機版本需要用自己的 Apple 開發者帳號簽章：在 Xcode 開啟 `build/ios/ProstheticOlympics.xcodeproj`，於 Signing & Capabilities 選擇 Team，並把 bundle id 換成自己的（configure 時加 `-DPO_IOS_BUNDLE_ID=com.yourname.po`）。
 
 其他 preset：`windows-msvc-release`、`windows-msvc-bench`（關閉 assert，量測用）、`linux-clang-release`、`linux-clang-asan`（ASan + UBSan）。
 常用選項：`PO_BUILD_TESTS`、`PO_BUILD_BENCH`、`PO_WARNINGS_AS_ERRORS`、`PO_ENABLE_ASSERTS`、`PO_ENABLE_ASAN`。
@@ -69,5 +97,5 @@ build/windows-msvc-debug/game/Debug/po_game.exe --screenshot out.bmp  # 跑 120 
 
 ## CI
 
-`.github/workflows/ci.yml`：Windows（MSVC Debug）、Linux（Clang Debug）、Linux（Clang ASan + UBSan）建置並執行 ctest（含 `headless_determinism`），另有 clang-format 檢查。
-目前尚未推送到遠端，CI 還沒有實際執行過；以上設定僅經過審查與本機（Windows/MSVC）驗證，Linux 工作要等第一次推送後才會跑。
+`.github/workflows/ci.yml`：Windows（MSVC Debug 與 Release）、Linux（Clang Debug）、Linux（Clang ASan + UBSan）建置並執行 ctest（含 `headless_determinism`），另有 clang-format 檢查與 iOS 建置（macOS runner，不跑測試）。
+每次執行會上傳兩個 artifact：`po_game-windows-x64`（Release 版 `po_game.exe`）與 `po_game-ios`（未簽章的實機 `.app` 與模擬器 `.app`，各自壓成 zip），可在 GitHub Actions 該次執行的頁面下載。

@@ -16,7 +16,8 @@ graph TD
     bench["bench/ (po_bench, nanobench)"]
     subgraph engine["engine/ (靜態函式庫 po_engine)"]
         ecs["ecs/<br/>World, Archetype, Query,<br/>CommandBuffer, Scheduler, SparseSet"]
-        platform["platform/<br/>SdlContext, Window"]
+        input["input/<br/>TouchControls（無 SDL，可單元測試）"]
+        platform["platform/<br/>SdlContext, Window, InputSampler"]
         core["core/<br/>types, assert, math (Vec2), Handle, SlotMap,<br/>FixedVector, RingBuffer, FrameArena,<br/>PoolAllocator, Rng, hash, FixedStepClock"]
     end
     sdl["SDL3 (靜態，FetchContent)"]
@@ -28,8 +29,21 @@ graph TD
     bench --> ecs
     ecs --> core
     platform --> core
+    platform --> input
+    input --> core
+    game --> input
     platform --> sdl
 ```
+
+## 輸入
+
+規格 2.2 要求模擬只讀 `InputFrame`。實作分三層，越下層越容易測試：
+
+- `core/input_frame.hpp`：`InputFrame`（4 bytes：`moveX`、`moveY` 為 −127～127，+y 向上；`buttons` 為跳、撿、動作 1–4 的位元），以及 `held`、`pressed`、`merge` 等工具函式。放在 `core` 是因為 `ecs` 的 `TickContext` 要帶著它（`TickContext::inputs` 是每位玩家一個 frame 的 `std::span`，`ctx.input(p)` 對不存在的玩家回傳空 frame）。
+- `input/TouchControls`：不依賴 SDL 的觸控邏輯。左半邊（寬度 45%）第一根落下的手指成為浮動搖桿，基準點就是落點，偏移 / 半徑換算成移動軸（15% 死區、超出半徑則截斷）；右側 6 個圓形按鈕，手指目前在圈內（容許 1.2 倍半徑）就算按住，滑到別顆按鈕上就換成那顆。搖桿手指不會按到按鈕。最多追蹤 10 根手指，存在 `FixedVector` 中，不配置記憶體。版面以高度 720 設計，依螢幕高度等比縮放。
+- `platform/InputSampler`：把 SDL 事件與狀態轉成 `InputFrame`。鍵盤 3 組配置、手把依連線順序分配給 P1–P4，觸控固定給 P1；同一位玩家的多個裝置用 `merge` 合併（按鈕 OR，軸取絕對值大的）。鍵盤與手把的對應寫成純函式（`keyboardFrame`、`gamepadFrame`），測試不需要真的裝置。
+- `Window` 開啟 SDL 的 logical presentation（1280×720，等比加黑邊），`pumpEvents` 先用 `SDL_ConvertEventToRenderCoordinates` 把手指座標換成繪圖座標，再交給 `InputSampler`。因此觸控版面、繪圖與命中判定在任何解析度的手機上都用同一套座標。
+- 視窗失焦或 App 進入背景時清空所有手指，因為對應的手指抬起事件可能永遠不會送達。
 
 ## 記憶體規則
 
