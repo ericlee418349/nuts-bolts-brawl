@@ -74,7 +74,7 @@ set(PROSTHETIC_STB_DIR ${CMAKE_BINARY_DIR}/_deps/stb)
 file(DOWNLOAD
     https://raw.githubusercontent.com/nothings/stb/${PROSTHETIC_STB_COMMIT}/stb_truetype.h
     ${PROSTHETIC_STB_DIR}/stb_truetype.h
-    EXPECTED_HASH SHA256=0000000000000000000000000000000000000000000000000000000000000000
+    EXPECTED_HASH SHA256=428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f
     TLS_VERIFY ON)
 add_library(prosthetic_stb STATIC ${PROJECT_SOURCE_DIR}/third_party/stb/stb_truetype.cpp)
 target_include_directories(prosthetic_stb SYSTEM PUBLIC ${PROSTHETIC_STB_DIR})
