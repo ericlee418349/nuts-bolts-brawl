@@ -122,7 +122,7 @@ TEST_CASE("CommandBuffer spawn is immediate and safe during iteration", "[ecs][c
     REQUIRE(w.alive(spawned[0]));
     REQUIRE(w.archetypeOf(spawned[0]) == 0);
     w.commands().flush(w);
-    REQUIRE(w.get<Vel>(spawned[0])->x == 5);
+    REQUIRE(w.get<Vel>(spawned[0])->x == 5.0f);
 }
 
 TEST_CASE("CommandBuffer handles sparse, over-aligned and buffer growth", "[ecs][cmd]") {
@@ -319,5 +319,5 @@ TEST_CASE("CommandBuffer flush asserts when given another World", "[ecs][cmd]") 
     // Nothing was applied or dropped; flushing into the owner still works.
     REQUIRE(owner.commands().pending() == 1);
     owner.commands().flush(owner);
-    REQUIRE(owner.get<Pos>(e)->y == 2);
+    REQUIRE(owner.get<Pos>(e)->y == 2.0f);
 }
