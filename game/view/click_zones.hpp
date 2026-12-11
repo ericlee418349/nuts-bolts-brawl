@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <optional>
+#include <string_view>
 #include <vector>
 
 #include "core/color.hpp"
@@ -36,8 +37,9 @@ struct ClickZones {
 
 bool contains(SDL_FRect rect, Vec2 p);
 
-// A button: a box (brighter under the pointer, filled when on), a centred label and its zone.
-void drawButton(SDL_Renderer* r, ClickZones& zones, SDL_FRect rect, const char* label, f32 scale,
+// A paper button: a card that lifts off its shadow under the pointer, filled with accent when
+// on, with a centred label px pixels tall, and its click zone.
+void drawButton(SDL_Renderer* r, ClickZones& zones, SDL_FRect rect, std::string_view label, f32 px,
                 const Theme& theme, Color accent, bool on, MatchCommand command);
 
 } // namespace prosthetic::game

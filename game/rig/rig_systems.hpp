@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/math.hpp"
+#include "core/types.hpp"
 #include "ecs/entity.hpp"
 #include "ecs/scheduler.hpp"
 
@@ -14,6 +16,14 @@ struct GameEvent;
 // Adds an event to this tick's GameEvents; dropped when the reserved buffer is full, so a
 // busy tick never allocates.
 void pushGameEvent(ecs::World& w, const GameEvent& e);
+
+struct Rig;
+// Reports a hard hit on victim by attacker at a world point (GameEventType::Hit), for the view's
+// impact stars. A repeat by the same attacker within kHitRepeatTicks of its last counted hit is
+// dropped, and so is any hit once the buffer is half full, so hits never crowd out the events
+// the rules read. Call it before recording the hit in victim.lastHitBy / lastHitTick.
+inline constexpr u64 kHitRepeatTicks = 12; // 0.2 s at 60 Hz
+void reportHit(ecs::World& w, const Rig& victim, u8 attacker, Vec2 at, u64 tick);
 
 // Rig systems, by phase (docs/coding-standards.md 3.2). Each is a free function over
 // components; cross-tick state lives in Rig, PartStress, Thruster, Grip and singletons.

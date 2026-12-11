@@ -6,6 +6,8 @@ namespace prosthetic::test {
 
 // Number of global operator new calls on the current thread (all forms).
 u64 allocationCount();
+// Bytes asked for by the newest of those calls (for failure messages).
+u64 lastAllocationSize();
 
 // While true, every throwing operator new on this thread throws std::bad_alloc (the nothrow
 // forms are unaffected). Returns the previous setting.

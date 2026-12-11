@@ -69,6 +69,7 @@ struct ArenaView {
     ecs::World world;
     ecs::Scheduler scheduler;
     SDL_Renderer* renderer;
+    bool paper = true; // draws the kraft paper behind the bodies (off: whatever is there shows)
 
     ArenaView(SDL_Renderer* r, Arena& arena, SDL_FRect pane, f32 pixelsPerUnit);
     ArenaView(const ArenaView&) = delete;

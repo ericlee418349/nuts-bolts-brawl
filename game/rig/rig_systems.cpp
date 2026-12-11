@@ -21,6 +21,17 @@ void pushGameEvent(ecs::World& w, const GameEvent& e) {
     }
 }
 
+void reportHit(ecs::World& w, const Rig& victim, u8 attacker, Vec2 at, u64 tick) {
+    if (victim.lastHitBy == attacker && tick - victim.lastHitTick < kHitRepeatTicks) {
+        return;
+    }
+    GameEvents& ev = ecs::singleton<GameEvents>(w);
+    if (ev.events.size() * 2 >= ev.events.capacity()) {
+        return;
+    }
+    ev.events.push_back(GameEvent{GameEventType::Hit, victim.player, at, attacker});
+}
+
 namespace {
 
 using input::PlayerInput;
@@ -433,7 +444,7 @@ void hitAccumulateSystem(ecs::World& w, const ecs::TickContext& ctx) {
             if (rig == nullptr) {
                 return;
             }
-            forEachTouching(rb.id, [&](b2ShapeId other, Vec2, const b2Manifold& m) {
+            forEachTouching(rb.id, [&](b2ShapeId other, Vec2 at, const b2Manifold& m) {
                 const b2BodyId otherBody = b2Shape_GetBody(other);
                 const b2BodyType type = b2Body_GetType(otherBody);
                 if (type == b2_staticBody || b2Shape_IsSensor(other)) {
@@ -457,6 +468,7 @@ void hitAccumulateSystem(ecs::World& w, const ecs::TickContext& ctx) {
                         if (const Rig* attacker = w.get<Rig>(op->owner)) {
                             scale = k.rig * (op->node == kCoreParent ? 1.0f : partStats(t, op->type).damage);
                             if (impulse >= t.attackImpulseMin) { // credit for knocking this rig out
+                                reportHit(w, *rig, attacker->player, at, ctx.tick);
                                 rig->lastHitBy = attacker->player;
                                 rig->lastHitTick = ctx.tick;
                             }
@@ -727,15 +739,23 @@ void pickupSystem(ecs::World& w, const ecs::TickContext& ctx) {
     };
     std::array<Pick, kMaxRigs> picks{};
     u32 pickCount = 0;
+    // Loose this many ticks, a piece goes back to the rig that lost it on touch.
+    const u64 settleTicks = ctx.dt > 0.0f ? static_cast<u64>(std::max(0.0f, t.autoPickupDelay) / ctx.dt) : 0u;
     w.query<Rig, PlayerInput, Pose>().each([&](ecs::Entity e, Rig& rig, const PlayerInput& in,
                                                const Pose& pose) {
-        rig.pickHold = held(in.now, kButtonPick) ? rig.pickHold + ctx.dt : 0.0f;
-        if (rig.pickHold < t.scavengeHoldSeconds || pickCount == kMaxRigs) {
+        if (pickCount == kMaxRigs) {
             return;
         }
-        rig.pickHold = 0.0f;
+        // Holding pick grabs the nearest piece in reach, anyone's; without it a rig only takes
+        // back its own pieces, by touching them.
+        rig.pickHold = held(in.now, kButtonPick) ? rig.pickHold + ctx.dt : 0.0f;
+        const bool reaching = rig.pickHold >= t.scavengeHoldSeconds;
+        if (reaching) {
+            rig.pickHold = 0.0f;
+        }
+        const f32 reach = reaching ? t.scavengeRadius : t.autoPickupRadius;
         ecs::Entity best;
-        f32 bestD = t.scavengeRadius * t.scavengeRadius;
+        f32 bestD = reach * reach;
         // Only pieces that fit the part limit: the nearest one that does not must not hide the rest.
         const u32 limit = std::min(kMaxParts, static_cast<u32>(t.maxParts));
         const u32 count = w.get<RigDesign>(e)->blueprint.count;
@@ -743,7 +763,11 @@ void pickupSystem(ecs::World& w, const ecs::TickContext& ctx) {
         w.query<RigPart, Pose, Debris>().each([&](ecs::Entity, const RigPart& p, const Pose& piece, Debris&) {
             const f32 d = lengthSq(piece.position - pose.position);
             const DebrisCluster* dc = w.get<DebrisCluster>(p.owner);
-            if (d < bestD && dc != nullptr && dc->blueprint.count <= room) {
+            if (d >= bestD || dc == nullptr || dc->blueprint.count > room) {
+                return;
+            }
+            const bool takeBack = dc->formerOwner == rig.player && ctx.tick >= dc->bornTick + settleTicks;
+            if (reaching || takeBack) {
                 bestD = d;
                 best = p.owner;
             }

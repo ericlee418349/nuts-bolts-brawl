@@ -8,6 +8,7 @@
 #include "replay/input_log.hpp"
 #include "rig/rig_components.hpp"
 #include "sandbox/sandbox_level.hpp"
+#include "sim/archetypes.hpp"
 
 namespace prosthetic::game {
 
@@ -99,7 +100,7 @@ void lobbyEnter(ecs::World& w) {
         mp.longestAir = 0.0f;
         mp.human = s.botsOnly == 0 && mp.player == kHumanSeat ? 1 : 0;
     });
-    s.next = MatchPhase::Build; // nothing to wait for: the lobby only resets
+    s.next = MatchPhase::Brief; // nothing to wait for: the lobby only resets
 }
 
 void lobbyTick(ecs::World&, const ecs::TickContext&) {}
@@ -120,21 +121,76 @@ void lobbyExit(ecs::World& w) {
     }
 }
 
-// ---- Build: every seat edits its design on the bench; people say ready by driving + up ----
+// ---- Brief: the event card; the person picks what to start building from ----
 
-void buildEnter(ecs::World& w) {
+// The templates on offer, by event: rigs that suit how the event is won.
+constexpr std::array<std::array<const char*, kBriefOptions>, kEventCount> kEventTemplates{{
+    {"speedster", "rocket", "pogo"},     // Bridge
+    {"bruiser", "blender", "prankster"}, // Ring
+    {"rocket", "grabber", "speedster"},  // Heist
+    {"bruiser", "crawler", "blender"},   // Sumo
+}};
+
+const std::vector<Archetype>& templates() {
+    static const std::vector<Archetype> all = builtinArchetypes();
+    return all;
+}
+
+void briefEnter(ecs::World& w) {
     MatchState& s = stateOf(w);
     if (MatchSettings& settings = ecs::singleton<MatchSettings>(w); settings.pending.has_value()) {
         settings.tuning = *settings.pending;
         settings.pending.reset();
     }
     const Tuning& t = tuningOf(w);
-    s.timer = s.round == 0 ? t.durations.build : t.durations.rebuild;
-    auto bench = std::make_unique<BuildBench>(t, ecs::singleton<MatchSettings>(w).players);
     forSeats(w, [&](MatchPlayer& mp) {
         if (s.round > 0) {
             mp.budget += t.budget.perRound;
         }
+        mp.choice = 0;
+        mp.ready = 0;
+    });
+    if (humanSeat(w) == nullptr) {
+        s.next = MatchPhase::Build; // nobody to brief
+    }
+}
+
+void briefTick(ecs::World& w, const ecs::TickContext&) {
+    MatchState& s = stateOf(w);
+    MatchPlayer* person = humanSeat(w);
+    if (person == nullptr) {
+        s.next = MatchPhase::Build;
+        return;
+    }
+    const BriefOptions options = briefOptions(w, person->player);
+    for (const MatchCommand& c : commandsOf(w)) {
+        if (c.kind == MatchCommandKind::Choose && c.arg < options.count) {
+            person->choice = c.arg;
+        } else if (c.kind == MatchCommandKind::Ready && s.next == MatchPhase::Brief) {
+            if (options.count > 0) { // nothing affordable: build from what there is
+                const BriefOption& o = options.items[std::min<u32>(person->choice, options.count - 1)];
+                if (!o.keep) {
+                    person->design = o.design;
+                }
+            }
+            s.next = MatchPhase::Build;
+        }
+    }
+}
+
+// ---- Build: every seat edits its design on the bench until the people say ready ----
+
+// The build's time limit in seconds; 0 waits for the people however long they take.
+f32 buildLimit(const MatchState& s, const Tuning& t) {
+    return s.round == 0 ? t.durations.build : t.durations.rebuild;
+}
+
+void buildEnter(ecs::World& w) {
+    MatchState& s = stateOf(w);
+    const Tuning& t = tuningOf(w);
+    s.timer = buildLimit(s, t);
+    auto bench = std::make_unique<BuildBench>(t, ecs::singleton<MatchSettings>(w).players);
+    forSeats(w, [&](MatchPlayer& mp) {
         const Coupon coupon{mp.coupon, static_cast<u8>(paidParts(mp.design, mp.coupon))};
         if (mp.human == 0) {
             // Bots rebuild their starter design whenever they can afford it.
@@ -144,7 +200,7 @@ void buildEnter(ecs::World& w) {
             }
         }
         mp.ready = mp.human == 0 ? 1 : 0;
-        bench->setDesign(mp.player, mp.design, BenchMode::Edit);
+        bench->setDesign(mp.player, mp.design);
         BenchPlayer& bp = *bench->world.get<BenchPlayer>(bench->playerEntity(mp.player));
         bp.budget = mp.budget;
         bp.coupon = coupon;
@@ -176,8 +232,12 @@ void buildTick(ecs::World& w, const ecs::TickContext& ctx) {
         allReady = allReady && mp.ready != 0;
     });
     bench.step(seatsOf(w, frames));
-    s.timer -= ctx.dt;
-    if (s.timer <= 0.0f || allReady) {
+    bool timeUp = false;
+    if (buildLimit(s, tuningOf(w)) > 0.0f) {
+        s.timer -= ctx.dt;
+        timeUp = s.timer <= 0.0f;
+    }
+    if (timeUp || allReady) {
         s.next = MatchPhase::Countdown;
     }
 }
@@ -204,7 +264,7 @@ void countdownEnter(ecs::World& w) {
     setup.players = ecs::singleton<MatchSettings>(w).players;
     setup.seed = s.seed * 1000u + s.round;
     Pcg32 roll(setup.seed, 0x6d7574ull);
-    if (roll.nextFloat01() < tuningOf(w).mutators.chance) {
+    if (s.round >= kFirstMutatorRound && roll.nextFloat01() < tuningOf(w).mutators.chance) {
         setup.mutator = static_cast<Mutator>(1u + roll.nextBelow(kMutatorCount - 1u)); // any but None
     }
     forSeats(w, [&](MatchPlayer& mp) { setup.designs[mp.player] = mp.design; });
@@ -259,6 +319,12 @@ void announce(ecs::World& w, ecs::World& arena) {
             ++feed.serial;
             feed.items[feed.serial % feed.items.size()] =
                 Announcement{e.type, e.player, e.other, feed.serial};
+        }
+        if (e.type == GameEventType::Hit || e.type == GameEventType::Break) {
+            EffectFeed& fx = ecs::singleton<EffectFeed>(w);
+            ++fx.serial;
+            fx.items[fx.serial % fx.items.size()] =
+                Impact{e.position, e.player, e.type == GameEventType::Break, fx.serial};
         }
     }
 }
@@ -409,7 +475,7 @@ void marketTick(ecs::World& w, const ecs::TickContext& ctx) {
     m.timer -= ctx.dt;
     if (m.turn >= players) {
         if (m.timer <= 0.0f) {
-            s.next = MatchPhase::Build;
+            s.next = MatchPhase::Brief;
         }
         return;
     }
@@ -555,6 +621,7 @@ struct PhaseRow {
 
 constexpr std::array<PhaseRow, static_cast<u32>(MatchPhase::Count)> kPhases{{
     {"LOBBY", &lobbyEnter, &lobbyTick, &lobbyExit},
+    {"BRIEF", &briefEnter, &briefTick, &noExit},
     {"BUILD", &buildEnter, &buildTick, &buildExit},
     {"COUNTDOWN", &countdownEnter, &countdownTick, &noExit},
     {"PLAY", &playEnter, &playTick, &noExit},
@@ -567,6 +634,17 @@ constexpr std::array<PhaseRow, static_cast<u32>(MatchPhase::Count)> kPhases{{
 
 const PhaseRow& rowOf(MatchPhase p) {
     return kPhases[static_cast<u32>(p)];
+}
+
+// Runs the phase changes asked for; an enter may ask for another at once (the lobby goes
+// straight on, a bots-only brief too).
+void changePhases(ecs::World& w) {
+    MatchState& s = stateOf(w);
+    for (u32 guard = 0; s.next != s.phase && guard < static_cast<u32>(MatchPhase::Count); ++guard) {
+        rowOf(s.phase).exit(w);
+        s.phase = s.next;
+        rowOf(s.phase).enter(w);
+    }
 }
 
 } // namespace
@@ -622,6 +700,40 @@ AwardState computeAwards(const std::array<AwardStats, kMaxContestants>& stats,
     return out;
 }
 
+BriefOptions briefOptions(ecs::World& w, u8 player) {
+    BriefOptions out;
+    const MatchPlayer* mp = seat(w, player);
+    if (mp == nullptr) {
+        return out;
+    }
+    const MatchState& s = stateOf(w);
+    const Tuning& t = tuningOf(w);
+    if (s.round > 0) {
+        out.items[out.count++] = BriefOption{mp->design, "", true};
+    }
+    const auto add = [&](const Archetype& a) {
+        const bool taken = std::any_of(out.items.begin(), out.items.begin() + out.count,
+                                       [&](const BriefOption& o) { return o.name == a.name.c_str(); });
+        if (out.count < kBriefOptions && !taken && totalCost(a.blueprint, t) <= mp->budget + 1e-4f) {
+            out.items[out.count++] = BriefOption{a.blueprint, a.name.c_str(), false};
+        }
+    };
+    const u32 event = static_cast<u32>(s.order[std::min<u32>(s.round, kMaxRounds - 1)]) % kEventCount;
+    for (const char* name : kEventTemplates[event]) {
+        for (const Archetype& a : templates()) {
+            if (a.name == name) {
+                add(a);
+            }
+        }
+    }
+    for (const Archetype& a : templates()) {
+        if (a.kind != "baseline") {
+            add(a);
+        }
+    }
+    return out;
+}
+
 const char* phaseName(MatchPhase phase) {
     return rowOf(phase).name;
 }
@@ -641,12 +753,7 @@ void botFramesSystem(ecs::World& w, const ecs::TickContext& ctx) {
 void matchFlowSystem(ecs::World& w, const ecs::TickContext& ctx) {
     MatchState& s = stateOf(w);
     rowOf(s.phase).tick(w, ctx);
-    // Enter may ask for another change at once (the lobby goes straight to Build).
-    for (u32 guard = 0; s.next != s.phase && guard < static_cast<u32>(MatchPhase::Count); ++guard) {
-        rowOf(s.phase).exit(w);
-        s.phase = s.next;
-        rowOf(s.phase).enter(w);
-    }
+    changePhases(w);
     // Edges (a press, a stick flick) are against the input of the tick before, whatever the
     // phase: a button held through a phase change is not a press in the next phase.
     forSeats(w, [&](MatchPlayer& mp) { mp.last = ctx.input(mp.player); });
@@ -662,12 +769,14 @@ MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
     world.registerComponent<MatchSettings>("MatchSettings");
     world.registerComponent<MatchFrames>("MatchFrames");
     world.registerComponent<MatchFeed>("MatchFeed");
+    world.registerComponent<EffectFeed>("EffectFeed");
     world.registerComponent<MatchCommands>("MatchCommands");
     world.registerComponent<MarketState>("MarketState");
     world.registerComponent<AwardState>("AwardState");
     world.spawnWith(MarketState{});
     world.spawnWith(AwardState{});
     world.spawnWith(MatchFeed{});
+    world.spawnWith(EffectFeed{});
     world.spawnWith(MatchCommands{});
     world.spawnWith(MatchSettings{tuning, players_, std::nullopt});
     world.spawnWith(MatchFrames{});
@@ -689,11 +798,7 @@ MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
     scheduler.add(MatchFlowPhase::Think, "botFrames", &botFramesSystem);
     scheduler.add(MatchFlowPhase::Flow, "matchFlow", &matchFlowSystem);
     lobbyEnter(world);
-    if (stateOf(world).next != MatchPhase::Lobby) { // the lobby only resets: on to the first build
-        lobbyExit(world);
-        stateOf(world).phase = stateOf(world).next;
-        rowOf(stateOf(world).phase).enter(world);
-    }
+    changePhases(world); // the lobby only resets: on to the first brief (or build, bots only)
 }
 
 void MatchFlow::step(std::span<const InputFrame> inputs) {

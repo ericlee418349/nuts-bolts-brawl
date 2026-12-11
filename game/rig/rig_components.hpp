@@ -28,7 +28,7 @@ struct Rig {
     f32 totalMass;
     f32 jumpCooldown;
     f32 breakCooldown;
-    f32 pickHold;   // seconds the pick button has been held
+    f32 pickHold;   // seconds the pick button has been held (pick grabs any piece in reach)
     u16 breakCount; // parts lost so far
     u8 player;
     u8 grounded;              // any body of the rig touched something that is not its own
@@ -122,6 +122,7 @@ enum class GameEventType : u8 {
     Goal,       // player scored
     OwnGoal,    // the ball went in and nobody gets the point
     GhostDrop,  // a ghost dropped a hazard
+    Hit,        // a rival hit this rig hard; other = the rival. Only the view reads it.
 };
 struct GameEvent {
     GameEventType type;

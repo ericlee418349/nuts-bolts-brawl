@@ -10,6 +10,7 @@
 #include "event/events.hpp"
 #include "rig/rig_components.hpp"
 #include "sandbox/arena.hpp"
+#include "view/craft.hpp"
 #include "view/draw2d.hpp"
 
 namespace prosthetic::game {
@@ -22,6 +23,11 @@ using physics::RigidBody;
 enum class ArenaViewPhase : u8 { Sync, Count };
 
 constexpr f32 kPi = 3.14159265359f;
+constexpr Vec2 kShadowOffset{3.0f, 4.0f}; // pixels a sticker's shadow falls down and right
+constexpr f32 kShadowAlpha = 0.28f;
+constexpr f32 kStickerEdge = 2.5f;   // white border around stickers, pixels
+constexpr f32 kStripeSpacing = 9.0f; // cardboard corrugation, pixels
+constexpr f32 kBackgroundParallax = 0.5f;
 
 Vec2 rotateVec(Vec2 v, f32 c, f32 s) {
     return Vec2{v.x * c - v.y * s, v.x * s + v.y * c};
@@ -112,9 +118,48 @@ void drawGhostSheet(SDL_Renderer* r, Vec2 at, f32 pixelsPerUnit, Color color, co
     const SDL_FRect skirt{at.x - 0.55f * ppu, at.y, 1.1f * ppu, 0.5f * ppu};
     SDL_RenderFillRect(r, &skirt);
     for (const f32 side : {-1.0f, 1.0f}) {
-        fillDisc(r, Vec2{at.x + side * 0.2f * ppu, at.y - 0.08f * ppu}, 0.1f * ppu, theme.text);
+        fillDisc(r, Vec2{at.x + side * 0.2f * ppu, at.y - 0.08f * ppu}, 0.1f * ppu, theme.outline);
+        fillDisc(r, Vec2{at.x + side * 0.2f * ppu, at.y - 0.06f * ppu}, 0.05f * ppu, theme.text);
     }
 }
+
+namespace {
+
+// A convex outline pushed out by grow pixels (from its centroid), for sticker edges and shadows.
+std::array<Vec2, kMaxShapePoints> grown(std::span<const Vec2> pts, f32 grow) {
+    Vec2 c{};
+    for (const Vec2 p : pts) {
+        c = c + p;
+    }
+    c = c * (1.0f / static_cast<f32>(pts.size()));
+    std::array<Vec2, kMaxShapePoints> out{};
+    for (std::size_t i = 0; i < pts.size(); ++i) {
+        const Vec2 d = pts[i] - c;
+        const f32 len = std::sqrt(d.x * d.x + d.y * d.y);
+        out[i] = len > 0.0f ? pts[i] + d * (grow / len) : pts[i];
+    }
+    return out;
+}
+
+// Corrugation across the long side of a four-sided piece of cardboard.
+void corrugate(SDL_Renderer* r, std::span<const Vec2> q, Color color) {
+    const Vec2 e0 = q[1] - q[0];
+    const Vec2 e1 = q[2] - q[1];
+    const bool longFirst = e0.x * e0.x + e0.y * e0.y >= e1.x * e1.x + e1.y * e1.y;
+    const Vec2 a0 = longFirst ? q[0] : q[1];
+    const Vec2 a1 = longFirst ? q[1] : q[2];
+    const Vec2 b0 = longFirst ? q[3] : q[0];
+    const Vec2 b1 = longFirst ? q[2] : q[3];
+    const Vec2 along = a1 - a0;
+    const f32 len = std::sqrt(along.x * along.x + along.y * along.y);
+    const int stripes = static_cast<int>(len / kStripeSpacing);
+    for (int i = 1; i < stripes; ++i) {
+        const f32 t = static_cast<f32>(i) / static_cast<f32>(stripes);
+        drawLine(r, a0 + (a1 - a0) * t, b0 + (b1 - b0) * t, 1.5f, color);
+    }
+}
+
+} // namespace
 
 void drawBody(SDL_Renderer* r, const ArenaCamera& cam, const Pose& pose, const BodyVisual& v,
               std::span<const ShapeDesc> shapes, const Theme& theme) {
@@ -134,17 +179,27 @@ void drawBody(SDL_Renderer* r, const ArenaCamera& cam, const Pose& pose, const B
         fill = partColor(v, theme);
         break;
     }
+    // Stickers (rigs, debris, the crown) get a white edge; everything solid casts a shadow.
+    const bool sticker = v.kind != VisualKind::Terrain && v.kind != VisualKind::Prop;
+    const Color shadow = withAlpha(theme.shadow, kShadowAlpha);
     for (const ShapeDesc& shape : shapes) {
         // Sensors (a pendulum's rod) never collide: drawn faint so they read as decoration.
-        const Color shapeFill = shape.sensor != 0 ? Color{fill.r, fill.g, fill.b, 0.45f} : fill;
+        const bool solid = shape.sensor == 0;
+        const Color shapeFill = solid ? fill : Color{fill.r, fill.g, fill.b, 0.45f};
         if (shape.radius > 0.0f) {
             const Vec2 center = pose.position + rotateVec(shape.center, c, s);
             const Vec2 screen = cameraToScreen(cam, center);
-            fillDisc(r, screen, shape.radius * cam.pixelsPerUnit, shapeFill);
+            const f32 radius = shape.radius * cam.pixelsPerUnit;
+            if (solid) {
+                fillDisc(r, screen + kShadowOffset, radius + (sticker ? kStickerEdge : 0.0f), shadow);
+                if (sticker) {
+                    fillDisc(r, screen, radius + kStickerEdge, theme.outline);
+                }
+            }
+            fillDisc(r, screen, radius, shapeFill);
             // A spoke shows the wheel turning.
             const Vec2 rim = cameraToScreen(cam, center + rotateVec(Vec2{shape.radius * 0.8f, 0.0f}, c, s));
-            SDL_SetRenderDrawColorFloat(r, 0.0f, 0.0f, 0.0f, 0.35f);
-            SDL_RenderLine(r, screen.x, screen.y, rim.x, rim.y);
+            drawLine(r, screen, rim, 2.0f, withAlpha(theme.text, 0.35f));
             continue;
         }
         std::array<Vec2, kMaxShapePoints> pts{};
@@ -152,17 +207,36 @@ void drawBody(SDL_Renderer* r, const ArenaCamera& cam, const Pose& pose, const B
             pts[k] = cameraToScreen(cam, pose.position + rotateVec(shape.points[k], c, s));
         }
         const std::span<const Vec2> outline(pts.data(), shape.count);
+        if (solid) {
+            std::array<Vec2, kMaxShapePoints> under = grown(outline, sticker ? kStickerEdge : 0.0f);
+            const std::span<const Vec2> edge(under.data(), shape.count);
+            std::array<Vec2, kMaxShapePoints> cast = under;
+            for (u32 k = 0; k < shape.count; ++k) {
+                cast[k] = cast[k] + kShadowOffset;
+            }
+            fillConvex(r, std::span<const Vec2>(cast.data(), shape.count), shadow);
+            if (sticker) {
+                fillConvex(r, edge, theme.outline);
+            }
+        }
         fillConvex(r, outline, shapeFill);
-        strokeConvex(r, outline, scaleColor(shapeFill, 0.6f));
+        if (v.kind == VisualKind::Terrain && shape.count == 4) {
+            corrugate(r, outline, withAlpha(theme.terrainDark, 0.45f));
+        }
+        if (!sticker) {
+            for (u32 k = 0; k < shape.count; ++k) {
+                drawLine(r, pts[k], pts[(k + 1) % shape.count], 2.0f, scaleColor(shapeFill, 0.75f));
+            }
+        }
     }
     if (v.kind == VisualKind::Core) {
         // Eyes look along the core's local +x so the player can see which way it is tipped.
         const f32 radius = 0.6f;
         for (const f32 side : {-1.0f, 1.0f}) {
             const Vec2 eye = pose.position + rotateVec(Vec2{radius * 0.25f, radius * 0.3f * side}, c, s);
-            fillDisc(r, cameraToScreen(cam, eye), radius * 0.22f * cam.pixelsPerUnit, theme.text);
+            fillDisc(r, cameraToScreen(cam, eye), radius * 0.22f * cam.pixelsPerUnit, theme.outline);
             const Vec2 pupil = eye + rotateVec(Vec2{radius * 0.08f, 0.0f}, c, s);
-            fillDisc(r, cameraToScreen(cam, pupil), radius * 0.1f * cam.pixelsPerUnit, theme.background);
+            fillDisc(r, cameraToScreen(cam, pupil), radius * 0.1f * cam.pixelsPerUnit, theme.text);
         }
     }
 }
@@ -245,8 +319,11 @@ void ArenaView::render(f32 alpha, const Theme& theme) {
                         static_cast<int>(cam.pane.w), static_cast<int>(cam.pane.h)};
     SDL_SetRenderClipRect(r, &clip);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColorFloat(r, theme.background.r, theme.background.g, theme.background.b, 1.0f);
-    SDL_RenderFillRect(r, &cam.pane);
+    // The paper's dots drift at half the camera's speed, so a moving camera reads as moving.
+    const f32 drift = cam.pixelsPerUnit * kBackgroundParallax;
+    if (paper) {
+        drawKraft(r, cam.pane, theme, Vec2{-cam.center.x * drift, cam.center.y * drift});
+    }
 
     // Back to front; each body's shapes are read from Box2D (read only).
     for (const VisualKind pass : kDrawOrder) {

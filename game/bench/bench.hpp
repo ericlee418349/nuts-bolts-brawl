@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -14,37 +15,38 @@
 namespace prosthetic::game {
 
 // The build bench (spec 1.4): every player edits a design and tries it at once in a private
-// sandbox. A flow World: one entity per player with BenchPlayer and BenchSandbox; systems turn
-// input frames into edits and step the sandboxes.
+// sandbox. A flow World: one entity per player with BenchPlayer and BenchSandbox; systems step
+// the sandboxes.
 //
-// Two ways to edit, both ending in the same Blueprint edits:
-//  * BenchCommands, from the mouse (or a tap) on the bench screen: pick a socket, pick a part
-//    for it, toggle its keys, remove it, switch to the test drive.
-//  * The InputFrame (a gamepad, or the keyboard without the mouse):
-//      left / right   move the cursor between sockets (depth-first through the design)
-//      up             next part type for the empty socket
-//      action k       empty socket: place the part bound to k;  part: cycle its binding on k
-//      jump           replace the part under the cursor with the chosen type
-//      pick           remove the part under the cursor and everything on it (refunded)
-//      down           switch between editing and driving the test rig
+// The two hands never share a job: the mouse edits (BenchCommands from clicks: pick a socket,
+// pick a part for it, set its keys, remove it, reset the test rig) and the keyboard always
+// drives the test rig with the same keys as an event. There is no mode to switch.
 
-enum class BenchMode : u8 { Edit, Drive };
-
-enum class BenchMessage : u8 { None, Placed, Removed, Rebound, Replaced, OverBudget, Full, Driving, Editing };
+enum class BenchMessage : u8 { None, Placed, Removed, Rebound, Replaced, OverBudget, Full, PickSocketFirst };
 
 struct BenchPlayer {
     Blueprint design;
-    InputFrame last; // previous frame, for presses
     f32 budget;
     f32 messageTime; // seconds left to show message
     u8 player;
-    u8 cursor; // index into listSlots(design)
+    u8 cursor;   // index into listSlots(design) of the chosen socket
+    u8 selected; // a socket is chosen (cursor means something)
     PartType preview;
-    BenchMode mode;
     BenchMessage message;
-    u8 dirty;      // design changed: rebuild the test rig
+    u8 dirty;      // design changed or reset asked: rebuild the test rig
     Coupon coupon; // market pick: the first one bought costs less (couponDiscount)
+    u8 trayPage;   // the part tray's tab: 0 the common parts, 1 the rest
 };
+
+// The part tray's first tab: parts a new player makes sense of at once. The rest wait on the
+// second tab, so the first build does not start with eleven choices.
+inline constexpr std::array<PartType, 6> kCommonParts{PartType::Wheel,    PartType::Arm,    PartType::Piston,
+                                                      PartType::Thruster, PartType::Paddle, PartType::Anchor};
+bool isCommonPart(PartType type);
+
+// Which of the three steps the player is on: 1 choose a socket, 2 put a part in it, 3 drive
+// the test rig (the chosen socket holds a part).
+u32 benchStep(const BenchPlayer& bp);
 
 // The player's private test arena and the rig in it.
 struct BenchSandbox {
@@ -60,32 +62,30 @@ struct BenchSettings {
 
 enum class BenchPhase : u8 { Edit, Simulate, Count };
 
-// Applies one frame of edit controls to a bench player (pure apart from bp; no physics).
-void applyBenchInput(BenchPlayer& bp, InputFrame now, const Tuning& tuning);
-
 // One click on the bench screen.
 enum class BenchCommandKind : u8 {
     SelectSocket, // arg: index into listSlots(design)
     ChoosePart,   // arg: PartType; placed in the selected socket (or replacing its part)
     CycleKey,     // arg: action key 0-3 of the selected part: off -> on -> reversed -> off
     Remove,       // arg: socket index; its part and everything on it go (refunded)
-    ToggleDrive,  // switch between editing and driving the test rig
+    Reset,        // put the test rig back at the start
+    ShowTray,     // arg: the part tray's tab, 0 common parts or 1 the rest
 };
 struct BenchCommand {
     BenchCommandKind kind;
     u8 arg = 0;
 };
-// Applies one command to a bench player (pure apart from bp; no physics). Edits are ignored
-// while test-driving, like the edit controls.
+// Applies one command to a bench player (pure apart from bp; no physics). A part chosen before
+// any socket only asks for a socket (BenchMessage::PickSocketFirst).
 void applyBenchCommand(BenchPlayer& bp, BenchCommand command, const Tuning& tuning);
 // The key a newly placed part is bound to: wheels drive on key 1, anything else takes the
 // first of keys 2-4 no part uses yet (key 2 when all are taken).
 u32 suggestKey(const Blueprint& bp, PartType type);
 
-// Edit: applyBenchInput for every player.
+// Edit: counts down every player's message.
 void benchEditSystem(ecs::World& w, const ecs::TickContext& ctx);
-// Simulate: rebuilds changed or fallen test rigs and steps every sandbox one tick; driving
-// players' frames reach their rig, editing players' rigs get a neutral frame.
+// Simulate: rebuilds changed or fallen test rigs and steps every sandbox one tick, each rig
+// driven by its player's frame.
 void benchSimulateSystem(ecs::World& w, const ecs::TickContext& ctx);
 
 struct BuildBench {
@@ -102,12 +102,10 @@ struct BuildBench {
     void command(u32 p, BenchCommand command);
     // Entity of player p (BenchPlayer + BenchSandbox).
     ecs::Entity playerEntity(u32 p) const;
-    void setDesign(u32 p, const Blueprint& bp, BenchMode mode);
+    void setDesign(u32 p, const Blueprint& bp);
 
 private:
     std::array<ecs::Entity, 4> players_{};
 };
-
-const char* benchMessageText(BenchMessage m);
 
 } // namespace prosthetic::game

@@ -1,0 +1,64 @@
+#pragma once
+
+#include <cstddef>
+#include <string>
+
+#include "bench/bench.hpp"
+#include "core/types.hpp"
+#include "event/event_components.hpp"
+#include "match/match.hpp"
+#include "parts/part_catalog.hpp"
+#include "rig/rig_components.hpp"
+
+namespace prosthetic::game {
+
+// Every word the player reads, in Traditional Chinese. The simulation keeps its English names
+// for the tools and tests; only the view asks for these.
+
+const char* partName(PartType type);
+// One short line on what the part does and how its key works.
+const char* partBlurb(PartType type);
+
+struct EventText {
+    const char* title;
+    const char* goal;  // how to win
+    const char* tip;   // what to watch out for
+    const char* parts; // parts that help
+};
+const EventText& eventText(EventId id);
+
+// Empty for Mutator::None.
+const char* mutatorName(Mutator m);
+
+const char* awardTitle(AwardKind kind);
+// What earned the award, e.g. "在空中 3.2 秒".
+void awardDetail(AwardKind kind, f32 value, char* out, std::size_t size);
+
+// The person is "你"; computers are numbered by seat (seat 0 is 電腦 4 when a computer has it).
+const char* seatLabel(bool human, u32 seat);
+
+// The keyboard key of action key k (0-3): J, K, L or ;.
+const char* keyName(u32 k);
+// A part's binding on key k as a sticker: "J", "J反" (reversed) or "" (off).
+std::string keySticker(u32 k, i8 bind);
+
+// A template from archetypes.json by its name ("speedster"): a title and a one-line pitch.
+const char* templateTitle(const char* name);
+const char* templateBlurb(const char* name);
+
+// What the last bench edit did, e.g. "先點一個圓圈選位置".
+const char* benchMessage(BenchMessage m);
+
+// The test drive's keys for a design: "A D 移動　空白鍵 跳　J 輪子　K 噴射　撞到掉下的零件會接回".
+// Each used action key appears once, with the names of the parts on it.
+std::string driveLegend(const Blueprint& design);
+
+// The HUD status of a contestant in an event, e.g. "2 條命　撞下 1".
+void statusLine(EventId id, const Contestant& c, char* out, std::size_t size);
+
+// An announcement about who (and other: the knocker of a fall, or empty). place is a finish
+// place (1-based) for GameEventType::Finish.
+void announcementLine(GameEventType type, const char* who, const char* other, u32 place, char* out,
+                      std::size_t size);
+
+} // namespace prosthetic::game

@@ -23,15 +23,30 @@ namespace prosthetic::game {
 // {enter, tick, exit} function pointers. All match state is components of the match World:
 // one MatchPlayer (+ BotBrain for bots) per seat and the MatchState / MatchStage singletons.
 //
-//   Lobby -> Build -> [Countdown -> Play -> Outro -> Results -> Market -> Build]
+//   Lobby -> Brief -> Build -> [Countdown -> Play -> Outro -> Results -> Market -> Brief -> Build]
 //         x rounds (the last Results goes to Awards) -> Awards -> Final
+//
+// The brief shows the coming event and lets the person start from a template (or keep last
+// round's rig); the build then waits for them to say ready, however long it takes.
 //
 // One person plays seat kHumanSeat against bots in the others (every seat is a bot in a
 // bots-only match). Build phases hold a BuildBench, event phases an event Arena (MatchStage).
 // Between events the market sells three parts at a discount, trailing players first; titles
 // are handed out last.
 
-enum class MatchPhase : u8 { Lobby, Build, Countdown, Play, Outro, Results, Market, Awards, Final, Count };
+enum class MatchPhase : u8 {
+    Lobby,
+    Brief,
+    Build,
+    Countdown,
+    Play,
+    Outro,
+    Results,
+    Market,
+    Awards,
+    Final,
+    Count
+};
 
 inline constexpr u32 kMaxRounds = kEventCount;
 inline constexpr u32 kDefaultRounds = 3; // events per match; the order draws them from all kEventCount
@@ -47,6 +62,7 @@ struct MatchPlayer {
     u8 player;
     u8 human;                          // a person plays this seat; otherwise it has a BotBrain
     u8 ready;                          // build: done building
+    u8 choice = 0;                     // brief: the option the person points at
     PartType coupon = PartType::Count; // market pick for the next build (couponDiscount)
     // Running counts for the awards.
     u16 breaks = 0;
@@ -99,6 +115,23 @@ struct AwardState {
 AwardState computeAwards(const std::array<AwardStats, kMaxContestants>& stats,
                          const std::array<u16, kMaxContestants>& scores, u32 players);
 
+// Brief: what the person can start the build from. Round one offers three templates suited to
+// the event; later rounds offer the current rig first, then two templates. Only designs the
+// seat can afford are listed; other templates fill any gap.
+inline constexpr u32 kBriefOptions = 3;
+// The first round (index 0) never has a mutator: a new player meets one new thing at a time.
+inline constexpr u32 kFirstMutatorRound = 1;
+struct BriefOption {
+    Blueprint design;
+    const char* name; // the template's name in archetypes.json; "" when keep
+    bool keep;        // the seat's own rig from last round
+};
+struct BriefOptions {
+    std::array<BriefOption, kBriefOptions> items{};
+    u32 count = 0;
+};
+BriefOptions briefOptions(ecs::World& matchWorld, u8 seat);
+
 struct RoundResult {
     EventId id;
     Ranking ranking;
@@ -134,6 +167,19 @@ struct MatchFeed {
     u32 serial = 0;                       // serial of the newest item
 };
 
+// Hard hits and broken parts, where they happened, for the view's impact stars. Copied out of
+// the arena's GameEvents like MatchFeed; nothing in the match reads it back.
+struct Impact {
+    Vec2 at;    // world position
+    u8 player;  // the rig that was hit or lost a part
+    bool broke; // a part came off (otherwise just a hard hit)
+    u32 serial;
+};
+struct EffectFeed {
+    std::array<Impact, 32> items{}; // ring buffer indexed by serial
+    u32 serial = 0;
+};
+
 // Owns whichever world the current phase plays in.
 struct MatchStage {
     std::unique_ptr<BuildBench> bench;
@@ -162,7 +208,8 @@ struct MatchOptions {
 // phase handles it on the next tick, between ticks like the device input.
 enum class MatchCommandKind : u8 {
     Bench,    // an edit on the person's bench (Build)
-    Ready,    // done building, or not after all (Build)
+    Choose,   // arg: the brief option to point at (Brief)
+    Ready,    // start from the chosen option (Brief); done building, or not after all (Build)
     Buy,      // arg: the market offer to take (Market, on the person's turn)
     Pass,     // let the market turn go (Market, on the person's turn)
     Continue, // leave the final standings (Final)

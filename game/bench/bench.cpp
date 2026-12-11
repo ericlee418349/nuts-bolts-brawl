@@ -11,18 +11,7 @@ namespace prosthetic::game {
 
 namespace {
 
-constexpr i8 kStickThreshold = 64;
 constexpr f32 kMessageSeconds = 1.5f;
-
-i32 stickDir(i8 v) {
-    return v >= kStickThreshold ? 1 : (v <= -kStickThreshold ? -1 : 0);
-}
-
-// -1 / +1 when the axis was just pushed that way, else 0.
-i32 stickPress(i8 now, i8 last) {
-    const i32 d = stickDir(now);
-    return d != stickDir(last) ? d : 0;
-}
 
 void say(BenchPlayer& bp, BenchMessage m) {
     bp.message = m;
@@ -59,94 +48,13 @@ void respawnRig(BenchPlayer& bp, BenchSandbox& sb) {
 
 } // namespace
 
-const char* benchMessageText(BenchMessage m) {
-    switch (m) {
-    case BenchMessage::Placed:
-        return "PLACED";
-    case BenchMessage::Removed:
-        return "REMOVED";
-    case BenchMessage::Rebound:
-        return "KEY CHANGED";
-    case BenchMessage::Replaced:
-        return "REPLACED";
-    case BenchMessage::OverBudget:
-        return "OVER BUDGET";
-    case BenchMessage::Full:
-        return "NO ROOM";
-    case BenchMessage::Driving:
-        return "TEST DRIVE";
-    case BenchMessage::Editing:
-        return "EDITING";
-    default:
-        return "";
-    }
-}
-
-void applyBenchInput(BenchPlayer& bp, InputFrame now, const Tuning& t) {
-    const InputFrame last = bp.last;
-    bp.last = now;
-    if (stickPress(now.moveY, last.moveY) < 0) {
-        bp.mode = bp.mode == BenchMode::Edit ? BenchMode::Drive : BenchMode::Edit;
-        say(bp, bp.mode == BenchMode::Drive ? BenchMessage::Driving : BenchMessage::Editing);
-        return;
-    }
-    if (bp.mode != BenchMode::Edit) {
-        return;
-    }
-
+u32 benchStep(const BenchPlayer& bp) {
     const SlotList slots = listSlots(bp.design);
-    if (slots.count == 0) {
-        return;
+    if (bp.selected == 0 || bp.cursor >= slots.count) {
+        return 1;
     }
-    const i32 move = stickPress(now.moveX, last.moveX);
-    if (move != 0) {
-        const i32 n = static_cast<i32>(slots.count);
-        bp.cursor = static_cast<u8>((static_cast<i32>(bp.cursor) + move + n) % n);
-    }
-    if (bp.cursor >= slots.count) {
-        bp.cursor = static_cast<u8>(slots.count - 1);
-    }
-    if (stickPress(now.moveY, last.moveY) > 0) {
-        bp.preview = static_cast<PartType>((static_cast<u32>(bp.preview) + 1) % kPartTypeCount);
-    }
-
     const Slot slot = slots.slots[bp.cursor];
-    const i32 child = childAt(bp.design, slot.parent, slot.socket);
-    for (u32 k = 0; k < static_cast<u32>(kActionButtonCount); ++k) {
-        if (!pressed(now, last, actionButton(static_cast<int>(k)))) {
-            continue;
-        }
-        Blueprint edited = bp.design;
-        if (child == kNoNode) {
-            i32 index = kNoNode;
-            if (addPart(edited, slot.parent, slot.socket, bp.preview, &index) != EditResult::Ok ||
-                edited.count > static_cast<u32>(t.maxParts)) {
-                say(bp, BenchMessage::Full);
-                return;
-            }
-            if (isActuated(bp.preview)) {
-                edited.nodes[static_cast<u32>(index)].bind[k] = 1;
-            }
-            commit(bp, edited, t, BenchMessage::Placed);
-        } else {
-            cycleBinding(edited.nodes[static_cast<u32>(child)], k);
-            commit(bp, edited, t, BenchMessage::Rebound);
-        }
-        return; // one edit per frame
-    }
-    if (child == kNoNode) {
-        return;
-    }
-    if (pressed(now, last, kButtonPick)) {
-        Blueprint edited = bp.design;
-        removeSubtree(edited, child, nullptr, nullptr);
-        commit(bp, edited, t, BenchMessage::Removed);
-    } else if (pressed(now, last, kButtonJump) &&
-               bp.design.nodes[static_cast<u32>(child)].type != bp.preview) {
-        Blueprint edited = bp.design;
-        replacePart(edited, child, bp.preview, nullptr, nullptr, &t);
-        commit(bp, edited, t, BenchMessage::Replaced);
-    }
+    return childAt(bp.design, slot.parent, slot.socket) == kNoNode ? 2 : 3;
 }
 
 u32 suggestKey(const Blueprint& bp, PartType type) {
@@ -165,14 +73,18 @@ u32 suggestKey(const Blueprint& bp, PartType type) {
     return 1;
 }
 
+bool isCommonPart(PartType type) {
+    return std::find(kCommonParts.begin(), kCommonParts.end(), type) != kCommonParts.end();
+}
+
 void applyBenchCommand(BenchPlayer& bp, BenchCommand command, const Tuning& t) {
-    if (command.kind == BenchCommandKind::ToggleDrive) {
-        bp.mode = bp.mode == BenchMode::Edit ? BenchMode::Drive : BenchMode::Edit;
-        say(bp, bp.mode == BenchMode::Drive ? BenchMessage::Driving : BenchMessage::Editing);
+    if (command.kind == BenchCommandKind::Reset) {
+        bp.dirty = 1;
         return;
     }
-    if (bp.mode != BenchMode::Edit) {
-        return; // the test drive shows no edit controls: nothing to click
+    if (command.kind == BenchCommandKind::ShowTray) {
+        bp.trayPage = command.arg != 0 ? 1 : 0;
+        return;
     }
     const SlotList slots = listSlots(bp.design);
     if (slots.count == 0) {
@@ -182,10 +94,15 @@ void applyBenchCommand(BenchPlayer& bp, BenchCommand command, const Tuning& t) {
     case BenchCommandKind::SelectSocket:
         if (command.arg < slots.count) {
             bp.cursor = command.arg;
+            bp.selected = 1;
         }
         return;
     case BenchCommandKind::ChoosePart: {
         if (command.arg >= kPartTypeCount) {
+            return;
+        }
+        if (bp.selected == 0 || bp.cursor >= slots.count) {
+            say(bp, BenchMessage::PickSocketFirst);
             return;
         }
         bp.preview = static_cast<PartType>(command.arg);
@@ -212,6 +129,9 @@ void applyBenchCommand(BenchPlayer& bp, BenchCommand command, const Tuning& t) {
         return;
     }
     case BenchCommandKind::CycleKey: {
+        if (bp.selected == 0) {
+            return;
+        }
         const Slot slot = slots.slots[std::min<u32>(bp.cursor, slots.count - 1)];
         const i32 child = childAt(bp.design, slot.parent, slot.socket);
         if (child == kNoNode || command.arg >= static_cast<u32>(kActionButtonCount)) {
@@ -234,19 +154,21 @@ void applyBenchCommand(BenchPlayer& bp, BenchCommand command, const Tuning& t) {
         Blueprint edited = bp.design;
         removeSubtree(edited, child, nullptr, nullptr);
         if (commit(bp, edited, t, BenchMessage::Removed)) {
-            bp.cursor = 0; // the sockets after it moved or went with it
+            // Depth-first order: the emptied socket keeps its index, only sockets on the
+            // removed part went. It stays chosen, ready for another part.
+            bp.cursor = command.arg;
+            bp.selected = 1;
         }
         return;
     }
-    case BenchCommandKind::ToggleDrive:
+    case BenchCommandKind::Reset:
+    case BenchCommandKind::ShowTray:
         return;
     }
 }
 
 void benchEditSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    const Tuning& t = ecs::singleton<BenchSettings>(w).tuning;
     w.query<BenchPlayer>().each([&](ecs::Entity, BenchPlayer& bp) {
-        applyBenchInput(bp, ctx.input(bp.player), t);
         bp.messageTime = bp.messageTime > ctx.dt ? bp.messageTime - ctx.dt : 0.0f;
     });
 }
@@ -259,7 +181,7 @@ void benchSimulateSystem(ecs::World& w, const ecs::TickContext& ctx) {
             respawnRig(bp, sb);
         }
         std::array<InputFrame, 4> frames{};
-        if (bp.mode == BenchMode::Drive && bp.player < frames.size()) {
+        if (bp.player < frames.size()) {
             frames[bp.player] = ctx.input(bp.player);
         }
         sb.arena->step(frames);
@@ -280,7 +202,6 @@ BuildBench::BuildBench(const Tuning& tuning, u32 players) {
         bp.budget = tuning.budget.initial;
         bp.player = static_cast<u8>(p);
         bp.preview = PartType::Wheel;
-        bp.mode = BenchMode::Edit;
         bp.dirty = 1;
         players_[p] = world.spawnWith(std::move(bp), std::move(sb));
     }
@@ -303,12 +224,12 @@ ecs::Entity BuildBench::playerEntity(u32 p) const {
     return p < players_.size() ? players_[p] : ecs::Entity{};
 }
 
-void BuildBench::setDesign(u32 p, const Blueprint& design, BenchMode mode) {
+void BuildBench::setDesign(u32 p, const Blueprint& design) {
     if (BenchPlayer* bp = world.get<BenchPlayer>(playerEntity(p))) {
         bp->design = design;
-        bp->mode = mode;
         bp->dirty = 1;
         bp->cursor = 0;
+        bp->selected = 0;
     }
 }
 

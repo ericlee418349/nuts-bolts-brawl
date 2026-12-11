@@ -160,9 +160,9 @@ InputFrame ──▶ Input:   beginTick、readPlayerInput（PlayerInput{now, pre
 - **藍圖是扁平陣列。** `Blueprint{PartNode[16], count}`，父節點索引一定比自己小，所以組裝是一次往前掃，整份藍圖可以直接 memcpy（之後的重播檔案用）。編輯都是純函式（`addPart`、`removeSubtree`、`graft`、`replacePart`、`cycleBinding`），測試不需要物理。
 - **零件 = 實體。** 核心實體帶 `Rig`、`RigDesign`、`PlayerInput`；每個零件一個實體，帶 `RigPart{owner, parent, node}`、`PartJoint`、`PartStress`，依種類多掛 `Thruster` 或 `Grip`。驅動方式是封閉集合（`DriveKind`），在 `partDriveSystem` 用 switch 分派，不用虛擬函式。
 - **斷裂。** 關節應力 = 約束力 × dt ÷（較重一側質量 × breakDv）；撞擊應力 = 縮放後的接觸衝量 ÷（質量 × hitDv）。每個機體每 tick 最多斷最受力的一個零件；斷下的子樹變成 `DebrisCluster`（帶自己的藍圖），按住「撿」靠近就用 `graft` 接回原機體。
-- **建造台是另一個 World。** `BuildBench` 的每位玩家是一個實體：`BenchPlayer`（設計、游標、模式、預算）與 `BenchSandbox`（自己的 `Arena` 與機體）。`benchEditSystem` 把輸入變成藍圖編輯，`benchSimulateSystem` 在設計變了或機體掉出世界時重建機體，再推進各自的試駕場。試駕場和比賽用同一個 `Arena`。
-- **兩種編輯方式，同一組藍圖函式。** 手把（或不用滑鼠的鍵盤）走 `applyBenchInput`：游標、零件種類、動作鍵都是 `InputFrame` 的邊緣。滑鼠走 `applyBenchCommand`：`BenchCommand` 是「選插槽、選零件、切某個鍵的綁定、拆掉、切換試駕」，新零件的預設按鍵由 `suggestKey` 決定（輪子用 1，其他用 2–4 裡還沒人用的）。兩者最後都經過同一個 `commit`（預算、零件數上限、訊息），試駕中都不能編輯。
-- **畫面。** 每個畫面是一個 `ArenaView`（畫面 World）：同步系統為每個有 `Pose` 的模擬剛體建立分身（`MirrorOf`、`PoseSnapshot{previous, current}`、`BodyVisual`），繪製時在兩個快照之間內插位置與角度，形狀直接讀 Box2D 的 shape（唯讀）。建造台的 HUD（插槽、底部零件列、選取零件的按鍵與拆除鈕、試駕切換）畫在上面，每個可以點的地方同時登記一個 `ClickZone`。
+- **建造台是另一個 World。** `BuildBench` 的每位玩家是一個實體：`BenchPlayer`（設計、選取的插槽、預算、訊息）與 `BenchSandbox`（自己的 `Arena` 與機體）。`benchSimulateSystem` 在設計變了、按了「重來」或機體掉出世界時重建機體，再用玩家當下的輸入推進各自的試走道，所以改裝和試走不用切換。試走道和比賽用同一個 `Arena`。
+- **改裝只用指令。** 滑鼠點擊變成 `BenchCommand`（選插槽、選零件、切某個鍵的綁定、拆掉、重來），由 `applyBenchCommand` 套用；新零件的預設按鍵由 `suggestKey` 決定（輪子用 1，其他用 2–4 裡還沒人用的）。全部經過同一個 `commit`（預算、零件數上限、訊息）。`benchStep` 由選取狀態算出畫面上的步驟（選位置 → 挑零件 → 設按鍵）。鍵盤與手把只負責開（[ADR 0010](adr/0010-workshop-style-and-build-flow.md)）。
+- **畫面。** 每個畫面是一個 `ArenaView`（畫面 World）：同步系統為每個有 `Pose` 的模擬剛體建立分身（`MirrorOf`、`PoseSnapshot{previous, current}`、`BodyVisual`），繪製時在兩個快照之間內插位置與角度，形狀直接讀 Box2D 的 shape（唯讀）。組裝台（`BenchPane`）左邊的設計圖是 `RigPreview`：畫面自己的一個無重力小 Arena，只放一台靜止的機體給人點；右邊是試走道的 `ArenaView`。插槽、零件列、按鍵、拆除、重來、準備好都是同時畫出並登記一個 `ClickZone` 的按鈕。手作風格的紙片、膠帶、貼紙在 `view/craft`，給人看的中文在 `view/labels`，字由 `view/font`（stb_truetype）畫。
 - **數值。** 全部在 `Tuning`（每個欄位都是 f32，由 `visitTuning` 一次處理讀檔、覆寫、印出與 hash）。`Arena` 建立時複製一份，之後模擬只讀這份，所以改 `tuning.json` 只影響下一個試駕場或下一場比賽。
 
 ## 比賽流程（M2）
@@ -171,7 +171,8 @@ InputFrame ──▶ Input:   beginTick、readPlayerInput（PlayerInput{now, pre
 MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames、MatchFeed；每位玩家一個 MatchPlayer 實體）
   Think: botFramesSystem   機器人讀比賽中的 Arena，寫進 MatchFrames
   Flow:  matchFlowSystem   kPhases[phase].tick → 需要時 exit / enter 換階段
-            Build      → BuildBench（每人一個試駕場）
+            Brief      → 項目卡與範本（只有電腦時同一個 tick 就經過）
+            Build      → BuildBench（每人一個試走道；有人在玩時等他按準備好）
             Countdown / Play / Outro → Arena（項目的 World）
 ```
 
@@ -179,8 +180,9 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 - **項目也是一張表。** `EventRules{name, intro, build, spawnPoint, respawnPoint, tick, onFall, isOver, before, describe}`，三個項目共用同一套系統（`hazardMotionSystem`、`eventRulesSystem`、`eventLifeSystem`、`eventClockSystem`），差異只在表格裡的函式與 `levels` 數值。`rankEvent` 依項目的 `before` 排出順序，同分時用玩家編號決定先後（保證確定性），但兩人共用同一個名次。
 - **項目的狀態都是元件。** `Contestant`（設計、生命、進度、擊倒數、進球）跟著玩家走，機體掉落重生時不變；危險物是帶 `KinematicPath` 的運動學剛體；擂台與皇冠搶奪各有一個單例（`RingState`、`HeistState`）。所有 Arena 都註冊這些元件，元件 ID 因此不受「哪個 Arena 先建立」影響。
 - **機器人和玩家走同一條路。** `botThink` 只讀 Arena、輸出 `InputFrame`，和鍵盤輸入在 `MatchFrames` 合流，所以重播（M3）只要錄 `InputFrame`。
-- **畫面只讀比賽。** `MatchView` 依階段畫玩家的建造台（`BenchPane`，全螢幕）、項目（`ArenaView` 加上 HUD）、結果、市集、頒獎與總結算。擊倒、完賽、進球由比賽寫進 `MatchFeed` 環形緩衝（每筆有遞增的序號），畫面記住看過的序號，所以一幀跑好幾個 tick 也不會漏掉橫幅。
-- **點擊回到比賽的路。** 畫面每幀重建 `ClickZones`（矩形 + 左鍵指令 + 可選的右鍵指令），所以能點的永遠是畫面上看得到的東西。主程式在處理事件後、推進模擬前，用上一幀的區域把點擊換成 `MatchCommand`，交給 `MatchFlow::command`；Tab、Enter、Delete 與手把的 Back、Start 是同一批指令的快捷鍵。佇列在每個 tick 結束時清空，不屬於當時階段的指令直接作廢。
+- **項目卡與範本。** `briefOptions` 依項目從原型機體挑三台範本（第一回合）或「我的機體」加兩台範本（之後的回合），只留買得起的；`Choose` 選卡、`Ready` 把選的設計放上組裝台再進 `Build`。組裝時限 0 代表不限時，等玩家按準備好。
+- **畫面只讀比賽。** `MatchView` 依階段畫項目卡（`BriefView`）、玩家的組裝台（`BenchPane`，全螢幕）、項目（`ArenaView` 加上 HUD 與撞擊星星）、結果、市集、頒獎與總結算；階段改變時 `Transition` 用一張牛皮紙蓋住再滑開。擊倒、完賽、進球由比賽寫進 `MatchFeed` 環形緩衝（每筆有遞增的序號），畫面記住看過的序號，所以一幀跑好幾個 tick 也不會漏掉橫幅。
+- **點擊回到比賽的路。** 畫面每幀重建 `ClickZones`（矩形 + 左鍵指令 + 可選的右鍵指令），所以能點的永遠是畫面上看得到的東西。主程式在處理事件後、推進模擬前，用上一幀的區域把點擊換成 `MatchCommand`，交給 `MatchFlow::command`；Enter、Delete、左右方向鍵與手把的 Start 是同一批指令的快捷鍵。佇列在每個 tick 結束時清空，不屬於當時階段的指令直接作廢。
 - **無頭比賽。** `runHeadlessMatch` 跑完整場機器人比賽，回傳分數與每個項目結束時 Arena 狀態 hash 的組合；`--headless-match SEED` 印出來，同一個種子永遠得到相同結果。
 
 ## 確定性與重播（M3）

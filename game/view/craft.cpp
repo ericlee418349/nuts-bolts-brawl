@@ -1,0 +1,166 @@
+#include "view/craft.hpp"
+
+#include <cmath>
+#include <utility>
+#include <vector>
+
+#include "view/draw2d.hpp"
+
+namespace prosthetic::game {
+
+namespace {
+
+constexpr f32 kPi = 3.14159265359f;
+constexpr f32 kDotSpacing = 22.0f;
+constexpr f32 kDotSize = 2.0f;
+constexpr f32 kMatSpacing = 32.0f;
+constexpr f32 kShadowAlpha = 0.3f;
+constexpr f32 kTapeAlpha = 0.85f;
+constexpr f32 kMarginInset = 26.0f; // notebook margin line from the left edge
+constexpr int kRingSegments = 32;
+
+u32 mix(u32 x) {
+    x ^= x >> 16u;
+    x *= 0x7feb352du;
+    x ^= x >> 15u;
+    x *= 0x846ca68bu;
+    x ^= x >> 16u;
+    return x;
+}
+
+Vec2 turn(Vec2 v, f32 angle) {
+    const f32 c = std::cos(angle);
+    const f32 s = std::sin(angle);
+    return Vec2{v.x * c - v.y * s, v.x * s + v.y * c};
+}
+
+} // namespace
+
+f32 tilt(u32 seed, f32 maxDegrees) {
+    const f32 unit = static_cast<f32>(mix(seed + 0x9e3779b9u) & 0xffffu) / 65535.0f; // [0, 1]
+    return (unit * 2.0f - 1.0f) * maxDegrees * kPi / 180.0f;
+}
+
+Color withAlpha(Color c, f32 alpha) {
+    return Color{c.r, c.g, c.b, alpha};
+}
+
+Vec2 onCard(Vec2 center, f32 angle, Vec2 local) {
+    return center + turn(local, angle);
+}
+
+Quad turnedRect(Vec2 center, Vec2 size, f32 angle) {
+    const f32 hx = size.x * 0.5f;
+    const f32 hy = size.y * 0.5f;
+    return Quad{onCard(center, angle, Vec2{-hx, -hy}), onCard(center, angle, Vec2{hx, -hy}),
+                onCard(center, angle, Vec2{hx, hy}), onCard(center, angle, Vec2{-hx, hy})};
+}
+
+void fillQuad(SDL_Renderer* r, const Quad& corners, Color color) {
+    fillConvex(r, corners, color);
+}
+
+void drawLine(SDL_Renderer* r, Vec2 a, Vec2 b, f32 width, Color color) {
+    const Vec2 d = b - a;
+    const f32 len = std::sqrt(d.x * d.x + d.y * d.y);
+    if (len <= 0.0f) {
+        return;
+    }
+    const Vec2 n = Vec2{-d.y / len, d.x / len} * (width * 0.5f);
+    fillQuad(r, Quad{a + n, b + n, b - n, a - n}, color);
+}
+
+void drawRing(SDL_Renderer* r, Vec2 center, f32 radius, f32 width, Color color, bool dashed) {
+    for (int i = 0; i < kRingSegments; ++i) {
+        if (dashed && i % 2 == 1) {
+            continue;
+        }
+        const f32 a0 = 2.0f * kPi * static_cast<f32>(i) / static_cast<f32>(kRingSegments);
+        const f32 a1 = 2.0f * kPi * static_cast<f32>(i + 1) / static_cast<f32>(kRingSegments);
+        drawLine(r, center + Vec2{std::cos(a0), std::sin(a0)} * radius,
+                 center + Vec2{std::cos(a1), std::sin(a1)} * radius, width, color);
+    }
+}
+
+void drawKraft(SDL_Renderer* r, SDL_FRect area, const Theme& theme, Vec2 offset) {
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColorFloat(r, theme.background.r, theme.background.g, theme.background.b, 1.0f);
+    SDL_RenderFillRect(r, &area);
+    static std::vector<SDL_FRect> dots;
+    dots.clear();
+    const f32 startX = area.x + std::fmod(std::fmod(offset.x, kDotSpacing) + kDotSpacing, kDotSpacing);
+    const f32 startY = area.y + std::fmod(std::fmod(offset.y, kDotSpacing) + kDotSpacing, kDotSpacing);
+    for (f32 y = startY; y < area.y + area.h; y += kDotSpacing) {
+        for (f32 x = startX; x < area.x + area.w; x += kDotSpacing) {
+            dots.push_back(SDL_FRect{x, y, kDotSize, kDotSize});
+        }
+    }
+    const Color dot = theme.backgroundDot;
+    SDL_SetRenderDrawColorFloat(r, dot.r, dot.g, dot.b, 1.0f);
+    SDL_RenderFillRects(r, dots.data(), static_cast<int>(dots.size()));
+}
+
+void drawMat(SDL_Renderer* r, SDL_FRect area, const Theme& theme) {
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColorFloat(r, theme.mat.r, theme.mat.g, theme.mat.b, 1.0f);
+    SDL_RenderFillRect(r, &area);
+    const Color line = withAlpha(theme.matLine, 0.55f);
+    SDL_SetRenderDrawColorFloat(r, line.r, line.g, line.b, line.a);
+    for (f32 x = area.x + kMatSpacing; x < area.x + area.w; x += kMatSpacing) {
+        SDL_RenderLine(r, x, area.y, x, area.y + area.h);
+    }
+    for (f32 y = area.y + kMatSpacing; y < area.y + area.h; y += kMatSpacing) {
+        SDL_RenderLine(r, area.x, y, area.x + area.w, y);
+    }
+}
+
+void drawCard(SDL_Renderer* r, Vec2 center, Vec2 size, f32 angle, Color fill, const Theme& theme, f32 lift) {
+    if (lift > 0.0f) {
+        fillQuad(r, turnedRect(center + Vec2{lift * 0.7f, lift}, size, angle),
+                 withAlpha(theme.shadow, kShadowAlpha));
+    }
+    fillQuad(r, turnedRect(center, size, angle), fill);
+}
+
+void drawTape(SDL_Renderer* r, Vec2 center, Vec2 size, f32 angle, const Theme& theme) {
+    fillQuad(r, turnedRect(center, size, angle), withAlpha(theme.tape, kTapeAlpha));
+}
+
+void drawNotebook(SDL_Renderer* r, Vec2 center, Vec2 size, f32 angle, f32 header, f32 ruling,
+                  const Theme& theme) {
+    drawCard(r, center, size, angle, theme.paper, theme, 4.0f);
+    const f32 left = -size.x * 0.5f;
+    const f32 right = size.x * 0.5f;
+    const f32 top = -size.y * 0.5f;
+    const f32 bottom = size.y * 0.5f;
+    for (f32 y = top + header; y < bottom - 4.0f; y += ruling) {
+        drawLine(r, onCard(center, angle, Vec2{left, y}), onCard(center, angle, Vec2{right, y}), 1.2f,
+                 theme.paperLine);
+    }
+    drawLine(r, onCard(center, angle, Vec2{left + kMarginInset, top}),
+             onCard(center, angle, Vec2{left + kMarginInset, bottom}), 1.2f, withAlpha(theme.hazard, 0.7f));
+}
+
+void drawPin(SDL_Renderer* r, Vec2 at, const Theme& theme) {
+    fillDisc(r, at + Vec2{2.0f, 3.0f}, 7.0f, withAlpha(theme.shadow, kShadowAlpha));
+    fillDisc(r, at, 7.0f, theme.hazard);
+    fillDisc(r, at + Vec2{-2.0f, -2.0f}, 2.5f, withAlpha(theme.outline, 0.7f));
+}
+
+void drawStar(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, Color fill, const Theme& theme) {
+    const auto point = [&](int i, f32 rad) {
+        const f32 a = angle - kPi * 0.5f + static_cast<f32>(i) * kPi / 5.0f;
+        return center + Vec2{std::cos(a), std::sin(a)} * rad;
+    };
+    // Drawn as five convex kites around the centre (the star itself is not convex).
+    for (const auto& [rad, color] :
+         {std::pair{radius + 3.0f, withAlpha(theme.outline, fill.a)}, std::pair{radius, fill}}) {
+        for (int i = 0; i < 10; i += 2) {
+            const std::array<Vec2, 4> kite{center, point(i - 1, rad * 0.45f), point(i, rad),
+                                           point(i + 1, rad * 0.45f)};
+            fillConvex(r, kite, color);
+        }
+    }
+}
+
+} // namespace prosthetic::game

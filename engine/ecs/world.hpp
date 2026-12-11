@@ -80,6 +80,7 @@ public:
 
     const ComponentTypes& types() const { return types_; }
     ChunkAllocator& chunks() { return chunks_; }
+    const ChunkAllocator& chunks() const { return chunks_; }
 
     // Entities with every component in Include and none in Exclude. Matching archetypes are
     // cached per query shape and updated incrementally as new archetypes appear.

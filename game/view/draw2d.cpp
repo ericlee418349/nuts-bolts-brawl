@@ -1,13 +1,20 @@
 #include "view/draw2d.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <string>
+
+#include "view/utf8.hpp"
 
 namespace prosthetic::game {
 
 namespace {
 
 constexpr int kMaxPoints = 48;
+constexpr f32 kDebugGlyph = 8.0f; // SDL's debug font is 8x8 pixels at scale 1
+
+Font* uiFont = nullptr;
 constexpr f32 kTwoPi = 6.28318530718f;
 
 SDL_FColor toSdl(Color c) {
@@ -58,18 +65,69 @@ void strokeConvex(SDL_Renderer* r, std::span<const Vec2> points, Color color) {
     SDL_RenderLines(r, pts.data(), static_cast<int>(points.size() + 1));
 }
 
-void drawText(SDL_Renderer* r, Vec2 topLeft, f32 scale, Color color, const char* text) {
+void setUiFont(Font* font) {
+    uiFont = font;
+}
+
+void drawText(SDL_Renderer* r, Vec2 anchor, f32 px, Color color, std::string_view text, TextAlign align,
+              f32 angle) {
+    if (uiFont != nullptr) {
+        uiFont->draw(r, anchor, px, color, text, align, angle);
+        return;
+    }
+    const f32 scale = px / kDebugGlyph;
+    const f32 width = textWidth(text, px);
+    const f32 x = align == TextAlign::Left
+                      ? anchor.x
+                      : (align == TextAlign::Center ? anchor.x - 0.5f * width : anchor.x - width);
+    const std::string copy(text); // SDL_RenderDebugText wants a terminated string
     f32 sx = 1.0f;
     f32 sy = 1.0f;
     SDL_GetRenderScale(r, &sx, &sy);
     SDL_SetRenderScale(r, scale, scale);
     SDL_SetRenderDrawColorFloat(r, color.r, color.g, color.b, color.a);
-    SDL_RenderDebugText(r, topLeft.x / scale, topLeft.y / scale, text);
+    SDL_RenderDebugText(r, x / scale, anchor.y / scale, copy.c_str());
     SDL_SetRenderScale(r, sx, sy);
 }
 
-f32 textWidth(const char* text, f32 scale) {
-    return static_cast<f32>(SDL_strlen(text)) * 8.0f * scale;
+std::string wrapText(std::string_view text, f32 px, f32 width) {
+    std::string out;
+    std::size_t lineStart = 0;
+    while (!text.empty()) {
+        const std::string_view before = text;
+        const char32_t cp = nextCodepoint(text);
+        const std::string_view glyph = before.substr(0, before.size() - text.size());
+        if (cp == U'\n') {
+            out += '\n';
+            lineStart = out.size();
+            continue;
+        }
+        const std::string_view line(out.data() + lineStart, out.size() - lineStart);
+        if (!line.empty() && textWidth(std::string(line).append(glyph), px) > width) {
+            out += '\n';
+            lineStart = out.size();
+        }
+        out.append(glyph);
+    }
+    return out;
+}
+
+void drawOutlinedText(SDL_Renderer* r, Vec2 anchor, f32 px, Color fill, Color edge, std::string_view text,
+                      TextAlign align, f32 angle) {
+    const f32 e = std::max(1.5f, px * 0.06f);
+    const f32 d = e * 0.7071f;
+    for (const Vec2 step : {Vec2{-e, 0.0f}, Vec2{e, 0.0f}, Vec2{0.0f, -e}, Vec2{0.0f, e}, Vec2{-d, -d},
+                            Vec2{d, -d}, Vec2{-d, d}, Vec2{d, d}}) {
+        drawText(r, anchor + step, px, edge, text, align, angle);
+    }
+    drawText(r, anchor, px, fill, text, align, angle);
+}
+
+f32 textWidth(std::string_view text, f32 px) {
+    if (uiFont != nullptr) {
+        return uiFont->width(text, px);
+    }
+    return static_cast<f32>(text.size()) * px;
 }
 
 Color scaleColor(Color c, f32 k) {

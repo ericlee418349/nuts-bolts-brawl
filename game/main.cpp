@@ -33,6 +33,8 @@
 #include "platform/window.hpp"
 #include "replay/input_log.hpp"
 #include "sandbox/sandbox_level.hpp"
+#include "view/draw2d.hpp"
+#include "view/font.hpp"
 #include "view/match_view.hpp"
 #include "view/replay_screen.hpp"
 
@@ -49,6 +51,8 @@ constexpr int kBenchShotFrame = 120;         // frame --screenshot captures on t
 constexpr int kMatchShotFrame = 600;         // ... and in a bots-only match (7 s into the first event)
 constexpr int kRecordFrames = 480;           // frames saved by --record (8 s at 60 Hz)
 constexpr const char* kTitle = "義肢奧運會"; // user-facing string; sources are UTF-8
+// The UI font, copied next to the executable (or into the iOS bundle) by the build.
+constexpr const char* kFontFile = "fonts/Iansui-Regular.ttf";
 
 // Runs the test-drive sandbox with every player's starter rig and a fixed input script on the
 // built-in tuning, and prints the final state hash. Two runs must print the same line.
@@ -192,6 +196,9 @@ struct WindowedOptions {
     bool benchOnly = false;
     // No lobby: bots fill every seat and play match after match.
     bool botsOnly = false;
+    // With a screenshot: the person's match instead of a bots-only one, which waits on the
+    // first event card because nobody presses anything.
+    bool briefShot = false;
     prosthetic::u64 seed = 1;
     prosthetic::u32 rounds = prosthetic::game::kDefaultRounds;
     // Always draw the touch overlay and let the mouse act as a finger (desktop testing).
@@ -244,14 +251,15 @@ struct ScreenInput {
     };
     std::vector<Click> clicks;
     prosthetic::Vec2 pointer{-1.0f, -1.0f}; // render coordinates; kept between frames
-    bool toggleDrive = false;               // Tab, or a gamepad's Back
-    bool confirm = false;                   // Enter, or a gamepad's Start: ready, play again
+    bool confirm = false;                   // Enter, or a gamepad's Start: start building, ready, play again
     bool remove = false;                    // Delete or Backspace: the selected part
+    int browse = 0;                         // Left / right arrows: another card on the event card screen
 
     ScreenInput() { clicks.reserve(kMaxClicksPerFrame); }
     void reset() {
         clicks.clear();
-        toggleDrive = confirm = remove = false;
+        confirm = remove = false;
+        browse = 0;
     }
 };
 
@@ -280,14 +288,14 @@ void handleEvent(void* user, const SDL_Event& ev) {
         if (ev.key.repeat) {
             break;
         }
-        s.toggleDrive = s.toggleDrive || ev.key.scancode == SDL_SCANCODE_TAB;
         s.confirm =
             s.confirm || ev.key.scancode == SDL_SCANCODE_RETURN || ev.key.scancode == SDL_SCANCODE_KP_ENTER;
         s.remove =
             s.remove || ev.key.scancode == SDL_SCANCODE_DELETE || ev.key.scancode == SDL_SCANCODE_BACKSPACE;
+        s.browse +=
+            ev.key.scancode == SDL_SCANCODE_RIGHT ? 1 : (ev.key.scancode == SDL_SCANCODE_LEFT ? -1 : 0);
         break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-        s.toggleDrive = s.toggleDrive || ev.gbutton.button == SDL_GAMEPAD_BUTTON_BACK;
         s.confirm = s.confirm || ev.gbutton.button == SDL_GAMEPAD_BUTTON_START;
         break;
     default:
@@ -414,7 +422,7 @@ struct GameScreen {
         }
         bench = std::make_unique<BuildBench>(tuning, kBenchPlayers);
         for (prosthetic::u32 p = 0; p < kBenchPlayers; ++p) {
-            bench->setDesign(p, kept[p].design, kept[p].mode);
+            bench->setDesign(p, kept[p].design);
         }
     }
 
@@ -431,18 +439,24 @@ struct GameScreen {
                 send(*command);
             }
         }
-        if (in.toggleDrive) {
-            send(MatchCommand{MatchCommandKind::Bench, 0, BenchCommand{BenchCommandKind::ToggleDrive}});
-        }
         if (in.remove) {
             if (const BenchPlayer* bp = personsBench()) {
                 send(MatchCommand{MatchCommandKind::Bench, 0,
                                   BenchCommand{BenchCommandKind::Remove, bp->cursor}});
             }
         }
+        if (in.browse != 0 && match != nullptr && match->state().phase == MatchPhase::Brief) {
+            const BriefOptions options = briefOptions(match->world, kHumanSeat);
+            const int choice = static_cast<int>(match->player(kHumanSeat).choice) + in.browse;
+            if (options.count > 0) {
+                send(MatchCommand{
+                    MatchCommandKind::Choose,
+                    static_cast<prosthetic::u8>(std::clamp(choice, 0, static_cast<int>(options.count) - 1))});
+            }
+        }
         if (in.confirm && match != nullptr) {
             const MatchPhase phase = match->state().phase;
-            if (phase == MatchPhase::Build) {
+            if (phase == MatchPhase::Brief || phase == MatchPhase::Build) {
                 send(MatchCommand{MatchCommandKind::Ready});
             } else if (phase == MatchPhase::Final) {
                 send(MatchCommand{MatchCommandKind::Continue});
@@ -477,7 +491,7 @@ struct GameScreen {
             pane.render(r, *bench, prosthetic::game::kHumanSeat,
                         SDL_FRect{0.0f, 0.0f, static_cast<prosthetic::f32>(kWindowW),
                                   static_cast<prosthetic::f32>(kWindowH)},
-                        alpha, theme, benchZones);
+                        alpha, theme, benchZones, prosthetic::game::BenchHeader{"組裝台"});
         }
     }
 };
@@ -494,8 +508,8 @@ struct RunningMean {
 };
 
 // Runs the game (or the bench alone). With a screenshot path the run is scripted: a bots-only
-// match, or the bench with a starter rig on the build screen; one frame is saved to that file
-// and the program exits (returns 1 if saving failed).
+// match, the person's match waiting on its first event card (--brief), or the bench with a
+// starter rig; one frame is saved to that file and the program exits (returns 1 if saving failed).
 int runWindowed(const WindowedOptions& opt) {
 #ifdef SDL_PLATFORM_IOS
     constexpr bool kTouchDevice = true;
@@ -513,6 +527,12 @@ int runWindowed(const WindowedOptions& opt) {
     if (!window) {
         return 1;
     }
+    // Without the font the game still runs, in SDL's ASCII-only debug font.
+    const char* base = SDL_GetBasePath();
+    const std::string fontPath = std::string(base != nullptr ? base : "") + kFontFile;
+    const std::unique_ptr<prosthetic::game::Font> font =
+        prosthetic::game::Font::load(window->renderer(), fontPath.c_str());
+    prosthetic::game::setUiFont(font.get());
     // Scripted runs (screenshots, recordings) render as fast as they can.
     const bool unthrottled = opt.screenshotPath != nullptr || opt.recordDir != nullptr;
     SDL_SetRenderVSync(window->renderer(), unthrottled ? 0 : 1);
@@ -539,10 +559,14 @@ int runWindowed(const WindowedOptions& opt) {
     const bool recording = opt.recordDir != nullptr;
     const bool scripted = opt.screenshotPath != nullptr || recording;
     const bool benchShot = opt.screenshotPath != nullptr && screen.bench != nullptr;
+    const bool briefShot = opt.screenshotPath != nullptr && opt.briefShot;
     const int shotFrame =
         opt.screenshotFrame > 0 ? opt.screenshotFrame : (benchShot ? kBenchShotFrame : kMatchShotFrame);
     if (benchShot) {
-        screen.bench->setDesign(0, prosthetic::game::starterBlueprint(0), prosthetic::game::BenchMode::Edit);
+        screen.bench->setDesign(0, prosthetic::game::starterBlueprint(0));
+        // Show a chosen socket's card too: slot 1 is the core's socket 1, where this starter has its arm.
+        screen.bench->command(
+            0, prosthetic::game::BenchCommand{prosthetic::game::BenchCommandKind::SelectSocket, 1});
     }
 
     while (window->pumpEvents(&handleEvent, &sink)) {
@@ -555,8 +579,8 @@ int runWindowed(const WindowedOptions& opt) {
         }
         // Sample once per rendered frame; every tick of this frame sees the same input.
         auto frames = input.sample();
-        if (benchShot) {
-            frames[0] = prosthetic::InputFrame{};
+        if (benchShot || briefShot) {
+            frames[0] = prosthetic::InputFrame{}; // the same picture whatever the machine has plugged in
         }
         screen.handle(sink.screen);
         sink.screen.reset();
@@ -620,7 +644,7 @@ int usage() {
         stderr,
         "usage: prosthetic_olympics [--assets DIR] [--bots-only | --bench] [--seed N] [--rounds 1-3] "
         "[--touch]\n"
-        "                           [--screenshot FILE.bmp [--frame N] | --record DIR]\n"
+        "                           [--screenshot FILE.bmp [--frame N] [--brief] | --record DIR]\n"
         "       prosthetic_olympics --headless-ticks N     sandbox script, prints the state hash\n"
         "       prosthetic_olympics --replay FILE.porec     watch a saved input log re-simulate\n"
         "       prosthetic_olympics --headless-match SEED [--save-records DIR]\n"
@@ -681,6 +705,8 @@ int main(int argc, char** argv) {
             opt.botsOnly = true;
         } else if (std::strcmp(a, "--bench") == 0) {
             opt.benchOnly = true;
+        } else if (std::strcmp(a, "--brief") == 0) {
+            opt.briefShot = true;
         } else if (std::strcmp(a, "--seed") == 0 && hasValue && parsePositive(argv[i + 1], n)) {
             opt.seed = n;
             ++i;
@@ -712,8 +738,11 @@ int main(int argc, char** argv) {
     if (opt.recordDir != nullptr && !opt.botsOnly) {
         opt.benchOnly = true; // touches drive player 1 on the bench
     }
-    if (opt.screenshotPath != nullptr && !opt.benchOnly && opt.replayPath == nullptr) {
-        opt.botsOnly = true; // a scripted match: nobody to press join
+    if (opt.briefShot && (opt.screenshotPath == nullptr || opt.benchOnly || opt.botsOnly)) {
+        return usage(); // the event card is only on screen while the person's match waits
+    }
+    if (opt.screenshotPath != nullptr && !opt.benchOnly && !opt.briefShot && opt.replayPath == nullptr) {
+        opt.botsOnly = true; // a scripted match: nobody to press anything
     }
     return runWindowed(opt);
 }

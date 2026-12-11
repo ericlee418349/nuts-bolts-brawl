@@ -161,6 +161,8 @@ void visitTuning(Tuning& t, V&& v) {
     v("ghosts.hazardLife", t.ghosts.hazardLife);
     v("ghosts.bananaFriction", t.ghosts.bananaFriction);
     v("ghosts.springRestitution", t.ghosts.springRestitution);
+    v("autoPickupDelay", t.autoPickupDelay);
+    v("autoPickupRadius", t.autoPickupRadius);
 }
 
 } // namespace prosthetic::game

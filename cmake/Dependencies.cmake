@@ -65,3 +65,16 @@ if(PROSTHETIC_BUILD_BENCH)
         SOURCE_SUBDIR do-not-add-subdirectory)
     FetchContent_MakeAvailable(nanobench)
 endif()
+
+# stb_truetype (one header, public domain or MIT) rasterises the UI font. Only that file is
+# downloaded, from a pinned commit, and checked by hash; its implementation is compiled once in
+# prosthetic_stb, without our warning flags.
+set(PROSTHETIC_STB_COMMIT 9f755b604db3492df2cbeb39bf84b81e3e3932e3)
+set(PROSTHETIC_STB_DIR ${CMAKE_BINARY_DIR}/_deps/stb)
+file(DOWNLOAD
+    https://raw.githubusercontent.com/nothings/stb/${PROSTHETIC_STB_COMMIT}/stb_truetype.h
+    ${PROSTHETIC_STB_DIR}/stb_truetype.h
+    EXPECTED_HASH SHA256=428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f
+    TLS_VERIFY ON)
+add_library(prosthetic_stb STATIC ${PROJECT_SOURCE_DIR}/third_party/stb/stb_truetype.cpp)
+target_include_directories(prosthetic_stb SYSTEM PUBLIC ${PROSTHETIC_STB_DIR})
