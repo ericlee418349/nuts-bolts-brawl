@@ -1,0 +1,183 @@
+{
+  "gravity": 18,
+  "maxLinearSpeed": 32,
+  "maxAngularSpeed": 45,
+  "maxParts": 16,
+  "massRatioLimit": 1.5,
+  "breakMultiplier": 1,
+  "motorMultiplier": 1,
+  "breakGraceSeconds": 0.6,
+  "breakCooldownSeconds": 1,
+  "stressDecayPerSec": 2,
+  "minRestMass": 0.1,
+  "attackImpulseMin": 0.3,
+  "hitScale": {
+    "rig": 0.35,
+    "hazard": 0.12,
+    "hazardJoint": 0.6,
+    "ball": 0.3,
+    "debris": 0.3,
+    "ownDebris": 0
+  },
+  "hitstopSeconds": 0.04,
+  "respawnDelay": 1.5,
+  "scavengeHoldSeconds": 1,
+  "scavengeRadius": 2.4,
+  "maxDebrisClusters": 24,
+  "lastHitMemorySeconds": 4,
+  "core": {
+    "radius": 0.5,
+    "density": 2,
+    "friction": 0.9,
+    "moveAccel": 16,
+    "speedMassRef": 6,
+    "airAccelRatio": 0.45,
+    "maxMoveSpeed": 7,
+    "jumpSpeed": 8,
+    "jumpCooldown": 1.5,
+    "selfRightAngle": 1.2,
+    "selfRightSpeed": 4
+  },
+  "durations": {
+    "build": 60,
+    "rebuild": 25,
+    "event": 60,
+    "countdown": 3,
+    "outro": 2.5,
+    "vote": 20,
+    "voteReveal": 3,
+    "finishRush": 10
+  },
+  "budget": {
+    "initial": 12,
+    "perRound": 6
+  },
+  "replay": {
+    "hz": 20,
+    "bufferSeconds": 10,
+    "clipHalfSeconds": 1.5,
+    "slowmo": 0.5,
+    "angularWeight": 0.6,
+    "breakWeight": 8
+  },
+  "placementPoints": [
+    3,
+    2,
+    1,
+    0
+  ],
+  "parts": {
+    "arm": {
+      "cost": 1,
+      "density": 2.5,
+      "friction": 0.8,
+      "limit": 1.75,
+      "swing": 1.4,
+      "speed": 9,
+      "gain": 10,
+      "torquePerKg": 14,
+      "torqueMax": 320,
+      "holdRatio": 1,
+      "breakDv": 16,
+      "hitDv": 12,
+      "damage": 1.4,
+      "lever": 1
+    },
+    "wheel": {
+      "cost": 1,
+      "density": 1.2,
+      "friction": 1.4,
+      "speed": 18,
+      "torquePerKg": 4,
+      "torqueMax": 140,
+      "idleRatio": 0.02,
+      "breakDv": 16,
+      "hitDv": 17,
+      "damage": 1,
+      "lever": 0.5
+    },
+    "piston": {
+      "cost": 1,
+      "density": 3,
+      "friction": 0.8,
+      "stroke": 0.9,
+      "extendSpeed": 14,
+      "forcePerKg": 70,
+      "forceMax": 1600,
+      "retractSpeed": 3,
+      "retractForcePerKg": 20,
+      "breakDv": 16,
+      "hitDv": 18,
+      "damage": 2.2,
+      "lever": 0.8
+    },
+    "thruster": {
+      "cost": 2,
+      "density": 3,
+      "friction": 0.5,
+      "accel": 22,
+      "thrustMax": 700,
+      "fuel": 1.6,
+      "regen": 0.7,
+      "lockoutFuel": 0.3,
+      "breakDv": 15,
+      "hitDv": 10,
+      "damage": 1,
+      "lever": 0.5
+    },
+    "paddle": {
+      "cost": 2,
+      "density": 2.6,
+      "friction": 0.6,
+      "limit": 2.3,
+      "swing": 2.1,
+      "speed": 16,
+      "gain": 14,
+      "torquePerKg": 26,
+      "torqueMax": 700,
+      "holdRatio": 0.35,
+      "breakDv": 18,
+      "hitDv": 22,
+      "damage": 2.5,
+      "lever": 1.4
+    },
+    "claw": {
+      "cost": 2,
+      "density": 3,
+      "friction": 1.2,
+      "grabDv": 16,
+      "regrabDelay": 0.5,
+      "breakDv": 15,
+      "hitDv": 12,
+      "damage": 1,
+      "lever": 0.6
+    },
+    "spinner": {
+      "cost": 2,
+      "density": 4,
+      "friction": 0.4,
+      "speed": 26,
+      "torquePerKg": 12,
+      "torqueMax": 300,
+      "idleRatio": 0.05,
+      "breakDv": 18,
+      "hitDv": 22,
+      "damage": 3,
+      "lever": 0.6
+    },
+    "anchor": {
+      "cost": 1,
+      "density": 5,
+      "friction": 0.8,
+      "breakDv": 22,
+      "hitDv": 28,
+      "damage": 1.2,
+      "lever": 0.6
+    }
+  },
+  "physics": {
+    "tickHz": 60,
+    "subSteps": 4,
+    "hitEventThreshold": 1
+  }
+}

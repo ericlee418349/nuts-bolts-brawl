@@ -1,0 +1,298 @@
+#include "tuning/tuning.hpp"
+
+#include <cerrno>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <nlohmann/json.hpp>
+#include <vector>
+
+#include "core/hash.hpp"
+
+namespace prosthetic::game {
+
+namespace {
+
+// Follows a dotted path through nested objects; numeric segments index arrays.
+// Returns nullptr if any segment is missing.
+const nlohmann::json* find(const nlohmann::json& root, const char* path) {
+    const nlohmann::json* node = &root;
+    const char* seg = path;
+    while (*seg != '\0') {
+        const char* dot = std::strchr(seg, '.');
+        const std::string key = dot != nullptr ? std::string(seg, dot) : std::string(seg);
+        if (node->is_object()) {
+            const auto it = node->find(key);
+            if (it == node->end()) {
+                return nullptr;
+            }
+            node = &*it;
+        } else if (node->is_array() && !key.empty() && key[0] >= '0' && key[0] <= '9') {
+            const std::size_t index = std::strtoul(key.c_str(), nullptr, 10);
+            if (index >= node->size()) {
+                return nullptr;
+            }
+            node = &(*node)[index];
+        } else {
+            return nullptr;
+        }
+        seg = dot != nullptr ? dot + 1 : seg + key.size();
+    }
+    return node;
+}
+
+std::string trim(std::string_view s) {
+    std::size_t a = 0;
+    std::size_t b = s.size();
+    while (a < b && (s[a] == ' ' || s[a] == '\t')) ++a;
+    while (b > a && (s[b - 1] == ' ' || s[b - 1] == '\t')) --b;
+    return std::string(s.substr(a, b - a));
+}
+
+} // namespace
+
+Tuning defaultTuning() {
+    Tuning t;
+    t.gravity = 18.0f;
+    t.maxLinearSpeed = 32.0f;
+    t.maxAngularSpeed = 45.0f;
+    t.maxParts = 16.0f;
+    t.massRatioLimit = 1.5f;
+    t.breakMultiplier = 1.0f;
+    t.motorMultiplier = 1.0f;
+    t.breakGraceSeconds = 0.6f;
+    t.breakCooldownSeconds = 1.0f;
+    t.stressDecayPerSec = 2.0f;
+    t.minRestMass = 0.1f;
+    t.attackImpulseMin = 0.3f;
+    t.hitScale.rig = 0.35f;
+    t.hitScale.hazard = 0.12f;
+    t.hitScale.hazardJoint = 0.6f;
+    t.hitScale.ball = 0.3f;
+    t.hitScale.debris = 0.3f;
+    t.hitScale.ownDebris = 0.0f;
+    t.hitstopSeconds = 0.04f;
+    t.respawnDelay = 1.5f;
+    t.scavengeHoldSeconds = 1.0f;
+    t.scavengeRadius = 2.4f;
+    t.maxDebrisClusters = 24.0f;
+    t.lastHitMemorySeconds = 4.0f;
+    t.core.radius = 0.5f;
+    t.core.density = 2.0f;
+    t.core.friction = 0.9f;
+    t.core.moveAccel = 16.0f;
+    t.core.speedMassRef = 6.0f;
+    t.core.airAccelRatio = 0.45f;
+    t.core.maxMoveSpeed = 7.0f;
+    t.core.jumpSpeed = 8.0f;
+    t.core.jumpCooldown = 1.5f;
+    t.core.selfRightAngle = 1.2f;
+    t.core.selfRightSpeed = 4.0f;
+    t.durations.build = 60.0f;
+    t.durations.rebuild = 25.0f;
+    t.durations.event = 60.0f;
+    t.durations.countdown = 3.0f;
+    t.durations.outro = 2.5f;
+    t.durations.vote = 20.0f;
+    t.durations.voteReveal = 3.0f;
+    t.durations.finishRush = 10.0f;
+    t.budget.initial = 12.0f;
+    t.budget.perRound = 6.0f;
+    t.replay.hz = 20.0f;
+    t.replay.bufferSeconds = 10.0f;
+    t.replay.clipHalfSeconds = 1.5f;
+    t.replay.slowmo = 0.5f;
+    t.replay.angularWeight = 0.6f;
+    t.replay.breakWeight = 8.0f;
+    t.placementPoints[0] = 3.0f;
+    t.placementPoints[1] = 2.0f;
+    t.placementPoints[2] = 1.0f;
+    t.placementPoints[3] = 0.0f;
+    t.physics.tickHz = 60.0f;
+    t.physics.subSteps = 4.0f;
+    t.physics.hitEventThreshold = 1.0f;
+    t.parts[0].cost = 1.0f; // arm
+    t.parts[0].density = 2.5f; // arm
+    t.parts[0].friction = 0.8f; // arm
+    t.parts[0].limit = 1.75f; // arm
+    t.parts[0].swing = 1.4f; // arm
+    t.parts[0].speed = 9.0f; // arm
+    t.parts[0].gain = 10.0f; // arm
+    t.parts[0].torquePerKg = 14.0f; // arm
+    t.parts[0].torqueMax = 320.0f; // arm
+    t.parts[0].holdRatio = 1.0f; // arm
+    t.parts[0].breakDv = 16.0f; // arm
+    t.parts[0].hitDv = 12.0f; // arm
+    t.parts[0].damage = 1.4f; // arm
+    t.parts[0].lever = 1.0f; // arm
+    t.parts[1].cost = 1.0f; // wheel
+    t.parts[1].density = 1.2f; // wheel
+    t.parts[1].friction = 1.4f; // wheel
+    t.parts[1].speed = 18.0f; // wheel
+    t.parts[1].torquePerKg = 4.0f; // wheel
+    t.parts[1].torqueMax = 140.0f; // wheel
+    t.parts[1].idleRatio = 0.02f; // wheel
+    t.parts[1].breakDv = 16.0f; // wheel
+    t.parts[1].hitDv = 17.0f; // wheel
+    t.parts[1].damage = 1.0f; // wheel
+    t.parts[1].lever = 0.5f; // wheel
+    t.parts[2].cost = 1.0f; // piston
+    t.parts[2].density = 3.0f; // piston
+    t.parts[2].friction = 0.8f; // piston
+    t.parts[2].stroke = 0.9f; // piston
+    t.parts[2].extendSpeed = 14.0f; // piston
+    t.parts[2].forcePerKg = 70.0f; // piston
+    t.parts[2].forceMax = 1600.0f; // piston
+    t.parts[2].retractSpeed = 3.0f; // piston
+    t.parts[2].retractForcePerKg = 20.0f; // piston
+    t.parts[2].breakDv = 16.0f; // piston
+    t.parts[2].hitDv = 18.0f; // piston
+    t.parts[2].damage = 2.2f; // piston
+    t.parts[2].lever = 0.8f; // piston
+    t.parts[3].cost = 2.0f; // thruster
+    t.parts[3].density = 3.0f; // thruster
+    t.parts[3].friction = 0.5f; // thruster
+    t.parts[3].accel = 22.0f; // thruster
+    t.parts[3].thrustMax = 700.0f; // thruster
+    t.parts[3].fuel = 1.6f; // thruster
+    t.parts[3].regen = 0.7f; // thruster
+    t.parts[3].lockoutFuel = 0.3f; // thruster
+    t.parts[3].breakDv = 15.0f; // thruster
+    t.parts[3].hitDv = 10.0f; // thruster
+    t.parts[3].damage = 1.0f; // thruster
+    t.parts[3].lever = 0.5f; // thruster
+    t.parts[4].cost = 2.0f; // paddle
+    t.parts[4].density = 2.6f; // paddle
+    t.parts[4].friction = 0.6f; // paddle
+    t.parts[4].limit = 2.3f; // paddle
+    t.parts[4].swing = 2.1f; // paddle
+    t.parts[4].speed = 16.0f; // paddle
+    t.parts[4].gain = 14.0f; // paddle
+    t.parts[4].torquePerKg = 26.0f; // paddle
+    t.parts[4].torqueMax = 700.0f; // paddle
+    t.parts[4].holdRatio = 0.35f; // paddle
+    t.parts[4].breakDv = 18.0f; // paddle
+    t.parts[4].hitDv = 22.0f; // paddle
+    t.parts[4].damage = 2.5f; // paddle
+    t.parts[4].lever = 1.4f; // paddle
+    t.parts[5].cost = 2.0f; // claw
+    t.parts[5].density = 3.0f; // claw
+    t.parts[5].friction = 1.2f; // claw
+    t.parts[5].grabDv = 16.0f; // claw
+    t.parts[5].regrabDelay = 0.5f; // claw
+    t.parts[5].breakDv = 15.0f; // claw
+    t.parts[5].hitDv = 12.0f; // claw
+    t.parts[5].damage = 1.0f; // claw
+    t.parts[5].lever = 0.6f; // claw
+    t.parts[6].cost = 2.0f; // spinner
+    t.parts[6].density = 4.0f; // spinner
+    t.parts[6].friction = 0.4f; // spinner
+    t.parts[6].speed = 26.0f; // spinner
+    t.parts[6].torquePerKg = 12.0f; // spinner
+    t.parts[6].torqueMax = 300.0f; // spinner
+    t.parts[6].idleRatio = 0.05f; // spinner
+    t.parts[6].breakDv = 18.0f; // spinner
+    t.parts[6].hitDv = 22.0f; // spinner
+    t.parts[6].damage = 3.0f; // spinner
+    t.parts[6].lever = 0.6f; // spinner
+    t.parts[7].cost = 1.0f; // anchor
+    t.parts[7].density = 5.0f; // anchor
+    t.parts[7].friction = 0.8f; // anchor
+    t.parts[7].breakDv = 22.0f; // anchor
+    t.parts[7].hitDv = 28.0f; // anchor
+    t.parts[7].damage = 1.2f; // anchor
+    t.parts[7].lever = 0.6f; // anchor
+    return t;
+}
+
+bool parseTuning(const nlohmann::json& json, Tuning& t, std::string& error) {
+    Tuning parsed = t;
+    bool ok = true;
+    visitTuning(parsed, [&](const char* path, f32& field) {
+        if (!ok) {
+            return;
+        }
+        const nlohmann::json* node = find(json, path);
+        if (node == nullptr) {
+            return; // missing fields keep their value
+        }
+        if (!node->is_number()) {
+            error = std::string(path) + " must be a number";
+            ok = false;
+            return;
+        }
+        field = node->get<f32>();
+    });
+    if (ok) {
+        t = parsed;
+    }
+    return ok;
+}
+
+bool applyOverrides(std::string_view text, Tuning& t, std::string& error) {
+    Tuning changed = t;
+    std::size_t start = 0;
+    while (start <= text.size()) {
+        const std::size_t comma = text.find(',', start);
+        const std::string item = trim(text.substr(start, comma == std::string_view::npos ? text.size() - start
+                                                                                          : comma - start));
+        start = comma == std::string_view::npos ? text.size() + 1 : comma + 1;
+        if (item.empty()) {
+            continue;
+        }
+        const std::size_t eq = item.find('=');
+        if (eq == std::string::npos) {
+            error = "expected path=value, got \"" + item + "\"";
+            return false;
+        }
+        const std::string path = trim(std::string_view(item).substr(0, eq));
+        const std::string value = trim(std::string_view(item).substr(eq + 1));
+        char* end = nullptr;
+        errno = 0;
+        const f32 number = std::strtof(value.c_str(), &end);
+        if (value.empty() || errno != 0 || *end != '\0') {
+            error = path + ": \"" + value + "\" is not a number";
+            return false;
+        }
+        bool found = false;
+        visitTuning(changed, [&](const char* p, f32& field) {
+            if (!found && path == p) {
+                field = number;
+                found = true;
+            }
+        });
+        if (!found) {
+            error = "no tuning value named " + path;
+            return false;
+        }
+    }
+    t = changed;
+    return true;
+}
+
+std::string describeChanges(const Tuning& t, const Tuning& base) {
+    std::vector<f32> baseValues;
+    Tuning copy = base;
+    visitTuning(copy, [&](const char*, f32& v) { baseValues.push_back(v); });
+    std::string out;
+    std::size_t i = 0;
+    Tuning current = t;
+    visitTuning(current, [&](const char* path, f32& v) {
+        if (v != baseValues[i]) {
+            char number[32];
+            std::snprintf(number, sizeof number, "%g", static_cast<double>(v));
+            out += (out.empty() ? "" : ",") + std::string(path) + "=" + number;
+        }
+        ++i;
+    });
+    return out;
+}
+
+u64 hashTuning(const Tuning& t) {
+    Fnv1a64 h;
+    Tuning copy = t;
+    visitTuning(copy, [&](const char*, f32& v) { h.value(v); });
+    return h.digest();
+}
+
+} // namespace prosthetic::game

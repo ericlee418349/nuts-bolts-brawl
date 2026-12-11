@@ -1,0 +1,104 @@
+#pragma once
+
+#include <array>
+#include <nlohmann/json_fwd.hpp>
+#include <string>
+#include <string_view>
+
+#include "core/types.hpp"
+
+namespace prosthetic::game {
+
+// Every number that shapes how the game plays, in one place (the C++ side of the
+// prototype's js/tuning.js). Loaded from assets/tuning.json; defaultTuning() holds the same
+// values so headless runs and tests need no files. Units: metres, seconds, radians, m/s.
+// Forces and torques are per kilogram of the whole rig (*PerKg), capped by *Max.
+//
+// Every field is an f32 so one visitor (visitTuning) can load, override, print and hash
+// all of them without a reflection system.
+
+inline constexpr u32 kPartTypeCount = 8;
+
+struct HitScaleTuning {
+    f32 rig = 0, hazard = 0, hazardJoint = 0, ball = 0, debris = 0, ownDebris = 0;
+};
+
+struct CoreTuning {
+    f32 radius = 0, density = 0, friction = 0, moveAccel = 0, speedMassRef = 0, airAccelRatio = 0;
+    f32 maxMoveSpeed = 0, jumpSpeed = 0, jumpCooldown = 0, selfRightAngle = 0, selfRightSpeed = 0;
+};
+
+// Stats of one part type. Each drive reads only its own fields (see game/parts/part_catalog.hpp).
+struct PartStats {
+    f32 cost = 0, density = 0, friction = 0;
+    f32 limit = 0, swing = 0, speed = 0, gain = 0, torquePerKg = 0, torqueMax = 0, holdRatio = 0;
+    f32 idleRatio = 0;
+    f32 stroke = 0, extendSpeed = 0, forcePerKg = 0, forceMax = 0, retractSpeed = 0, retractForcePerKg = 0;
+    f32 accel = 0, thrustMax = 0, fuel = 0, regen = 0, lockoutFuel = 0;
+    f32 grabDv = 0, regrabDelay = 0;
+    f32 breakDv = 0, hitDv = 0, damage = 0, lever = 0;
+};
+
+struct DurationTuning {
+    f32 build = 0, rebuild = 0, event = 0, countdown = 0, outro = 0, vote = 0, voteReveal = 0, finishRush = 0;
+};
+
+struct BudgetTuning {
+    f32 initial = 0, perRound = 0;
+};
+
+struct ReplayTuning {
+    f32 hz = 0, bufferSeconds = 0, clipHalfSeconds = 0, slowmo = 0, angularWeight = 0, breakWeight = 0;
+};
+
+struct PhysicsTuning {
+    f32 tickHz = 0, subSteps = 0, hitEventThreshold = 0;
+};
+
+struct Tuning {
+    f32 gravity = 0, maxLinearSpeed = 0, maxAngularSpeed = 0, maxParts = 0, massRatioLimit = 0;
+    f32 breakMultiplier = 0, motorMultiplier = 0, breakGraceSeconds = 0, breakCooldownSeconds = 0;
+    f32 stressDecayPerSec = 0, minRestMass = 0, attackImpulseMin = 0;
+    HitScaleTuning hitScale;
+    f32 hitstopSeconds = 0, respawnDelay = 0, scavengeHoldSeconds = 0, scavengeRadius = 0;
+    f32 maxDebrisClusters = 0, lastHitMemorySeconds = 0;
+    CoreTuning core;
+    DurationTuning durations;
+    BudgetTuning budget;
+    ReplayTuning replay;
+    std::array<f32, 4> placementPoints{};
+    PhysicsTuning physics;
+    std::array<PartStats, kPartTypeCount> parts{};
+};
+
+// JSON key of each part type, in PartType order.
+inline constexpr std::array<const char*, kPartTypeCount> kPartKeys{"arm",  "wheel", "piston",  "thruster",
+                                                                   "paddle", "claw", "spinner", "anchor"};
+
+// Calls v(path, field) for every field, in a fixed order. path is dotted like the JSON,
+// e.g. "core.radius", "parts.wheel.speed", "placementPoints.2".
+template <class V>
+void visitTuning(Tuning& t, V&& v);
+
+// The values of assets/tuning.json, compiled in.
+Tuning defaultTuning();
+
+// Reads every field present in json (missing fields keep their value in t). Returns false
+// with a message naming the path if a field has the wrong type.
+bool parseTuning(const nlohmann::json& json, Tuning& t, std::string& error);
+
+// Applies "a.b=1, c.d=2" (the prototype's PO_TUNE format). Fails, leaving t unchanged, on an
+// unknown path or a value that is not a number, so a typo never silently does nothing.
+bool applyOverrides(std::string_view text, Tuning& t, std::string& error);
+
+// Fields whose value differs from base, as "path=value" pairs joined by commas: the same
+// format applyOverrides reads.
+std::string describeChanges(const Tuning& t, const Tuning& base);
+
+// FNV-1a over every field in visit order, recorded with replays so a recording is only
+// replayed with the numbers it was made with.
+u64 hashTuning(const Tuning& t);
+
+} // namespace prosthetic::game
+
+#include "tuning/tuning.inl"
