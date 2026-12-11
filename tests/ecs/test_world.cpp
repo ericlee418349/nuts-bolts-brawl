@@ -62,11 +62,11 @@ TEST_CASE("World add/remove migrates between archetypes", "[ecs][world]") {
     w.registerComponent<Vel>("Vel");
     auto e = w.spawnWith(Pos{1, 2});
     w.add<Vel>(e, Vel{3, 4});
-    REQUIRE(w.get<Pos>(e)->x == 1);
-    REQUIRE(w.get<Vel>(e)->y == 4);
+    REQUIRE(w.get<Pos>(e)->x == 1.0f);
+    REQUIRE(w.get<Vel>(e)->y == 4.0f);
     w.remove<Pos>(e);
     REQUIRE_FALSE(w.has<Pos>(e));
-    REQUIRE(w.get<Vel>(e)->x == 3);
+    REQUIRE(w.get<Vel>(e)->x == 3.0f);
     auto before = w.archetypeCount();
     w.add<Pos>(e, Pos{});
     w.remove<Pos>(e); // the second trip takes the same edges and creates no archetype
@@ -195,7 +195,7 @@ TEST_CASE("Non-trivial components are constructed and destroyed exactly once", "
         for (u32 i = 1; i < 300; i += 2) {
             REQUIRE(w.get<Named>(entities[i])->name == nameFor(i));
             REQUIRE(w.get<TrackedFlag>(entities[i])->value == i);
-            REQUIRE(w.get<Vel>(entities[i])->x == 3);
+            REQUIRE(w.get<Vel>(entities[i])->x == 3.0f);
             REQUIRE_FALSE(w.has<Pos>(entities[i]));
         }
     }
@@ -216,15 +216,15 @@ TEST_CASE("World spawnWith places entities directly in the target archetype", "[
     const Entity e = w.spawnWith(Vel{3, 4}, Stunned{1.0f}, Pos{1, 2});
     REQUIRE(w.archetypeCount() == 2); // only {Pos, Vel}; no intermediate archetypes
     REQUIRE(w.archetype(w.archetypeOf(e)).componentIds().size() == 2);
-    REQUIRE(w.get<Pos>(e)->y == 2);
-    REQUIRE(w.get<Vel>(e)->x == 3);
+    REQUIRE(w.get<Pos>(e)->y == 2.0f);
+    REQUIRE(w.get<Vel>(e)->x == 3.0f);
     REQUIRE(w.get<Stunned>(e)->t == 1.0f);
 
     // A Table add with a value for an existing component overwrites without migrating.
     const u32 arch = w.archetypeOf(e);
     w.add<Pos>(e, Pos{9, 9});
     REQUIRE(w.archetypeOf(e) == arch);
-    REQUIRE(w.get<Pos>(e)->x == 9);
+    REQUIRE(w.get<Pos>(e)->x == 9.0f);
 
     // Removing an absent component is a no-op.
     w.remove<Pos>(empty);
@@ -281,15 +281,15 @@ TEST_CASE("SparseSet stores values densely and swap-and-pops", "[ecs][sparse]") 
 
     s.emplace(a, Stunned{10}); // overwrite keeps size
     REQUIRE(s.size() == 3);
-    REQUIRE(s.get(a)->t == 10);
+    REQUIRE(s.get(a)->t == 10.0f);
 
     s.remove(a); // c moves into a's dense slot
     REQUIRE(s.size() == 2);
     REQUIRE_FALSE(s.contains(a));
     REQUIRE(s.entities()[0] == c);
-    REQUIRE(s.values()[0].t == 3);
-    REQUIRE(s.get(c)->t == 3);
-    REQUIRE(s.get(b)->t == 2);
+    REQUIRE(s.values()[0].t == 3.0f);
+    REQUIRE(s.get(c)->t == 3.0f);
+    REQUIRE(s.get(b)->t == 2.0f);
 
     s.remove(a); // removing an absent entity is a no-op
     REQUIRE(s.size() == 2);
