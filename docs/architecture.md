@@ -174,7 +174,7 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 ```
 
 - **階段是一張表。** `kPhases[MatchPhase]` 是 `{name, enter, tick, exit}` 的函式指標，沒有 State 類別階層。tick 只設定 `MatchState::next`，系統在 tick 之後統一做 exit → enter，所以換階段只發生在一個地方。
-- **項目也是一張表。** `EventRules{name, intro, build, spawnPoint, respawnPoint, tick, onFall, isOver, before, describe}`，三個項目共用同一套系統（`hazardMotionSystem`、`eventRulesSystem`、`eventLifeSystem`、`eventClockSystem`），差異只在表格裡的函式與 `levels` 數值。`rankEvent` 依項目的 `before` 排出名次，同分時用玩家編號決定，保證確定性。
+- **項目也是一張表。** `EventRules{name, intro, build, spawnPoint, respawnPoint, tick, onFall, isOver, before, describe}`，三個項目共用同一套系統（`hazardMotionSystem`、`eventRulesSystem`、`eventLifeSystem`、`eventClockSystem`），差異只在表格裡的函式與 `levels` 數值。`rankEvent` 依項目的 `before` 排出順序，同分時用玩家編號決定先後（保證確定性），但兩人共用同一個名次。
 - **項目的狀態都是元件。** `Contestant`（設計、生命、進度、擊倒數、進球）跟著玩家走，機體掉落重生時不變；危險物是帶 `KinematicPath` 的運動學剛體；擂台與皇冠搶奪各有一個單例（`RingState`、`HeistState`）。所有 Arena 都註冊這些元件，元件 ID 因此不受「哪個 Arena 先建立」影響。
 - **機器人和玩家走同一條路。** `botThink` 只讀 Arena、輸出 `InputFrame`，和鍵盤輸入在 `MatchFrames` 合流，所以重播（M3）只要錄 `InputFrame`。
 - **畫面只讀比賽。** `MatchView` 依階段畫大廳、建造台（`BenchPanes`）、項目（`ArenaView` 加上 HUD）、結果與總結算。擊倒、完賽、進球由比賽寫進 `MatchFeed` 環形緩衝（每筆有遞增的序號），畫面記住看過的序號，所以一幀跑好幾個 tick 也不會漏掉橫幅。
@@ -209,7 +209,14 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 - **相撲沿用擂台的規則函式**（`ringFall`、`ringOver`、`ringBefore`），只換場地與命數：規則表的設計讓新項目大多是組合既有函式。
 - **變異是 `EventSetup` 的一部分**，所以輸入紀錄能重播（紀錄格式因此升到版本 2）。比賽替每個項目擲一次骰，種子來自比賽種子與回合。
 - **市集與頒獎是比賽狀態機的兩列。** 打折用「優惠券」表示：組裝時第一個該種零件打折，組裝結束時把省下的錢加進預算，之後的回合照原價算也不會超支。頒獎的統計（斷肢、摔落、滯空、鬼魂丟的次數）在比賽過程中從每 tick 的 `GameEvents` 和精彩片段紀錄累計。
-- **鬼魂在模擬 World 裡。** 鬼魂的位置用座位的輸入移動，所以輸入紀錄會自動包含鬼魂的行為，重播結果相同；丟出的干擾物是普通的物理物體，最多 6 個，超過時最舊的消失。鬼魂本身不是物理物體，快照重播裡看不到鬼魂（干擾物看得到）。
+- **鬼魂在模擬 World 裡。** 鬼魂的位置用座位的輸入移動，所以輸入紀錄會自動包含鬼魂的行為，重播結果相同；丟出的干擾物是普通的物理物體，最多 6 個，超過時最舊的消失。鬼魂本身不是物理物體，所以快照另外記錄每個鬼魂的位置（`GhostSample`），精彩片段重播時畫在剛體上面。
+
+## 項目的結束點
+
+- **結束是模擬狀態，不是比賽流程的判斷。** `eventClockSystem` 在時間到（`eventTimeLimit`：項目時長，或第一個人到終點後再給 `finishRush` 秒）或規則的 `isOver` 成立時把 `EventClock.ended` 設為 1。之後規則不再計分、摔落不扣命也不記錄、鬼魂停手、精彩片段不再收集；比賽流程（Outro）、`runTrial`、重播都讀同一個旗標，所以三者對「何時結束」不會有不同答案。
+- **狀態 hash 包含規則狀態**（`EventClock`、每個 `Contestant`、鬼魂、擂台與皇冠的狀態），不只物理；輸入紀錄因此升到版本 3。
+- **同分同名次。** `rankEvent` 依規則的 `before` 排序，相鄰兩人誰都不在前面就共用較好的名次（`Ranking::place`），積分與結果畫面都用名次。
+- **數值檔有範圍。** `parseTuning` 拒絕未知的鍵與非有限值，`validateTuning` 檢查每個欄位的範圍；輸入紀錄載入時也會檢查。遊戲中熱重載的數值存在 `MatchSettings::pending`，下一回合組裝時才生效，進行中的項目不受影響。
 
 ## 作品集包裝（M6）
 

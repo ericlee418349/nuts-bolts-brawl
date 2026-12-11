@@ -32,10 +32,10 @@ Result play(EventId id, std::array<int, 4> kinds, u32 players, u32 seconds, bool
     }
     s.seed = seed;
     // The test's own limit decides how long they play, not the event clock or the finish rush.
-    Tuning t = defaultTuning();
-    t.durations.event = std::max(t.durations.event, static_cast<f32>(seconds));
-    t.durations.finishRush = t.durations.event;
-    auto arena = createEventArena(t, s);
+    Tuning tuning = defaultTuning();
+    tuning.durations.event = std::max(tuning.durations.event, static_cast<f32>(seconds));
+    tuning.durations.finishRush = tuning.durations.event;
+    auto arena = createEventArena(tuning, s);
     startEvent(*arena);
     std::vector<BotBrain> bots;
     for (u32 p = 0; p < players; ++p) {
