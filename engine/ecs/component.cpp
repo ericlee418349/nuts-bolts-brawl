@@ -1,5 +1,7 @@
 #include "ecs/component.hpp"
 
+#include <atomic>
+
 namespace po::ecs {
 
 const ComponentInfo& ComponentTypes::info(ComponentId id) const {
@@ -11,13 +13,13 @@ u32 ComponentTypes::count() const {
     return static_cast<u32>(infos_.size());
 }
 
-ComponentId ComponentTypes::find(const void* key) const {
-    for (u32 i = 0; i < keys_.size(); ++i) {
-        if (keys_[i] == key) {
-            return static_cast<ComponentId>(i);
-        }
-    }
-    return kInvalidComponent;
+namespace detail {
+
+u32 nextTypeIndex() {
+    static std::atomic<u32> next{0};
+    return next.fetch_add(1, std::memory_order_relaxed);
 }
+
+} // namespace detail
 
 } // namespace po::ecs

@@ -88,6 +88,7 @@ setup（生成實體等）一律在計時區之外；計時區內三種實作做
 
 **變異：** 以上數字是 M0 最終修正（`spawnWith` 不再配置暫時的 `std::vector`、archetype 索引改以 `u64` mask 為 key、free list 改為侵入式）之後重新量測的 3 次結果。`po::ecs` 各格三次之間的最小值與最大值相差都在約 3% 以內（最大的是 toggle (Table) 100k 關 assert，76.3 到 78.5 ns）。`baseline_oop` 在 100k 的遍歷最受記憶體存取模式影響：先前曾單獨量到 iterate4 12.9 ns，所以 100k 的 OOP 遍歷數字請當作「至少這麼慢」。
 和修正前相比，churn 從約 84 到 92 ns 降到約 50 到 55 ns；開啟 assert 時 toggle (Sparse) 略慢（10k 14.8 → 17.3 ns），因為 `ComponentTypes::id<T>()` 多了一個比對儲存方式的 `PO_ASSERT`，關閉 assert 時沒有差異。
+之後 `ComponentTypes::id<T>()` 從線性搜尋改成以型別索引直接查表（O(1)）。改完後在 `windows-msvc-release` 單次重跑，`po::ecs` 各格與上表相差都在約 6% 以內（toggle (Table) 10k 86.8 → 81.2 ns、toggle (Sparse) 10k 17.3 → 16.4 ns），屬於量測變異範圍，所以上表沒有重新量測。
 
 ## 解讀
 

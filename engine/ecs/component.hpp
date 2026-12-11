@@ -4,6 +4,7 @@
 #include <new>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "core/assert.hpp"
 #include "core/fixed_vector.hpp"
@@ -81,13 +82,16 @@ struct ComponentMask {
 
 namespace detail {
 
-// The address of TypeKey<T>::value uniquely identifies T without RTTI.
-// It must stay non-const: identical const objects are read-only COMDAT candidates that
-// the linker (e.g. MSVC /OPT:ICF) may fold to one address, which would break uniqueness.
+// Process-wide dense index per C++ type, assigned on first use. It is only a lookup key into
+// each World's ComponentTypes table and never affects component ids, iteration order or hashes,
+// so its run-to-run assignment order does not matter for determinism.
+u32 nextTypeIndex();
+
 template <class T>
-struct TypeKey {
-    static inline char value{};
-};
+u32 typeIndex() {
+    static const u32 index = nextTypeIndex();
+    return index;
+}
 
 template <class T>
 void moveConstructImpl(void* dst, void* src) {
@@ -110,21 +114,25 @@ public:
     ComponentId registerType(const char* name) {
         static_assert(std::is_nothrow_move_constructible_v<T>,
                       "components must be nothrow move constructible");
-        const void* key = &detail::TypeKey<T>::value;
-        PO_ASSERT(find(key) == kInvalidComponent, "component type registered twice");
+        const u32 typeIndex = detail::typeIndex<T>();
+        PO_ASSERT(lookup(typeIndex) == kInvalidComponent, "component type registered twice");
         PO_ASSERT(infos_.size() < kMaxComponents, "too many component types");
         const ComponentId id = static_cast<ComponentId>(infos_.size());
+        // Registration happens at World setup, so growing the lookup table here is fine.
+        if (byTypeIndex_.size() <= typeIndex) {
+            byTypeIndex_.resize(typeIndex + 1, kInvalidComponent);
+        }
         infos_.push_back(ComponentInfo{name, static_cast<u32>(sizeof(T)), static_cast<u32>(alignof(T)),
                                        kComponentStorage<T>,
                                        std::is_trivially_copyable_v<T> && std::is_trivially_destructible_v<T>,
                                        &detail::moveConstructImpl<T>, &detail::destroyImpl<T>});
-        keys_.push_back(key);
+        byTypeIndex_[typeIndex] = id;
         return id;
     }
 
     template <class T>
     ComponentId id() const {
-        const ComponentId found = find(&detail::TypeKey<T>::value);
+        const ComponentId found = lookup(detail::typeIndex<T>());
         PO_ASSERT(found != kInvalidComponent, "component type not registered");
         // Catches a kStorageOf specialization that was visible at registration but not here.
         PO_ASSERT(found == kInvalidComponent || infos_[found].storage == kComponentStorage<T>,
@@ -136,11 +144,14 @@ public:
     u32 count() const;
 
 private:
-    // Linear search; the table is never iterated for simulation purposes.
-    ComponentId find(const void* key) const;
+    // O(1): one bounds check and one load.
+    ComponentId lookup(u32 typeIndex) const {
+        return typeIndex < byTypeIndex_.size() ? byTypeIndex_[typeIndex] : kInvalidComponent;
+    }
 
     FixedVector<ComponentInfo, kMaxComponents> infos_;
-    FixedVector<const void*, kMaxComponents> keys_;
+    // Indexed by detail::typeIndex<T>(); kInvalidComponent for types this World never registered.
+    std::vector<ComponentId> byTypeIndex_;
 };
 
 } // namespace po::ecs
