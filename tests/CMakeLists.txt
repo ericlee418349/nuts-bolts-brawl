@@ -19,6 +19,7 @@ add_executable(prosthetic_tests
     game/test_events.cpp
     game/test_bots.cpp
     game/test_match.cpp
+    game/test_replay.cpp
     game/test_rig_physics.cpp
     game/test_tuning.cpp
     input/test_input.cpp
@@ -43,3 +44,6 @@ catch_discover_tests(prosthetic_tests)
 
 add_test(NAME headless_determinism
          COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:prosthetic_olympics> -P ${CMAKE_CURRENT_SOURCE_DIR}/headless_determinism.cmake)
+add_test(NAME replay_determinism
+         COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:prosthetic_olympics> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/replay_logs
+                 -P ${CMAKE_CURRENT_SOURCE_DIR}/replay_determinism.cmake)

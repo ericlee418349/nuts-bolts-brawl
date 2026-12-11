@@ -28,8 +28,10 @@
 #include "platform/input_devices.hpp"
 #include "platform/sdl_context.hpp"
 #include "platform/window.hpp"
+#include "replay/input_log.hpp"
 #include "sandbox/sandbox_level.hpp"
 #include "view/match_view.hpp"
+#include "view/replay_screen.hpp"
 
 namespace {
 
@@ -54,7 +56,8 @@ int runHeadless(prosthetic::u64 ticks) {
 }
 
 // Plays a whole bots-only match on the built-in tuning and prints the scores and state hash.
-int runHeadlessMatch(prosthetic::u64 seed) {
+// With a record directory, also saves every event's input log there (one .porec per event).
+int runHeadlessMatch(prosthetic::u64 seed, const char* recordDir) {
     const prosthetic::game::MatchSummary m =
         prosthetic::game::runHeadlessMatch(prosthetic::game::defaultTuning(), seed);
     std::printf("seed=%llu events=", static_cast<unsigned long long>(seed));
@@ -64,6 +67,41 @@ int runHeadlessMatch(prosthetic::u64 seed) {
     std::printf(" scores=%u,%u,%u,%u ticks=%llu hash=%016llx\n", m.scores[0], m.scores[1], m.scores[2],
                 m.scores[3], static_cast<unsigned long long>(m.ticks),
                 static_cast<unsigned long long>(m.hash));
+    if (recordDir == nullptr) {
+        return 0;
+    }
+    for (prosthetic::u32 r = 0; r < m.rounds; ++r) {
+        if (m.logs[r] == nullptr) {
+            continue;
+        }
+        char path[512];
+        std::snprintf(path, sizeof path, "%s/seed%llu_round%u.porec", recordDir,
+                      static_cast<unsigned long long>(seed), r + 1);
+        std::string error;
+        if (!prosthetic::game::saveInputLog(path, *m.logs[r], error)) {
+            std::fprintf(stderr, "%s\n", error.c_str());
+            return 1;
+        }
+        std::printf("record %s\n", path);
+    }
+    return 0;
+}
+
+// Re-simulates a saved input log and checks every tick's hash against the recording.
+int verifyReplay(const char* path) {
+    prosthetic::game::InputLog log;
+    std::string error;
+    if (!prosthetic::game::loadInputLog(path, log, error)) {
+        std::fprintf(stderr, "%s: %s\n", path, error.c_str());
+        return 1;
+    }
+    const prosthetic::game::ReplayCheck check = prosthetic::game::verifyInputLog(log);
+    if (check.firstMismatch != prosthetic::game::kNoMismatch) {
+        std::printf("replay mismatch tick=%u of %u\n", check.firstMismatch, check.ticks);
+        return 1;
+    }
+    std::printf("replay ok ticks=%u hash=%016llx\n", check.ticks,
+                static_cast<unsigned long long>(check.finalHash));
     return 0;
 }
 
@@ -96,6 +134,8 @@ struct WindowedOptions {
     bool touchOverlay = false;
     // Save kRecordFrames frames as DIR/frame_NNNN.bmp and exit, driven by animated touches.
     const char* recordDir = nullptr;
+    // Watch this input log re-simulate instead of playing.
+    const char* replayPath = nullptr;
     // Read data files from this directory instead of the default (see findAssetDirectory).
     const char* assetDir = nullptr;
 };
@@ -168,6 +208,7 @@ void pushRecordedTouches(const prosthetic::input::TouchLayout& layout, int frame
 
 // What the window shows: a match (lobby, build, events, results) or just the build bench.
 struct GameScreen {
+    std::unique_ptr<prosthetic::game::ReplayScreen> replay;
     std::unique_ptr<prosthetic::game::MatchFlow> match;
     std::unique_ptr<prosthetic::game::BuildBench> bench;
     prosthetic::game::MatchView view;
@@ -178,6 +219,18 @@ struct GameScreen {
         : view(r, static_cast<prosthetic::f32>(kWindowW), static_cast<prosthetic::f32>(kWindowH)) {
         using namespace prosthetic::game;
         tuningHash = hashTuning(tuning);
+        if (opt.replayPath != nullptr) {
+            InputLog log;
+            std::string error;
+            if (!loadInputLog(opt.replayPath, log, error)) {
+                std::fprintf(stderr, "%s: %s\n", opt.replayPath, error.c_str());
+            } else {
+                replay =
+                    std::make_unique<ReplayScreen>(r, static_cast<prosthetic::f32>(kWindowW),
+                                                   static_cast<prosthetic::f32>(kWindowH), std::move(log));
+                return;
+            }
+        }
         if (opt.benchOnly) {
             bench = std::make_unique<BuildBench>(tuning, kPlayers);
             return;
@@ -192,7 +245,9 @@ struct GameScreen {
     }
 
     void step(std::span<const prosthetic::InputFrame> frames) {
-        if (match != nullptr) {
+        if (replay != nullptr) {
+            replay->step(static_cast<prosthetic::f32>(kTickSeconds));
+        } else if (match != nullptr) {
             match->step(frames);
         } else {
             bench->step(frames);
@@ -203,7 +258,7 @@ struct GameScreen {
     void retune(const prosthetic::game::Tuning& tuning) {
         using namespace prosthetic::game;
         const prosthetic::u64 h = hashTuning(tuning);
-        if (h == tuningHash) {
+        if (h == tuningHash || replay != nullptr) { // a replay keeps its recorded numbers
             return;
         }
         tuningHash = h;
@@ -223,7 +278,9 @@ struct GameScreen {
 
     void render(SDL_Renderer* r, prosthetic::f32 alpha, prosthetic::f32 frameSeconds,
                 const prosthetic::game::Theme& theme) {
-        if (match != nullptr) {
+        if (replay != nullptr) {
+            replay->render(theme, alpha);
+        } else if (match != nullptr) {
             view.render(*match, theme, alpha, frameSeconds);
         } else {
             panes.render(r, *bench, kPlayers,
@@ -348,7 +405,10 @@ int usage() {
         "[--touch]\n"
         "                           [--screenshot FILE.bmp [--frame N] | --record DIR]\n"
         "       prosthetic_olympics --headless-ticks N     sandbox script, prints the state hash\n"
-        "       prosthetic_olympics --headless-match SEED  bots-only match, prints scores and hash\n");
+        "       prosthetic_olympics --replay FILE.porec     watch a saved input log re-simulate\n"
+        "       prosthetic_olympics --headless-match SEED [--save-records DIR]\n"
+        "                           bots-only match: prints scores and hash, saves input logs\n"
+        "       prosthetic_olympics --verify-replay FILE.porec  re-simulate, compare every tick's hash\n");
     return 2;
 }
 
@@ -374,9 +434,16 @@ int main(int argc, char** argv) {
         prosthetic::u64 ticks = 0;
         return parsePositive(argv[2], ticks) ? runHeadless(ticks) : usage();
     }
-    if (argc == 3 && std::strcmp(argv[1], "--headless-match") == 0) {
+    if ((argc == 3 || argc == 5) && std::strcmp(argv[1], "--headless-match") == 0) {
         prosthetic::u64 seed = 0;
-        return parsePositive(argv[2], seed) ? runHeadlessMatch(seed) : usage();
+        const bool records = argc == 5 && std::strcmp(argv[3], "--save-records") == 0;
+        if (!parsePositive(argv[2], seed) || (argc == 5 && !records)) {
+            return usage();
+        }
+        return runHeadlessMatch(seed, records ? argv[4] : nullptr);
+    }
+    if (argc == 3 && std::strcmp(argv[1], "--verify-replay") == 0) {
+        return verifyReplay(argv[2]);
     }
     WindowedOptions opt;
     for (int i = 1; i < argc; ++i) {
@@ -401,6 +468,8 @@ int main(int argc, char** argv) {
         } else if (std::strcmp(a, "--record") == 0 && hasValue) {
             opt.recordDir = argv[++i];
             opt.benchOnly = true; // touches drive player 1 on the bench
+        } else if (std::strcmp(a, "--replay") == 0 && hasValue) {
+            opt.replayPath = argv[++i];
         } else if (std::strcmp(a, "--screenshot") == 0 && hasValue) {
             opt.screenshotPath = argv[++i];
         } else if (std::strcmp(a, "--frame") == 0 && hasValue && parsePositive(argv[i + 1], n) &&
@@ -411,7 +480,7 @@ int main(int argc, char** argv) {
             return usage();
         }
     }
-    if (opt.screenshotPath != nullptr && !opt.benchOnly) {
+    if (opt.screenshotPath != nullptr && !opt.benchOnly && opt.replayPath == nullptr) {
         opt.botsOnly = true; // a scripted match: nobody to press join
     }
     return runWindowed(opt);

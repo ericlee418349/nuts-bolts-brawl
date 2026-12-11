@@ -83,4 +83,12 @@ inline constexpr std::array<Vec2, 5> kBridgeCheckpoints{
 inline constexpr std::array<std::array<f32, 2>, 3> kBridgeGaps{
     {{22.0f, 24.5f}, {42.0f, 44.5f}, {80.0f, 82.5f}}};
 
+// What an event is made from: everything a replay needs besides the tuning and the inputs.
+struct EventSetup {
+    EventId id = EventId::Bridge;
+    u32 players = 4;
+    std::array<Blueprint, kMaxContestants> designs{};
+    u64 seed = 1;
+};
+
 } // namespace prosthetic::game

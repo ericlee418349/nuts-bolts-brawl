@@ -98,6 +98,8 @@ void announcementText(const Announcement& a, char* out, std::size_t size) {
     }
 }
 
+} // namespace
+
 void drawEventDecor(SDL_Renderer* r, ArenaView& view, ecs::World& arena, const Theme& theme) {
     const EventClock& clock = eventClock(arena);
     switch (clock.id) {
@@ -141,7 +143,6 @@ void drawEventDecor(SDL_Renderer* r, ArenaView& view, ecs::World& arena, const T
     }
 }
 
-// Where the camera looks: the whole field for the ring and heist, the pack on the bridge.
 void frameEvent(ArenaView& view, ecs::World& arena, bool snap) {
     const EventId id = eventClock(arena).id;
     if (id == EventId::Ring) {
@@ -173,6 +174,8 @@ void frameEvent(ArenaView& view, ecs::World& arena, bool snap) {
     }
     view.frame(lo, hi, 12.0f, 40.0f, snap);
 }
+
+namespace {
 
 void renderResults(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& theme) {
     const MatchState& s = m.state();

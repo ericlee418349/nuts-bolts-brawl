@@ -9,12 +9,14 @@ add_library(prosthetic_game STATIC
     rig/rig_spawn.cpp
     rig/rig_systems.cpp
     sandbox/arena.cpp
+    replay/input_log.cpp
     sandbox/sandbox_level.cpp
     tuning/tuning.cpp
     view/arena_view.cpp
     view/bench_overlay.cpp
     view/draw2d.cpp
     view/match_view.cpp
+    view/replay_screen.cpp
     draw.cpp
     game_assets.cpp
     theme.cpp)

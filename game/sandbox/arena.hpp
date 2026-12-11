@@ -45,6 +45,9 @@ struct Arena {
     u64 stateHash();
 };
 
+// Arena::stateHash for code that has only the World (Record phase systems).
+u64 simulationHash(ecs::World& w);
+
 // Adds a static box (centre, half size) to the level.
 ecs::Entity addStaticBox(Arena& arena, Vec2 center, Vec2 halfSize, f32 friction = 0.9f, f32 angle = 0.0f);
 

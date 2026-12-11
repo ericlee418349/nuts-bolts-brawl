@@ -12,6 +12,12 @@
 
 namespace prosthetic::game {
 
+// Event marks drawn over the arena: the bridge's finish band and flags, the heist goals,
+// the ring's hub.
+void drawEventDecor(SDL_Renderer* r, ArenaView& view, ecs::World& arena, const Theme& theme);
+// Where the camera looks: the whole field for the ring and heist, the pack on the bridge.
+void frameEvent(ArenaView& view, ecs::World& arena, bool snap);
+
 // The build bench as a 2x2 split screen: one ArenaView per player following its test rig,
 // with the bench HUD on top. Re-targets itself when a new bench is opened.
 struct BenchPanes {

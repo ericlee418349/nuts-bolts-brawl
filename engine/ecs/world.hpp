@@ -71,6 +71,8 @@ public:
     [[nodiscard]] bool has(Entity e) const;
 
     u32 entityCount() const { return aliveCount_; }
+    // Entity slots ever handed out (live, dead and free): grows only past the high-water mark.
+    u32 entitySlotCount() const { return static_cast<u32>(records_.size()); }
     u32 archetypeCount() const { return static_cast<u32>(archetypes_.size()); }
     const Archetype& archetype(u32 id) const;
     // Archetype id of a live entity, kNoArchetype if e is not alive.

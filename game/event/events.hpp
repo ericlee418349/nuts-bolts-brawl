@@ -46,13 +46,6 @@ struct EventRules {
 
 const EventRules& eventRules(EventId id);
 
-struct EventSetup {
-    EventId id = EventId::Bridge;
-    u32 players = 4;
-    std::array<Blueprint, kMaxContestants> designs{};
-    u64 seed = 1;
-};
-
 // Builds the event: arena, layout, hazards, contestants and their rigs at the spawn points.
 std::unique_ptr<Arena> createEventArena(const Tuning& tuning, const EventSetup& setup);
 

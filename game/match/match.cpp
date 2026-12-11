@@ -4,6 +4,7 @@
 
 #include "core/hash.hpp"
 #include "ecs/singleton.hpp"
+#include "replay/input_log.hpp"
 #include "rig/rig_components.hpp"
 #include "sandbox/sandbox_level.hpp"
 
@@ -180,6 +181,7 @@ void countdownEnter(ecs::World& w) {
     setup.seed = s.seed * 1000u + s.round;
     forSeats(w, [&](MatchPlayer& mp) { setup.designs[mp.player] = mp.design; });
     stageOf(w).arena = createEventArena(tuningOf(w), setup);
+    attachInputLog(*stageOf(w).arena, setup, tuningOf(w), eventTickBudget(tuningOf(w)));
     s.timer = tuningOf(w).durations.countdown;
     s.rushApplied = 0;
 }
@@ -282,6 +284,7 @@ void resultsEnter(ecs::World& w) {
     h.value(s.hash);
     h.value(arena.stateHash());
     s.hash = h.digest();
+    stageOf(w).logs[s.round] = std::make_unique<InputLog>(std::move(ecs::singleton<InputLog>(arena.world)));
     s.timer = kResultsSeconds;
 }
 
@@ -453,6 +456,7 @@ MatchSummary runHeadlessMatch(const Tuning& tuning, u64 seed, BotKind bots) {
     out.rounds = match.state().round;
     out.hash = match.state().hash;
     out.ticks = match.tick;
+    out.logs = std::move(match.stage().logs);
     return out;
 }
 

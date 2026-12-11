@@ -1,0 +1,159 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include <array>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
+
+#include "alloc_counter.hpp"
+#include "ecs/singleton.hpp"
+#include "event/events.hpp"
+#include "match/match.hpp"
+#include "replay/input_log.hpp"
+#include "sandbox/sandbox_level.hpp"
+
+using namespace prosthetic;
+using namespace prosthetic::game;
+
+namespace {
+
+// One bots-only event, recorded by the match flow.
+const InputLog& recordedEvent() {
+    static const InputLog log = [] {
+        MatchOptions o;
+        o.botsOnly = true;
+        o.rounds = 1;
+        o.seed = 5;
+        MatchFlow m(defaultTuning(), o);
+        while (m.state().phase != MatchPhase::Results && m.tick < 60ull * 60ull * 5ull) {
+            m.step({});
+        }
+        REQUIRE(m.stage().logs[0] != nullptr);
+        return *m.stage().logs[0];
+    }();
+    return log;
+}
+
+std::string tempPath(const char* name) {
+    return (std::filesystem::temp_directory_path() / name).string();
+}
+
+} // namespace
+
+TEST_CASE("replay: a recorded event re-simulates with the same hash every tick", "[game][replay]") {
+    const InputLog& log = recordedEvent();
+    REQUIRE(log.truncated == 0);
+    REQUIRE(log.playStart != kNotStarted);
+    REQUIRE(log.ticks.size() > log.playStart);
+    const ReplayCheck first = verifyInputLog(log);
+    const ReplayCheck second = verifyInputLog(log);
+    REQUIRE(first.firstMismatch == kNoMismatch);
+    REQUIRE(second.firstMismatch == kNoMismatch);
+    REQUIRE(first.ticks == log.ticks.size());
+    REQUIRE(first.finalHash == second.finalHash);
+    REQUIRE(first.finalHash == log.ticks.back().hash);
+}
+
+TEST_CASE("replay: a changed input is caught at the tick it changes", "[game][replay]") {
+    InputLog log = recordedEvent();
+    const u32 at = log.playStart + 30;
+    log.ticks[at].frames[0].moveX =
+        static_cast<i8>(log.ticks[at].frames[0].moveX == 0 ? 127 : -log.ticks[at].frames[0].moveX);
+    log.ticks[at].frames[0].buttons ^= 0x0F;
+    const ReplayCheck check = verifyInputLog(log);
+    REQUIRE(check.firstMismatch != kNoMismatch);
+    REQUIRE(check.firstMismatch >= at);
+}
+
+TEST_CASE("replay: input logs survive a save and load", "[game][replay]") {
+    const InputLog& log = recordedEvent();
+    const std::string path = tempPath("po_test_roundtrip.porec");
+    std::string error;
+    REQUIRE(saveInputLog(path.c_str(), log, error));
+    InputLog loaded;
+    REQUIRE(loadInputLog(path.c_str(), loaded, error));
+    REQUIRE(loaded.setup.id == log.setup.id);
+    REQUIRE(loaded.setup.seed == log.setup.seed);
+    REQUIRE(loaded.playStart == log.playStart);
+    REQUIRE(loaded.ticks.size() == log.ticks.size());
+    REQUIRE(hashTuning(loaded.tuning) == hashTuning(log.tuning));
+    const ReplayCheck check = verifyInputLog(loaded);
+    REQUIRE(check.firstMismatch == kNoMismatch);
+    REQUIRE(check.finalHash == log.ticks.back().hash);
+    std::filesystem::remove(path);
+}
+
+TEST_CASE("replay: damaged input log files are rejected", "[game][replay]") {
+    const InputLog& log = recordedEvent();
+    const std::string path = tempPath("po_test_damaged.porec");
+    std::string error;
+    REQUIRE(saveInputLog(path.c_str(), log, error));
+    std::vector<char> bytes;
+    {
+        std::ifstream in(path, std::ios::binary);
+        bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    const auto writeAndLoad = [&](const std::vector<char>& content) {
+        {
+            std::ofstream out(path, std::ios::binary | std::ios::trunc);
+            out.write(content.data(), static_cast<std::streamsize>(content.size()));
+        }
+        InputLog out;
+        std::string err;
+        return loadInputLog(path.c_str(), out, err);
+    };
+    std::vector<char> truncated(bytes.begin(), bytes.end() - 7);
+    REQUIRE_FALSE(writeAndLoad(truncated));
+    std::vector<char> badMagic = bytes;
+    badMagic[0] = 'X';
+    REQUIRE_FALSE(writeAndLoad(badMagic));
+    std::vector<char> headerOnly(bytes.begin(), bytes.begin() + 12);
+    REQUIRE_FALSE(writeAndLoad(headerOnly));
+    REQUIRE(writeAndLoad(bytes));
+    std::filesystem::remove(path);
+    InputLog none;
+    REQUIRE_FALSE(loadInputLog(tempPath("po_test_missing.porec").c_str(), none, error));
+}
+
+// Archetypes, chunks, entity slots and query-cache catch-up scans: grows only when the World
+// meets a component set or an entity count for the first time, or a query first sees an
+// archetype made earlier. Those ticks are warmup by the memory rules (docs/architecture.md).
+u64 structureSize(const ecs::World& w) {
+    u64 n = w.archetypeCount() + w.entitySlotCount() + w.queryCacheStats().archetypesScanned;
+    for (u32 a = 0; a < w.archetypeCount(); ++a) {
+        n += w.archetype(a).chunkCount();
+    }
+    return n;
+}
+
+TEST_CASE("replay: event ticks allocate only while the World grows", "[game][replay][alloc]") {
+    EventSetup setup;
+    setup.id = GENERATE(EventId::Bridge, EventId::Ring, EventId::Heist);
+    for (u32 p = 0; p < kMaxContestants; ++p) {
+        setup.designs[p] = starterBlueprint(p);
+    }
+    const Tuning tuning = defaultTuning();
+    auto arena = createEventArena(tuning, setup);
+    attachInputLog(*arena, setup, tuning, eventTickBudget(tuning));
+    startEvent(*arena);
+    std::array<InputFrame, kMaxContestants> frames{};
+    u32 steadyTicks = 0;
+    for (u32 t = 0; t < 1800; ++t) {
+        for (u32 p = 0; p < kMaxContestants; ++p) {
+            frames[p] = scriptedDriveInput(t, p);
+        }
+        const u64 before = structureSize(arena->world);
+        const test::AllocScope scope;
+        arena->step(frames);
+        const u64 allocs = scope.count();
+        if (structureSize(arena->world) == before) {
+            INFO("tick " << t);
+            REQUIRE(allocs == 0);
+            ++steadyTicks;
+        }
+    }
+    REQUIRE(steadyTicks > 1500);
+}

@@ -11,6 +11,7 @@
 #include "ecs/scheduler.hpp"
 #include "ecs/world.hpp"
 #include "event/events.hpp"
+#include "replay/replay_components.hpp"
 #include "rig/rig_components.hpp"
 #include "tuning/tuning.hpp"
 
@@ -82,6 +83,7 @@ struct MatchFeed {
 struct MatchStage {
     std::unique_ptr<BuildBench> bench;
     std::unique_ptr<Arena> arena;
+    std::array<std::unique_ptr<InputLog>, kMaxRounds> logs; // each finished event's input log
 };
 
 struct MatchSettings {
@@ -140,6 +142,7 @@ struct MatchSummary {
     u32 rounds = 0;
     u64 hash = 0;
     u64 ticks = 0;
+    std::array<std::unique_ptr<InputLog>, kMaxRounds> logs; // one per event played
 };
 
 // Plays a whole bots-only match on the given tuning and seed, without a window.

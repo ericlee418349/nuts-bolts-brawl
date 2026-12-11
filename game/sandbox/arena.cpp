@@ -4,6 +4,7 @@
 #include "ecs/singleton.hpp"
 #include "event/event_components.hpp"
 #include "input/player_input.hpp"
+#include "replay/replay_components.hpp"
 #include "rig/rig_components.hpp"
 #include "rig/rig_systems.hpp"
 
@@ -21,6 +22,7 @@ void registerSimulationComponents(ecs::World& w) {
     w.registerComponent<Ball>("Ball");
     w.registerComponent<RingState>("RingState");
     w.registerComponent<HeistState>("HeistState");
+    w.registerComponent<InputLog>("InputLog");
 }
 
 Arena::Arena(const Tuning& tuning, const ArenaOptions& options)
@@ -43,13 +45,17 @@ void Arena::step(std::span<const InputFrame> inputs) {
 }
 
 u64 Arena::stateHash() {
+    return simulationHash(world);
+}
+
+u64 simulationHash(ecs::World& w) {
     Fnv1a64 h;
-    world.query<physics::Pose>().each([&](ecs::Entity, const physics::Pose& p) {
+    w.query<physics::Pose>().each([&](ecs::Entity, const physics::Pose& p) {
         h.value(p.position.x);
         h.value(p.position.y);
         h.value(p.angle);
     });
-    h.value(b2World_GetStateHash(physics.id()));
+    h.value(b2World_GetStateHash(ecs::singleton<physics::PhysicsWorld>(w).id));
     return h.digest();
 }
 
