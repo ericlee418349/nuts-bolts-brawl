@@ -49,3 +49,8 @@ add_test(NAME headless_determinism
 add_test(NAME replay_determinism
          COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:prosthetic_olympics> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/replay_logs
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/replay_determinism.cmake)
+if(TARGET po_sim)
+    add_test(NAME sim_threads
+             COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:po_sim> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sim_threads
+                     -P ${CMAKE_CURRENT_SOURCE_DIR}/sim_threads.cmake)
+endif()

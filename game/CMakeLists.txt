@@ -14,6 +14,7 @@ add_library(prosthetic_game STATIC
     replay/snapshot.cpp
     sim/archetypes.cpp
     sim/random_blueprint.cpp
+    sim/trial.cpp
     sandbox/sandbox_level.cpp
     tuning/tuning.cpp
     view/arena_view.cpp

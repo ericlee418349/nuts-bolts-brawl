@@ -586,10 +586,16 @@ MatchSummary runHeadlessMatch(const Tuning& tuning, u64 seed, BotKind bots) {
     out.hash = match.state().hash;
     out.ticks = match.tick;
     out.logs = std::move(match.stage().logs);
+    std::array<u16, kMaxContestants> running{};
     for (u32 r = 0; r < out.rounds; ++r) {
-        for (const u16 v : match.state().results[r].votes) {
-            out.votes += v;
+        const RoundResult& res = match.state().results[r];
+        for (u32 p = 0; p < kMaxContestants; ++p) {
+            out.votes += res.votes[p];
+            running[p] =
+                static_cast<u16>(running[p] + res.gains[p] +
+                                 static_cast<u16>(static_cast<f32>(res.votes[p]) * tuning.votePoints));
         }
+        out.scoreAfter[r] = running;
     }
     return out;
 }

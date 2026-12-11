@@ -1,0 +1,359 @@
+// po_sim: runs many bot-only events in parallel and writes one JSON line per trial (spec 3.2).
+//
+//   po_sim --out results/today [--suites archetypes,floor,random,skill,match]
+//          [--events bridge,ring,heist] [--seeds 1..20] [--random-blueprints 400]
+//          [--threads 8] [--assets assets]
+//
+// Every trial owns its World, so threads share nothing but read-only data. Lines are written
+// in trial order, so the output does not depend on the thread count.
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "match/match.hpp"
+#include "replay/input_log.hpp"
+#include "sim/archetypes.hpp"
+#include "sim/random_blueprint.hpp"
+#include "sim/trial.hpp"
+#include "tuning/tuning.hpp"
+
+#ifndef PROSTHETIC_DEFAULT_ASSET_DIR
+#define PROSTHETIC_DEFAULT_ASSET_DIR "assets"
+#endif
+
+using namespace prosthetic;
+using namespace prosthetic::game;
+
+namespace {
+
+constexpr u32 kMaxSavedRecords = 24;
+constexpr f32 kRandomSeconds = 10.0f; // spec 3.4: "moves 5 m within 10 seconds"
+
+struct Options {
+    std::filesystem::path out;
+    std::filesystem::path assets = PROSTHETIC_DEFAULT_ASSET_DIR;
+    std::vector<std::string> suites{"archetypes", "floor", "random", "skill", "match"};
+    std::vector<EventId> events{EventId::Bridge, EventId::Ring, EventId::Heist};
+    u64 seedFirst = 1, seedLast = 20;
+    u32 randomBlueprints = 400;
+    u32 threads = std::max(1u, std::thread::hardware_concurrency());
+};
+
+std::vector<std::string> split(const std::string& s) {
+    std::vector<std::string> out;
+    std::stringstream in(s);
+    std::string item;
+    while (std::getline(in, item, ',')) {
+        if (!item.empty()) {
+            out.push_back(item);
+        }
+    }
+    return out;
+}
+
+bool parseArgs(int argc, char** argv, Options& o) {
+    for (int i = 1; i < argc; ++i) {
+        const std::string a = argv[i];
+        const bool hasValue = i + 1 < argc;
+        if (!hasValue) {
+            return false;
+        }
+        const std::string v = argv[++i];
+        if (a == "--out") {
+            o.out = v;
+        } else if (a == "--assets") {
+            o.assets = v;
+        } else if (a == "--suites") {
+            o.suites = split(v);
+        } else if (a == "--events") {
+            o.events.clear();
+            for (const std::string& e : split(v)) {
+                const auto it = std::find(kEventKeys.begin(), kEventKeys.end(), e);
+                if (it == kEventKeys.end()) {
+                    std::fprintf(stderr, "unknown event '%s'\n", e.c_str());
+                    return false;
+                }
+                o.events.push_back(static_cast<EventId>(it - kEventKeys.begin()));
+            }
+        } else if (a == "--seeds") {
+            const std::size_t dots = v.find("..");
+            o.seedFirst = std::stoull(v.substr(0, dots));
+            o.seedLast = dots == std::string::npos ? o.seedFirst : std::stoull(v.substr(dots + 2));
+            if (o.seedLast < o.seedFirst) {
+                return false;
+            }
+        } else if (a == "--random-blueprints") {
+            o.randomBlueprints = static_cast<u32>(std::stoul(v));
+        } else if (a == "--threads") {
+            o.threads = std::max(1u, static_cast<u32>(std::stoul(v)));
+        } else {
+            return false;
+        }
+    }
+    return !o.out.empty();
+}
+
+bool wants(const Options& o, const char* suite) {
+    return std::find(o.suites.begin(), o.suites.end(), suite) != o.suites.end();
+}
+
+std::string readFile(const std::filesystem::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    std::stringstream s;
+    s << in.rdbuf();
+    return s.str();
+}
+
+// Four distinct indices from [0, n), drawn with rng.
+std::array<u32, kMaxContestants> drawFour(Pcg32& rng, u32 n) {
+    std::vector<u32> pool(n);
+    for (u32 i = 0; i < n; ++i) {
+        pool[i] = i;
+    }
+    std::array<u32, kMaxContestants> out{};
+    for (u32 k = 0; k < kMaxContestants; ++k) {
+        const u32 j = k + rng.nextBelow(n - k);
+        std::swap(pool[k], pool[j]);
+        out[k] = pool[k];
+    }
+    return out;
+}
+
+// A job is either one event trial or one whole bot match (spec == nullopt).
+struct Job {
+    TrialSpec spec;
+    bool match = false;
+};
+
+std::vector<Job> buildJobs(const Options& o, const Tuning& t, const std::vector<Archetype>& lib) {
+    std::vector<Job> jobs;
+    const u32 n = static_cast<u32>(lib.size());
+    const i16 coreOnly = [&] {
+        for (u32 i = 0; i < n; ++i) {
+            if (lib[i].blueprint.count == 0) {
+                return static_cast<i16>(i);
+            }
+        }
+        return i16{-3};
+    }();
+    for (u64 seed = o.seedFirst; seed <= o.seedLast; ++seed) {
+        for (const EventId e : o.events) {
+            Pcg32 rng(seed, 0x51u + static_cast<u64>(e));
+            if (wants(o, "archetypes") && n >= kMaxContestants) {
+                Job j;
+                j.spec.suite = TrialSuite::Archetypes;
+                j.spec.event = e;
+                j.spec.seed = seed;
+                j.spec.seconds = t.durations.event;
+                const auto pick = drawFour(rng, n);
+                for (u32 p = 0; p < kMaxContestants; ++p) {
+                    j.spec.designs[p] = lib[pick[p]].blueprint;
+                    j.spec.designIds[p] = static_cast<i16>(pick[p]);
+                    j.spec.bots[p] = BotKind::Utility;
+                }
+                jobs.push_back(j);
+            }
+            if (wants(o, "skill") && n >= 2) {
+                // Mirror match: two designs, each driven once by Utility and once by Masher.
+                Job j;
+                j.spec.suite = TrialSuite::Skill;
+                j.spec.event = e;
+                j.spec.seed = seed;
+                j.spec.seconds = t.durations.event;
+                const auto pick = drawFour(rng, n);
+                for (u32 p = 0; p < kMaxContestants; ++p) {
+                    const u32 id = pick[p % 2];
+                    j.spec.designs[p] = lib[id].blueprint;
+                    j.spec.designIds[p] = static_cast<i16>(id);
+                    j.spec.bots[p] = p < 2 ? BotKind::Utility : BotKind::Masher;
+                }
+                jobs.push_back(j);
+            }
+        }
+        if (wants(o, "floor") && coreOnly >= 0) {
+            Job j;
+            j.spec.suite = TrialSuite::Floor;
+            j.spec.event = EventId::Bridge;
+            j.spec.seed = seed;
+            j.spec.seconds = t.durations.event;
+            for (u32 p = 0; p < kMaxContestants; ++p) {
+                j.spec.designIds[p] = coreOnly;
+                j.spec.bots[p] = BotKind::Utility;
+            }
+            jobs.push_back(j);
+        }
+        if (wants(o, "match")) {
+            Job j;
+            j.match = true;
+            j.spec.seed = seed;
+            jobs.push_back(j);
+        }
+    }
+    if (wants(o, "random")) {
+        Pcg32 rng(o.seedFirst, 0x7a2du);
+        const u32 trials = (o.randomBlueprints + kMaxContestants - 1) / kMaxContestants;
+        for (u32 i = 0; i < trials; ++i) {
+            Job j;
+            j.spec.suite = TrialSuite::Random;
+            j.spec.event = EventId::Bridge;
+            j.spec.seed = o.seedFirst * 1000u + i;
+            j.spec.seconds = kRandomSeconds;
+            const bool wild = i % 2 == 0;
+            for (u32 p = 0; p < kMaxContestants; ++p) {
+                j.spec.designs[p] =
+                    randomBlueprint(rng, wild ? BlueprintStyle::Wild : BlueprintStyle::Sensible, t);
+                j.spec.designIds[p] = wild ? kRandomWild : kRandomSensible;
+                j.spec.bots[p] = BotKind::Utility;
+            }
+            jobs.push_back(j);
+        }
+    }
+    return jobs;
+}
+
+std::string matchJson(u64 seed, const MatchSummary& m) {
+    nlohmann::json j;
+    j["suite"] = "match";
+    j["seed"] = seed;
+    j["rounds"] = m.rounds;
+    j["ticks"] = m.ticks;
+    j["votes"] = m.votes;
+    char hash[17];
+    std::snprintf(hash, sizeof hash, "%016llx", static_cast<unsigned long long>(m.hash));
+    j["hash"] = hash;
+    nlohmann::json events = nlohmann::json::array();
+    nlohmann::json after = nlohmann::json::array();
+    for (u32 r = 0; r < m.rounds; ++r) {
+        events.push_back(kEventKeys[static_cast<u32>(m.order[r])]);
+        after.push_back(m.scoreAfter[r]);
+    }
+    j["events"] = std::move(events);
+    j["scoreAfter"] = std::move(after);
+    j["scores"] = m.scores;
+    return j.dump();
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    Options o;
+    if (!parseArgs(argc, argv, o)) {
+        std::fprintf(stderr, "usage: po_sim --out DIR [--suites archetypes,floor,random,skill,match]\n"
+                             "              [--events bridge,ring,heist] [--seeds A..B]\n"
+                             "              [--random-blueprints N] [--threads N] [--assets DIR]\n");
+        return 2;
+    }
+
+    Tuning tuning = defaultTuning();
+    std::string error;
+    if (const std::string text = readFile(o.assets / "tuning.json"); !text.empty()) {
+        const nlohmann::json json = nlohmann::json::parse(text, nullptr, false);
+        if (json.is_discarded() || !parseTuning(json, tuning, error)) {
+            std::fprintf(stderr, "tuning.json: %s\n", error.c_str());
+            return 1;
+        }
+    }
+    std::vector<Archetype> lib = builtinArchetypes();
+    if (const std::string text = readFile(o.assets / kArchetypesFile); !text.empty()) {
+        if (!parseArchetypes(text, lib, error)) {
+            std::fprintf(stderr, "%s: %s\n", kArchetypesFile, error.c_str());
+            return 1;
+        }
+    }
+    std::vector<std::string> names;
+    for (const Archetype& a : lib) {
+        names.push_back(a.name);
+    }
+
+    const std::vector<Job> jobs = buildJobs(o, tuning, lib);
+    std::vector<std::string> lines(jobs.size());
+    std::vector<u8> suspicious(jobs.size(), 0);
+    std::atomic<std::size_t> next{0};
+    std::atomic<std::size_t> done{0};
+    const auto start = std::chrono::steady_clock::now();
+    auto worker = [&] {
+        for (std::size_t i = next++; i < jobs.size(); i = next++) {
+            const Job& job = jobs[i];
+            if (job.match) {
+                lines[i] = matchJson(job.spec.seed, runHeadlessMatch(tuning, job.spec.seed));
+            } else {
+                const TrialResult r = runTrial(tuning, job.spec);
+                lines[i] = trialJson(job.spec, r, names);
+                suspicious[i] = r.suspicious;
+            }
+            const std::size_t d = ++done;
+            if (d % 50 == 0 || d == jobs.size()) {
+                std::fprintf(stderr, "\r%zu/%zu trials", d, jobs.size());
+            }
+        }
+    };
+    std::vector<std::thread> pool;
+    const u32 threads = std::min<u32>(o.threads, static_cast<u32>(std::max<std::size_t>(jobs.size(), 1)));
+    for (u32 i = 0; i < threads; ++i) {
+        pool.emplace_back(worker);
+    }
+    for (std::thread& t : pool) {
+        t.join();
+    }
+    const f64 seconds = std::chrono::duration<f64>(std::chrono::steady_clock::now() - start).count();
+    std::fprintf(stderr, "\n");
+
+    std::filesystem::create_directories(o.out);
+    {
+        std::ofstream out(o.out / "results.jsonl", std::ios::binary);
+        for (const std::string& line : lines) {
+            out << line << '\n';
+        }
+        if (!out) {
+            std::fprintf(stderr, "cannot write %s\n", (o.out / "results.jsonl").string().c_str());
+            return 1;
+        }
+    }
+
+    // Suspicious trials are run again with recording on (the result is the same, so only
+    // they pay for it) and saved for --replay.
+    u32 saved = 0;
+    for (std::size_t i = 0; i < jobs.size() && saved < kMaxSavedRecords; ++i) {
+        if (suspicious[i] == 0) {
+            continue;
+        }
+        const TrialSpec& spec = jobs[i].spec;
+        InputLog log;
+        runTrial(tuning, spec, &log);
+        std::filesystem::create_directories(o.out / "suspicious");
+        const std::filesystem::path path =
+            o.out / "suspicious" /
+            (std::string(kSuiteNames[static_cast<u32>(spec.suite)]) + "_" +
+             kEventKeys[static_cast<u32>(spec.event)] + "_seed" + std::to_string(spec.seed) + "_trial" +
+             std::to_string(i) + ".porec");
+        if (!saveInputLog(path.string().c_str(), log, error)) {
+            std::fprintf(stderr, "%s\n", error.c_str());
+            continue;
+        }
+        ++saved;
+    }
+
+    nlohmann::json run;
+    run["trials"] = jobs.size();
+    run["seeds"] = std::to_string(o.seedFirst) + ".." + std::to_string(o.seedLast);
+    run["threads"] = threads;
+    run["seconds"] = seconds;
+    run["suspiciousSaved"] = saved;
+    char hash[17];
+    std::snprintf(hash, sizeof hash, "%016llx", static_cast<unsigned long long>(hashTuning(tuning)));
+    run["tuningHash"] = hash;
+    std::ofstream(o.out / "run.json") << run.dump(2) << '\n';
+    std::printf("po_sim: %zu trials on %u threads in %.1f s, %u suspicious saved -> %s\n", jobs.size(),
+                threads, seconds, saved, (o.out / "results.jsonl").string().c_str());
+    return 0;
+}

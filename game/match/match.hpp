@@ -168,6 +168,7 @@ struct MatchSummary {
     u64 ticks = 0;
     std::array<std::unique_ptr<InputLog>, kMaxRounds> logs; // one per event played
     u32 votes = 0;                                          // highlight votes cast in the whole match
+    std::array<std::array<u16, kMaxContestants>, kMaxRounds> scoreAfter{}; // standings after each round
 };
 
 // Plays a whole bots-only match on the given tuning and seed, without a window.

@@ -1,6 +1,7 @@
 #include "physics/physics_systems.hpp"
 
 #include <cstdint>
+#include <mutex>
 #include <utility>
 
 #include "core/assert.hpp"
@@ -29,6 +30,25 @@ ecs::Entity entityOf(b2BodyId body) {
     return b2Body_IsValid(body) ? entityFromUserData(b2Body_GetUserData(body)) : ecs::Entity{};
 }
 
+namespace {
+
+// Box2D keeps every world in one global table; creating and destroying worlds is not
+// thread-safe. Batch simulation runs one World per thread, so those two calls take a lock
+// (stepping a world stays lock-free: worlds share nothing else).
+std::mutex& worldTableMutex() {
+    static std::mutex m;
+    return m;
+}
+
+void destroyWorld(b2WorldId id) {
+    const std::lock_guard<std::mutex> lock(worldTableMutex());
+    if (b2World_IsValid(id)) {
+        b2DestroyWorld(id);
+    }
+}
+
+} // namespace
+
 ecs::Entity entityOf(b2ShapeId shape) {
     return b2Shape_IsValid(shape) ? entityOf(b2Shape_GetBody(shape)) : ecs::Entity{};
 }
@@ -39,6 +59,7 @@ PhysicsWorldOwner PhysicsWorldOwner::create(Vec2 gravity, f32 hitThreshold) {
     def.enableSleep = false;
     def.hitEventThreshold = hitThreshold;
     def.workerCount = 1; // single-threaded keeps the step order fixed (spec: no MT scheduling)
+    const std::lock_guard<std::mutex> lock(worldTableMutex());
     return PhysicsWorldOwner(b2CreateWorld(&def));
 }
 
@@ -47,18 +68,14 @@ PhysicsWorldOwner::PhysicsWorldOwner(PhysicsWorldOwner&& o) noexcept
 
 PhysicsWorldOwner& PhysicsWorldOwner::operator=(PhysicsWorldOwner&& o) noexcept {
     if (this != &o) {
-        if (b2World_IsValid(id_)) {
-            b2DestroyWorld(id_);
-        }
+        destroyWorld(id_);
         id_ = std::exchange(o.id_, b2_nullWorldId);
     }
     return *this;
 }
 
 PhysicsWorldOwner::~PhysicsWorldOwner() {
-    if (b2World_IsValid(id_)) {
-        b2DestroyWorld(id_);
-    }
+    destroyWorld(id_);
 }
 
 void spawnPhysicsSingletons(ecs::World& w, b2WorldId world, i32 subSteps, u32 hitCapacity) {

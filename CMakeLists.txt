@@ -25,6 +25,11 @@ endif()
 add_subdirectory(engine)
 add_subdirectory(game)
 
+option(PROSTHETIC_BUILD_TOOLS "Build the batch simulator and balance report" ON)
+if(PROSTHETIC_BUILD_TOOLS AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    add_subdirectory(tools)
+endif()
+
 if(PROSTHETIC_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)

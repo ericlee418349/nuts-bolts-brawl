@@ -9,8 +9,10 @@
 
 #include "core/rng.hpp"
 #include "parts/part_catalog.hpp"
+#include "replay/input_log.hpp"
 #include "sim/archetypes.hpp"
 #include "sim/random_blueprint.hpp"
+#include "sim/trial.hpp"
 
 using namespace prosthetic;
 using namespace prosthetic::game;
@@ -147,4 +149,75 @@ TEST_CASE("random blueprints: the same seed gives the same design", "[game][sim]
     const Blueprint x = randomBlueprint(a, BlueprintStyle::Wild, t);
     const Blueprint y = randomBlueprint(b, BlueprintStyle::Wild, t);
     REQUIRE(std::memcmp(&x, &y, sizeof(Blueprint)) == 0);
+}
+
+namespace {
+
+TrialSpec archetypeTrial(EventId event, u64 seed, f32 seconds) {
+    const std::vector<Archetype> lib = builtinArchetypes();
+    TrialSpec spec;
+    spec.event = event;
+    spec.seed = seed;
+    spec.seconds = seconds;
+    for (u32 p = 0; p < kMaxContestants; ++p) {
+        const u32 id = (p * 3 + static_cast<u32>(seed)) % static_cast<u32>(lib.size());
+        spec.designs[p] = lib[id].blueprint;
+        spec.designIds[p] = static_cast<i16>(id);
+        spec.bots[p] = BotKind::Utility;
+    }
+    return spec;
+}
+
+} // namespace
+
+TEST_CASE("trials: the same spec gives the same result", "[game][sim]") {
+    const Tuning t = defaultTuning();
+    for (const EventId event : {EventId::Bridge, EventId::Ring, EventId::Heist}) {
+        const TrialSpec spec = archetypeTrial(event, 3, 12.0f);
+        const TrialResult a = runTrial(t, spec);
+        const TrialResult b = runTrial(t, spec);
+        INFO(kEventKeys[static_cast<u32>(event)]);
+        REQUIRE(a.ticks == b.ticks);
+        REQUIRE(a.hash == b.hash);
+        REQUIRE(a.ticks <= static_cast<u64>(12.0f * t.physics.tickHz));
+        std::set<u8> places;
+        for (u32 p = 0; p < kMaxContestants; ++p) {
+            places.insert(a.seats[p].place);
+            REQUIRE(a.seats[p].stuckFraction >= 0.0f);
+            REQUIRE(a.seats[p].stuckFraction <= 1.0f);
+        }
+        REQUIRE(places == std::set<u8>{1, 2, 3, 4});
+    }
+}
+
+TEST_CASE("trials: core-only rigs and random designs run to the limit", "[game][sim]") {
+    const Tuning t = defaultTuning();
+    TrialSpec spec;
+    spec.suite = TrialSuite::Random;
+    spec.seconds = 10.0f;
+    Pcg32 rng(5, 3);
+    for (u32 p = 0; p < kMaxContestants; ++p) {
+        spec.designs[p] = p == 0 ? Blueprint{} : randomBlueprint(rng, BlueprintStyle::Wild, t);
+        spec.designIds[p] = p == 0 ? i16{8} : kRandomWild;
+        spec.bots[p] = p % 2 == 0 ? BotKind::Utility : BotKind::Masher;
+    }
+    const TrialResult r = runTrial(t, spec);
+    REQUIRE(r.ticks == static_cast<u64>(10.0f * t.physics.tickHz));
+    const std::vector<std::string> names{"a", "b", "c", "d", "e", "f", "g", "h", "core-only"};
+    const std::string line = trialJson(spec, r, names);
+    REQUIRE(line.find("\"suite\":\"random\"") != std::string::npos);
+    REQUIRE(line.find("\"design\":\"core-only\"") != std::string::npos);
+    REQUIRE(line.find("\"design\":\"random-wild\"") != std::string::npos);
+    REQUIRE(line.find('\n') == std::string::npos);
+}
+
+TEST_CASE("trials: a recorded trial verifies as a replay", "[game][sim]") {
+    const Tuning t = defaultTuning();
+    const TrialSpec spec = archetypeTrial(EventId::Bridge, 4, 8.0f);
+    InputLog log;
+    const TrialResult r = runTrial(t, spec, &log);
+    REQUIRE(log.truncated == 0);
+    const ReplayCheck check = verifyInputLog(log);
+    REQUIRE(check.firstMismatch == kNoMismatch);
+    REQUIRE(check.finalHash == r.hash);
 }
