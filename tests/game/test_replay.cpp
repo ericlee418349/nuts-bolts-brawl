@@ -176,8 +176,10 @@ TEST_CASE("replay: event ticks allocate only while the World grows", "[game][rep
         const test::AllocScope scope;
         arena->step(frames);
         const u64 allocs = scope.count();
+        const u64 lastSize = test::lastAllocationSize(); // before INFO allocates
         if (structureSize(arena->world) == before) {
-            INFO("tick " << t);
+            INFO("tick " << t << ", event " << static_cast<int>(setup.id) << ", last allocation " << lastSize
+                         << " bytes");
             REQUIRE(allocs == 0);
             ++steadyTicks;
         }

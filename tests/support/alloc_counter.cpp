@@ -11,6 +11,12 @@
 namespace {
 
 thread_local prosthetic::u64 g_allocCount = 0;
+thread_local prosthetic::u64 g_lastSize = 0;
+
+void countAllocation(std::size_t size) noexcept {
+    ++g_allocCount;
+    g_lastSize = size;
+}
 thread_local bool g_failAllocations = false;
 
 void* rawAlloc(std::size_t size) noexcept {
@@ -40,7 +46,7 @@ void rawAlignedFree(void* p) noexcept {
 }
 
 void* allocOrThrow(std::size_t size) {
-    ++g_allocCount;
+    countAllocation(size);
     if (g_failAllocations) throw std::bad_alloc();
     for (;;) {
         if (void* p = rawAlloc(size)) return p;
@@ -51,7 +57,7 @@ void* allocOrThrow(std::size_t size) {
 }
 
 void* alignedAllocOrThrow(std::size_t size, std::align_val_t al) {
-    ++g_allocCount;
+    countAllocation(size);
     if (g_failAllocations) throw std::bad_alloc();
     for (;;) {
         if (void* p = rawAlignedAlloc(size, static_cast<std::size_t>(al))) return p;
@@ -66,6 +72,10 @@ void* alignedAllocOrThrow(std::size_t size, std::align_val_t al) {
 namespace prosthetic::test {
 u64 allocationCount() {
     return g_allocCount;
+}
+
+u64 lastAllocationSize() {
+    return g_lastSize;
 }
 
 bool setFailAllocations(bool fail) {
@@ -83,11 +93,11 @@ void* operator new[](std::size_t n) {
     return allocOrThrow(n);
 }
 void* operator new(std::size_t n, const std::nothrow_t&) noexcept {
-    ++g_allocCount;
+    countAllocation(n);
     return rawAlloc(n);
 }
 void* operator new[](std::size_t n, const std::nothrow_t&) noexcept {
-    ++g_allocCount;
+    countAllocation(n);
     return rawAlloc(n);
 }
 void* operator new(std::size_t n, std::align_val_t a) {
@@ -97,11 +107,11 @@ void* operator new[](std::size_t n, std::align_val_t a) {
     return alignedAllocOrThrow(n, a);
 }
 void* operator new(std::size_t n, std::align_val_t a, const std::nothrow_t&) noexcept {
-    ++g_allocCount;
+    countAllocation(n);
     return rawAlignedAlloc(n, static_cast<std::size_t>(a));
 }
 void* operator new[](std::size_t n, std::align_val_t a, const std::nothrow_t&) noexcept {
-    ++g_allocCount;
+    countAllocation(n);
     return rawAlignedAlloc(n, static_cast<std::size_t>(a));
 }
 
