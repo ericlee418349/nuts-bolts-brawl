@@ -206,7 +206,7 @@ TEST_CASE("build: with a person the build waits for ready however long it takes"
 
 TEST_CASE("match: a command lasts one tick, whatever the phase", "[game][match]") {
     MatchFlow m(defaultTuning(), MatchOptions{});
-    m.command(MatchCommand{MatchCommandKind::Continue}); // means nothing while building
+    m.command(MatchCommand{MatchCommandKind::Continue}); // means nothing on the event card
     m.step(std::array<InputFrame, 4>{});
     REQUIRE(ecs::singleton<MatchCommands>(m.world).count == 0);
     for (u32 i = 0; i < 20; ++i) {
@@ -256,7 +256,10 @@ TEST_CASE("match: the first finisher cuts the clock to the finish rush", "[game]
 
 TEST_CASE("match: bots never press for a person's seat", "[game][match]") {
     MatchFlow m(defaultTuning(), MatchOptions{});
-    m.command(MatchCommand{MatchCommandKind::Ready});
+    m.command(MatchCommand{MatchCommandKind::Ready}); // start from the first template
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(m.state().phase == MatchPhase::Build);
+    m.command(MatchCommand{MatchCommandKind::Ready}); // and race it as it is
     REQUIRE(runUntil(m, MatchPhase::Play));
     InputFrame right{};
     right.moveX = 127;
