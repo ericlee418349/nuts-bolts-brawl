@@ -256,8 +256,131 @@ void outroTick(ecs::World& w, const ecs::TickContext& ctx) {
     stageOf(w).arena->step(seatsOf(w, neutralFrames()));
     s.timer -= ctx.dt;
     if (s.timer <= 0.0f) {
-        s.next = MatchPhase::Results;
+        s.next = MatchPhase::Highlights;
     }
+}
+
+// ---- Highlights: four clips from the snapshot ring, three rounds of votes ----
+
+bool canVoteFor(const VoteState& v, u8 voter, u8 clip) {
+    return clip < v.pick.count && v.pick.clips[clip].player != voter;
+}
+
+// Next clip index in direction dir (+1/-1) the voter may vote for, starting after from.
+u8 stepCursor(const VoteState& v, u8 voter, u8 from, int dir) {
+    for (u32 i = 1; i <= v.pick.count; ++i) {
+        const u8 c = static_cast<u8>(
+            (static_cast<int>(from) + dir * static_cast<int>(i) + static_cast<int>(v.pick.count) * 2) %
+            static_cast<int>(v.pick.count));
+        if (canVoteFor(v, voter, c)) {
+            return c;
+        }
+    }
+    return kAbstain;
+}
+
+void startCategory(ecs::World& w, VoteState& v, u8 category) {
+    const f32 perCategory = tuningOf(w).durations.vote / static_cast<f32>(kVoteCategories);
+    v.category = category;
+    v.categoryTime = 0.0f;
+    if (category == kVoteCategories) {
+        v.timer = tuningOf(w).durations.voteReveal;
+        return;
+    }
+    v.timer = perCategory;
+    forSeats(w, [&](MatchPlayer& mp) {
+        const u8 p = mp.player;
+        v.cursor[p] = stepCursor(v, p, static_cast<u8>(v.pick.count - 1), +1);
+        v.cast[p][category] = v.cursor[p] == kAbstain ? kAbstain : kNoVote;
+        v.botDelay[p] = perCategory * (0.25f + 0.5f * v.rng.nextFloat01());
+    });
+}
+
+void highlightsEnter(ecs::World& w) {
+    MatchState& s = stateOf(w);
+    Arena& arena = *stageOf(w).arena;
+    VoteState& v = ecs::singleton<VoteState>(w);
+    v = VoteState{};
+    v.rng = Pcg32(s.seed * 1000u + s.round, 11);
+    v.pick = pickClips(ecs::singleton<HighlightLog>(arena.world), ecs::singleton<SnapshotRing>(arena.world),
+                       tuningOf(w));
+    if (v.pick.count < 2) {
+        s.next = MatchPhase::Results; // nothing to compare: no vote
+        return;
+    }
+    startCategory(w, v, 0);
+}
+
+void highlightsTick(ecs::World& w, const ecs::TickContext& ctx) {
+    MatchState& s = stateOf(w);
+    VoteState& v = ecs::singleton<VoteState>(w);
+    v.time += ctx.dt;
+    v.timer -= ctx.dt;
+    v.categoryTime += ctx.dt;
+    if (v.category == kVoteCategories) {
+        if (v.timer <= 0.0f) {
+            s.next = MatchPhase::Results;
+        }
+        return;
+    }
+    bool allCast = true;
+    forSeats(w, [&](MatchPlayer& mp) {
+        const u8 p = mp.player;
+        u8& vote = v.cast[p][v.category];
+        const InputFrame now = mp.human != 0 ? ctx.input(p) : InputFrame{};
+        if (vote == kNoVote) {
+            if (mp.human != 0) {
+                const bool right = now.moveX >= 64 && mp.last.moveX < 64;
+                const bool left = now.moveX <= -64 && mp.last.moveX > -64;
+                if (right || left) {
+                    v.cursor[p] = stepCursor(v, p, v.cursor[p], right ? +1 : -1);
+                }
+                if (pressed(now, mp.last, actionButton(0))) {
+                    vote = v.cursor[p];
+                }
+            } else if (v.categoryTime >= v.botDelay[p]) {
+                const u8 pickAt = static_cast<u8>(v.rng.nextBelow(v.pick.count));
+                v.cursor[p] = canVoteFor(v, p, pickAt) ? pickAt : stepCursor(v, p, pickAt, +1);
+                vote = v.cursor[p];
+            }
+        }
+        mp.last = now;
+        allCast = allCast && vote != kNoVote;
+    });
+    if (!allCast && v.timer > 0.0f) {
+        return;
+    }
+    forSeats(w, [&](MatchPlayer& mp) {
+        u8& vote = v.cast[mp.player][v.category];
+        if (vote == kNoVote) {
+            vote = kAbstain; // time is up
+        }
+        if (vote < kMaxClips) {
+            ++v.tally[vote][v.category];
+        }
+    });
+    startCategory(w, v, static_cast<u8>(v.category + 1));
+}
+
+void highlightsExit(ecs::World& w) {
+    MatchState& s = stateOf(w);
+    const VoteState& v = ecs::singleton<VoteState>(w);
+    RoundResult& r = s.results[s.round];
+    r.votes = {};
+    if (v.pick.count < 2) {
+        return;
+    }
+    for (u32 c = 0; c < v.pick.count; ++c) {
+        for (u32 k = 0; k < kVoteCategories; ++k) {
+            r.votes[v.pick.clips[c].player] =
+                static_cast<u16>(r.votes[v.pick.clips[c].player] + v.tally[c][k]);
+        }
+    }
+    const f32 points = tuningOf(w).votePoints;
+    forSeats(w, [&](MatchPlayer& mp) {
+        mp.score =
+            static_cast<u16>(mp.score + static_cast<u16>(static_cast<f32>(r.votes[mp.player]) * points));
+    });
 }
 
 // ---- Results: rank, score, carry damage over ----
@@ -343,6 +466,7 @@ constexpr std::array<PhaseRow, static_cast<u32>(MatchPhase::Count)> kPhases{{
     {"COUNTDOWN", &countdownEnter, &countdownTick, &noExit},
     {"PLAY", &playEnter, &playTick, &noExit},
     {"OUTRO", &outroEnter, &outroTick, &noExit},
+    {"HIGHLIGHTS", &highlightsEnter, &highlightsTick, &highlightsExit},
     {"RESULTS", &resultsEnter, &resultsTick, &resultsExit},
     {"FINAL", &finalEnter, &finalTick, &noExit},
 }};
@@ -389,7 +513,9 @@ MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
     world.registerComponent<MatchSettings>("MatchSettings");
     world.registerComponent<MatchFrames>("MatchFrames");
     world.registerComponent<MatchFeed>("MatchFeed");
+    world.registerComponent<VoteState>("VoteState");
     world.spawnWith(MatchFeed{});
+    world.spawnWith(VoteState{});
     world.spawnWith(MatchSettings{tuning, players_});
     world.spawnWith(MatchFrames{});
     world.spawnWith(MatchStage{});
@@ -460,6 +586,11 @@ MatchSummary runHeadlessMatch(const Tuning& tuning, u64 seed, BotKind bots) {
     out.hash = match.state().hash;
     out.ticks = match.tick;
     out.logs = std::move(match.stage().logs);
+    for (u32 r = 0; r < out.rounds; ++r) {
+        for (const u16 v : match.state().results[r].votes) {
+            out.votes += v;
+        }
+    }
     return out;
 }
 

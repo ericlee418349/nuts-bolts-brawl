@@ -10,6 +10,7 @@
 #include "rig/rig_components.hpp"
 #include "view/bench_overlay.hpp"
 #include "view/draw2d.hpp"
+#include "view/highlight_view.hpp"
 
 namespace prosthetic::game {
 
@@ -193,9 +194,14 @@ void renderResults(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme&
         std::snprintf(line, sizeof line, "%s  P%u", kPlaceNames[place], p + 1u);
         drawText(r, Vec2{panel.x + 40.0f, y}, 3.0f, playerColor(theme, p), line);
         drawText(r, Vec2{panel.x + 300.0f, y + 6.0f}, 2.0f, theme.text, res.detail[p].data());
-        std::snprintf(line, sizeof line, "+%u  = %u", static_cast<unsigned>(res.gains[p]),
-                      static_cast<unsigned>(m.player(p).score));
-        drawText(r, Vec2{panel.x + 560.0f, y + 6.0f}, 2.0f, theme.cursor, line);
+        if (res.votes[p] > 0) {
+            std::snprintf(line, sizeof line, "+%u +%u VOTES = %u", static_cast<unsigned>(res.gains[p]),
+                          static_cast<unsigned>(res.votes[p]), static_cast<unsigned>(m.player(p).score));
+        } else {
+            std::snprintf(line, sizeof line, "+%u = %u", static_cast<unsigned>(res.gains[p]),
+                          static_cast<unsigned>(m.player(p).score));
+        }
+        drawText(r, Vec2{panel.x + 500.0f, y + 6.0f}, 2.0f, theme.cursor, line);
     }
 }
 
@@ -220,7 +226,8 @@ void renderFinal(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& t
         std::snprintf(line, sizeof line, "%s  P%u", kPlaceNames[place], p + 1u);
         drawText(r, Vec2{x, y}, 3.0f, playerColor(theme, p), line);
         for (u32 round = 0; round < s.rounds; ++round) {
-            std::snprintf(line, sizeof line, "+%u", static_cast<unsigned>(s.results[round].gains[p]));
+            std::snprintf(line, sizeof line, "+%u",
+                          static_cast<unsigned>(s.results[round].gains[p] + s.results[round].votes[p]));
             drawText(r, Vec2{x + 250.0f + static_cast<f32>(round) * 90.0f, y + 6.0f}, 2.0f, theme.text, line);
         }
         std::snprintf(line, sizeof line, "%u", static_cast<unsigned>(m.player(p).score));
@@ -260,7 +267,8 @@ void BenchPanes::render(SDL_Renderer* r, BuildBench& b, u32 players, SDL_FRect a
 MatchView::MatchView(SDL_Renderer* r, f32 width, f32 height)
     : renderer(r), screen{0.0f, 0.0f, width, height} {}
 
-void MatchView::render(MatchFlow& m, const Theme& theme, f32 alpha, f32 frameSeconds) {
+void MatchView::render(MatchFlow& m, const Theme& theme, const Captions& captions, f32 alpha,
+                       f32 frameSeconds) {
     SDL_Renderer* r = renderer;
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     const MatchState& s = m.state();
@@ -292,6 +300,9 @@ void MatchView::render(MatchFlow& m, const Theme& theme, f32 alpha, f32 frameSec
     case MatchPhase::Play:
     case MatchPhase::Outro:
         renderEvent(m, theme, alpha, frameSeconds);
+        break;
+    case MatchPhase::Highlights:
+        drawHighlights(r, screen, m, theme, captions);
         break;
     case MatchPhase::Results:
         renderEvent(m, theme, alpha, frameSeconds);

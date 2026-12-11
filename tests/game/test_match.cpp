@@ -35,13 +35,15 @@ void startWithOnePerson(MatchFlow& m) {
 
 } // namespace
 
-TEST_CASE("match: a bots-only match plays every event and scores every placing", "[game][match]") {
+TEST_CASE("match: a bots-only match plays every event and scores every placing and vote", "[game][match]") {
     const Tuning t = defaultTuning();
     const MatchSummary s = runHeadlessMatch(t, 5);
     REQUIRE(s.rounds == kMaxRounds);
     const u32 perRound = static_cast<u32>(t.placementPoints[0] + t.placementPoints[1] + t.placementPoints[2] +
                                           t.placementPoints[3]);
-    REQUIRE(static_cast<u32>(s.scores[0] + s.scores[1] + s.scores[2] + s.scores[3]) == perRound * kMaxRounds);
+    REQUIRE(s.votes > 0);
+    REQUIRE(static_cast<u32>(s.scores[0] + s.scores[1] + s.scores[2] + s.scores[3]) ==
+            perRound * kMaxRounds + s.votes * static_cast<u32>(t.votePoints));
     // Every event once.
     std::array<int, kEventCount> seen{};
     for (const EventId id : s.order) {
@@ -202,4 +204,72 @@ TEST_CASE("match: a one-round match goes straight to the final standings", "[gam
     MatchFlow m(defaultTuning(), o);
     REQUIRE(runUntil(m, MatchPhase::Final, {}, 60ull * 60ull * 5ull));
     REQUIRE(m.state().round == 1);
+}
+
+TEST_CASE("match: highlights come after the event and votes become points", "[game][match][vote]") {
+    MatchOptions o;
+    o.botsOnly = true;
+    o.rounds = 1;
+    o.seed = 4;
+    MatchFlow m(defaultTuning(), o);
+    REQUIRE(runUntil(m, MatchPhase::Highlights, {}, 60ull * 60ull * 5ull));
+    const VoteState& v = ecs::singleton<VoteState>(m.world);
+    REQUIRE(v.pick.count >= 2);
+    REQUIRE(runUntil(m, MatchPhase::Results, {}, 60ull * 60ull));
+    // Every seat voted (or abstained) in every category, never for its own clip.
+    u32 cast = 0;
+    for (u32 p = 0; p < m.players(); ++p) {
+        for (u32 k = 0; k < kVoteCategories; ++k) {
+            const u8 vote = v.cast[p][k];
+            REQUIRE(vote != kNoVote);
+            if (vote < kMaxClips) {
+                REQUIRE(v.pick.clips[vote].player != p);
+                ++cast;
+            }
+        }
+    }
+    REQUIRE(cast > 0);
+    const RoundResult& r = m.state().results[0];
+    u32 votes = 0;
+    for (u32 p = 0; p < m.players(); ++p) {
+        votes += r.votes[p];
+        REQUIRE(m.player(p).score == r.gains[p] + r.votes[p]); // votePoints is 1
+    }
+    REQUIRE(votes == cast);
+}
+
+TEST_CASE("match: a person votes with left/right and action 1", "[game][match][vote]") {
+    MatchOptions o;
+    o.botsOnly = true;
+    o.rounds = 1;
+    o.seed = 4;
+    MatchFlow m(defaultTuning(), o);
+    REQUIRE(runUntil(m, MatchPhase::Highlights, {}, 60ull * 60ull * 5ull));
+    // Hand seat 0 to a person from here on.
+    m.player(0).human = 1;
+    const VoteState& v = ecs::singleton<VoteState>(m.world);
+    const u8 first = v.cursor[0];
+    REQUIRE(first < v.pick.count);
+    REQUIRE(v.pick.clips[first].player != 0);
+    std::array<InputFrame, kMaxContestants> in{};
+    in[0].moveX = 127;
+    m.step(in); // move right once
+    in[0].moveX = 0;
+    m.step(in);
+    const u8 moved = v.cursor[0];
+    REQUIRE(v.pick.clips[moved].player != 0);
+    in[0].buttons = actionButton(0);
+    m.step(in);
+    REQUIRE(v.cast[0][0] == moved);
+}
+
+TEST_CASE("match: with fewer than two clips the vote is skipped", "[game][match][vote]") {
+    MatchOptions o;
+    o.botsOnly = true;
+    o.rounds = 1;
+    MatchFlow m(defaultTuning(), o);
+    REQUIRE(runUntil(m, MatchPhase::Outro, {}, 60ull * 60ull * 5ull));
+    ecs::singleton<HighlightLog>(m.stage().arena->world).items.clear();
+    REQUIRE(runUntil(m, MatchPhase::Results, {}, 60ull * 10ull));
+    REQUIRE(m.state().results[0].votes == std::array<u16, kMaxContestants>{});
 }

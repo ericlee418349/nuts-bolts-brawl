@@ -129,6 +129,22 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 - **畫面只讀比賽。** `MatchView` 依階段畫大廳、建造台（`BenchPanes`）、項目（`ArenaView` 加上 HUD）、結果與總結算。擊倒、完賽、進球由比賽寫進 `MatchFeed` 環形緩衝（每筆有遞增的序號），畫面記住看過的序號，所以一幀跑好幾個 tick 也不會漏掉橫幅。
 - **無頭比賽。** `runHeadlessMatch` 跑完整場機器人比賽，回傳分數與每個項目結束時 Arena 狀態 hash 的組合；`--headless-match SEED` 印出來，同一個種子永遠得到相同結果。
 
+## 確定性與重播（M3）
+
+```
+項目 Arena 的 Record 階段（只有比賽的項目會掛上，建造台的試駕場不會）
+  recordInput   InputLog：每 tick 四人的 InputFrame + 狀態 hash（開始前預留空間）
+  snapshot      SnapshotRing：每 3 tick 一幀，存每個剛體的姿勢與外觀；形狀只在第一次出現或改變時存進形狀庫
+  highlights    HighlightLog：從 GameEvents 與滯空時間替精彩時刻打分
+比賽流程：Outro → Highlights（pickClips 挑 4 段、四格播放、三類投票）→ Results
+```
+
+- **兩層重播。** 第一層是輸入紀錄：`EventSetup`（項目、人數、藍圖、種子）＋ 當時的 `Tuning` ＋ 每 tick 的輸入，`verifyInputLog` 重建同一個 Arena 再跑一次，逐 tick 比對 hash，回報第一個不一致的 tick。第二層是快照環形緩衝：投票時四格同時播放，不重新模擬，播放時在相鄰兩幀之間內插。
+- **紀錄檔（.porec）。** `"POREC"`、版本、EventSetup、Tuning（依 `visitTuning` 的順序寫出每個欄位，再附上 `hashTuning`）、開始的 tick、每 tick 的輸入與 hash。讀檔時檢查版本、長度、藍圖合法性與數值 hash，任何一項不對就回報錯誤，不會讀超出範圍。`Tuning` 新增欄位一律加在最後（`votePoints` 就是這樣加的），舊紀錄的欄位數不同時會被明確拒絕。
+- **不在比賽中配置記憶體。** 三個紀錄元件都在掛上時一次配置好：輸入紀錄滿了就標記 `truncated` 並停止，快照的幀或形狀庫滿了就少記幾個物體。測試以「這個 tick 有沒有讓 World 長大」區分暖機：archetype、chunk、實體槽位或查詢快取的新增都算暖機，其餘的 tick 必須 0 次配置。
+- **畫面共用一個繪圖函式。** `describeBody` 與 `captureShapes` 在模擬端；`drawBody(renderer, camera, pose, look, shapes, theme)` 同時給即時畫面（形狀從 Box2D 讀）和快照播放（形狀從形狀庫讀）使用，所以兩者長得一樣。
+- **精彩片段的規則。** 擊倒 6 分、進球 5 分、第一個到終點 4 分、自己掉下去 3 分、1.5 秒內連續斷肢依件數加分、滯空 1.2 秒以上每秒 2.5 分。依分數挑最多 4 段（同分時較早的優先），時間互相重疊的只留分數高的，前導的 1.5 秒已經被環形緩衝覆蓋的就捨棄。少於 2 段時略過投票。
+
 ## 記憶體規則
 
 全專案共通，面試時可以直接講（來自規格 2.3）：

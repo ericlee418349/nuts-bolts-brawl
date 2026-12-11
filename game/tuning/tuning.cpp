@@ -108,6 +108,7 @@ Tuning defaultTuning() {
     t.placementPoints[1] = 2.0f;
     t.placementPoints[2] = 1.0f;
     t.placementPoints[3] = 0.0f;
+    t.votePoints = 1.0f;
     t.physics.tickHz = 60.0f;
     t.physics.subSteps = 4.0f;
     t.physics.hitEventThreshold = 1.0f;

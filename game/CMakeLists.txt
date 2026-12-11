@@ -17,6 +17,7 @@ add_library(prosthetic_game STATIC
     view/arena_view.cpp
     view/bench_overlay.cpp
     view/draw2d.cpp
+    view/highlight_view.cpp
     view/match_view.cpp
     view/replay_screen.cpp
     draw.cpp

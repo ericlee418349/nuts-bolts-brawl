@@ -277,11 +277,11 @@ struct GameScreen {
     }
 
     void render(SDL_Renderer* r, prosthetic::f32 alpha, prosthetic::f32 frameSeconds,
-                const prosthetic::game::Theme& theme) {
+                const prosthetic::game::Theme& theme, const prosthetic::game::Captions& captions) {
         if (replay != nullptr) {
             replay->render(theme, alpha);
         } else if (match != nullptr) {
-            view.render(*match, theme, alpha, frameSeconds);
+            view.render(*match, theme, captions, alpha, frameSeconds);
         } else {
             panes.render(r, *bench, kPlayers,
                          SDL_FRect{0.0f, 0.0f, static_cast<prosthetic::f32>(kWindowW),
@@ -377,7 +377,7 @@ int runWindowed(const WindowedOptions& opt) {
         screen.render(window->renderer(), static_cast<prosthetic::f32>(clock.alpha()),
                       scripted ? static_cast<prosthetic::f32>(kTickSeconds)
                                : static_cast<prosthetic::f32>(static_cast<prosthetic::f64>(frameNs) * 1e-9),
-                      assets.currentTheme());
+                      assets.currentTheme(), assets.currentCaptions());
         if (kTouchDevice || opt.touchOverlay || prosthetic::input::touchSeen(input.world)) {
             prosthetic::game::drawTouchOverlay(window->renderer(), input.world);
         }

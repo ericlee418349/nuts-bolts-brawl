@@ -8,7 +8,7 @@
 - 架構說明：[docs/architecture.md](docs/architecture.md)
 - ECS 效能基準：[docs/benchmarks.md](docs/benchmarks.md)
 
-## 目前進度（M2：比賽流程）
+## 目前進度（M3：確定性與重播）
 
 - **M0 引擎骨架：** `core`（Handle、SlotMap、FixedVector、RingBuffer、FrameArena、PoolAllocator、PCG32、hash、固定步長時脈）、
   archetype + sparse-set 混合儲存的 ECS（World、Query、CommandBuffer、分階段 Scheduler）、SDL3 視窗與無頭確定性檢查、
@@ -19,6 +19,9 @@
 - **M2 比賽流程：** 三個項目（窄橋競速、旋轉擂台、皇冠搶奪）、兩種機器人（亂按型、效用評分型）、
   大廳 → 組裝 → 倒數 → 比賽 → 結果 → 總結算的狀態機（每階段是表格裡的 enter / tick / exit 函式）、
   名次積分 3-2-1-0、空位由機器人補上、整場比賽可以無畫面跑完並印出 hash。
+- **M3 確定性與重播：** 每個項目留下輸入紀錄（種子、藍圖、數值、每 tick 的輸入與狀態 hash），可以存檔、重跑並逐 tick 比對；
+  20 Hz 快照環形緩衝；自動偵測精彩片段（擊倒、自己掉下去、連續斷肢、長時間滯空、進球、搶先到終點）並依
+  [assets/captions.json](assets/captions.json) 產生字幕；比賽後四格同時播放、三類投票（最好笑、最帥、最慘），每票 1 分。
 
 ## 建置
 
@@ -49,6 +52,9 @@ build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --bench             
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --touch                # 顯示觸控介面，滑鼠可當手指測試
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --headless-ticks 600   # 無畫面跑試駕場的固定腳本，印出狀態 hash
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --headless-match 7     # 無畫面跑完一整場機器人比賽，印出分數與 hash
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --headless-match 7 --save-records out  # 同上，並把每個項目的輸入紀錄存成 out/*.porec
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --verify-replay out/seed7_round1.porec  # 重跑紀錄，逐 tick 比對 hash
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --replay out/seed7_round1.porec         # 開視窗看紀錄重跑
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --screenshot out.bmp --frame 600  # 機器人比賽跑到第 600 幀存成 BMP
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --assets D:/my-assets   # 指定資料檔資料夾
 ```
@@ -94,6 +100,7 @@ build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --assets D:/my-asset
 | 大廳 | 動作 1（已加入的玩家） | 開始比賽 |
 | 組裝 | 同建造台；試駕模式按「上」 | 標記準備好；所有真人都準備好就提早開始 |
 | 比賽 | 同試駕 | 窄橋：先到終點旗；擂台：把別人推下去，最後留下的贏；皇冠：把皇冠帶進對方的球門 |
+| 精彩片段 | 左 / 右、動作 1 | 選一格、投票（依序投最好笑、最帥、最慘；不能投自己的片段） |
 | 總結算 | 動作 1 | 回到大廳 |
 
 觸控介面在 iOS 上一律顯示；桌面版在第一次收到觸控事件或使用 `--touch` 時顯示。

@@ -147,6 +147,7 @@ void visitTuning(Tuning& t, V&& v) {
     v("levels.heist.ballAngularDamping", t.levels.heist.ballAngularDamping);
     v("levels.heist.goalResetSeconds", t.levels.heist.goalResetSeconds);
     v("levels.heist.ballResetKick", t.levels.heist.ballResetKick);
+    v("votePoints", t.votePoints);
 }
 
 } // namespace prosthetic::game

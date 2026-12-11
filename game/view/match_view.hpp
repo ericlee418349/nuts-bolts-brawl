@@ -47,7 +47,7 @@ struct MatchView {
     u32 bannerCount = 0;
 
     MatchView(SDL_Renderer* r, f32 width, f32 height);
-    void render(MatchFlow& match, const Theme& theme, f32 alpha, f32 frameSeconds);
+    void render(MatchFlow& match, const Theme& theme, const Captions& captions, f32 alpha, f32 frameSeconds);
 
 private:
     void renderEvent(MatchFlow& match, const Theme& theme, f32 alpha, f32 frameSeconds);

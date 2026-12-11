@@ -8,9 +8,11 @@
 #include "blueprint/blueprint.hpp"
 #include "bot/bot.hpp"
 #include "core/input_frame.hpp"
+#include "core/rng.hpp"
 #include "ecs/scheduler.hpp"
 #include "ecs/world.hpp"
 #include "event/events.hpp"
+#include "replay/highlights.hpp"
 #include "replay/replay_components.hpp"
 #include "rig/rig_components.hpp"
 #include "tuning/tuning.hpp"
@@ -23,10 +25,11 @@ namespace prosthetic::game {
 //
 //   Lobby -> Build -> [Countdown -> Play -> Outro -> Results -> Build(rebuild)] x rounds -> Final
 //
-// Build phases hold a BuildBench, event phases an event Arena (MatchStage). Highlights, votes
-// (M3), the market and awards (M5) slot in as more phases.
+// Build phases hold a BuildBench, event phases an event Arena (MatchStage). After each event
+// the best moments play back four at once and everyone votes (Highlights); the market and
+// awards (M5) slot in as more phases.
 
-enum class MatchPhase : u8 { Lobby, Build, Countdown, Play, Outro, Results, Final, Count };
+enum class MatchPhase : u8 { Lobby, Build, Countdown, Play, Outro, Highlights, Results, Final, Count };
 
 inline constexpr u32 kMaxRounds = kEventCount;
 inline constexpr f32 kResultsSeconds = 6.0f;
@@ -48,6 +51,27 @@ struct RoundResult {
     Ranking ranking;
     std::array<u16, kMaxContestants> gains{};                   // points by player
     std::array<std::array<char, 24>, kMaxContestants> detail{}; // HUD line by player
+    std::array<u16, kMaxContestants> votes{};                   // highlight votes received, by player
+};
+
+// Spec 1.4: three categories, one vote each, never for your own moment.
+enum class VoteCategory : u8 { Funniest, Coolest, Saddest, Count };
+inline constexpr u32 kVoteCategories = static_cast<u32>(VoteCategory::Count);
+inline constexpr u8 kNoVote = 0xFF;  // not cast yet
+inline constexpr u8 kAbstain = 0xFE; // nothing to vote for, or the time ran out
+
+// Singleton: the highlight clips of the event just played and the votes on them.
+struct VoteState {
+    ClipPick pick;
+    u8 category; // the one being voted on (kVoteCategories: revealing the results)
+    f32 timer;   // seconds left in this category or in the reveal
+    f32 time;    // seconds since the clips started (drives playback)
+    f32 categoryTime;
+    std::array<u8, kMaxContestants> cursor{}; // clip each voter is pointing at
+    std::array<std::array<u8, kVoteCategories>, kMaxContestants> cast{};
+    std::array<f32, kMaxContestants> botDelay{}; // when each bot makes up its mind
+    std::array<std::array<u8, kVoteCategories>, kMaxClips> tally{};
+    Pcg32 rng{1, 7};
 };
 
 struct MatchState {
@@ -143,6 +167,7 @@ struct MatchSummary {
     u64 hash = 0;
     u64 ticks = 0;
     std::array<std::unique_ptr<InputLog>, kMaxRounds> logs; // one per event played
+    u32 votes = 0;                                          // highlight votes cast in the whole match
 };
 
 // Plays a whole bots-only match on the given tuning and seed, without a window.

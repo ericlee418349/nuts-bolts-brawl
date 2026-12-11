@@ -98,6 +98,7 @@ struct Tuning {
     PhysicsTuning physics;
     std::array<PartStats, kPartTypeCount> parts{};
     LevelTuning levels;
+    f32 votePoints = 0; // points per highlight vote received
 };
 
 // JSON key of each part type, in PartType order.

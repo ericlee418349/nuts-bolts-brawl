@@ -222,5 +222,6 @@
       "goalResetSeconds": 1.2,
       "ballResetKick": 4
     }
-  }
+  },
+  "votePoints": 1
 }
