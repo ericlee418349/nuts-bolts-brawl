@@ -12,6 +12,7 @@ add_library(prosthetic_engine STATIC
     ecs/world.cpp
     input/player_input.cpp
     input/touch_systems.cpp
+    physics/physics_systems.cpp
     platform/input_devices.cpp
     platform/render_systems.cpp
     platform/sdl_context.cpp
@@ -19,7 +20,7 @@ add_library(prosthetic_engine STATIC
     view/view_systems.cpp)
 target_include_directories(prosthetic_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(prosthetic_engine PUBLIC cxx_std_20)
-target_link_libraries(prosthetic_engine PUBLIC SDL3::SDL3-static nlohmann_json::nlohmann_json)
+target_link_libraries(prosthetic_engine PUBLIC SDL3::SDL3-static nlohmann_json::nlohmann_json box2d::box2d)
 prosthetic_set_warnings(prosthetic_engine)
 
 # PUBLIC so every consumer sees the identical assert setting (avoids ODR violations).

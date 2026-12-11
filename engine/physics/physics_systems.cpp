@@ -1,0 +1,107 @@
+#include "physics/physics_systems.hpp"
+
+#include <cstdint>
+#include <utility>
+
+#include "core/assert.hpp"
+#include "ecs/singleton.hpp"
+#include "ecs/world.hpp"
+
+namespace prosthetic::physics {
+
+void registerPhysicsComponents(ecs::World& w) {
+    w.registerComponent<PhysicsWorld>("PhysicsWorld");
+    w.registerComponent<RigidBody>("RigidBody");
+    w.registerComponent<Pose>("Pose");
+    w.registerComponent<PhysicsEvents>("PhysicsEvents");
+}
+
+void* toUserData(ecs::Entity e) {
+    // Entity bits are never 0 for a live entity, so nullptr keeps meaning "no entity".
+    return reinterpret_cast<void*>(static_cast<std::uintptr_t>(e.bits));
+}
+
+ecs::Entity entityFromUserData(void* data) {
+    return ecs::Entity{static_cast<u32>(reinterpret_cast<std::uintptr_t>(data))};
+}
+
+ecs::Entity entityOf(b2BodyId body) {
+    return b2Body_IsValid(body) ? entityFromUserData(b2Body_GetUserData(body)) : ecs::Entity{};
+}
+
+ecs::Entity entityOf(b2ShapeId shape) {
+    return b2Shape_IsValid(shape) ? entityOf(b2Shape_GetBody(shape)) : ecs::Entity{};
+}
+
+PhysicsWorldOwner PhysicsWorldOwner::create(Vec2 gravity, f32 hitThreshold) {
+    b2WorldDef def = b2DefaultWorldDef();
+    def.gravity = toB2(gravity);
+    def.enableSleep = false;
+    def.hitEventThreshold = hitThreshold;
+    def.workerCount = 1; // single-threaded keeps the step order fixed (spec: no MT scheduling)
+    return PhysicsWorldOwner(b2CreateWorld(&def));
+}
+
+PhysicsWorldOwner::PhysicsWorldOwner(PhysicsWorldOwner&& o) noexcept : id_(std::exchange(o.id_, b2_nullWorldId)) {}
+
+PhysicsWorldOwner& PhysicsWorldOwner::operator=(PhysicsWorldOwner&& o) noexcept {
+    if (this != &o) {
+        if (b2World_IsValid(id_)) {
+            b2DestroyWorld(id_);
+        }
+        id_ = std::exchange(o.id_, b2_nullWorldId);
+    }
+    return *this;
+}
+
+PhysicsWorldOwner::~PhysicsWorldOwner() {
+    if (b2World_IsValid(id_)) {
+        b2DestroyWorld(id_);
+    }
+}
+
+void spawnPhysicsSingletons(ecs::World& w, b2WorldId world, i32 subSteps, u32 hitCapacity) {
+    w.spawnWith(PhysicsWorld{world, subSteps});
+    PhysicsEvents events;
+    events.hits.reserve(hitCapacity);
+    w.spawnWith(std::move(events));
+}
+
+void physicsStepSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const PhysicsWorld& pw = ecs::singleton<PhysicsWorld>(w);
+    PhysicsEvents& events = ecs::singleton<PhysicsEvents>(w);
+    events.hits.clear();
+    b2World_Step(pw.id, ctx.dt, pw.subSteps);
+    const b2ContactEvents contacts = b2World_GetContactEvents(pw.id);
+    for (int i = 0; i < contacts.hitCount; ++i) {
+        if (events.hits.size() == events.hits.capacity()) {
+            break; // never allocate mid-match; a flood of hits in one step is not worth keeping
+        }
+        const b2ContactHitEvent& h = contacts.hitEvents[i];
+        events.hits.push_back(HitEvent{entityOf(h.shapeIdA), entityOf(h.shapeIdB), h.shapeIdA, h.shapeIdB,
+                                       Vec2{h.point.x, h.point.y}, toVec2(h.normal), h.approachSpeed});
+    }
+}
+
+Pose readPose(b2BodyId body) {
+    const b2WorldTransform xf = b2Body_GetTransform(body);
+    return Pose{Vec2{static_cast<f32>(xf.p.x), static_cast<f32>(xf.p.y)}, b2Rot_GetAngle(xf.q)};
+}
+
+void poseReadbackSystem(ecs::World& w, const ecs::TickContext&) {
+    w.query<RigidBody, Pose>().each([](ecs::Entity, const RigidBody& rb, Pose& pose) { pose = readPose(rb.id); });
+}
+
+void addPhysicsSystems(ecs::Scheduler& s) {
+    s.add(ecs::Phase::Physics, "physicsStep", &physicsStepSystem);
+    s.add(ecs::Phase::Physics, "poseReadback", &poseReadbackSystem);
+}
+
+void destroyBodyEntity(ecs::World& w, ecs::Entity e) {
+    if (const RigidBody* rb = w.get<RigidBody>(e); rb != nullptr && b2Body_IsValid(rb->id)) {
+        b2DestroyBody(rb->id);
+    }
+    w.destroy(e);
+}
+
+} // namespace prosthetic::physics
