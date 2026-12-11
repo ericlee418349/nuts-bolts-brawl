@@ -37,10 +37,12 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: prosthetic_olympics-windows-x64
-          # The executable plus its assets/ folder (data files read at startup and on change).
+          # The executable plus its assets/ folder (data files read at startup and on change) and
+          # fonts/ (the UI font and its licence).
           path: |
             build/windows-msvc-release/game/Release/prosthetic_olympics.exe
             build/windows-msvc-release/game/Release/assets/
+            build/windows-msvc-release/game/Release/fonts/
           if-no-files-found: error
 
   ios:

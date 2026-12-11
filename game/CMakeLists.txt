@@ -22,25 +22,40 @@ add_library(prosthetic_game STATIC
     view/body_visual.cpp
     view/click_zones.cpp
     view/draw2d.cpp
+    view/font.cpp
     view/match_view.cpp
     view/replay_screen.cpp
     draw.cpp
     game_assets.cpp
     theme.cpp)
 target_include_directories(prosthetic_game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(prosthetic_game PUBLIC prosthetic_engine)
+target_link_libraries(prosthetic_game PUBLIC prosthetic_engine PRIVATE prosthetic_stb)
 prosthetic_set_warnings(prosthetic_game)
 
 set(PROSTHETIC_ASSET_DIR ${PROJECT_SOURCE_DIR}/assets)
 file(GLOB PROSTHETIC_ASSET_FILES CONFIGURE_DEPENDS ${PROSTHETIC_ASSET_DIR}/*.json)
 
-add_executable(prosthetic_olympics main.cpp ${PROSTHETIC_ASSET_FILES})
+# The UI font, Iansui (OFL-1.1), downloaded from a pinned commit and checked by hash. Its
+# licence ships next to it; the game reads fonts/ beside the executable (or in the iOS bundle).
+set(PROSTHETIC_FONT_COMMIT 9d9a8e68bf1e138dd91e562eeff28d95bca33196)
+set(PROSTHETIC_FONT_URL https://raw.githubusercontent.com/ButTaiwan/iansui/${PROSTHETIC_FONT_COMMIT})
+set(PROSTHETIC_FONT_DIR ${CMAKE_BINARY_DIR}/fonts)
+file(DOWNLOAD ${PROSTHETIC_FONT_URL}/fonts/ttf/Iansui-Regular.ttf ${PROSTHETIC_FONT_DIR}/Iansui-Regular.ttf
+    EXPECTED_HASH SHA256=0000000000000000000000000000000000000000000000000000000000000000
+    TLS_VERIFY ON)
+file(DOWNLOAD ${PROSTHETIC_FONT_URL}/OFL.txt ${PROSTHETIC_FONT_DIR}/OFL.txt
+    EXPECTED_HASH SHA256=0000000000000000000000000000000000000000000000000000000000000000
+    TLS_VERIFY ON)
+set(PROSTHETIC_FONT_FILES ${PROSTHETIC_FONT_DIR}/Iansui-Regular.ttf ${PROSTHETIC_FONT_DIR}/OFL.txt)
+
+add_executable(prosthetic_olympics main.cpp ${PROSTHETIC_ASSET_FILES} ${PROSTHETIC_FONT_FILES})
 target_link_libraries(prosthetic_olympics PRIVATE prosthetic_game)
 prosthetic_set_warnings(prosthetic_olympics)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     # Data files ship inside the bundle: <app>/assets/*.json (SDL_GetBasePath is the bundle).
     set_source_files_properties(${PROSTHETIC_ASSET_FILES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/assets)
+    set_source_files_properties(${PROSTHETIC_FONT_FILES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/fonts)
     # An iOS app is a bundle with an Info.plist. SDL3 supplies the UIApplication entry point
     # through SDL_main.h, which main.cpp includes.
     set_target_properties(prosthetic_olympics PROPERTIES
@@ -60,5 +75,6 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     target_compile_definitions(prosthetic_game PRIVATE PROSTHETIC_SOURCE_ASSET_DIR="${PROSTHETIC_ASSET_DIR}")
     add_custom_command(TARGET prosthetic_olympics POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROSTHETIC_ASSET_DIR} $<TARGET_FILE_DIR:prosthetic_olympics>/assets
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROSTHETIC_FONT_DIR} $<TARGET_FILE_DIR:prosthetic_olympics>/fonts
         VERBATIM)
 endif()
