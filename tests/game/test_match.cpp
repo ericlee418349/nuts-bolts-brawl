@@ -12,12 +12,6 @@ using namespace prosthetic::game;
 
 namespace {
 
-InputFrame press(u8 buttons) {
-    InputFrame f{};
-    f.buttons = buttons;
-    return f;
-}
-
 // Steps with the given frames until the phase is reached (or the tick budget runs out).
 bool runUntil(MatchFlow& m, MatchPhase phase, std::array<InputFrame, 4> frames = {}, u64 limit = 60 * 300) {
     for (u64 i = 0; i < limit && m.state().phase != phase; ++i) {
