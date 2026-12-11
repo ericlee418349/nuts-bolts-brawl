@@ -99,7 +99,7 @@ Tuning defaultTuning() {
     t.budget.initial = 12.0f;
     t.budget.perRound = 6.0f;
     t.replay.hz = 20.0f;
-    t.replay.bufferSeconds = 10.0f;
+    t.replay.bufferSeconds = 75.0f;
     t.replay.clipHalfSeconds = 1.5f;
     t.replay.slowmo = 0.5f;
     t.replay.angularWeight = 0.6f;

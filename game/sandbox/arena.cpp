@@ -23,6 +23,7 @@ void registerSimulationComponents(ecs::World& w) {
     w.registerComponent<RingState>("RingState");
     w.registerComponent<HeistState>("HeistState");
     w.registerComponent<InputLog>("InputLog");
+    w.registerComponent<SnapshotRing>("SnapshotRing");
 }
 
 Arena::Arena(const Tuning& tuning, const ArenaOptions& options)

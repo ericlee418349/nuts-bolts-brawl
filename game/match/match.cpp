@@ -182,6 +182,7 @@ void countdownEnter(ecs::World& w) {
     forSeats(w, [&](MatchPlayer& mp) { setup.designs[mp.player] = mp.design; });
     stageOf(w).arena = createEventArena(tuningOf(w), setup);
     attachInputLog(*stageOf(w).arena, setup, tuningOf(w), eventTickBudget(tuningOf(w)));
+    attachSnapshots(*stageOf(w).arena, tuningOf(w));
     s.timer = tuningOf(w).durations.countdown;
     s.rushApplied = 0;
 }

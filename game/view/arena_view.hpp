@@ -2,6 +2,8 @@
 
 #include <SDL3/SDL.h>
 
+#include <array>
+#include <span>
 #include <vector>
 
 #include "ecs/entity.hpp"
@@ -9,6 +11,7 @@
 #include "ecs/world.hpp"
 #include "parts/part_catalog.hpp"
 #include "physics/physics_components.hpp"
+#include "replay/snapshot.hpp"
 #include "theme.hpp"
 
 namespace prosthetic::game {
@@ -19,22 +22,9 @@ struct Arena;
 // that keeps the last two poses; drawing interpolates between them, so the arena can be
 // shown at any frame rate. Reads the arena, never writes it.
 
-enum class VisualKind : u8 { Core, Part, Terrain, Debris, Prop, Ball };
-
 struct PoseSnapshot {
     physics::Pose previous;
     physics::Pose current;
-};
-
-// What a body looks like, refreshed every sync (a part turns into debris when it breaks).
-struct BodyVisual {
-    VisualKind kind;
-    PartType type;
-    u8 player;
-    u8 active;
-    f32 stress;
-    Vec2 halfSize; // terrain and props: box half size; circle props use halfSize.x as radius
-    u8 round;      // prop is a circle
 };
 
 // Links a view entity to its simulation entity.
@@ -60,6 +50,19 @@ struct ArenaCamera {
     Vec2 followOffset;
     f32 alpha; // interpolation between snapshots this frame
 };
+
+// Shortest-way interpolation between two poses.
+physics::Pose lerpPose(const physics::Pose& a, const physics::Pose& b, f32 t);
+// World point to screen pixels for a camera.
+Vec2 cameraToScreen(const ArenaCamera& cam, Vec2 p);
+// Draws one body: its shapes at pose, coloured by look (a core also gets eyes). Shared by the
+// live view and snapshot playback.
+void drawBody(SDL_Renderer* r, const ArenaCamera& cam, const physics::Pose& pose, const BodyVisual& look,
+              std::span<const ShapeDesc> shapes, const Theme& theme);
+// Body kinds in drawing order, back to front.
+inline constexpr std::array<VisualKind, 6> kDrawOrder{VisualKind::Terrain, VisualKind::Prop,
+                                                      VisualKind::Debris,  VisualKind::Part,
+                                                      VisualKind::Core,    VisualKind::Ball};
 
 struct ArenaView {
     ecs::World world;

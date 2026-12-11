@@ -22,61 +22,9 @@ using physics::RigidBody;
 enum class ArenaViewPhase : u8 { Sync, Count };
 
 constexpr f32 kPi = 3.14159265359f;
-constexpr int kMaxBodyShapes = 8;
 
 Vec2 rotateVec(Vec2 v, f32 c, f32 s) {
     return Vec2{v.x * c - v.y * s, v.x * s + v.y * c};
-}
-
-Pose lerpPose(const Pose& a, const Pose& b, f32 t) {
-    f32 da = b.angle - a.angle;
-    while (da > kPi) {
-        da -= 2.0f * kPi;
-    }
-    while (da < -kPi) {
-        da += 2.0f * kPi;
-    }
-    return Pose{a.position + (b.position - a.position) * t, a.angle + da * t};
-}
-
-BodyVisual describe(ecs::World& sim, ecs::Entity e, b2BodyId body) {
-    BodyVisual v{VisualKind::Prop, PartType::Count, 0, 0, 0.0f, Vec2{0.5f, 0.5f}, 0};
-    if (const StaticBox* box = sim.get<StaticBox>(e)) {
-        v.kind = VisualKind::Terrain;
-        v.halfSize = box->halfSize;
-        return v;
-    }
-    if (sim.has<Ball>(e)) {
-        v.kind = VisualKind::Ball;
-        return v;
-    }
-    if (const Rig* rig = sim.get<Rig>(e)) {
-        v.kind = VisualKind::Core;
-        v.player = rig->player;
-        v.stress = sim.get<PartStress>(e)->stress;
-        return v;
-    }
-    if (const RigPart* part = sim.get<RigPart>(e)) {
-        v.type = part->type;
-        v.active = part->active;
-        if (const PartStress* s = sim.get<PartStress>(e)) {
-            v.stress = s->stress;
-        }
-        if (sim.has<Debris>(e)) {
-            v.kind = VisualKind::Debris;
-            if (const DebrisCluster* dc = sim.get<DebrisCluster>(part->owner)) {
-                v.player = dc->formerOwner;
-            }
-        } else {
-            v.kind = VisualKind::Part;
-            if (const Rig* owner = sim.get<Rig>(part->owner)) {
-                v.player = owner->player;
-            }
-        }
-        return v;
-    }
-    v.round = b2Body_GetType(body) == b2_kinematicBody ? 2 : 0; // 2 marks a hazard prop
-    return v;
 }
 
 void syncArenaViewSystem(ecs::World& w, const ecs::TickContext&) {
@@ -107,13 +55,13 @@ void syncArenaViewSystem(ecs::World& w, const ecs::TickContext&) {
             if (mirror != nullptr) {
                 w.destroy(view);
             }
-            view = w.spawnWith(MirrorOf{e, 1}, PoseSnapshot{pose, pose}, describe(sim, e, rb.id));
+            view = w.spawnWith(MirrorOf{e, 1}, PoseSnapshot{pose, pose}, describeBody(sim, e, rb.id));
             src.byIndex[index] = view;
             return;
         }
         mirror->seen = 1;
         w.get<PoseSnapshot>(view)->current = pose;
-        *w.get<BodyVisual>(view) = describe(sim, e, rb.id);
+        *w.get<BodyVisual>(view) = describeBody(sim, e, rb.id);
     });
 
     // Drop view entities whose body is gone.
@@ -138,6 +86,73 @@ Color partColor(const BodyVisual& v, const Theme& theme) {
 }
 
 } // namespace
+
+Pose lerpPose(const Pose& a, const Pose& b, f32 t) {
+    f32 da = b.angle - a.angle;
+    while (da > kPi) {
+        da -= 2.0f * kPi;
+    }
+    while (da < -kPi) {
+        da += 2.0f * kPi;
+    }
+    return Pose{a.position + (b.position - a.position) * t, a.angle + da * t};
+}
+
+Vec2 cameraToScreen(const ArenaCamera& cam, Vec2 p) {
+    return Vec2{cam.pane.x + cam.pane.w * 0.5f + (p.x - cam.center.x) * cam.pixelsPerUnit,
+                cam.pane.y + cam.pane.h * 0.5f - (p.y - cam.center.y) * cam.pixelsPerUnit};
+}
+
+void drawBody(SDL_Renderer* r, const ArenaCamera& cam, const Pose& pose, const BodyVisual& v,
+              std::span<const ShapeDesc> shapes, const Theme& theme) {
+    const f32 c = std::cos(pose.angle);
+    const f32 s = std::sin(pose.angle);
+    Color fill = theme.terrain;
+    switch (v.kind) {
+    case VisualKind::Terrain:
+        break;
+    case VisualKind::Prop:
+        fill = v.round == 2 ? theme.hazard : mixColor(theme.terrain, theme.cursor, 0.35f);
+        break;
+    case VisualKind::Ball:
+        fill = theme.cursor;
+        break;
+    default:
+        fill = partColor(v, theme);
+        break;
+    }
+    for (const ShapeDesc& shape : shapes) {
+        // Sensors (a pendulum's rod) never collide: drawn faint so they read as decoration.
+        const Color shapeFill = shape.sensor != 0 ? Color{fill.r, fill.g, fill.b, 0.45f} : fill;
+        if (shape.radius > 0.0f) {
+            const Vec2 center = pose.position + rotateVec(shape.center, c, s);
+            const Vec2 screen = cameraToScreen(cam, center);
+            fillDisc(r, screen, shape.radius * cam.pixelsPerUnit, shapeFill);
+            // A spoke shows the wheel turning.
+            const Vec2 rim = cameraToScreen(cam, center + rotateVec(Vec2{shape.radius * 0.8f, 0.0f}, c, s));
+            SDL_SetRenderDrawColorFloat(r, 0.0f, 0.0f, 0.0f, 0.35f);
+            SDL_RenderLine(r, screen.x, screen.y, rim.x, rim.y);
+            continue;
+        }
+        std::array<Vec2, kMaxShapePoints> pts{};
+        for (u32 k = 0; k < shape.count; ++k) {
+            pts[k] = cameraToScreen(cam, pose.position + rotateVec(shape.points[k], c, s));
+        }
+        const std::span<const Vec2> outline(pts.data(), shape.count);
+        fillConvex(r, outline, shapeFill);
+        strokeConvex(r, outline, scaleColor(shapeFill, 0.6f));
+    }
+    if (v.kind == VisualKind::Core) {
+        // Eyes look along the core's local +x so the player can see which way it is tipped.
+        const f32 radius = 0.6f;
+        for (const f32 side : {-1.0f, 1.0f}) {
+            const Vec2 eye = pose.position + rotateVec(Vec2{radius * 0.25f, radius * 0.3f * side}, c, s);
+            fillDisc(r, cameraToScreen(cam, eye), radius * 0.22f * cam.pixelsPerUnit, theme.text);
+            const Vec2 pupil = eye + rotateVec(Vec2{radius * 0.08f, 0.0f}, c, s);
+            fillDisc(r, cameraToScreen(cam, pupil), radius * 0.1f * cam.pixelsPerUnit, theme.background);
+        }
+    }
+}
 
 ArenaView::ArenaView(SDL_Renderer* r, Arena& arena, SDL_FRect pane, f32 pixelsPerUnit) : renderer(r) {
     world.registerComponent<MirrorOf>("MirrorOf");
@@ -193,9 +208,7 @@ ArenaCamera& ArenaView::camera() {
 }
 
 Vec2 ArenaView::toScreen(Vec2 p) {
-    const ArenaCamera& cam = camera();
-    return Vec2{cam.pane.x + cam.pane.w * 0.5f + (p.x - cam.center.x) * cam.pixelsPerUnit,
-                cam.pane.y + cam.pane.h * 0.5f - (p.y - cam.center.y) * cam.pixelsPerUnit};
+    return cameraToScreen(camera(), p);
 }
 
 void ArenaView::render(f32 alpha, const Theme& theme) {
@@ -222,83 +235,18 @@ void ArenaView::render(f32 alpha, const Theme& theme) {
     SDL_SetRenderDrawColorFloat(r, theme.background.r, theme.background.g, theme.background.b, 1.0f);
     SDL_RenderFillRect(r, &cam.pane);
 
-    const auto drawBody = [&](const MirrorOf& m, const PoseSnapshot& snap, const BodyVisual& v) {
-        const RigidBody* rb = sim.get<RigidBody>(m.id);
-        if (rb == nullptr) {
-            return;
-        }
-        const Pose pose = lerpPose(snap.previous, snap.current, alpha);
-        const f32 c = std::cos(pose.angle);
-        const f32 s = std::sin(pose.angle);
-        Color fill = theme.terrain;
-        switch (v.kind) {
-        case VisualKind::Terrain:
-            break;
-        case VisualKind::Prop:
-            fill = v.round == 2 ? theme.hazard : mixColor(theme.terrain, theme.cursor, 0.35f);
-            break;
-        case VisualKind::Ball:
-            fill = theme.cursor;
-            break;
-        default:
-            fill = partColor(v, theme);
-            break;
-        }
-        std::array<b2ShapeId, kMaxBodyShapes> shapes{};
-        const int count = b2Body_GetShapes(rb->id, shapes.data(), kMaxBodyShapes);
-        for (int i = 0; i < count; ++i) {
-            const b2ShapeId shape = shapes[static_cast<std::size_t>(i)];
-            // Sensors (a pendulum's rod) never collide: drawn faint so they read as decoration.
-            const Color shapeFill = b2Shape_IsSensor(shape) ? Color{fill.r, fill.g, fill.b, 0.45f} : fill;
-            switch (b2Shape_GetType(shape)) {
-            case b2_circleShape: {
-                const b2Circle circle = b2Shape_GetCircle(shape);
-                const Vec2 center = pose.position + rotateVec(physics::toVec2(circle.center), c, s);
-                const Vec2 screen = toScreen(center);
-                const f32 radius = circle.radius * cam.pixelsPerUnit;
-                fillDisc(r, screen, radius, shapeFill);
-                // A spoke shows the wheel turning.
-                const Vec2 rim = toScreen(center + rotateVec(Vec2{circle.radius * 0.8f, 0.0f}, c, s));
-                SDL_SetRenderDrawColorFloat(r, 0.0f, 0.0f, 0.0f, 0.35f);
-                SDL_RenderLine(r, screen.x, screen.y, rim.x, rim.y);
-                break;
-            }
-            case b2_polygonShape: {
-                const b2Polygon poly = b2Shape_GetPolygon(shape);
-                std::array<Vec2, B2_MAX_POLYGON_VERTICES> pts{};
-                for (int k = 0; k < poly.count; ++k) {
-                    const Vec2 local = physics::toVec2(poly.vertices[k]);
-                    pts[static_cast<std::size_t>(k)] = toScreen(pose.position + rotateVec(local, c, s));
-                }
-                const std::span<const Vec2> outline(pts.data(), static_cast<std::size_t>(poly.count));
-                fillConvex(r, outline, shapeFill);
-                strokeConvex(r, outline, scaleColor(shapeFill, 0.6f));
-                break;
-            }
-            default:
-                break;
-            }
-        }
-        if (v.kind == VisualKind::Core) {
-            // Eyes look along the core's local +x so the player can see which way it is tipped.
-            const f32 radius = 0.6f;
-            for (const f32 side : {-1.0f, 1.0f}) {
-                const Vec2 eye = pose.position + rotateVec(Vec2{radius * 0.25f, radius * 0.3f * side}, c, s);
-                fillDisc(r, toScreen(eye), radius * 0.22f * cam.pixelsPerUnit, theme.text);
-                const Vec2 pupil = eye + rotateVec(Vec2{radius * 0.08f, 0.0f}, c, s);
-                fillDisc(r, toScreen(pupil), radius * 0.1f * cam.pixelsPerUnit, theme.background);
-            }
-        }
-    };
-
-    // Back to front: terrain, props, debris, parts, cores.
-    for (const VisualKind pass : {VisualKind::Terrain, VisualKind::Prop, VisualKind::Debris, VisualKind::Part,
-                                  VisualKind::Core, VisualKind::Ball}) {
+    // Back to front; each body's shapes are read from Box2D (read only).
+    for (const VisualKind pass : kDrawOrder) {
         world.query<MirrorOf, PoseSnapshot, BodyVisual>().each(
             [&](ecs::Entity, const MirrorOf& m, const PoseSnapshot& snap, const BodyVisual& v) {
-                if (v.kind == pass) {
-                    drawBody(m, snap, v);
+                const RigidBody* rb = v.kind == pass ? sim.get<RigidBody>(m.id) : nullptr;
+                if (rb == nullptr) {
+                    return;
                 }
+                std::array<ShapeDesc, kMaxBodyShapes> shapes{};
+                const u32 n = captureShapes(rb->id, shapes);
+                drawBody(r, cam, lerpPose(snap.previous, snap.current, alpha), v,
+                         std::span<const ShapeDesc>(shapes.data(), n), theme);
             });
     }
     SDL_SetRenderClipRect(r, nullptr);

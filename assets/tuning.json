@@ -54,7 +54,7 @@
   },
   "replay": {
     "hz": 20,
-    "bufferSeconds": 10,
+    "bufferSeconds": 75,
     "clipHalfSeconds": 1.5,
     "slowmo": 0.5,
     "angularWeight": 0.6,

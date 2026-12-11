@@ -10,6 +10,7 @@ add_library(prosthetic_game STATIC
     rig/rig_systems.cpp
     sandbox/arena.cpp
     replay/input_log.cpp
+    replay/snapshot.cpp
     sandbox/sandbox_level.cpp
     tuning/tuning.cpp
     view/arena_view.cpp

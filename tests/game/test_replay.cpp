@@ -13,6 +13,7 @@
 #include "event/events.hpp"
 #include "match/match.hpp"
 #include "replay/input_log.hpp"
+#include "replay/snapshot.hpp"
 #include "sandbox/sandbox_level.hpp"
 
 using namespace prosthetic;
@@ -138,6 +139,7 @@ TEST_CASE("replay: event ticks allocate only while the World grows", "[game][rep
     const Tuning tuning = defaultTuning();
     auto arena = createEventArena(tuning, setup);
     attachInputLog(*arena, setup, tuning, eventTickBudget(tuning));
+    attachSnapshots(*arena, tuning);
     startEvent(*arena);
     std::array<InputFrame, kMaxContestants> frames{};
     u32 steadyTicks = 0;
@@ -156,4 +158,121 @@ TEST_CASE("replay: event ticks allocate only while the World grows", "[game][rep
         }
     }
     REQUIRE(steadyTicks > 1500);
+}
+
+namespace {
+
+std::unique_ptr<Arena> bridgeArena() {
+    EventSetup setup;
+    setup.id = EventId::Bridge;
+    for (u32 p = 0; p < kMaxContestants; ++p) {
+        setup.designs[p] = starterBlueprint(p);
+    }
+    return createEventArena(defaultTuning(), setup);
+}
+
+void runScripted(Arena& arena, u32 ticks) {
+    std::array<InputFrame, kMaxContestants> frames{};
+    for (u32 i = 0; i < ticks; ++i) {
+        const u64 t = arena.tick;
+        for (u32 p = 0; p < kMaxContestants; ++p) {
+            frames[p] = scriptedDriveInput(t, p);
+        }
+        arena.step(frames);
+    }
+}
+
+u32 bodyCount(ecs::World& w) {
+    u32 n = 0;
+    w.query<physics::RigidBody, physics::Pose>().each(
+        [&](ecs::Entity, const physics::RigidBody&, const physics::Pose&) { ++n; });
+    return n;
+}
+
+} // namespace
+
+TEST_CASE("snapshots: frames come at replay.hz and the ring overwrites the oldest", "[game][replay]") {
+    Tuning t = defaultTuning();
+    t.replay.bufferSeconds = 1.0f; // 20 frames
+    auto arena = bridgeArena();
+    attachSnapshots(*arena, t);
+    startEvent(*arena);
+    const SnapshotRing& ring = ecs::singleton<SnapshotRing>(arena->world);
+    REQUIRE(ring.interval == 3);
+    REQUIRE(ring.capacity == 21);
+    runScripted(*arena, 300);
+    REQUIRE(ring.written == 100);
+    REQUIRE(oldestFrame(ring) == 79);
+    REQUIRE(frameAt(ring, 78) == nullptr);
+    REQUIRE(frameAt(ring, 100) == nullptr);
+    REQUIRE(frameAt(ring, 79) != nullptr);
+    REQUIRE(frameAt(ring, 99)->tick == 297);
+    REQUIRE(frameAt(ring, 79)->tick == 237);
+    REQUIRE(frameForTick(ring, 297) == 99);
+    REQUIRE(frameForTick(ring, 296) == 98);
+    REQUIRE(frameForTick(ring, 5) == 79); // clamped to what is left
+    REQUIRE(samplesAt(ring, 99).size() == bodyCount(arena->world));
+    REQUIRE(samplesAt(ring, 78).empty());
+}
+
+TEST_CASE("snapshots: a body's shapes go into the library once", "[game][replay]") {
+    auto arena = bridgeArena();
+    attachSnapshots(*arena, defaultTuning());
+    const SnapshotRing& ring = ecs::singleton<SnapshotRing>(arena->world);
+    arena->step(std::array<InputFrame, kMaxContestants>{});
+    const std::size_t sets = ring.sets.size();
+    REQUIRE(sets == bodyCount(arena->world));
+    for (int i = 0; i < 30; ++i) {
+        arena->step(std::array<InputFrame, kMaxContestants>{});
+    }
+    REQUIRE(ring.sets.size() == sets); // nothing new appeared, nothing was captured again
+    for (const BodySample& s : samplesAt(ring, endFrame(ring) - 1)) {
+        REQUIRE(s.set != kNoShapeSet);
+        REQUIRE_FALSE(shapesOf(ring, s.set).empty());
+    }
+}
+
+TEST_CASE("snapshots: changed shapes are captured again", "[game][replay]") {
+    EventSetup setup;
+    setup.id = EventId::Ring; // the platform shrinks by rebuilding its shape
+    for (u32 p = 0; p < kMaxContestants; ++p) {
+        setup.designs[p] = starterBlueprint(p);
+    }
+    auto arena = createEventArena(defaultTuning(), setup);
+    attachSnapshots(*arena, defaultTuning());
+    startEvent(*arena);
+    const SnapshotRing& ring = ecs::singleton<SnapshotRing>(arena->world);
+    const ecs::Entity platform = ecs::singleton<RingState>(arena->world).platform;
+    arena->step(std::array<InputFrame, kMaxContestants>{});
+    const u16 before = ring.byIndex[platform.index()].set;
+    runScripted(*arena, 60 * 50);
+    const u16 after = ring.byIndex[platform.index()].set;
+    REQUIRE(before != kNoShapeSet);
+    REQUIRE(after != kNoShapeSet);
+    REQUIRE(after != before);
+    const std::span<const ShapeDesc> a = shapesOf(ring, before);
+    const std::span<const ShapeDesc> b = shapesOf(ring, after);
+    REQUIRE(a.size() == 1);
+    REQUIRE(b.size() == 1);
+    REQUIRE(b[0].points[1].x - b[0].points[0].x < a[0].points[1].x - a[0].points[0].x); // narrower
+}
+
+TEST_CASE("snapshots: a full library or frame drops bodies instead of failing", "[game][replay]") {
+    auto arena = bridgeArena();
+    SnapshotLimits limits;
+    limits.maxSets = 5;
+    limits.bodiesPerFrame = 8;
+    attachSnapshots(*arena, defaultTuning(), limits);
+    startEvent(*arena);
+    runScripted(*arena, 120);
+    const SnapshotRing& ring = ecs::singleton<SnapshotRing>(arena->world);
+    REQUIRE(ring.libraryFull == 1);
+    REQUIRE(ring.sets.size() == 5);
+    const std::span<const BodySample> last = samplesAt(ring, endFrame(ring) - 1);
+    REQUIRE(last.size() == 8);
+    u32 missing = 0;
+    for (const BodySample& s : last) {
+        missing += s.set == kNoShapeSet ? 1u : 0u;
+    }
+    REQUIRE(missing == 3);
 }
