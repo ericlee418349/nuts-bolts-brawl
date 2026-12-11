@@ -16,10 +16,13 @@ namespace prosthetic::game {
 enum class EventId : u8 { Bridge, Ring, Heist, Sumo, Count };
 inline constexpr u32 kEventCount = static_cast<u32>(EventId::Count);
 
-// A rule twist rolled per event (spec 1.6; M5 has one). Part of EventSetup, so replays keep it.
-enum class Mutator : u8 { None, LowGravity, Count };
+// A rule twist rolled per event (spec 1.6). Part of EventSetup, so replays keep it. Each one only
+// overrides numbers (gravity, ground friction) or adds one system (wind), so it adds a value here,
+// a name and a key, and a line where it takes effect.
+enum class Mutator : u8 { None, LowGravity, Ice, Wind, Count };
 inline constexpr u32 kMutatorCount = static_cast<u32>(Mutator::Count);
-inline constexpr std::array<const char*, kMutatorCount> kMutatorNames{"", "LOW GRAVITY"};
+inline constexpr std::array<const char*, kMutatorCount> kMutatorNames{"", "LOW GRAVITY", "ICE",
+                                                                      "STRONG WIND"};
 inline constexpr u32 kMaxContestants = 4;
 
 // One per player for the whole event; outlives the rig through falls and respawns.

@@ -33,6 +33,14 @@ void pushEvent(ecs::World& w, GameEventType type, u8 player, Vec2 at, u8 other =
 
 // ---- level building helpers ----
 
+// The ice mutator caps the friction of everything the level is built from (not hazards or the ball).
+f32 groundFriction(ecs::World& w, f32 friction) {
+    if (eventClock(w).mutator != Mutator::Ice) {
+        return friction;
+    }
+    return std::min(friction, tuningOf(w).mutators.iceFriction);
+}
+
 // A static box that is part of the level; tangentSpeed != 0 makes it a conveyor belt.
 ecs::Entity levelBox(Arena& arena, Vec2 center, Vec2 half, f32 friction = 0.9f, f32 tangentSpeed = 0.0f) {
     ecs::World& w = arena.world;
@@ -42,7 +50,7 @@ ecs::Entity levelBox(Arena& arena, Vec2 center, Vec2 half, f32 friction = 0.9f, 
     bd.userData = physics::toUserData(e);
     const b2BodyId body = b2CreateBody(arena.physics.id(), &bd);
     b2ShapeDef sd = b2DefaultShapeDef();
-    sd.material.friction = friction;
+    sd.material.friction = groundFriction(w, friction);
     sd.material.tangentSpeed = tangentSpeed;
     const b2Polygon box = b2MakeBox(half.x, half.y);
     b2CreatePolygonShape(body, &sd, &box);
@@ -522,6 +530,9 @@ std::unique_ptr<Arena> createEventArena(const Tuning& tuning, const EventSetup& 
 
     ecs::Scheduler& s = arena->scheduler;
     s.add(ecs::Phase::PreSim, "hazardMotion", &hazardMotionSystem);
+    if (setup.mutator == Mutator::Wind) {
+        s.add(ecs::Phase::PreSim, "wind", &windSystem);
+    }
     s.add(ecs::Phase::Rules, "eventRules", &eventRulesSystem);
     s.add(ecs::Phase::Rules, "eventLife", &eventLifeSystem);
     s.add(ecs::Phase::Rules, "ghosts", &ghostSystem);
@@ -653,6 +664,21 @@ void eventClockSystem(ecs::World& w, const ecs::TickContext& ctx) {
     if (clock.started != 0) {
         clock.time += ctx.dt;
     }
+}
+
+void windSystem(ecs::World& w, const ecs::TickContext&) {
+    const EventClock& clock = eventClock(w);
+    const MutatorTuning& m = tuningOf(w).mutators;
+    if (clock.started == 0 || m.windPeriod <= 0.0f) {
+        return;
+    }
+    // Starts calm at the whistle, so nobody is blown off before they can steer.
+    const f32 accel = m.windAccel * std::sin(kTwoPi * clock.time / m.windPeriod);
+    w.query<RigidBody>().each([&](ecs::Entity, const RigidBody& rb) {
+        if (b2Body_GetType(rb.id) == b2_dynamicBody) {
+            b2Body_ApplyForceToCenter(rb.id, b2Vec2{accel * b2Body_GetMass(rb.id), 0.0f}, true);
+        }
+    });
 }
 
 } // namespace prosthetic::game

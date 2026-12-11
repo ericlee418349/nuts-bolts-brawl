@@ -1,7 +1,7 @@
 // po_sim: runs many bot-only events in parallel and writes one JSON line per trial (spec 3.2).
 //
 //   po_sim --out results/today [--suites archetypes,floor,random,skill,match]
-//          [--events bridge,ring,heist,sumo] [--mutators none,lowgrav] [--seeds 1..20]
+//          [--events bridge,ring,heist,sumo] [--mutators none,lowgrav,ice,wind] [--seeds 1..20]
 //          [--random-blueprints 400]
 //          [--threads 8] [--assets assets]
 //
@@ -267,11 +267,10 @@ std::string matchJson(u64 seed, const MatchSummary& m) {
 int main(int argc, char** argv) {
     Options o;
     if (!parseArgs(argc, argv, o)) {
-        std::fprintf(
-            stderr,
-            "usage: po_sim --out DIR [--suites archetypes,floor,random,skill,match]\n"
-            "              [--events bridge,ring,heist,sumo] [--mutators none,lowgrav] [--seeds A..B]\n"
-            "              [--random-blueprints N] [--threads N] [--assets DIR]\n");
+        std::fprintf(stderr,
+                     "usage: po_sim --out DIR [--suites archetypes,floor,random,skill,match]\n"
+                     "              [--events bridge,ring,heist,sumo] [--mutators none,lowgrav,ice,wind]\n"
+                     "              [--seeds A..B] [--random-blueprints N] [--threads N] [--assets DIR]\n");
         return 2;
     }
 

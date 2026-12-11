@@ -110,7 +110,7 @@ Tuning defaultTuning() {
     t.placementPoints[3] = 0.0f;
     t.votePoints = 1.0f;
     t.sumo = SumoTuning{6.5f, 0.25f, 1.0f, 0.9f};
-    t.mutators = MutatorTuning{0.3f, 0.45f};
+    t.mutators = MutatorTuning{0.3f, 0.45f, 0.02f, 6.0f, 6.0f};
     t.market = MarketTuning{6.0f, 0.5f};
     t.awardPoints = 1.0f;
     t.ghosts = GhostTuning{9.0f, 8.0f, 10.0f, 0.02f, 1.1f};
@@ -236,6 +236,16 @@ Tuning defaultTuning() {
     t.parts[9].damage = 0.2f;             // balloon
     t.parts[9].lever = 0.3f;              // balloon
     t.parts[9].lift = 3.0f;               // balloon
+    t.parts[10].cost = 1.0f;              // horn
+    t.parts[10].density = 1.0f;           // horn
+    t.parts[10].friction = 0.5f;          // horn
+    t.parts[10].breakDv = 14.0f;          // horn
+    t.parts[10].hitDv = 16.0f;            // horn
+    t.parts[10].damage = 0.3f;            // horn
+    t.parts[10].lever = 0.4f;             // horn
+    t.parts[10].knockback = 7.0f;         // horn
+    t.parts[10].honkRadius = 3.0f;        // horn
+    t.parts[10].honkCooldown = 1.5f;      // horn
     LevelTuning& lv = t.levels;
     lv.bridge.pendulums = {{{12.0f, 7.2f, 6.4f, 1.0f, 4.5f, 0.0f},
                             {67.0f, 8.5f, 6.4f, 1.0f, 4.2f, 0.0f},

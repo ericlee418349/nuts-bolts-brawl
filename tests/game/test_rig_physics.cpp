@@ -340,6 +340,51 @@ TEST_CASE("venting a balloon dashes the rig the way the balloon points", "[rig][
     CHECK(air.fuel < defaultTuning().parts[static_cast<u32>(PartType::Balloon)].fuel);
 }
 
+TEST_CASE("a horn blast shoves the rigs around it, not its own rig or rigs out of reach", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity honker = s.rig(coreWith({{2, PartType::Horn, 1}}), 0, 0.0f);
+    const ecs::Entity left = s.rig(Blueprint{}, 1, -2.0f);
+    const ecs::Entity right = s.rig(Blueprint{}, 2, 2.0f);
+    const ecs::Entity distant = s.rig(Blueprint{}, 3, 12.0f);
+    s.run(1.0f);
+    const f32 me = s.core(honker).x;
+    const f32 l0 = s.core(left).x;
+    const f32 r0 = s.core(right).x;
+    const f32 d0 = s.core(distant).x;
+    s.input[0] = keys(kButtonAction1);
+    s.run(0.5f); // held: one blast, not one per tick
+    s.input[0] = {};
+    s.run(0.5f);
+    CHECK(s.core(left).x < l0 - 0.5f);
+    CHECK(s.core(right).x > r0 + 0.5f);
+    CHECK(std::fabs(s.core(distant).x - d0) < 0.05f);
+    CHECK(std::fabs(s.core(honker).x - me) < 0.3f);
+    const ecs::Entity horn = s.partOf(honker, PartType::Horn);
+    CHECK(s.arena.world.get<Horn>(horn)->cooldown > 0.0f);
+    CHECK(s.arena.world.get<Horn>(horn)->fired == 0);
+}
+
+TEST_CASE("a horn waits out its cooldown before blasting again", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity honker = s.rig(coreWith({{2, PartType::Horn, 1}}), 0, 0.0f);
+    s.run(1.0f);
+    const ecs::Entity horn = s.partOf(honker, PartType::Horn);
+    const f32 cooldown = defaultTuning().parts[static_cast<u32>(PartType::Horn)].honkCooldown;
+    // Tap the key five times a second for a little longer than one cooldown: the first tap
+    // blasts, the taps during the cooldown do nothing, the first tap after it blasts again.
+    u32 blasts = 0;
+    f32 last = s.arena.world.get<Horn>(horn)->cooldown;
+    const int ticks = static_cast<int>((cooldown + 0.3f) * 60.0f);
+    for (int tick = 0; tick < ticks; ++tick) {
+        s.input[0] = tick % 12 == 0 ? keys(kButtonAction1) : InputFrame{};
+        s.arena.step(s.input);
+        const f32 now = s.arena.world.get<Horn>(horn)->cooldown;
+        blasts += now > last ? 1u : 0u;
+        last = now;
+    }
+    CHECK(blasts == 2);
+}
+
 TEST_CASE("a glove punch goes out, comes back and shoves the rig it hits", "[rig][L3]") {
     Sandbox s;
     const ecs::Entity puncher = s.rig(coreWith({{0, PartType::Glove, 1}}), 0, 0.0f);

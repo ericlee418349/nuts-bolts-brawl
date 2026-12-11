@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "core/assert.hpp"
+#include "core/fixed_vector.hpp"
 #include "ecs/singleton.hpp"
 #include "ecs/world.hpp"
 #include "input/player_input.hpp"
@@ -26,6 +27,9 @@ constexpr i32 kDebrisGroupSpan = 20000;
 constexpr u32 kMaxRigs = 8;
 constexpr f32 kPunchLift = 0.35f;       // share of a punch's knockback that also lifts the target
 constexpr f32 kEmptyBalloonLift = 0.4f; // lift left in a balloon that has vented all its air
+constexpr f32 kHonkFlash = 0.2f;        // seconds a horn stays lit after a blast
+constexpr f32 kHonkFalloff = 0.5f;      // share of a blast's knockback lost at the edge of its reach
+constexpr f32 kHonkMinDistance = 0.05f; // closer than this, a blast pushes straight up
 
 const Tuning& tuningOf(ecs::World& w) {
     return ecs::singleton<ActiveTuning>(w).value;
@@ -361,8 +365,57 @@ void partDriveSystem(ecs::World& w, const ecs::TickContext& ctx) {
         case DriveKind::Buoyant:
             driveBalloon(*w.get<Thruster>(e), p, rb, s, d, mass, ctx.dt, t.motorMultiplier);
             break;
+        case DriveKind::Honk: {
+            Horn& horn = *w.get<Horn>(e);
+            horn.cooldown = std::max(0.0f, horn.cooldown - ctx.dt);
+            if (d.rising && horn.cooldown <= 0.0f) {
+                horn.cooldown = s.honkCooldown;
+                horn.fired = 1; // hornBlastSystem pushes the others away and clears it
+                pushEvent(w, GameEventType::Piston, rig->player, w.get<Pose>(e)->position);
+            }
+            p.active = horn.cooldown > s.honkCooldown - kHonkFlash ? 1 : 0;
+            break;
+        }
         case DriveKind::None:
             break;
+        }
+    });
+}
+
+void hornBlastSystem(ecs::World& w, const ecs::TickContext&) {
+    struct Blast {
+        Vec2 at;
+        ecs::Entity owner;
+    };
+    // One blast per rig per tick: a rig covered in horns is louder, not stronger.
+    FixedVector<Blast, kMaxRigs> blasts;
+    w.query<Horn, RigPart, Pose>().each([&](ecs::Entity, Horn& h, const RigPart& p, const Pose& pose) {
+        if (h.fired == 0) {
+            return;
+        }
+        h.fired = 0;
+        const bool counted =
+            std::any_of(blasts.begin(), blasts.end(), [&](const Blast& b) { return b.owner == p.owner; });
+        if (!counted && !blasts.full()) {
+            blasts.push_back(Blast{pose.position, p.owner});
+        }
+    });
+    if (blasts.empty()) {
+        return;
+    }
+    const PartStats& s = partStats(tuningOf(w), PartType::Horn);
+    w.query<Rig, RigidBody, Pose>().each([&](ecs::Entity e, const Rig& rig, const RigidBody& rb,
+                                             const Pose& pose) {
+        for (const Blast& b : blasts) {
+            const Vec2 off = pose.position - b.at;
+            const f32 dist = std::sqrt(lengthSq(off));
+            if (b.owner == e || dist >= s.honkRadius) {
+                continue;
+            }
+            const Vec2 dir = dist > kHonkMinDistance ? off * (1.0f / dist) : Vec2{0.0f, 1.0f};
+            const f32 impulse = s.knockback * rig.totalMass * (1.0f - kHonkFalloff * dist / s.honkRadius);
+            b2Body_ApplyLinearImpulseToCenter(rb.id, b2Vec2{dir.x * impulse, (dir.y + kPunchLift) * impulse},
+                                              true);
         }
     });
 }
@@ -735,6 +788,7 @@ void addRigSystems(ecs::Scheduler& s) {
     s.add(ecs::Phase::PreSim, "rigGround", &rigGroundSystem);
     s.add(ecs::Phase::PreSim, "rigMove", &rigMoveSystem);
     s.add(ecs::Phase::PreSim, "partDrive", &partDriveSystem);
+    s.add(ecs::Phase::PreSim, "hornBlast", &hornBlastSystem);
     physics::addPhysicsSystems(s);
     s.add(ecs::Phase::PostSim, "hitAccumulate", &hitAccumulateSystem);
     s.add(ecs::Phase::PostSim, "grip", &gripSystem);
@@ -758,6 +812,7 @@ void registerRigComponents(ecs::World& w) {
     w.registerComponent<GameEvents>("GameEvents");
     w.registerComponent<ActiveTuning>("ActiveTuning");
     w.registerComponent<ArenaState>("ArenaState");
+    w.registerComponent<Horn>("Horn");
 }
 
 } // namespace prosthetic::game

@@ -71,5 +71,7 @@ void eventRulesSystem(ecs::World& w, const ecs::TickContext& ctx);
 void eventLifeSystem(ecs::World& w, const ecs::TickContext& ctx);
 // Rules, last: advances the event clock.
 void eventClockSystem(ecs::World& w, const ecs::TickContext& ctx);
+// PreSim, only with the wind mutator: pushes every dynamic body sideways in gusts.
+void windSystem(ecs::World& w, const ecs::TickContext& ctx);
 
 } // namespace prosthetic::game

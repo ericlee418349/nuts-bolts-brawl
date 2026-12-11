@@ -213,6 +213,8 @@ void spawnRigNodes(ecs::World& w, ecs::Entity rig, i32 firstNode) {
             w.add<Grip>(e, Grip{b2_nullJointId, 0.0f, 0});
         } else if (g.drive == DriveKind::Punch) {
             w.add<Punch>(e, Punch{-stats.punchTime, 1});
+        } else if (g.drive == DriveKind::Honk) {
+            w.add<Horn>(e, Horn{0.0f, 0});
         }
         bodies.parts[i] = e;
     }

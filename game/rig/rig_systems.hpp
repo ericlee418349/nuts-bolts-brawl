@@ -22,6 +22,9 @@ void rigMoveSystem(ecs::World& w, const ecs::TickContext& ctx);
 // PreSim: the 4-key macro: every part's bindings and its owner's held action keys set its
 // motor target (servo, spin, piston), thrust or grip toggle.
 void partDriveSystem(ecs::World& w, const ecs::TickContext& ctx);
+// PreSim, after partDrive: every horn that went off this tick shoves the other rigs within
+// its reach away from it (one blast per rig, weaker towards the edge, with a little lift).
+void hornBlastSystem(ecs::World& w, const ecs::TickContext& ctx);
 // PostSim: scaled contact impulses into PartStress::hitImpulse (hits from static bodies
 // and from the rig's own parts do not count, so landing never breaks anything).
 void hitAccumulateSystem(ecs::World& w, const ecs::TickContext& ctx);

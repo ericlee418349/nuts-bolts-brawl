@@ -1,5 +1,8 @@
+#include <box2d/box2d.h>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 
 #include "ecs/singleton.hpp"
@@ -7,6 +10,7 @@
 #include "physics/physics_components.hpp"
 #include "rig/rig_components.hpp"
 #include "rig/rig_systems.hpp"
+#include "sandbox/arena.hpp"
 #include "sandbox/sandbox_level.hpp"
 
 using namespace prosthetic;
@@ -306,4 +310,43 @@ TEST_CASE("events: low gravity lets the same jump go higher", "[game][event]") {
     const f32 low = peak(Mutator::LowGravity);
     REQUIRE(normal > 0.3f);
     REQUIRE(low > normal * 1.5f);
+}
+
+TEST_CASE("events: ice makes the whole level slippery", "[game][event]") {
+    const Tuning t = defaultTuning();
+    auto mostGrip = [&](Mutator m) {
+        EventSetup s = setupFor(EventId::Bridge, 1, false);
+        s.mutator = m;
+        auto arena = createEventArena(t, s);
+        ecs::World& w = arena->world;
+        f32 most = 0.0f;
+        w.query<physics::RigidBody>().each([&](ecs::Entity e, const physics::RigidBody& rb) {
+            if (!w.has<StaticBox>(e)) {
+                return;
+            }
+            std::array<b2ShapeId, 4> shapes{};
+            const int n = b2Body_GetShapes(rb.id, shapes.data(), static_cast<int>(shapes.size()));
+            for (int i = 0; i < n; ++i) {
+                most = std::max(most, b2Shape_GetFriction(shapes[static_cast<u32>(i)]));
+            }
+        });
+        return most;
+    };
+    REQUIRE(mostGrip(Mutator::None) > 0.5f);
+    REQUIRE(mostGrip(Mutator::Ice) <= t.mutators.iceFriction);
+}
+
+TEST_CASE("events: strong wind blows an idle rig along", "[game][event]") {
+    auto drift = [](Mutator m) {
+        EventSetup s = setupFor(EventId::Sumo, 1, false);
+        s.mutator = m;
+        auto arena = createEventArena(defaultTuning(), s);
+        startEvent(*arena);
+        run(*arena, 30);
+        const f32 x0 = corePos(*arena, 0).x;
+        run(*arena, 60);
+        return corePos(*arena, 0).x - x0;
+    };
+    REQUIRE(std::fabs(drift(Mutator::None)) < 0.2f);
+    REQUIRE(drift(Mutator::Wind) > 0.5f); // the first gust blows towards +x, into the ring
 }

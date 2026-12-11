@@ -104,6 +104,16 @@ constexpr std::array<PartGeometry, kPartTypeCount> kGeometry{{
      2,
      {},
      0},
+    {"Horn",
+     'H',
+     JointKind::Weld,
+     DriveKind::Honk,
+     false,
+     0.0f,
+     {box(0.12f, 0.07f, 0.12f, 0.0f), box(0.14f, 0.24f, 0.38f, 0.0f)},
+     2,
+     {},
+     0},
 }};
 
 } // namespace

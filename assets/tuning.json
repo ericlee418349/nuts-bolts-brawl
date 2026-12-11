@@ -205,6 +205,18 @@
       "damage": 0.2,
       "lever": 0.3,
       "lift": 3
+    },
+    "horn": {
+      "cost": 1,
+      "density": 1,
+      "friction": 0.5,
+      "breakDv": 14,
+      "hitDv": 16,
+      "damage": 0.3,
+      "lever": 0.4,
+      "knockback": 7,
+      "honkRadius": 3,
+      "honkCooldown": 1.5
     }
   },
   "physics": {
@@ -264,7 +276,10 @@
   },
   "mutators": {
     "chance": 0.3,
-    "lowGravity": 0.45
+    "lowGravity": 0.45,
+    "iceFriction": 0.02,
+    "windAccel": 6,
+    "windPeriod": 6
   },
   "market": {
     "pickSeconds": 6,

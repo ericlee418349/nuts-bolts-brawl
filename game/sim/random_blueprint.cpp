@@ -11,7 +11,7 @@ namespace {
 constexpr u32 kMaxPartsPerKey = 3; // sensible: no key drives more than this many parts
 
 // Relative chances of each part type for a sensible build (PartType order).
-constexpr std::array<u32, kPartTypeCount> kSensibleWeights{2, 3, 1, 1, 2, 1, 1, 1, 1, 1};
+constexpr std::array<u32, kPartTypeCount> kSensibleWeights{2, 3, 1, 1, 2, 1, 1, 1, 1, 1, 1};
 
 PartType pickType(Pcg32& rng, BlueprintStyle style) {
     if (style == BlueprintStyle::Wild) {
