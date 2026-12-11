@@ -217,7 +217,8 @@ TEST_CASE("match: a command lasts one tick, whatever the phase", "[game][match]"
 }
 
 TEST_CASE("match: the budget grows every round and broken parts stay broken", "[game][match]") {
-    const Tuning t = defaultTuning();
+    Tuning t = defaultTuning();
+    t.autoPickupDelay = 1e6f; // the bot must not take its part back before the round ends
     MatchOptions o;
     o.botsOnly = true;
     MatchFlow m(t, o);
@@ -239,6 +240,21 @@ TEST_CASE("match: the budget grows every round and broken parts stay broken", "[
     REQUIRE(m.player(2).design.count < before);
     REQUIRE(runUntil(m, MatchPhase::Build));
     REQUIRE(m.player(0).budget == t.budget.initial + t.budget.perRound);
+}
+
+TEST_CASE("match: the first round never has a mutator, later ones may", "[game][match]") {
+    Tuning t = defaultTuning();
+    t.mutators.chance = 1.0f;
+    MatchOptions o;
+    o.botsOnly = true;
+    o.rounds = 2;
+    MatchFlow m(t, o);
+    REQUIRE(runUntil(m, MatchPhase::Countdown));
+    REQUIRE(eventClock(m.stage().arena->world).mutator == Mutator::None);
+    REQUIRE(runUntil(m, MatchPhase::Market));
+    REQUIRE(runUntil(m, MatchPhase::Countdown));
+    REQUIRE(m.state().round == 1);
+    REQUIRE(eventClock(m.stage().arena->world).mutator != Mutator::None);
 }
 
 TEST_CASE("match: the first finisher cuts the clock to the finish rush", "[game][match]") {

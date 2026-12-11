@@ -264,7 +264,7 @@ void countdownEnter(ecs::World& w) {
     setup.players = ecs::singleton<MatchSettings>(w).players;
     setup.seed = s.seed * 1000u + s.round;
     Pcg32 roll(setup.seed, 0x6d7574ull);
-    if (roll.nextFloat01() < tuningOf(w).mutators.chance) {
+    if (s.round >= kFirstMutatorRound && roll.nextFloat01() < tuningOf(w).mutators.chance) {
         setup.mutator = static_cast<Mutator>(1u + roll.nextBelow(kMutatorCount - 1u)); // any but None
     }
     forSeats(w, [&](MatchPlayer& mp) { setup.designs[mp.player] = mp.design; });

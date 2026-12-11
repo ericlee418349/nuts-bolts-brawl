@@ -274,7 +274,9 @@ TEST_CASE("events: tied contestants share the better place", "[game][event]") {
 
 TEST_CASE("events: a broken part leaves the contestant's design and stays gone after respawn",
           "[game][event]") {
-    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Bridge, 1, true));
+    Tuning t = defaultTuning();
+    t.autoPickupDelay = 1e6f; // the respawned rig would take its part back where it fell
+    auto arena = createEventArena(t, setupFor(EventId::Bridge, 1, true));
     run(*arena, 10);
     Contestant* c = findContestant(arena->world, 0);
     const u8 before = c->design.count;

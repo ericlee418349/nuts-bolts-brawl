@@ -269,6 +269,7 @@ TEST_CASE("holding pick reaches past a piece too big to carry", "[rig][L3]") {
 
 TEST_CASE("holding pick near debris attaches it", "[rig][L3]") {
     Sandbox s;
+    ecs::singleton<ActiveTuning>(s.arena.world).value.autoPickupDelay = 1e6f; // a keeps away from it
     const ecs::Entity a = s.rig(coreWith({{0, PartType::Arm}}), 0, 0.0f);
     const ecs::Entity b = s.rig(Blueprint{}, 1, 4.0f);
     s.run(0.5f);
@@ -278,6 +279,36 @@ TEST_CASE("holding pick near debris attaches it", "[rig][L3]") {
     s.run(2.5f);
     CHECK(s.design(b).count == 1);
     CHECK(s.clusters() == 0);
+}
+
+TEST_CASE("a lost part comes back on touch once it has lain loose a moment", "[rig][L3]") {
+    Sandbox s;
+    const f32 delay = ecs::singleton<ActiveTuning>(s.arena.world).value.autoPickupDelay;
+    const ecs::Entity a = s.rig(coreWith({{0, PartType::Arm}}), 0, 0.0f);
+    const ecs::Entity b = s.rig(Blueprint{}, 1, 8.0f);
+    s.run(0.5f);
+    const ecs::Entity piece = detachPart(s.arena.world, s.partOf(a, PartType::Arm));
+    s.place(piece, s.core(a) + Vec2{0.6f, 0.4f}); // touching the core it came off
+    s.run(delay * 0.5f);
+    CHECK(s.design(a).count == 0); // not straight back: losing it still costs a moment
+    s.place(piece, s.core(a) + Vec2{0.6f, 0.4f});
+    s.run(delay);
+    CHECK(s.design(a).count == 1);
+    CHECK(s.clusters() == 0);
+    CHECK(s.design(b).count == 0);
+}
+
+TEST_CASE("a rival's lost part is only taken by holding pick", "[rig][L3]") {
+    Sandbox s;
+    const f32 delay = ecs::singleton<ActiveTuning>(s.arena.world).value.autoPickupDelay;
+    const ecs::Entity a = s.rig(coreWith({{0, PartType::Arm}}), 0, -8.0f);
+    const ecs::Entity b = s.rig(Blueprint{}, 1, 0.0f);
+    s.run(0.5f);
+    const ecs::Entity piece = detachPart(s.arena.world, s.partOf(a, PartType::Arm));
+    s.place(piece, s.core(b) + Vec2{0.6f, 0.4f});
+    s.run(delay + 0.5f);
+    CHECK(s.design(b).count == 0);
+    CHECK(s.arena.world.alive(piece));
 }
 
 TEST_CASE("a full rig does not pick anything up", "[rig][L3]") {

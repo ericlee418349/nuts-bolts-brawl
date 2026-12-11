@@ -119,6 +119,8 @@ AwardState computeAwards(const std::array<AwardStats, kMaxContestants>& stats,
 // the event; later rounds offer the current rig first, then two templates. Only designs the
 // seat can afford are listed; other templates fill any gap.
 inline constexpr u32 kBriefOptions = 3;
+// The first round (index 0) never has a mutator: a new player meets one new thing at a time.
+inline constexpr u32 kFirstMutatorRound = 1;
 struct BriefOption {
     Blueprint design;
     const char* name; // the template's name in archetypes.json; "" when keep

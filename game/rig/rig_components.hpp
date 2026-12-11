@@ -28,7 +28,7 @@ struct Rig {
     f32 totalMass;
     f32 jumpCooldown;
     f32 breakCooldown;
-    f32 pickHold;   // seconds the pick button has been held
+    f32 pickHold;   // seconds the pick button has been held (pick grabs any piece in reach)
     u16 breakCount; // parts lost so far
     u8 player;
     u8 grounded;              // any body of the rig touched something that is not its own

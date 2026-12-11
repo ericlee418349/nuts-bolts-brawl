@@ -120,6 +120,9 @@ struct Tuning {
     MarketTuning market;
     f32 awardPoints = 0; // points per title at the awards
     GhostTuning ghosts;
+    // A rig takes back a piece it lost by touching it (core within autoPickupRadius) once the
+    // piece has been loose autoPickupDelay seconds; holding pick still grabs any piece in reach.
+    f32 autoPickupDelay = 0, autoPickupRadius = 0;
 };
 
 // JSON key of each part type, in PartType order.

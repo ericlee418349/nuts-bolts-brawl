@@ -85,7 +85,7 @@ Tuning defaultTuning() {
     t.maxAngularSpeed = 45.0f;
     t.maxParts = 16.0f;
     t.massRatioLimit = 1.5f;
-    t.breakMultiplier = 1.0f;
+    t.breakMultiplier = 1.6f; // sturdy enough that a rig does not come apart at a touch
     t.motorMultiplier = 1.0f;
     t.breakGraceSeconds = 0.6f;
     t.breakCooldownSeconds = 1.0f;
@@ -132,6 +132,8 @@ Tuning defaultTuning() {
     t.market = MarketTuning{6.0f, 0.5f};
     t.awardPoints = 1.0f;
     t.ghosts = GhostTuning{9.0f, 8.0f, 10.0f, 0.02f, 1.1f};
+    t.autoPickupDelay = 1.5f;
+    t.autoPickupRadius = 1.6f;
     t.physics.tickHz = 60.0f;
     t.physics.subSteps = 4.0f;
     t.physics.hitEventThreshold = 1.0f;
@@ -338,7 +340,7 @@ bool validateTuning(const Tuning& t, std::string& error) {
     }
     constexpr f32 kLongest = 3600.0f; // seconds: an hour is longer than any phase should be
     const DurationTuning& d = t.durations;
-    const std::array<Range, 13> ranges{{
+    const std::array<Range, 15> ranges{{
         {"physics.tickHz", t.physics.tickHz, 10.0f, 480.0f},
         {"physics.subSteps", t.physics.subSteps, 1.0f, 16.0f},
         {"maxParts", t.maxParts, 0.0f, 255.0f},
@@ -352,6 +354,8 @@ bool validateTuning(const Tuning& t, std::string& error) {
         {"durations.finishRush", d.finishRush, 0.0f, kLongest},
         {"awardPoints", t.awardPoints, 0.0f, 1000.0f},
         {"mutators.chance", t.mutators.chance, 0.0f, 1.0f},
+        {"autoPickupDelay", t.autoPickupDelay, 0.0f, kLongest},
+        {"autoPickupRadius", t.autoPickupRadius, 0.0f, 20.0f},
     }};
     for (const Range& r : ranges) {
         if (r.value < r.min || r.value > r.max) {

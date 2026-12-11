@@ -4,7 +4,7 @@
   "maxAngularSpeed": 45,
   "maxParts": 16,
   "massRatioLimit": 1.5,
-  "breakMultiplier": 1,
+  "breakMultiplier": 1.6,
   "motorMultiplier": 1,
   "breakGraceSeconds": 0.6,
   "breakCooldownSeconds": 1,
@@ -281,5 +281,7 @@
     "hazardLife": 10,
     "bananaFriction": 0.02,
     "springRestitution": 1.1
-  }
+  },
+  "autoPickupDelay": 1.5,
+  "autoPickupRadius": 1.6
 }

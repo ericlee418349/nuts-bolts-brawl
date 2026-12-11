@@ -203,7 +203,7 @@ std::string driveLegend(const Blueprint& design) {
             out += parts;
         }
     }
-    out += "　按住 Shift 撿零件";
+    out += "　撞到掉下的零件會接回"; // your own, on touch (holding Shift grabs anyone's)
     return out;
 }
 
