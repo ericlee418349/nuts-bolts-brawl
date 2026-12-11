@@ -1,6 +1,7 @@
 // L3 physics stability tests (spec 3.1): the C++ port of prototype/tools/smoke-test.js.
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <initializer_list>
@@ -306,4 +307,55 @@ TEST_CASE("the same blueprint and inputs give the same state hash", "[rig][deter
         return s.arena.stateHash();
     };
     CHECK(runOnce() == runOnce());
+}
+
+TEST_CASE("balloons slow a fall and a full set does not float away", "[rig][L3]") {
+    auto dropFrom = [](const Blueprint& bp) {
+        Sandbox s;
+        const ecs::Entity r = s.rig(bp, 0, 0.0f, 8.0f);
+        s.run(0.6f);
+        return s.core(r).y;
+    };
+    const f32 bare = dropFrom(Blueprint{});
+    const f32 lifted = dropFrom(coreWith({{1, PartType::Balloon}, {3, PartType::Balloon}}));
+    CHECK(lifted > bare + 0.3f);
+
+    Sandbox s;
+    const ecs::Entity r =
+        s.rig(coreWith({{1, PartType::Balloon}, {2, PartType::Balloon}, {3, PartType::Balloon}}));
+    s.run(5.0f);
+    CHECK(s.core(r).y < 3.0f); // three balloons almost cancel gravity, but not quite
+    CHECK(s.state(r).needsRespawn == 0);
+}
+
+TEST_CASE("venting a balloon dashes the rig the way the balloon points", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity r = s.rig(coreWith({{2, PartType::Balloon, 1}})); // on top, pointing up
+    s.run(1.0f);
+    const f32 y0 = s.core(r).y;
+    s.input[0] = keys(kButtonAction1);
+    s.run(0.6f);
+    CHECK(s.core(r).y > y0 + 0.5f);
+    const Thruster& air = *s.arena.world.get<Thruster>(s.partOf(r, PartType::Balloon));
+    CHECK(air.fuel < defaultTuning().parts[static_cast<u32>(PartType::Balloon)].fuel);
+}
+
+TEST_CASE("a glove punch goes out, comes back and shoves the rig it hits", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity puncher = s.rig(coreWith({{0, PartType::Glove, 1}}), 0, 0.0f);
+    const ecs::Entity target = s.rig(Blueprint{}, 1, 2.3f);
+    s.run(1.0f);
+    const f32 before = s.core(target).x;
+    const ecs::Entity glove = s.partOf(puncher, PartType::Glove);
+    const b2JointId joint = s.arena.world.get<PartJoint>(glove)->id;
+    s.input[0] = keys(kButtonAction1);
+    f32 reach = 0.0f;
+    s.run(0.25f, [&] { reach = std::max<f32>(reach, b2PrismaticJoint_GetCurrentTranslation(joint)); });
+    s.input[0] = {};
+    s.run(1.0f);
+    CHECK(reach > 0.5f);
+    CHECK(b2PrismaticJoint_GetCurrentTranslation(joint) < 0.2f);
+    CHECK(s.core(target).x > before + 1.0f);
+    CHECK(s.arena.world.get<Punch>(glove)->landed == 1);
+    CHECK(s.state(target).breakCount == 0);
 }

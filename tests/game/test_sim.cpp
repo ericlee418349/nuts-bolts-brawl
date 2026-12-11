@@ -257,7 +257,8 @@ TEST_CASE("balance: metrics match a hand count", "[game][sim]") {
     REQUIRE(bridge.topArchetype == "a");
     REQUIRE(bridge.topArchetypeShare.value == 1.0);
     REQUIRE(bridge.viableArchetypes.value == 1.0);
-    REQUIRE(bridge.partEntropy.value == Catch::Approx(std::log(2.0) / std::log(8.0)));
+    REQUIRE(bridge.partEntropy.value ==
+            Catch::Approx(std::log(2.0) / std::log(static_cast<f64>(kPartTypeCount))));
     REQUIRE(m.rotation.value == Catch::Approx(3.0 / 5.0));
     REQUIRE(m.neverTop3 == std::vector<std::string>{"d", "e"});
     REQUIRE(m.comebackRate.value == 1.0);

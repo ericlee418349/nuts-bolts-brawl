@@ -12,14 +12,28 @@ namespace prosthetic::game {
 // tune how a part plays live in Tuning::parts; this table holds geometry and behaviour kind.
 // Local frame of a part: origin = mount point, +x = pointing out of the socket.
 
-enum class PartType : u8 { Arm, Wheel, Piston, Thruster, Paddle, Claw, Spinner, Anchor, Count };
+enum class PartType : u8 {
+    Arm,
+    Wheel,
+    Piston,
+    Thruster,
+    Paddle,
+    Claw,
+    Spinner,
+    Anchor,
+    Glove,
+    Balloon,
+    Count
+};
 static_assert(static_cast<u32>(PartType::Count) == kPartTypeCount);
 
 enum class JointKind : u8 { Revolute, Prismatic, Weld };
 
 // How the bound action keys drive a part. Dispatched with a switch in partDriveSystem:
 // the set of kinds is closed and the hot loop stays predictable (spec 2.6).
-enum class DriveKind : u8 { None, Servo, Spin, Piston, Thrust, Grab };
+// Punch: a press shoots the part out for punchTime, then it comes back; Buoyant: always lifts,
+// a held key vents air for a dash.
+enum class DriveKind : u8 { None, Servo, Spin, Piston, Thrust, Grab, Punch, Buoyant };
 
 struct PartShape {
     bool circle;

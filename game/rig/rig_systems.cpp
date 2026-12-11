@@ -24,6 +24,8 @@ constexpr f32 kMoveDeadZone = 0.25f;
 constexpr i32 kDebrisGroupBase = 100;
 constexpr i32 kDebrisGroupSpan = 20000;
 constexpr u32 kMaxRigs = 8;
+constexpr f32 kPunchLift = 0.35f;       // share of a punch's knockback that also lifts the target
+constexpr f32 kEmptyBalloonLift = 0.4f; // lift left in a balloon that has vented all its air
 
 const Tuning& tuningOf(ecs::World& w) {
     return ecs::singleton<ActiveTuning>(w).value;
@@ -206,6 +208,77 @@ void rigMoveSystem(ecs::World& w, const ecs::TickContext& ctx) {
     });
 }
 
+namespace {
+
+void drivePunch(ecs::World& w, ecs::Entity e, RigPart& p, const RigidBody& rb, const PartStats& s,
+                const DriveInput& d, f32 mass, f32 dt, f32 multiplier) {
+    Punch& punch = *w.get<Punch>(e);
+    punch.timer -= dt;
+    // A new punch once the last one has had as long to come back as it had to go out.
+    if (d.rising && punch.timer <= -s.punchTime) {
+        punch.timer = s.punchTime;
+        punch.landed = 0;
+        pushEvent(w, GameEventType::Piston, w.get<Rig>(p.owner)->player, w.get<Pose>(e)->position);
+    }
+    const PartJoint& j = *w.get<PartJoint>(e);
+    const bool out = punch.timer > 0.0f;
+    p.active = out ? 1 : 0;
+    b2PrismaticJoint_SetTargetMotorSpeed(j.id, out ? s.extendSpeed : -s.retractSpeed);
+    b2PrismaticJoint_SetMaxMotorForce(
+        j.id, scaled(out ? s.forcePerKg : s.retractForcePerKg, s.forceMax, mass, multiplier));
+    if (!out || punch.landed != 0) {
+        return;
+    }
+    // Big knockback, little damage: the first rig the glove touches is shoved along the punch.
+    const b2Vec2 dir = b2Body_GetWorldVector(rb.id, b2Vec2{1.0f, 0.0f});
+    forEachTouching(rb.id, [&](b2ShapeId other, Vec2, const b2Manifold&) {
+        if (punch.landed != 0) {
+            return;
+        }
+        const ecs::Entity oe = physics::entityOf(other);
+        const RigPart* op = w.alive(oe) ? w.get<RigPart>(oe) : nullptr;
+        if (op == nullptr || op->owner == p.owner) {
+            return;
+        }
+        const Rig* target = w.get<Rig>(op->owner);
+        if (target == nullptr) {
+            return;
+        }
+        const f32 impulse = s.knockback * target->totalMass;
+        b2Body_ApplyLinearImpulseToCenter(w.get<RigidBody>(op->owner)->id,
+                                          b2Vec2{dir.x * impulse, dir.y * impulse + impulse * kPunchLift},
+                                          true);
+        punch.landed = 1;
+    });
+}
+
+void driveBalloon(Thruster& air, RigPart& p, const RigidBody& rb, const PartStats& s, const DriveInput& d,
+                  f32 mass, f32 dt, f32 multiplier) {
+    if (air.locked != 0 && air.fuel >= s.lockoutFuel) {
+        air.locked = 0;
+    }
+    const bool venting = d.any && air.locked == 0 && air.fuel > 0.0f;
+    p.active = venting ? 1 : 0;
+    if (venting) {
+        air.fuel -= dt;
+        if (air.fuel <= 0.0f) {
+            air.fuel = 0.0f;
+            air.locked = 1;
+        }
+        // Air rushes out of the knot, so the balloon pulls the rig the way it points.
+        const b2Vec2 dir = b2Body_GetWorldVector(rb.id, b2Vec2{1.0f, 0.0f});
+        const f32 thrust = scaled(s.accel, s.thrustMax, mass, multiplier);
+        b2Body_ApplyForceToCenter(rb.id, b2Vec2{dir.x * thrust, dir.y * thrust}, true);
+    } else {
+        air.fuel = std::min(s.fuel, air.fuel + s.regen * dt);
+    }
+    const f32 full = s.fuel > 0.0f ? air.fuel / s.fuel : 1.0f;
+    const f32 lift = s.lift * mass * (kEmptyBalloonLift + (1.0f - kEmptyBalloonLift) * full);
+    b2Body_ApplyForceToCenter(rb.id, b2Vec2{0.0f, lift}, true);
+}
+
+} // namespace
+
 void partDriveSystem(ecs::World& w, const ecs::TickContext& ctx) {
     const Tuning& t = tuningOf(w);
     w.query<RigPart, PartJoint, RigidBody>().each([&](ecs::Entity e, RigPart& p, const PartJoint& j,
@@ -282,6 +355,12 @@ void partDriveSystem(ecs::World& w, const ecs::TickContext& ctx) {
             p.active = g.closed;
             break;
         }
+        case DriveKind::Punch:
+            drivePunch(w, e, p, rb, s, d, mass, ctx.dt, t.motorMultiplier);
+            break;
+        case DriveKind::Buoyant:
+            driveBalloon(*w.get<Thruster>(e), p, rb, s, d, mass, ctx.dt, t.motorMultiplier);
+            break;
         case DriveKind::None:
             break;
         }
@@ -672,6 +751,7 @@ void registerRigComponents(ecs::World& w) {
     w.registerComponent<PartStress>("PartStress");
     w.registerComponent<Thruster>("Thruster");
     w.registerComponent<Grip>("Grip");
+    w.registerComponent<Punch>("Punch");
     w.registerComponent<Debris>("Debris");
     w.registerComponent<DebrisCluster>("DebrisCluster");
     w.registerComponent<HitSource>("HitSource");

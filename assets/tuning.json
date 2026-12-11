@@ -173,6 +173,38 @@
       "hitDv": 28,
       "damage": 1.2,
       "lever": 0.6
+    },
+    "glove": {
+      "cost": 2,
+      "density": 2,
+      "friction": 0.6,
+      "stroke": 1,
+      "extendSpeed": 20,
+      "forcePerKg": 120,
+      "forceMax": 2500,
+      "retractSpeed": 6,
+      "retractForcePerKg": 30,
+      "breakDv": 18,
+      "hitDv": 20,
+      "damage": 0.4,
+      "lever": 0.6,
+      "punchTime": 0.25,
+      "knockback": 9
+    },
+    "balloon": {
+      "cost": 1,
+      "density": 0.15,
+      "friction": 0.3,
+      "accel": 25,
+      "thrustMax": 800,
+      "fuel": 1,
+      "regen": 0.4,
+      "lockoutFuel": 0.2,
+      "breakDv": 6,
+      "hitDv": 6,
+      "damage": 0.2,
+      "lever": 0.3,
+      "lift": 3
     }
   },
   "physics": {

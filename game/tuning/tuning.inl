@@ -98,6 +98,9 @@ void visitTuning(Tuning& t, V&& v) {
         v((base + "hitDv").c_str(), p.hitDv);
         v((base + "damage").c_str(), p.damage);
         v((base + "lever").c_str(), p.lever);
+        v((base + "punchTime").c_str(), p.punchTime);
+        v((base + "knockback").c_str(), p.knockback);
+        v((base + "lift").c_str(), p.lift);
     }
 
     for (std::size_t i = 0; i < t.levels.bridge.pendulums.size(); ++i) {

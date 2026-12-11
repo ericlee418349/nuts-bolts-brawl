@@ -207,10 +207,12 @@ void spawnRigNodes(ecs::World& w, ecs::Entity rig, i32 firstNode) {
         w.add<Pose>(e, physics::readPose(body));
         w.add<PartJoint>(e, PartJoint{joint});
         w.add<PartStress>(e, PartStress{0.0f, 0.0f, 1.0f, tick});
-        if (g.drive == DriveKind::Thrust) {
+        if (g.drive == DriveKind::Thrust || g.drive == DriveKind::Buoyant) {
             w.add<Thruster>(e, Thruster{stats.fuel, 0});
         } else if (g.drive == DriveKind::Grab) {
             w.add<Grip>(e, Grip{b2_nullJointId, 0.0f, 0});
+        } else if (g.drive == DriveKind::Punch) {
+            w.add<Punch>(e, Punch{-stats.punchTime, 1});
         }
         bodies.parts[i] = e;
     }

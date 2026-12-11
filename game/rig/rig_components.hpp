@@ -72,6 +72,12 @@ struct Thruster {
     u8 locked; // ran dry; waits for lockoutFuel before firing again
 };
 
+// Glove state: seconds left of the current punch (negative while cooling down).
+struct Punch {
+    f32 timer;
+    u8 landed; // this punch already knocked someone back
+};
+
 struct Grip {
     b2JointId joint; // weld to whatever the claw holds, or null
     f32 cooldown;    // after being torn loose

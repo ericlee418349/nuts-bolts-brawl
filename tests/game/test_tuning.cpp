@@ -41,9 +41,16 @@ TEST_CASE("every tuning value in the file is a known field", "[tuning]") {
         }
     };
     count(count, json);
+    u32 partFields = 0;
+    PartStats& first = t.parts[0];
+    visitTuning(t, [&](const char*, f32& f) {
+        const auto* p = reinterpret_cast<const unsigned char*>(&f);
+        const auto* base = reinterpret_cast<const unsigned char*>(&first);
+        partFields += p >= base && p < base + sizeof(PartStats) ? 1u : 0u;
+    });
     u32 partFieldsUnused = 0;
     for (u32 i = 0; i < kPartTypeCount; ++i) {
-        partFieldsUnused += 28u - static_cast<u32>(json["parts"][kPartKeys[i]].size());
+        partFieldsUnused += partFields - static_cast<u32>(json["parts"][kPartKeys[i]].size());
     }
     CHECK(leaves + partFieldsUnused == fields);
 }
