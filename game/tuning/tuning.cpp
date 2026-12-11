@@ -202,6 +202,18 @@ Tuning defaultTuning() {
     t.parts[7].hitDv = 28.0f;             // anchor
     t.parts[7].damage = 1.2f;             // anchor
     t.parts[7].lever = 0.6f;              // anchor
+    LevelTuning& lv = t.levels;
+    lv.bridge.pendulums = {{{12.0f, 7.2f, 6.4f, 1.0f, 4.5f, 0.0f},
+                            {67.0f, 8.5f, 6.4f, 1.0f, 4.2f, 0.0f},
+                            {74.0f, 8.5f, 6.4f, 1.0f, 4.2f, 1.5707963f}}};
+    lv.bridge.pendulumBobRadius = 0.75f;
+    lv.bridge.pendulumFriction = 0.1f;
+    lv.bridge.pushers = {
+        {{50.0f, 0.62f, 0.5f, 0.55f, 3.5f, 2.6f, 0.0f}, {57.0f, 0.62f, 0.5f, 0.55f, 3.0f, 2.2f, 3.1415927f}}};
+    lv.bridge.conveyorSpeed = -3.0f;
+    lv.bridge.finalConveyorSpeed = -3.5f;
+    lv.ring = RingTuning{3.0f, 11.0f, 4.5f, 12.0f, 0.16f, 4.6f, 4.4f, 0.22f, 0.9f, 0.035f};
+    lv.heist = HeistTuning{8.0f, 16.6f, 3.6f, 8.0f, 0.8f, 0.25f, 0.5f, 0.55f, 0.1f, 0.3f, 1.2f, 4.0f};
     return t;
 }
 

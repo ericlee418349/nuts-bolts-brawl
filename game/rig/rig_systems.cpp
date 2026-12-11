@@ -288,7 +288,7 @@ void partDriveSystem(ecs::World& w, const ecs::TickContext& ctx) {
     });
 }
 
-void hitAccumulateSystem(ecs::World& w, const ecs::TickContext&) {
+void hitAccumulateSystem(ecs::World& w, const ecs::TickContext& ctx) {
     const Tuning& t = tuningOf(w);
     const HitScaleTuning& k = t.hitScale;
     w.query<RigPart, RigidBody, PartStress>().each(
@@ -318,8 +318,12 @@ void hitAccumulateSystem(ecs::World& w, const ecs::TickContext&) {
                         if (op->owner == p.owner) {
                             return;
                         }
-                        if (w.get<Rig>(op->owner) != nullptr) {
+                        if (const Rig* attacker = w.get<Rig>(op->owner)) {
                             scale = k.rig * (op->node == kCoreParent ? 1.0f : partStats(t, op->type).damage);
+                            if (impulse >= t.attackImpulseMin) { // credit for knocking this rig out
+                                rig->lastHitBy = attacker->player;
+                                rig->lastHitTick = ctx.tick;
+                            }
                         } else if (const DebrisCluster* dc = w.get<DebrisCluster>(op->owner)) {
                             scale = dc->formerOwner == rig->player ? k.ownDebris : k.debris;
                         }

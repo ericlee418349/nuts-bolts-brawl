@@ -232,7 +232,7 @@ ecs::Entity spawnRig(ecs::World& w, const Blueprint& blueprint, u8 player, Vec2 
     const b2Circle circle{b2Vec2{0.0f, 0.0f}, t.core.radius};
     b2CreateCircleShape(body, &def, &circle);
 
-    w.add<Rig>(core, Rig{0.0f, 0.0f, 0.0f, 0.0f, 0, player, 0, 0, 0});
+    w.add<Rig>(core, Rig{0.0f, 0.0f, 0.0f, 0.0f, 0, player, 0, 0, 0, kNoPlayer, 0});
     w.add<RigDesign>(core, RigDesign{blueprint});
     w.add<input::PlayerInput>(core, input::PlayerInput{player, {}, {}});
     w.add<RigPart>(core, RigPart{core, ecs::Entity{}, kCoreParent, PartType::Count, 0, 0});

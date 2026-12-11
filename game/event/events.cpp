@@ -1,0 +1,628 @@
+#include "event/events.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+
+#include "ecs/singleton.hpp"
+#include "physics/physics_components.hpp"
+#include "rig/rig_components.hpp"
+#include "rig/rig_spawn.hpp"
+
+namespace prosthetic::game {
+
+namespace {
+
+using physics::Pose;
+using physics::RigidBody;
+
+constexpr f32 kTwoPi = 6.28318530718f;
+constexpr f32 kPlatformHalfThickness = 0.35f;
+
+const Tuning& tuningOf(ecs::World& w) {
+    return ecs::singleton<ActiveTuning>(w).value;
+}
+
+void pushEvent(ecs::World& w, GameEventType type, u8 player, Vec2 at, u8 other = kNoPlayer) {
+    GameEvents& ev = ecs::singleton<GameEvents>(w);
+    if (ev.events.size() < ev.events.capacity()) {
+        ev.events.push_back(GameEvent{type, player, at, other});
+    }
+}
+
+// ---- level building helpers ----
+
+// A static box that is part of the level; tangentSpeed != 0 makes it a conveyor belt.
+ecs::Entity levelBox(Arena& arena, Vec2 center, Vec2 half, f32 friction = 0.9f, f32 tangentSpeed = 0.0f) {
+    ecs::World& w = arena.world;
+    const ecs::Entity e = w.spawn();
+    b2BodyDef bd = b2DefaultBodyDef();
+    bd.position = physics::toB2(center);
+    bd.userData = physics::toUserData(e);
+    const b2BodyId body = b2CreateBody(arena.physics.id(), &bd);
+    b2ShapeDef sd = b2DefaultShapeDef();
+    sd.material.friction = friction;
+    sd.material.tangentSpeed = tangentSpeed;
+    const b2Polygon box = b2MakeBox(half.x, half.y);
+    b2CreatePolygonShape(body, &sd, &box);
+    w.add<RigidBody>(e, RigidBody{body});
+    w.add<Pose>(e, physics::readPose(body));
+    w.add<Terrain>(e);
+    w.add<StaticBox>(e, StaticBox{half, 0.0f});
+    return e;
+}
+
+// Platform whose top surface is at y = top between x0 and x1 (the prototype's platform()).
+ecs::Entity platform(Arena& arena, f32 x0, f32 x1, f32 top, f32 conveyor = 0.0f) {
+    return levelBox(arena, Vec2{(x0 + x1) * 0.5f, top - kPlatformHalfThickness},
+                    Vec2{(x1 - x0) * 0.5f, kPlatformHalfThickness}, 0.9f, conveyor);
+}
+
+ecs::Entity wall(Arena& arena, f32 x, f32 y0, f32 y1, f32 halfWidth = 0.5f) {
+    return levelBox(arena, Vec2{x, (y0 + y1) * 0.5f}, Vec2{halfWidth, (y1 - y0) * 0.5f});
+}
+
+ecs::Entity kinematicBody(Arena& arena, Vec2 at, const KinematicPath& path) {
+    ecs::World& w = arena.world;
+    const ecs::Entity e = w.spawn();
+    b2BodyDef bd = b2DefaultBodyDef();
+    bd.type = b2_kinematicBody;
+    bd.position = physics::toB2(at);
+    bd.userData = physics::toUserData(e);
+    const b2BodyId body = b2CreateBody(arena.physics.id(), &bd);
+    w.add<RigidBody>(e, RigidBody{body});
+    w.add<Pose>(e, physics::readPose(body));
+    w.add<KinematicPath>(e, path);
+    return e;
+}
+
+void addBox(b2BodyId body, Vec2 half, Vec2 center, f32 friction, bool sensor) {
+    b2ShapeDef sd = b2DefaultShapeDef();
+    sd.material.friction = friction;
+    sd.isSensor = sensor;
+    const b2Polygon box = b2MakeOffsetBox(half.x, half.y, physics::toB2(center), b2Rot_identity);
+    b2CreatePolygonShape(body, &sd, &box);
+}
+
+void addCircle(b2BodyId body, f32 radius, Vec2 center, f32 friction) {
+    b2ShapeDef sd = b2DefaultShapeDef();
+    sd.material.friction = friction;
+    const b2Circle circle{physics::toB2(center), radius};
+    b2CreateCircleShape(body, &sd, &circle);
+}
+
+// Round, low-friction bob: rigs slide off instead of riding along. The rod is a sensor (drawn,
+// never collides), or spiky rigs would hang on it.
+void pendulum(Arena& arena, const PendulumTuning& h, const BridgeTuning& b) {
+    const ecs::Entity e =
+        kinematicBody(arena, Vec2{h.x, h.pivotY},
+                      KinematicPath{PathKind::Pendulum, Vec2{h.x, h.pivotY}, h.amplitude, h.period, h.phase});
+    const b2BodyId body = arena.world.get<RigidBody>(e)->id;
+    addBox(body, Vec2{0.1f, h.length * 0.5f}, Vec2{0.0f, -h.length * 0.5f}, b.pendulumFriction, true);
+    addCircle(body, b.pendulumBobRadius, Vec2{0.0f, -h.length}, b.pendulumFriction);
+}
+
+void pusher(Arena& arena, const PusherTuning& h) {
+    const ecs::Entity e =
+        kinematicBody(arena, Vec2{h.x, h.y},
+                      KinematicPath{PathKind::Pusher, Vec2{h.x, h.y}, h.amplitude, h.period, h.phase});
+    addBox(arena.world.get<RigidBody>(e)->id, Vec2{h.halfW, h.halfH}, Vec2{}, 0.6f, false);
+}
+
+// The hazards whose x lies in [x0, x1), right after that platform, so creation order (and with
+// it the simulation) only depends on the layout.
+void hazardsOn(Arena& arena, const BridgeTuning& b, f32 x0, f32 x1) {
+    for (const PendulumTuning& h : b.pendulums) {
+        if (h.x >= x0 && h.x < x1) {
+            pendulum(arena, h, b);
+        }
+    }
+    for (const PusherTuning& h : b.pushers) {
+        if (h.x >= x0 && h.x < x1) {
+            pusher(arena, h);
+        }
+    }
+}
+
+// ---- bridge ----
+
+void buildBridge(Arena& arena, const Tuning& t, u64) {
+    const BridgeTuning& b = t.levels.bridge;
+    wall(arena, -10.5f, -0.7f, 6.0f);
+    platform(arena, -10.0f, 22.0f, 0.0f);
+    hazardsOn(arena, b, -10.0f, 22.0f);
+    platform(arena, 24.5f, 28.0f, 0.0f);
+    platform(arena, 28.0f, 39.0f, 0.0f, b.conveyorSpeed);
+    platform(arena, 39.0f, 42.0f, 0.0f);
+    platform(arena, 44.5f, 62.0f, 0.0f);
+    hazardsOn(arena, b, 44.5f, 62.0f);
+    platform(arena, 62.0f, 80.0f, 1.3f);
+    hazardsOn(arena, b, 62.0f, 80.0f);
+    platform(arena, 82.5f, 101.0f, 1.3f);
+    platform(arena, 86.0f, 92.0f, 1.4f, b.finalConveyorSpeed);
+    wall(arena, 101.5f, 0.6f, 8.0f);
+    eventClock(arena.world).killY = -10.0f;
+}
+
+SpawnPoint bridgeSpawn(ecs::World&, u8 player) {
+    return SpawnPoint{-7.0f + static_cast<f32>(player) * 2.4f, 0.0f};
+}
+
+SpawnPoint bridgeRespawn(ecs::World&, const Contestant& c) {
+    const Vec2 cp = kBridgeCheckpoints[c.checkpoint];
+    return SpawnPoint{cp.x + (static_cast<f32>(c.player) - 1.5f) * 0.9f, cp.y};
+}
+
+void bridgeTick(ecs::World& w, const ecs::TickContext&) {
+    EventClock& clock = eventClock(w);
+    if (clock.started == 0) {
+        return;
+    }
+    w.query<Contestant>().each([&](ecs::Entity, Contestant& c) {
+        const Pose* pose = w.alive(c.rig) ? w.get<Pose>(c.rig) : nullptr;
+        if (pose == nullptr) {
+            return;
+        }
+        const Vec2 p = pose->position;
+        c.progress = std::max(c.progress, p.x);
+        for (u32 i = c.checkpoint + 1u; i < kBridgeCheckpoints.size(); ++i) {
+            if (p.x >= kBridgeCheckpoints[i].x - 2.0f && p.y > kBridgeCheckpoints[i].y - 1.0f) {
+                c.checkpoint = static_cast<u8>(i);
+            }
+        }
+        if (c.finished == 0 && p.x >= kBridgeFinishX) {
+            c.finished = 1;
+            c.finishTime = clock.time;
+            c.finishPlace = ++clock.finishCount;
+            if (clock.firstFinishTime < 0.0f) {
+                clock.firstFinishTime = clock.time;
+            }
+            pushEvent(w, GameEventType::Finish, c.player, p, c.finishPlace);
+        }
+    });
+}
+
+bool alwaysRespawn(ecs::World&, Contestant&, u8) {
+    return true;
+}
+
+bool bridgeOver(ecs::World& w) {
+    bool all = true;
+    w.query<Contestant>().each([&](ecs::Entity, const Contestant& c) { all = all && c.finished != 0; });
+    return all;
+}
+
+bool bridgeBefore(const Contestant& a, const Contestant& b) {
+    if (a.finished != b.finished) {
+        return a.finished != 0;
+    }
+    if (a.finished != 0) {
+        return a.finishTime < b.finishTime;
+    }
+    return a.progress > b.progress;
+}
+
+void bridgeDescribe(const Contestant& c, char* out, std::size_t size) {
+    if (c.finished != 0) {
+        std::snprintf(out, size, "FINISHED #%u", static_cast<unsigned>(c.finishPlace));
+        return;
+    }
+    const f32 start = kBridgeCheckpoints[0].x;
+    const f32 pct = std::clamp((c.progress - start) / (kBridgeFinishX - start), 0.0f, 1.0f);
+    std::snprintf(out, size, "%3.0f%%", static_cast<double>(pct * 100.0f));
+}
+
+// ---- ring ----
+
+void setRingPlatform(ecs::World& w, RingState& ring, f32 half) {
+    ring.half = half;
+    const b2BodyId body = w.get<RigidBody>(ring.platform)->id;
+    std::array<b2ShapeId, 4> shapes{};
+    const int n = b2Body_GetShapes(body, shapes.data(), static_cast<int>(shapes.size()));
+    for (int i = 0; i < n; ++i) {
+        b2DestroyShape(shapes[static_cast<std::size_t>(i)], false);
+    }
+    addBox(body, Vec2{half, 0.5f}, Vec2{}, 0.9f, false);
+    w.get<StaticBox>(ring.platform)->halfSize = Vec2{half, 0.5f};
+}
+
+void buildRing(Arena& arena, const Tuning& t, u64) {
+    const RingTuning& r = t.levels.ring;
+    const ecs::Entity plat = levelBox(arena, Vec2{0.0f, -0.5f}, Vec2{r.maxHalf, 0.5f});
+    arena.world.spawnWith(RingState{plat, r.maxHalf, 0.0f});
+    const ecs::Entity sweeper = kinematicBody(
+        arena, Vec2{0.0f, r.hubY}, KinematicPath{PathKind::Sweeper, Vec2{0.0f, r.hubY}, 0.0f, 0.0f, 0.0f});
+    addBox(arena.world.get<RigidBody>(sweeper)->id, Vec2{r.sweeperHalfLength, r.sweeperHalfThickness}, Vec2{},
+           0.6f, false);
+    eventClock(arena.world).killY = -8.0f;
+}
+
+SpawnPoint ringSpawn(ecs::World&, u8 player) {
+    constexpr std::array<f32, 4> xs{-8.0f, 8.0f, -5.5f, 5.5f};
+    return SpawnPoint{xs[player % xs.size()], 0.0f};
+}
+
+SpawnPoint ringRespawn(ecs::World& w, const Contestant& c) {
+    const f32 side = c.player % 2 == 0 ? -1.0f : 1.0f;
+    return SpawnPoint{side * std::max(2.5f, ecs::singleton<RingState>(w).half - 2.0f), 3.0f};
+}
+
+f32 sweepSpeed(const RingTuning& r, f32 time) {
+    return r.sweepBaseSpeed + r.sweepSpeedGain * time;
+}
+
+void ringTick(ecs::World& w, const ecs::TickContext& ctx) {
+    const EventClock& clock = eventClock(w);
+    const RingTuning& r = tuningOf(w).levels.ring;
+    RingState& ring = ecs::singleton<RingState>(w);
+    if (clock.started != 0) {
+        ring.sweepAngle += sweepSpeed(r, clock.time) * ctx.dt;
+    }
+    const f32 half =
+        std::max(r.minHalf, r.maxHalf - std::max(0.0f, clock.time - r.shrinkDelay) * r.shrinkRate);
+    if (ring.half - half > 0.25f) {
+        setRingPlatform(w, ring, half);
+    }
+}
+
+bool ringFall(ecs::World& w, Contestant& c, u8 attacker) {
+    if (c.lives > 0) {
+        --c.lives;
+    }
+    if (attacker != kNoPlayer) {
+        if (Contestant* a = findContestant(w, attacker)) {
+            ++a->kos;
+        }
+    }
+    if (c.lives > 0) {
+        return true;
+    }
+    c.eliminatedOrder = ++eventClock(w).eliminations;
+    return false;
+}
+
+bool ringOver(ecs::World& w) {
+    u32 total = 0;
+    u32 standing = 0;
+    w.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
+        ++total;
+        standing += c.eliminated == 0 ? 1u : 0u;
+    });
+    return total > 1 && standing <= 1;
+}
+
+bool ringBefore(const Contestant& a, const Contestant& b) {
+    if (a.eliminated != b.eliminated) {
+        return a.eliminated == 0;
+    }
+    if (a.eliminated != 0) {
+        return a.eliminatedOrder > b.eliminatedOrder; // out later = better
+    }
+    if (a.lives != b.lives) {
+        return a.lives > b.lives;
+    }
+    return a.kos > b.kos;
+}
+
+void ringDescribe(const Contestant& c, char* out, std::size_t size) {
+    if (c.eliminated != 0) {
+        std::snprintf(out, size, "OUT  KO %u", static_cast<unsigned>(c.kos));
+    } else {
+        std::snprintf(out, size, "LIVES %u  KO %u", static_cast<unsigned>(c.lives),
+                      static_cast<unsigned>(c.kos));
+    }
+}
+
+// ---- heist ----
+
+void resetBall(ecs::World& w, HeistState& h) {
+    const HeistTuning& ht = tuningOf(w).levels.heist;
+    const b2BodyId ball = w.get<RigidBody>(h.ball)->id;
+    b2Body_SetTransform(ball, b2Vec2{0.0f, ht.ballSpawnY}, b2Rot_identity);
+    b2Body_SetLinearVelocity(ball, b2Vec2{h.rng.range(-0.5f, 0.5f) * ht.ballResetKick, 0.0f});
+    b2Body_SetAngularVelocity(ball, 0.0f);
+    h.lastTouch = kNoPlayer;
+}
+
+void buildHeist(Arena& arena, const Tuning& t, u64 seed) {
+    const HeistTuning& h = t.levels.heist;
+    levelBox(arena, Vec2{0.0f, -0.5f}, Vec2{20.0f, 0.5f});
+    levelBox(arena, Vec2{0.0f, 14.25f}, Vec2{20.0f, 0.25f});
+    for (const f32 side : {-1.0f, 1.0f}) {
+        wall(arena, side * 16.25f, h.goalTop, 14.0f, 0.25f);
+        wall(arena, side * 19.75f, 0.0f, 14.0f, 0.25f);
+        levelBox(arena, Vec2{side * 8.0f, 5.0f}, Vec2{2.2f, 0.2f});
+    }
+    ecs::World& w = arena.world;
+    const ecs::Entity e = w.spawn();
+    b2BodyDef bd = b2DefaultBodyDef();
+    bd.type = b2_dynamicBody;
+    bd.position = b2Vec2{0.0f, h.ballSpawnY};
+    bd.linearDamping = h.ballLinearDamping;
+    bd.angularDamping = h.ballAngularDamping;
+    bd.userData = physics::toUserData(e);
+    const b2BodyId body = b2CreateBody(arena.physics.id(), &bd);
+    b2ShapeDef sd = b2DefaultShapeDef();
+    sd.density = h.ballDensity;
+    sd.material.friction = h.ballFriction;
+    sd.material.restitution = h.ballRestitution;
+    const b2Circle circle{b2Vec2{0.0f, 0.0f}, h.ballRadius};
+    b2CreateCircleShape(body, &sd, &circle);
+    w.add<RigidBody>(e, RigidBody{body});
+    w.add<Pose>(e, physics::readPose(body));
+    w.add<HitSource>(e, HitSource{t.hitScale.ball});
+    w.add<Ball>(e);
+    w.spawnWith(HeistState{e, Pcg32(seed, 0x6865697374ull), 0.0f, kNoPlayer});
+    eventClock(w).killY = -10.0f;
+}
+
+SpawnPoint heistSpawn(ecs::World&, u8 player) {
+    constexpr std::array<f32, 4> xs{-10.0f, 10.0f, -5.0f, 5.0f};
+    return SpawnPoint{xs[player % xs.size()], 0.0f};
+}
+
+SpawnPoint heistRespawn(ecs::World& w, const Contestant& c) {
+    return heistSpawn(w, c.player);
+}
+
+// The rig player touching the ball this step, if any.
+u8 ballToucher(ecs::World& w, b2BodyId ball) {
+    std::array<b2ContactData, 16> contacts{};
+    const int n = b2Body_GetContactData(ball, contacts.data(), static_cast<int>(contacts.size()));
+    u8 who = kNoPlayer;
+    for (int i = 0; i < n; ++i) {
+        const b2ContactData& c = contacts[static_cast<std::size_t>(i)];
+        if (c.manifold.pointCount == 0) {
+            continue;
+        }
+        for (const b2ShapeId shape : {c.shapeIdA, c.shapeIdB}) {
+            const ecs::Entity e = physics::entityOf(shape);
+            const RigPart* part = w.alive(e) ? w.get<RigPart>(e) : nullptr;
+            const Rig* rig = part != nullptr ? w.get<Rig>(part->owner) : nullptr;
+            if (rig != nullptr && (who == kNoPlayer || rig->player < who)) {
+                who = rig->player; // lowest index on ties keeps it deterministic
+            }
+        }
+    }
+    return who;
+}
+
+void heistTick(ecs::World& w, const ecs::TickContext& ctx) {
+    HeistState& h = ecs::singleton<HeistState>(w);
+    const HeistTuning& ht = tuningOf(w).levels.heist;
+    const EventClock& clock = eventClock(w);
+    const b2BodyId ball = w.get<RigidBody>(h.ball)->id;
+    if (h.resetTimer > 0.0f) {
+        h.resetTimer -= ctx.dt;
+        if (h.resetTimer <= 0.0f) {
+            resetBall(w, h);
+        }
+        return;
+    }
+    const u8 toucher = ballToucher(w, ball);
+    if (toucher != kNoPlayer) {
+        h.lastTouch = toucher;
+    }
+    const Vec2 p = physics::toVec2(b2Body_GetPosition(ball));
+    if (std::fabs(p.x) > ht.goalLine && p.y < ht.goalTop) {
+        h.resetTimer = ht.goalResetSeconds;
+        Contestant* scorer = clock.started != 0 ? findContestant(w, h.lastTouch) : nullptr;
+        if (scorer != nullptr) {
+            ++scorer->goals;
+            pushEvent(w, GameEventType::Goal, scorer->player, p);
+        } else {
+            pushEvent(w, GameEventType::OwnGoal, kNoPlayer, p);
+        }
+    } else if (p.y < clock.killY) {
+        resetBall(w, h);
+    }
+}
+
+bool neverOver(ecs::World&) {
+    return false;
+}
+
+bool heistBefore(const Contestant& a, const Contestant& b) {
+    return a.goals > b.goals;
+}
+
+void heistDescribe(const Contestant& c, char* out, std::size_t size) {
+    std::snprintf(out, size, "GOALS %u", static_cast<unsigned>(c.goals));
+}
+
+constexpr std::array<EventRules, kEventCount> kRules{{
+    {"NARROW BRIDGE", "Race to the flag. Mind the pendulums, pushers and backward belts!", &buildBridge,
+     &bridgeSpawn, &bridgeRespawn, &bridgeTick, &alwaysRespawn, &bridgeOver, &bridgeBefore, &bridgeDescribe},
+    {"SPIN RING", "Knock the others off. The arm spins faster and the ring shrinks!", &buildRing, &ringSpawn,
+     &ringRespawn, &ringTick, &ringFall, &ringOver, &ringBefore, &ringDescribe},
+    {"CROWN HEIST", "Low-gravity football: the last rig to touch the crown scores.", &buildHeist, &heistSpawn,
+     &heistRespawn, &heistTick, &alwaysRespawn, &neverOver, &heistBefore, &heistDescribe},
+}};
+
+const EventRules& rulesOf(ecs::World& w) {
+    return eventRules(eventClock(w).id);
+}
+
+} // namespace
+
+const EventRules& eventRules(EventId id) {
+    return kRules[static_cast<u32>(id) % kEventCount];
+}
+
+EventClock& eventClock(ecs::World& w) {
+    return ecs::singleton<EventClock>(w);
+}
+
+Contestant* findContestant(ecs::World& w, u8 player) {
+    Contestant* found = nullptr;
+    w.query<Contestant>().each([&](ecs::Entity, Contestant& c) {
+        if (c.player == player) {
+            found = &c;
+        }
+    });
+    return found;
+}
+
+std::unique_ptr<Arena> createEventArena(const Tuning& tuning, const EventSetup& setup) {
+    const f32 gravity = setup.id == EventId::Heist ? tuning.levels.heist.gravity : tuning.gravity;
+    auto arena = std::make_unique<Arena>(tuning, ArenaOptions{gravity});
+    ecs::World& w = arena->world;
+    w.registerComponent<Contestant>("Contestant");
+    w.registerComponent<EventClock>("EventClock");
+    w.registerComponent<KinematicPath>("KinematicPath");
+    w.registerComponent<Ball>("Ball");
+    w.registerComponent<RingState>("RingState");
+    w.registerComponent<HeistState>("HeistState");
+    w.spawnWith(EventClock{setup.id, 0, 0, 0, 0.0f, -1.0f, -10.0f});
+
+    const EventRules& rules = eventRules(setup.id);
+    rules.build(*arena, tuning, setup.seed);
+    ecs::singleton<ArenaState>(w).killY = eventClock(w).killY;
+
+    const u32 players = std::min(setup.players, kMaxContestants);
+    for (u32 p = 0; p < players; ++p) {
+        Contestant c{};
+        c.design = setup.designs[p];
+        c.player = static_cast<u8>(p);
+        c.lives = static_cast<u8>(tuning.levels.ring.lives);
+        const SpawnPoint at = rules.spawnPoint(w, c.player);
+        const ecs::Entity rig = spawnRig(w, c.design, c.player, Vec2{at.x, at.groundY}, at.groundY);
+        c.rig = rig;
+        w.spawnWith(std::move(c));
+    }
+
+    ecs::Scheduler& s = arena->scheduler;
+    s.add(ecs::Phase::PreSim, "hazardMotion", &hazardMotionSystem);
+    s.add(ecs::Phase::Rules, "eventRules", &eventRulesSystem);
+    s.add(ecs::Phase::Rules, "eventLife", &eventLifeSystem);
+    s.add(ecs::Phase::Rules, "eventClock", &eventClockSystem);
+    return arena;
+}
+
+void startEvent(Arena& arena) {
+    eventClock(arena.world).started = 1;
+}
+
+bool eventOver(Arena& arena) {
+    return rulesOf(arena.world).isOver(arena.world);
+}
+
+Ranking rankEvent(Arena& arena) {
+    std::array<Contestant, kMaxContestants> all{};
+    u32 n = 0;
+    arena.world.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
+        if (n < all.size()) {
+            all[n++] = c;
+        }
+    });
+    std::sort(all.begin(), all.begin() + n,
+              [](const Contestant& a, const Contestant& b) { return a.player < b.player; });
+    const EventRules& rules = rulesOf(arena.world);
+    std::stable_sort(all.begin(), all.begin() + n, rules.before);
+    Ranking r;
+    r.count = n;
+    for (u32 i = 0; i < n; ++i) {
+        r.order[i] = all[i].player;
+    }
+    return r;
+}
+
+void hazardMotionSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const EventClock& clock = eventClock(w);
+    const f32 t = clock.started != 0 ? clock.time + ctx.dt : 0.0f; // where to be after this step
+    w.query<KinematicPath, RigidBody>().each([&](ecs::Entity, const KinematicPath& path,
+                                                 const RigidBody& rb) {
+        Vec2 pos = path.anchor;
+        f32 angle = 0.0f;
+        switch (path.kind) {
+        case PathKind::Pendulum:
+            angle = path.amplitude * std::sin(kTwoPi * t / path.period + path.phase);
+            break;
+        case PathKind::Pusher:
+            pos.x += path.amplitude * std::sin(kTwoPi * t / path.period + path.phase);
+            break;
+        case PathKind::Sweeper: {
+            const RingState& ring = ecs::singleton<RingState>(w);
+            angle = ring.sweepAngle +
+                    (clock.started != 0 ? sweepSpeed(tuningOf(w).levels.ring, clock.time) * ctx.dt : 0.0f);
+            break;
+        }
+        }
+        b2WorldTransform target = b2Body_GetTransform(rb.id);
+        target.p = b2ToPos(physics::toB2(pos));
+        target.q = b2MakeRot(angle);
+        b2Body_SetTargetTransform(rb.id, target, ctx.dt, true);
+    });
+}
+
+void eventRulesSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    rulesOf(w).tick(w, ctx);
+    w.query<Contestant>().each([&](ecs::Entity, Contestant& c) {
+        if (const RigDesign* d = w.alive(c.rig) ? w.get<RigDesign>(c.rig) : nullptr) {
+            c.design = d->blueprint;
+        }
+    });
+}
+
+void eventLifeSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const Tuning& t = tuningOf(w);
+    const EventRules& rules = rulesOf(w);
+    const EventClock& clock = eventClock(w);
+    // Collect first: falls and respawns create and destroy entities.
+    std::array<ecs::Entity, kMaxContestants> list{};
+    u32 n = 0;
+    w.query<Contestant>().each([&](ecs::Entity e, const Contestant&) {
+        if (n < list.size()) {
+            list[n++] = e;
+        }
+    });
+    const u64 memoryTicks = static_cast<u64>(t.lastHitMemorySeconds * t.physics.tickHz);
+    for (u32 i = 0; i < n; ++i) {
+        Contestant& c = *w.get<Contestant>(list[i]);
+        if (w.alive(c.rig)) {
+            const Rig& rig = *w.get<Rig>(c.rig);
+            if (rig.needsRespawn == 0) {
+                continue;
+            }
+            const u8 attacker = rig.lastHitBy != kNoPlayer && rig.lastHitBy != c.player &&
+                                        ctx.tick - rig.lastHitTick <= memoryTicks
+                                    ? rig.lastHitBy
+                                    : kNoPlayer;
+            const Vec2 at = w.get<Pose>(c.rig)->position;
+            destroyAssembly(w, c.rig);
+            Contestant& fallen = *w.get<Contestant>(list[i]); // re-fetch after the structural change
+            fallen.rig = ecs::Entity{};
+            ++fallen.falls;
+            pushEvent(w, GameEventType::Fall, fallen.player, at, attacker);
+            const bool respawn = clock.started == 0 || rules.onFall(w, fallen, attacker);
+            Contestant& after = *w.get<Contestant>(list[i]);
+            if (respawn) {
+                after.respawnTimer = t.respawnDelay;
+            } else {
+                after.eliminated = 1;
+                pushEvent(w, GameEventType::Eliminated, after.player, at);
+            }
+            continue;
+        }
+        if (c.eliminated != 0) {
+            continue;
+        }
+        c.respawnTimer -= ctx.dt;
+        if (c.respawnTimer <= 0.0f) {
+            const SpawnPoint at = rules.respawnPoint(w, c);
+            const ecs::Entity rig = spawnRig(w, c.design, c.player, Vec2{at.x, at.groundY}, at.groundY);
+            Contestant& back = *w.get<Contestant>(list[i]);
+            back.rig = rig;
+            pushEvent(w, GameEventType::Respawn, back.player, Vec2{at.x, at.groundY});
+        }
+    }
+}
+
+void eventClockSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    EventClock& clock = eventClock(w);
+    if (clock.started != 0) {
+        clock.time += ctx.dt;
+    }
+}
+
+} // namespace prosthetic::game

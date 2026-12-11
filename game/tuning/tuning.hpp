@@ -55,6 +55,34 @@ struct PhysicsTuning {
     f32 tickHz = 0, subSteps = 0, hitEventThreshold = 0;
 };
 
+// Event hazards and rules (the prototype's levels block). Layouts live in game/event.
+struct PendulumTuning {
+    f32 x = 0, pivotY = 0, length = 0, amplitude = 0, period = 0, phase = 0;
+};
+struct PusherTuning {
+    f32 x = 0, y = 0, halfW = 0, halfH = 0, amplitude = 0, period = 0, phase = 0;
+};
+struct BridgeTuning {
+    std::array<PendulumTuning, 3> pendulums{};
+    f32 pendulumBobRadius = 0, pendulumFriction = 0;
+    std::array<PusherTuning, 2> pushers{};
+    f32 conveyorSpeed = 0, finalConveyorSpeed = 0;
+};
+struct RingTuning {
+    f32 lives = 0, maxHalf = 0, minHalf = 0, shrinkDelay = 0, shrinkRate = 0, hubY = 0;
+    f32 sweeperHalfLength = 0, sweeperHalfThickness = 0, sweepBaseSpeed = 0, sweepSpeedGain = 0;
+};
+struct HeistTuning {
+    f32 gravity = 0, goalLine = 0, goalTop = 0, ballSpawnY = 0, ballRadius = 0, ballDensity = 0;
+    f32 ballFriction = 0, ballRestitution = 0, ballLinearDamping = 0, ballAngularDamping = 0;
+    f32 goalResetSeconds = 0, ballResetKick = 0;
+};
+struct LevelTuning {
+    BridgeTuning bridge;
+    RingTuning ring;
+    HeistTuning heist;
+};
+
 struct Tuning {
     f32 gravity = 0, maxLinearSpeed = 0, maxAngularSpeed = 0, maxParts = 0, massRatioLimit = 0;
     f32 breakMultiplier = 0, motorMultiplier = 0, breakGraceSeconds = 0, breakCooldownSeconds = 0;
@@ -69,6 +97,7 @@ struct Tuning {
     std::array<f32, 4> placementPoints{};
     PhysicsTuning physics;
     std::array<PartStats, kPartTypeCount> parts{};
+    LevelTuning levels;
 };
 
 // JSON key of each part type, in PartType order.

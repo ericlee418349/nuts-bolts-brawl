@@ -20,6 +20,9 @@ namespace prosthetic::game {
 // body-carrying entity of an assembly has a RigPart naming the assembly's root entity (the
 // core for a rig, the DebrisCluster for a broken-off piece), so "all bodies of X" is one query.
 
+// Player index meaning "nobody".
+inline constexpr u8 kNoPlayer = 0xFF;
+
 // On the core entity of a rig.
 struct Rig {
     f32 totalMass;
@@ -28,9 +31,11 @@ struct Rig {
     f32 pickHold;   // seconds the pick button has been held
     u16 breakCount; // parts lost so far
     u8 player;
-    u8 grounded;     // any body of the rig touched something that is not its own
-    u8 hazardTouch;  // touched a kinematic hazard this step (scales joint stress)
-    u8 needsRespawn; // fell out of the world or went non-finite
+    u8 grounded;              // any body of the rig touched something that is not its own
+    u8 hazardTouch;           // touched a kinematic hazard this step (scales joint stress)
+    u8 needsRespawn;          // fell out of the world or went non-finite
+    u8 lastHitBy = kNoPlayer; // last opponent rig that hit this one hard enough to count
+    u64 lastHitTick = 0;
 };
 
 // On the core entity: the rig's current design. Broken parts leave it, picked-up parts join
@@ -91,11 +96,25 @@ struct HitSource {
 };
 
 // Gameplay events of the latest tick, for effects, audio, highlights and scoring.
-enum class GameEventType : u8 { Jump, Break, Attach, Grab, Piston, Respawn };
+// Rig events come from the rig systems; Fall .. OwnGoal from the event rules.
+enum class GameEventType : u8 {
+    Jump,
+    Break,
+    Attach,
+    Grab,
+    Piston,
+    Respawn,
+    Fall,       // player fell out; other = who knocked them out, or kNoPlayer
+    Eliminated, // player is out of the event
+    Finish,     // player crossed the finish line; other = place (1-based)
+    Goal,       // player scored
+    OwnGoal,    // the ball went in and nobody gets the point
+};
 struct GameEvent {
     GameEventType type;
     u8 player;
     Vec2 position;
+    u8 other = kNoPlayer;
 };
 
 // Singleton: cleared at the start of every tick. Reserved up front.

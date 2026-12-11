@@ -1,0 +1,251 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+
+#include "ecs/singleton.hpp"
+#include "event/events.hpp"
+#include "physics/physics_components.hpp"
+#include "rig/rig_components.hpp"
+#include "rig/rig_systems.hpp"
+#include "sandbox/sandbox_level.hpp"
+
+using namespace prosthetic;
+using namespace prosthetic::game;
+
+namespace {
+
+EventSetup setupFor(EventId id, u32 players, bool starters) {
+    EventSetup s;
+    s.id = id;
+    s.players = players;
+    for (u32 p = 0; p < players; ++p) {
+        s.designs[p] = starters ? starterBlueprint(p) : Blueprint{};
+    }
+    s.seed = 7;
+    return s;
+}
+
+void run(Arena& arena, u32 ticks, InputFrame input = {}) {
+    std::array<InputFrame, 4> frames{};
+    frames.fill(input);
+    for (u32 i = 0; i < ticks; ++i) {
+        arena.step(frames);
+    }
+}
+
+// Moves a core-only rig (one body) to a point, at rest.
+void teleport(Arena& arena, u8 player, Vec2 to) {
+    Contestant* c = findContestant(arena.world, player);
+    REQUIRE(c != nullptr);
+    REQUIRE(arena.world.alive(c->rig));
+    const b2BodyId body = arena.world.get<physics::RigidBody>(c->rig)->id;
+    b2Body_SetTransform(body, physics::toB2(to), b2Rot_identity);
+    b2Body_SetLinearVelocity(body, b2Vec2{0.0f, 0.0f});
+    b2Body_SetAngularVelocity(body, 0.0f);
+}
+
+Vec2 corePos(Arena& arena, u8 player) {
+    Contestant* c = findContestant(arena.world, player);
+    return arena.world.get<physics::Pose>(c->rig)->position;
+}
+
+bool hasEvent(Arena& arena, GameEventType type, u8 player) {
+    for (const GameEvent& e : ecs::singleton<GameEvents>(arena.world).events) {
+        if (e.type == type && e.player == player) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+TEST_CASE("events: every event builds and runs ten seconds with full rigs", "[game][event]") {
+    const Tuning t = defaultTuning();
+    for (u32 id = 0; id < kEventCount; ++id) {
+        auto arena = createEventArena(t, setupFor(static_cast<EventId>(id), 4, true));
+        startEvent(*arena);
+        std::array<InputFrame, 4> frames{};
+        for (u64 tick = 0; tick < 600; ++tick) {
+            for (u32 p = 0; p < 4; ++p) {
+                frames[p] = scriptedDriveInput(tick, p);
+            }
+            arena->step(frames);
+        }
+        arena->world.query<physics::Pose>().each([](ecs::Entity, const physics::Pose& p) {
+            REQUIRE(std::isfinite(p.position.x));
+            REQUIRE(std::isfinite(p.position.y));
+        });
+        const Ranking r = rankEvent(*arena);
+        REQUIRE(r.count == 4);
+        INFO(eventRules(static_cast<EventId>(id)).name);
+        REQUIRE(eventClock(arena->world).time > 9.9f);
+    }
+}
+
+TEST_CASE("events: the bridge conveyor carries a resting rig backwards", "[game][event]") {
+    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Bridge, 1, false));
+    teleport(*arena, 0, Vec2{34.0f, 0.6f});
+    run(*arena, 30);
+    const f32 x0 = corePos(*arena, 0).x;
+    run(*arena, 60);
+    REQUIRE(corePos(*arena, 0).x < x0 - 1.0f);
+}
+
+TEST_CASE("events: crossing the bridge finish line places the rig", "[game][event]") {
+    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Bridge, 2, false));
+    startEvent(*arena);
+    teleport(*arena, 1, Vec2{93.0f, 2.0f});
+    InputFrame right{};
+    right.moveX = 127;
+    bool sawFinish = false;
+    for (int i = 0; i < 180 && !sawFinish; ++i) {
+        run(*arena, 1, right);
+        sawFinish = hasEvent(*arena, GameEventType::Finish, 1);
+    }
+    REQUIRE(sawFinish);
+    const Contestant& c = *findContestant(arena->world, 1);
+    REQUIRE(c.finished == 1);
+    REQUIRE(c.finishPlace == 1);
+    REQUIRE(eventClock(arena->world).firstFinishTime >= 0.0f);
+    const Ranking r = rankEvent(*arena);
+    REQUIRE(r.order[0] == 1);         // finished beats further progress
+    REQUIRE_FALSE(eventOver(*arena)); // player 0 still racing
+}
+
+TEST_CASE("events: bridge ranking puts finishers first by time, then by progress", "[game][event]") {
+    const EventRules& rules = eventRules(EventId::Bridge);
+    Contestant a{}, b{}, c{};
+    a.finished = 1;
+    a.finishTime = 40.0f;
+    b.finished = 1;
+    b.finishTime = 35.0f;
+    c.progress = 90.0f;
+    REQUIRE(rules.before(b, a));
+    REQUIRE(rules.before(a, c));
+    Contestant d{};
+    d.progress = 30.0f;
+    REQUIRE(rules.before(c, d));
+    REQUIRE_FALSE(rules.before(d, c));
+}
+
+TEST_CASE("events: ring falls cost lives, credit the attacker and end with one standing", "[game][event]") {
+    const Tuning t = defaultTuning();
+    auto arena = createEventArena(t, setupFor(EventId::Ring, 2, false));
+    startEvent(*arena);
+    run(*arena, 10);
+    for (int life = 0; life < 3; ++life) {
+        Contestant* c = findContestant(arena->world, 0);
+        REQUIRE(arena->world.alive(c->rig));
+        Rig* rig = arena->world.get<Rig>(c->rig);
+        rig->lastHitBy = 1;
+        rig->lastHitTick = arena->tick;
+        teleport(*arena, 0, Vec2{0.0f, -20.0f});
+        run(*arena, 2);
+        REQUIRE(findContestant(arena->world, 0)->lives == static_cast<u8>(2 - life));
+        run(*arena, static_cast<u32>(t.respawnDelay * 60.0f) + 5);
+    }
+    const Contestant& out = *findContestant(arena->world, 0);
+    REQUIRE(out.eliminated == 1);
+    REQUIRE(out.eliminatedOrder == 1);
+    REQUIRE_FALSE(arena->world.alive(out.rig));
+    REQUIRE(findContestant(arena->world, 1)->kos == 3);
+    REQUIRE(eventOver(*arena));
+    const Ranking r = rankEvent(*arena);
+    REQUIRE(r.order[0] == 1);
+    REQUIRE(r.order[1] == 0);
+}
+
+TEST_CASE("events: a fall during the countdown respawns without costing a life", "[game][event]") {
+    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Ring, 2, false));
+    teleport(*arena, 0, Vec2{0.0f, -20.0f});
+    run(*arena, 120);
+    const Contestant& c = *findContestant(arena->world, 0);
+    REQUIRE(c.lives == 3);
+    REQUIRE(arena->world.alive(c.rig));
+}
+
+TEST_CASE("events: an old hit earns no knockout", "[game][event]") {
+    const Tuning t = defaultTuning();
+    auto arena = createEventArena(t, setupFor(EventId::Ring, 2, false));
+    startEvent(*arena);
+    run(*arena, static_cast<u32>(t.lastHitMemorySeconds * 60.0f) + 30);
+    Rig* rig = arena->world.get<Rig>(findContestant(arena->world, 0)->rig);
+    rig->lastHitBy = 1;
+    rig->lastHitTick = 0; // long ago
+    teleport(*arena, 0, Vec2{0.0f, -20.0f});
+    run(*arena, 2);
+    REQUIRE(findContestant(arena->world, 1)->kos == 0);
+    REQUIRE(findContestant(arena->world, 0)->lives == 2);
+}
+
+TEST_CASE("events: a goal counts for the last toucher; an untouched ball scores nobody", "[game][event]") {
+    const Tuning t = defaultTuning();
+    auto arena = createEventArena(t, setupFor(EventId::Heist, 3, false));
+    startEvent(*arena);
+    HeistState& h = ecs::singleton<HeistState>(arena->world);
+    const b2BodyId ball = arena->world.get<physics::RigidBody>(h.ball)->id;
+
+    h.lastTouch = 2;
+    b2Body_SetTransform(ball, b2Vec2{18.0f, 1.5f}, b2Rot_identity);
+    run(*arena, 1);
+    REQUIRE(findContestant(arena->world, 2)->goals == 1);
+    REQUIRE(hasEvent(*arena, GameEventType::Goal, 2));
+
+    run(*arena, static_cast<u32>(t.levels.heist.goalResetSeconds * 60.0f) + 2);
+    const b2Vec2 back = b2Body_GetPosition(ball);
+    REQUIRE(std::fabs(back.x) < 1.0f);
+    REQUIRE(ecs::singleton<HeistState>(arena->world).lastTouch == kNoPlayer);
+
+    b2Body_SetTransform(ball, b2Vec2{-18.0f, 1.5f}, b2Rot_identity);
+    run(*arena, 1);
+    REQUIRE(hasEvent(*arena, GameEventType::OwnGoal, kNoPlayer));
+    u32 goals = 0;
+    for (u8 p = 0; p < 3; ++p) {
+        goals += findContestant(arena->world, p)->goals;
+    }
+    REQUIRE(goals == 1);
+    REQUIRE(rankEvent(*arena).order[0] == 2);
+}
+
+TEST_CASE("events: a broken part leaves the contestant's design and stays gone after respawn",
+          "[game][event]") {
+    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Bridge, 1, true));
+    run(*arena, 10);
+    Contestant* c = findContestant(arena->world, 0);
+    const u8 before = c->design.count;
+    ecs::Entity part{};
+    arena->world.query<RigPart>(ecs::Without<Debris>{}).each([&](ecs::Entity e, const RigPart& p) {
+        if (p.node == 0) {
+            part = e;
+        }
+    });
+    REQUIRE_FALSE(part.isNull());
+    detachPart(arena->world, part);
+    run(*arena, 1);
+    REQUIRE(findContestant(arena->world, 0)->design.count == before - 1);
+    teleport(*arena, 0, Vec2{0.0f, -20.0f});
+    run(*arena, 200);
+    c = findContestant(arena->world, 0);
+    REQUIRE(arena->world.alive(c->rig));
+    REQUIRE(arena->world.get<RigDesign>(c->rig)->blueprint.count == before - 1);
+}
+
+TEST_CASE("events: the same inputs replay to the same state", "[game][event][determinism]") {
+    for (u32 id = 0; id < kEventCount; ++id) {
+        u64 hashes[2] = {};
+        for (u64& out : hashes) {
+            auto arena = createEventArena(defaultTuning(), setupFor(static_cast<EventId>(id), 4, true));
+            startEvent(*arena);
+            std::array<InputFrame, 4> frames{};
+            for (u64 tick = 0; tick < 360; ++tick) {
+                for (u32 p = 0; p < 4; ++p) {
+                    frames[p] = scriptedDriveInput(tick, p);
+                }
+                arena->step(frames);
+            }
+            out = arena->stateHash();
+        }
+        REQUIRE(hashes[0] == hashes[1]);
+    }
+}

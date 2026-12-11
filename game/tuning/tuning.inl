@@ -99,6 +99,54 @@ void visitTuning(Tuning& t, V&& v) {
         v((base + "damage").c_str(), p.damage);
         v((base + "lever").c_str(), p.lever);
     }
+
+    for (std::size_t i = 0; i < t.levels.bridge.pendulums.size(); ++i) {
+        const std::string base = "levels.bridge.pendulums." + std::to_string(i) + ".";
+        PendulumTuning& h = t.levels.bridge.pendulums[i];
+        v((base + "x").c_str(), h.x);
+        v((base + "pivotY").c_str(), h.pivotY);
+        v((base + "length").c_str(), h.length);
+        v((base + "amplitude").c_str(), h.amplitude);
+        v((base + "period").c_str(), h.period);
+        v((base + "phase").c_str(), h.phase);
+    }
+    v("levels.bridge.pendulumBobRadius", t.levels.bridge.pendulumBobRadius);
+    v("levels.bridge.pendulumFriction", t.levels.bridge.pendulumFriction);
+    for (std::size_t i = 0; i < t.levels.bridge.pushers.size(); ++i) {
+        const std::string base = "levels.bridge.pushers." + std::to_string(i) + ".";
+        PusherTuning& h = t.levels.bridge.pushers[i];
+        v((base + "x").c_str(), h.x);
+        v((base + "y").c_str(), h.y);
+        v((base + "halfW").c_str(), h.halfW);
+        v((base + "halfH").c_str(), h.halfH);
+        v((base + "amplitude").c_str(), h.amplitude);
+        v((base + "period").c_str(), h.period);
+        v((base + "phase").c_str(), h.phase);
+    }
+    v("levels.bridge.conveyorSpeed", t.levels.bridge.conveyorSpeed);
+    v("levels.bridge.finalConveyorSpeed", t.levels.bridge.finalConveyorSpeed);
+    v("levels.ring.lives", t.levels.ring.lives);
+    v("levels.ring.maxHalf", t.levels.ring.maxHalf);
+    v("levels.ring.minHalf", t.levels.ring.minHalf);
+    v("levels.ring.shrinkDelay", t.levels.ring.shrinkDelay);
+    v("levels.ring.shrinkRate", t.levels.ring.shrinkRate);
+    v("levels.ring.hubY", t.levels.ring.hubY);
+    v("levels.ring.sweeperHalfLength", t.levels.ring.sweeperHalfLength);
+    v("levels.ring.sweeperHalfThickness", t.levels.ring.sweeperHalfThickness);
+    v("levels.ring.sweepBaseSpeed", t.levels.ring.sweepBaseSpeed);
+    v("levels.ring.sweepSpeedGain", t.levels.ring.sweepSpeedGain);
+    v("levels.heist.gravity", t.levels.heist.gravity);
+    v("levels.heist.goalLine", t.levels.heist.goalLine);
+    v("levels.heist.goalTop", t.levels.heist.goalTop);
+    v("levels.heist.ballSpawnY", t.levels.heist.ballSpawnY);
+    v("levels.heist.ballRadius", t.levels.heist.ballRadius);
+    v("levels.heist.ballDensity", t.levels.heist.ballDensity);
+    v("levels.heist.ballFriction", t.levels.heist.ballFriction);
+    v("levels.heist.ballRestitution", t.levels.heist.ballRestitution);
+    v("levels.heist.ballLinearDamping", t.levels.heist.ballLinearDamping);
+    v("levels.heist.ballAngularDamping", t.levels.heist.ballAngularDamping);
+    v("levels.heist.goalResetSeconds", t.levels.heist.goalResetSeconds);
+    v("levels.heist.ballResetKick", t.levels.heist.ballResetKick);
 }
 
 } // namespace prosthetic::game
