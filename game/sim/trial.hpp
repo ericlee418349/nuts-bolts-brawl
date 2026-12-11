@@ -20,7 +20,7 @@ enum class TrialSuite : u8 { Archetypes, Floor, Random, Skill, Count };
 inline constexpr std::array<const char*, static_cast<u32>(TrialSuite::Count)> kSuiteNames{
     "archetypes", "floor", "random", "skill"};
 inline constexpr std::array<const char*, kEventCount> kEventKeys{"bridge", "ring", "heist", "sumo"};
-inline constexpr std::array<const char*, kMutatorCount> kMutatorKeys{"none", "lowgrav"};
+inline constexpr std::array<const char*, kMutatorCount> kMutatorKeys{"none", "lowgrav", "ice", "wind"};
 
 // designIds: an archetype index, or one of these.
 inline constexpr i16 kRandomWild = -1;

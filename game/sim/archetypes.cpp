@@ -124,7 +124,8 @@ std::vector<Archetype> builtinArchetypes() {
  {"type":"arm","parent":-1,"socket":6,"bind":[0,0,1,0]},{"type":"anchor","parent":2,"socket":0,"bind":[0,0,0,0]}]},
 {"name":"prankster","kind":"troll","parts":[
  {"type":"wheel","parent":-1,"socket":5,"bind":[1,0,0,0]},{"type":"wheel","parent":-1,"socket":7,"bind":[1,0,0,0]},
- {"type":"glove","parent":-1,"socket":0,"bind":[0,1,0,0]},{"type":"paddle","parent":-1,"socket":4,"bind":[0,0,1,0]}]},
+ {"type":"glove","parent":-1,"socket":0,"bind":[0,1,0,0]},{"type":"paddle","parent":-1,"socket":4,"bind":[0,0,1,0]},
+ {"type":"horn","parent":-1,"socket":2,"bind":[0,0,0,1]}]},
 {"name":"core-only","kind":"baseline","parts":[]},
 {"name":"one-key","kind":"baseline","parts":[
  {"type":"wheel","parent":-1,"socket":5,"bind":[1,0,0,0]},{"type":"wheel","parent":-1,"socket":7,"bind":[1,0,0,0]},

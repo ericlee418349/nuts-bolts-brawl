@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "core/assert.hpp"
+#include "core/fixed_vector.hpp"
 #include "ecs/singleton.hpp"
 #include "ecs/world.hpp"
 #include "input/player_input.hpp"
@@ -12,6 +13,13 @@
 #include "rig/rig_spawn.hpp"
 
 namespace prosthetic::game {
+
+void pushGameEvent(ecs::World& w, const GameEvent& e) {
+    GameEvents& ev = ecs::singleton<GameEvents>(w);
+    if (ev.events.size() < ev.events.capacity()) {
+        ev.events.push_back(e);
+    }
+}
 
 namespace {
 
@@ -26,6 +34,9 @@ constexpr i32 kDebrisGroupSpan = 20000;
 constexpr u32 kMaxRigs = 8;
 constexpr f32 kPunchLift = 0.35f;       // share of a punch's knockback that also lifts the target
 constexpr f32 kEmptyBalloonLift = 0.4f; // lift left in a balloon that has vented all its air
+constexpr f32 kHonkFlash = 0.2f;        // seconds a horn stays lit after a blast
+constexpr f32 kHonkFalloff = 0.5f;      // share of a blast's knockback lost at the edge of its reach
+constexpr f32 kHonkMinDistance = 0.05f; // closer than this, a blast pushes straight up
 
 const Tuning& tuningOf(ecs::World& w) {
     return ecs::singleton<ActiveTuning>(w).value;
@@ -36,16 +47,13 @@ f32 scaled(f32 perKg, f32 max, f32 mass, f32 motorMultiplier) {
 }
 
 void pushEvent(ecs::World& w, GameEventType type, u8 player, Vec2 at) {
-    GameEvents& ev = ecs::singleton<GameEvents>(w);
-    if (ev.events.size() < ev.events.capacity()) {
-        ev.events.push_back(GameEvent{type, player, at});
-    }
+    pushGameEvent(w, GameEvent{type, player, at});
 }
 
 // Calls fn(otherShape, contactPoint, manifold) for every touching contact of body.
 template <class Fn>
 void forEachTouching(b2BodyId body, Fn&& fn) {
-    std::array<b2ContactData, kContactCapacity> contacts{};
+    std::array<b2ContactData, kContactCapacity> contacts; // filled by Box2D up to n
     const int n = b2Body_GetContactData(body, contacts.data(), kContactCapacity);
     for (int i = 0; i < n; ++i) {
         const b2ContactData& c = contacts[static_cast<u32>(i)];
@@ -361,8 +369,57 @@ void partDriveSystem(ecs::World& w, const ecs::TickContext& ctx) {
         case DriveKind::Buoyant:
             driveBalloon(*w.get<Thruster>(e), p, rb, s, d, mass, ctx.dt, t.motorMultiplier);
             break;
+        case DriveKind::Honk: {
+            Horn& horn = *w.get<Horn>(e);
+            horn.cooldown = std::max(0.0f, horn.cooldown - ctx.dt);
+            if (d.rising && horn.cooldown <= 0.0f) {
+                horn.cooldown = s.honkCooldown;
+                horn.fired = 1; // hornBlastSystem pushes the others away and clears it
+                pushEvent(w, GameEventType::Piston, rig->player, w.get<Pose>(e)->position);
+            }
+            p.active = horn.cooldown > s.honkCooldown - kHonkFlash ? 1 : 0;
+            break;
+        }
         case DriveKind::None:
             break;
+        }
+    });
+}
+
+void hornBlastSystem(ecs::World& w, const ecs::TickContext&) {
+    struct Blast {
+        Vec2 at;
+        ecs::Entity owner;
+    };
+    // One blast per rig per tick: a rig covered in horns is louder, not stronger.
+    FixedVector<Blast, kMaxRigs> blasts;
+    w.query<Horn, RigPart, Pose>().each([&](ecs::Entity, Horn& h, const RigPart& p, const Pose& pose) {
+        if (h.fired == 0) {
+            return;
+        }
+        h.fired = 0;
+        const bool counted =
+            std::any_of(blasts.begin(), blasts.end(), [&](const Blast& b) { return b.owner == p.owner; });
+        if (!counted && !blasts.full()) {
+            blasts.push_back(Blast{pose.position, p.owner});
+        }
+    });
+    if (blasts.empty()) {
+        return;
+    }
+    const PartStats& s = partStats(tuningOf(w), PartType::Horn);
+    w.query<Rig, RigidBody, Pose>().each([&](ecs::Entity e, const Rig& rig, const RigidBody& rb,
+                                             const Pose& pose) {
+        for (const Blast& b : blasts) {
+            const Vec2 off = pose.position - b.at;
+            const f32 dist = std::sqrt(lengthSq(off));
+            if (b.owner == e || dist >= s.honkRadius) {
+                continue;
+            }
+            const Vec2 dir = dist > kHonkMinDistance ? off * (1.0f / dist) : Vec2{0.0f, 1.0f};
+            const f32 impulse = s.knockback * rig.totalMass * (1.0f - kHonkFalloff * dist / s.honkRadius);
+            b2Body_ApplyLinearImpulseToCenter(rb.id, b2Vec2{dir.x * impulse, (dir.y + kPunchLift) * impulse},
+                                              true);
         }
     });
 }
@@ -526,8 +583,7 @@ ecs::Entity detachPart(ecs::World& w, ecs::Entity part) {
     const RigPart start = *w.get<RigPart>(part);
     PROSTHETIC_ASSERT(start.node != kCoreParent, "the core cannot break off");
     const ecs::Entity rig = start.owner;
-    Rig& rigState = *w.get<Rig>(rig);
-    const u8 player = rigState.player;
+    const u8 player = w.get<Rig>(rig)->player;
     if (const PartJoint* j = w.get<PartJoint>(part); j != nullptr && b2Joint_IsValid(j->id)) {
         b2DestroyJoint(j->id);
     }
@@ -544,9 +600,11 @@ ecs::Entity detachPart(ecs::World& w, ecs::Entity part) {
         toSub[i] = remap[i] == kNoNode ? next++ : static_cast<i8>(kNoNode);
     }
 
-    const ecs::Entity cluster = w.spawn();
     const i32 group =
         -(kDebrisGroupBase + static_cast<i32>(arena.nextClusterId++ % static_cast<u32>(kDebrisGroupSpan)));
+    const u64 bornTick = arena.tick;
+    // No component reference is held past this point: spawn and add are structural changes.
+    const ecs::Entity cluster = w.spawn();
 
     std::array<ecs::Entity, kMaxParts> moved{};
     u32 movedCount = 0;
@@ -580,10 +638,10 @@ ecs::Entity detachPart(ecs::World& w, ecs::Entity part) {
         w.get<PartStress>(e)->stress = 0.0f;
         w.add<Debris>(e);
     }
-    w.add<DebrisCluster>(cluster, DebrisCluster{sub, part, arena.tick, group, player});
+    w.add<DebrisCluster>(cluster, DebrisCluster{sub, part, bornTick, group, player});
 
     recomputeRigMass(w, rig);
-    ++rigState.breakCount;
+    ++w.get<Rig>(rig)->breakCount;
     pushEvent(w, GameEventType::Break, player, w.get<Pose>(part)->position);
 
     // Keep the number of clusters bounded so Box2D's own allocations stay bounded (spec 3.7).
@@ -643,7 +701,10 @@ bool attachCluster(ecs::World& w, ecs::Entity rig, ecs::Entity cluster) {
         return false;
     }
     Blueprint piece = dc.blueprint;
-    markFree(piece);
+    const u8 picker = w.get<Rig>(rig)->player;
+    if (dc.formerOwner != picker) {
+        markFree(piece); // scavenged: someone else paid for it. Your own parts back cost as before.
+    }
     if (isActuated(piece.nodes[0].type) && !hasBinding(piece.nodes[0])) {
         piece.nodes[0].bind[leastUsedKey(design)] = 1;
     }
@@ -654,7 +715,7 @@ bool attachCluster(ecs::World& w, ecs::Entity rig, ecs::Entity cluster) {
     destroyAssembly(w, cluster);
     spawnRigNodes(w, rig, root);
     recomputeRigMass(w, rig);
-    pushEvent(w, GameEventType::Attach, w.get<Rig>(rig)->player, target);
+    pushEvent(w, GameEventType::Attach, picker, target);
     return true;
 }
 
@@ -675,9 +736,14 @@ void pickupSystem(ecs::World& w, const ecs::TickContext& ctx) {
         rig.pickHold = 0.0f;
         ecs::Entity best;
         f32 bestD = t.scavengeRadius * t.scavengeRadius;
+        // Only pieces that fit the part limit: the nearest one that does not must not hide the rest.
+        const u32 limit = std::min(kMaxParts, static_cast<u32>(t.maxParts));
+        const u32 count = w.get<RigDesign>(e)->blueprint.count;
+        const u32 room = count < limit ? limit - count : 0u;
         w.query<RigPart, Pose, Debris>().each([&](ecs::Entity, const RigPart& p, const Pose& piece, Debris&) {
             const f32 d = lengthSq(piece.position - pose.position);
-            if (d < bestD) {
+            const DebrisCluster* dc = w.get<DebrisCluster>(p.owner);
+            if (d < bestD && dc != nullptr && dc->blueprint.count <= room) {
                 bestD = d;
                 best = p.owner;
             }
@@ -735,6 +801,7 @@ void addRigSystems(ecs::Scheduler& s) {
     s.add(ecs::Phase::PreSim, "rigGround", &rigGroundSystem);
     s.add(ecs::Phase::PreSim, "rigMove", &rigMoveSystem);
     s.add(ecs::Phase::PreSim, "partDrive", &partDriveSystem);
+    s.add(ecs::Phase::PreSim, "hornBlast", &hornBlastSystem);
     physics::addPhysicsSystems(s);
     s.add(ecs::Phase::PostSim, "hitAccumulate", &hitAccumulateSystem);
     s.add(ecs::Phase::PostSim, "grip", &gripSystem);
@@ -758,6 +825,7 @@ void registerRigComponents(ecs::World& w) {
     w.registerComponent<GameEvents>("GameEvents");
     w.registerComponent<ActiveTuning>("ActiveTuning");
     w.registerComponent<ArenaState>("ArenaState");
+    w.registerComponent<Horn>("Horn");
 }
 
 } // namespace prosthetic::game

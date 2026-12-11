@@ -83,9 +83,18 @@ struct BodySample {
     u8 round;
 };
 
+// A ghost in a frame: ghosts have no body, so they are kept apart from the BodySamples.
+struct GhostSample {
+    Vec2 pos;
+    u8 player;
+};
+inline constexpr u32 kMaxGhostSamples = 4; // one per contestant
+
 struct SnapshotFrame {
     u64 tick = 0;
     u32 count = 0;
+    std::array<GhostSample, kMaxGhostSamples> ghosts{};
+    u32 ghostCount = 0;
 };
 
 // Singleton: the ring and the shape library. Sized once when attached; never grows mid-event
@@ -116,6 +125,7 @@ inline u64 endFrame(const SnapshotRing& ring) {
 // Frame k, or nullptr when it was overwritten or not recorded yet.
 const SnapshotFrame* frameAt(const SnapshotRing& ring, u64 k);
 std::span<const BodySample> samplesAt(const SnapshotRing& ring, u64 k);
+std::span<const GhostSample> ghostsAt(const SnapshotRing& ring, u64 k);
 // Frame number holding the given tick (the latest frame at or before it); clamped to the ring.
 u64 frameForTick(const SnapshotRing& ring, u64 tick);
 std::span<const ShapeDesc> shapesOf(const SnapshotRing& ring, u16 set);

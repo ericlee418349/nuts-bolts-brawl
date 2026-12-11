@@ -5,7 +5,7 @@
 namespace prosthetic {
 
 SdlContext::SdlContext() {
-    active_ = SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_AUDIO);
+    active_ = SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD);
     if (!active_) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
     }

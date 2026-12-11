@@ -1,5 +1,8 @@
+#include <box2d/box2d.h>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 
 #include "ecs/singleton.hpp"
@@ -7,6 +10,7 @@
 #include "physics/physics_components.hpp"
 #include "rig/rig_components.hpp"
 #include "rig/rig_systems.hpp"
+#include "sandbox/arena.hpp"
 #include "sandbox/sandbox_level.hpp"
 
 using namespace prosthetic;
@@ -165,6 +169,51 @@ TEST_CASE("events: a fall during the countdown respawns without costing a life",
     REQUIRE(arena->world.alive(c.rig));
 }
 
+TEST_CASE("events: the event ends itself when the time is up, and nothing scores after", "[game][event]") {
+    const Tuning t = defaultTuning();
+    auto arena = createEventArena(t, setupFor(EventId::Heist, 2, false));
+    startEvent(*arena);
+    run(*arena, 1);
+    REQUIRE_FALSE(eventEnded(*arena));
+    eventClock(arena->world).time = t.durations.event;
+    run(*arena, 1);
+    REQUIRE(eventEnded(*arena));
+
+    HeistState& h = ecs::singleton<HeistState>(arena->world);
+    h.lastTouch = 1;
+    b2Body_SetTransform(arena->world.get<physics::RigidBody>(h.ball)->id, b2Vec2{18.0f, 1.5f},
+                        b2Rot_identity);
+    run(*arena, 1);
+    REQUIRE(findContestant(arena->world, 1)->goals == 0);
+    REQUIRE_FALSE(hasEvent(*arena, GameEventType::Goal, 1));
+}
+
+TEST_CASE("events: a fall in the outro costs no life and counts no fall", "[game][event]") {
+    const Tuning t = defaultTuning();
+    auto arena = createEventArena(t, setupFor(EventId::Ring, 2, false));
+    startEvent(*arena);
+    eventClock(arena->world).time = t.durations.event;
+    run(*arena, 1);
+    REQUIRE(eventEnded(*arena));
+    teleport(*arena, 0, Vec2{0.0f, -20.0f});
+    run(*arena, 2);
+    const Contestant& c = *findContestant(arena->world, 0);
+    REQUIRE(c.lives == static_cast<u8>(t.levels.ring.lives));
+    REQUIRE(c.falls == 0);
+    REQUIRE(c.eliminated == 0);
+}
+
+TEST_CASE("events: the first finish cuts the bridge to finishRush seconds", "[game][event]") {
+    const Tuning t = defaultTuning();
+    EventClock clock{};
+    clock.firstFinishTime = -1.0f;
+    REQUIRE(eventTimeLimit(t, clock) == t.durations.event);
+    clock.firstFinishTime = 5.0f;
+    REQUIRE(eventTimeLimit(t, clock) == 5.0f + t.durations.finishRush);
+    clock.firstFinishTime = t.durations.event - 1.0f;
+    REQUIRE(eventTimeLimit(t, clock) == t.durations.event);
+}
+
 TEST_CASE("events: an old hit earns no knockout", "[game][event]") {
     const Tuning t = defaultTuning();
     auto arena = createEventArena(t, setupFor(EventId::Ring, 2, false));
@@ -206,6 +255,19 @@ TEST_CASE("events: a goal counts for the last toucher; an untouched ball scores 
     }
     REQUIRE(goals == 1);
     REQUIRE(rankEvent(*arena).order[0] == 2);
+}
+
+TEST_CASE("events: tied contestants share the better place", "[game][event]") {
+    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Heist, 4, false));
+    startEvent(*arena);
+    Ranking r = rankEvent(*arena);
+    REQUIRE(r.count == 4);
+    REQUIRE(r.place == std::array<u8, kMaxContestants>{0, 0, 0, 0}); // 0:0, nobody scored
+    findContestant(arena->world, 2)->goals = 1;
+    findContestant(arena->world, 3)->goals = 1;
+    r = rankEvent(*arena);
+    REQUIRE(r.order == std::array<u8, kMaxContestants>{2, 3, 0, 1});
+    REQUIRE(r.place == std::array<u8, kMaxContestants>{0, 0, 2, 2});
 }
 
 TEST_CASE("events: a broken part leaves the contestant's design and stays gone after respawn",
@@ -306,4 +368,43 @@ TEST_CASE("events: low gravity lets the same jump go higher", "[game][event]") {
     const f32 low = peak(Mutator::LowGravity);
     REQUIRE(normal > 0.3f);
     REQUIRE(low > normal * 1.5f);
+}
+
+TEST_CASE("events: ice makes the whole level slippery", "[game][event]") {
+    const Tuning t = defaultTuning();
+    auto mostGrip = [&](Mutator m) {
+        EventSetup s = setupFor(EventId::Bridge, 1, false);
+        s.mutator = m;
+        auto arena = createEventArena(t, s);
+        ecs::World& w = arena->world;
+        f32 most = 0.0f;
+        w.query<physics::RigidBody>().each([&](ecs::Entity e, const physics::RigidBody& rb) {
+            if (!w.has<StaticBox>(e)) {
+                return;
+            }
+            std::array<b2ShapeId, 4> shapes{};
+            const int n = b2Body_GetShapes(rb.id, shapes.data(), static_cast<int>(shapes.size()));
+            for (int i = 0; i < n; ++i) {
+                most = std::max(most, b2Shape_GetFriction(shapes[static_cast<u32>(i)]));
+            }
+        });
+        return most;
+    };
+    REQUIRE(mostGrip(Mutator::None) > 0.5f);
+    REQUIRE(mostGrip(Mutator::Ice) <= t.mutators.iceFriction);
+}
+
+TEST_CASE("events: strong wind blows an idle rig along", "[game][event]") {
+    auto drift = [](Mutator m) {
+        EventSetup s = setupFor(EventId::Sumo, 1, false);
+        s.mutator = m;
+        auto arena = createEventArena(defaultTuning(), s);
+        startEvent(*arena);
+        run(*arena, 30);
+        const f32 x0 = corePos(*arena, 0).x;
+        run(*arena, 60);
+        return corePos(*arena, 0).x - x0;
+    };
+    REQUIRE(std::fabs(drift(Mutator::None)) < 0.2f);
+    REQUIRE(drift(Mutator::Wind) > 0.5f); // the first gust blows towards +x, into the ring
 }

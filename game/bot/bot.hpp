@@ -27,7 +27,6 @@ struct BotBrain {
     f32 stuckTime;  // seconds without moving the way it wants
     f32 actionTime; // seconds into the current rhythm step
     f32 moveTime;   // Masher: seconds left on the current random move
-    f32 bestX;      // furthest point reached (bridge)
     InputFrame held;
 };
 

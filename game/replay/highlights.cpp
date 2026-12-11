@@ -48,8 +48,8 @@ void attachHighlights(Arena& arena, u32 capacity) {
 }
 
 void highlightSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    if (eventClock(w).started == 0) {
-        return; // the countdown is not part of the show
+    if (!eventLive(eventClock(w))) {
+        return; // neither the countdown nor the outro is part of the show
     }
     HighlightLog& log = ecs::singleton<HighlightLog>(w);
     const f32 breakWeight = ecs::singleton<ActiveTuning>(w).value.replay.breakWeight;

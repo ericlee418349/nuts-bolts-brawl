@@ -16,10 +16,13 @@ namespace prosthetic::game {
 enum class EventId : u8 { Bridge, Ring, Heist, Sumo, Count };
 inline constexpr u32 kEventCount = static_cast<u32>(EventId::Count);
 
-// A rule twist rolled per event (spec 1.6; M5 has one). Part of EventSetup, so replays keep it.
-enum class Mutator : u8 { None, LowGravity, Count };
+// A rule twist rolled per event (spec 1.6). Part of EventSetup, so replays keep it. Each one only
+// overrides numbers (gravity, ground friction) or adds one system (wind), so it adds a value here,
+// a name and a key, and a line where it takes effect.
+enum class Mutator : u8 { None, LowGravity, Ice, Wind, Count };
 inline constexpr u32 kMutatorCount = static_cast<u32>(Mutator::Count);
-inline constexpr std::array<const char*, kMutatorCount> kMutatorNames{"", "LOW GRAVITY"};
+inline constexpr std::array<const char*, kMutatorCount> kMutatorNames{"", "LOW GRAVITY", "ICE",
+                                                                      "STRONG WIND"};
 inline constexpr u32 kMaxContestants = 4;
 
 // One per player for the whole event; outlives the rig through falls and respawns.
@@ -41,17 +44,26 @@ struct Contestant {
     u8 eliminatedOrder; // ring, 1 = first out
 };
 
-// Singleton: the event's clock. time counts from the end of the countdown.
+// Singleton: the event's clock. time counts from the end of the countdown and keeps running
+// through the outro (hazards keep moving); ended is set by the simulation itself when the time
+// is up or the rules say so, so a replay ends on the same tick as the match did.
 struct EventClock {
     EventId id;
     u8 started;
+    u8 ended;
     u8 finishCount;
-    u8 eliminations;
     f32 time;
     f32 firstFinishTime; // < 0 until someone finishes
     f32 killY;
+    u8 eliminations;
     Mutator mutator;
 };
+
+// Scores, falls, eliminations, ghosts and highlights only count while the event is live: not
+// during the countdown, and not during the outro after it ended.
+constexpr bool eventLive(const EventClock& c) {
+    return c.started != 0 && c.ended == 0;
+}
 
 // A kinematic hazard and how it moves (driven every tick by hazardMotionSystem).
 enum class PathKind : u8 { Pendulum, Pusher, Sweeper };

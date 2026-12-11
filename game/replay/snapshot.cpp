@@ -158,6 +158,12 @@ void snapshotSystem(ecs::World& w, const ecs::TickContext& ctx) {
                                         look.kind,   look.type,   look.player,
                                         look.active, look.round};
     });
+    frame.ghostCount = 0;
+    w.query<Ghost>().each([&](ecs::Entity, const Ghost& g) {
+        if (frame.ghostCount < frame.ghosts.size()) {
+            frame.ghosts[frame.ghostCount++] = GhostSample{g.pos, g.player};
+        }
+    });
     ++ring.written;
 }
 
@@ -178,6 +184,14 @@ std::span<const BodySample> samplesAt(const SnapshotRing& ring, u64 k) {
         return {};
     }
     return {ring.samples.data() + static_cast<std::size_t>(k % ring.capacity) * ring.perFrame, f->count};
+}
+
+std::span<const GhostSample> ghostsAt(const SnapshotRing& ring, u64 k) {
+    const SnapshotFrame* f = frameAt(ring, k);
+    if (f == nullptr) {
+        return {};
+    }
+    return {f->ghosts.data(), f->ghostCount};
 }
 
 u64 frameForTick(const SnapshotRing& ring, u64 tick) {

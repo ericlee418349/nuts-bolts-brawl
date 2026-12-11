@@ -1,7 +1,7 @@
 // po_sim: runs many bot-only events in parallel and writes one JSON line per trial (spec 3.2).
 //
 //   po_sim --out results/today [--suites archetypes,floor,random,skill,match]
-//          [--events bridge,ring,heist,sumo] [--mutators none,lowgrav] [--seeds 1..20]
+//          [--events bridge,ring,heist,sumo] [--mutators none,lowgrav,ice,wind] [--seeds 1..20]
 //          [--random-blueprints 400]
 //          [--threads 8] [--assets assets]
 //
@@ -129,17 +129,21 @@ std::string readFile(const std::filesystem::path& p) {
     return s.str();
 }
 
-// Four distinct indices from [0, n), drawn with rng.
+// Four indices from [0, n) (n > 0), drawn with rng: distinct while n allows, then repeating.
 std::array<u32, kMaxContestants> drawFour(Pcg32& rng, u32 n) {
     std::vector<u32> pool(n);
     for (u32 i = 0; i < n; ++i) {
         pool[i] = i;
     }
+    const u32 distinct = std::min(n, kMaxContestants);
     std::array<u32, kMaxContestants> out{};
-    for (u32 k = 0; k < kMaxContestants; ++k) {
+    for (u32 k = 0; k < distinct; ++k) {
         const u32 j = k + rng.nextBelow(n - k);
         std::swap(pool[k], pool[j]);
         out[k] = pool[k];
+    }
+    for (u32 k = distinct; k < kMaxContestants; ++k) {
+        out[k] = out[k % distinct];
     }
     return out;
 }
@@ -164,7 +168,10 @@ std::vector<Job> buildJobs(const Options& o, const Tuning& t, const std::vector<
     for (u64 seed = o.seedFirst; seed <= o.seedLast; ++seed) {
         for (const EventId e : o.events) {
             for (const Mutator mut : o.mutators) {
-                Pcg32 rng(seed, 0x51u + static_cast<u64>(e) + 0x100u * static_cast<u64>(mut));
+                // One stream per suite: running a suite alone draws what it draws in a full run.
+                const u64 stream = static_cast<u64>(e) + 0x100u * static_cast<u64>(mut);
+                Pcg32 rng(seed, 0x51u + stream);
+                Pcg32 skillRng(seed, 0x5c11u * 0x10000u + stream);
                 if (wants(o, "archetypes") && n >= kMaxContestants) {
                     Job j;
                     j.spec.suite = TrialSuite::Archetypes;
@@ -188,7 +195,7 @@ std::vector<Job> buildJobs(const Options& o, const Tuning& t, const std::vector<
                     j.spec.mutator = mut;
                     j.spec.seed = seed;
                     j.spec.seconds = t.durations.event;
-                    const auto pick = drawFour(rng, n);
+                    const auto pick = drawFour(skillRng, n);
                     for (u32 p = 0; p < kMaxContestants; ++p) {
                         const u32 id = pick[p % 2];
                         j.spec.designs[p] = lib[id].blueprint;
@@ -267,11 +274,10 @@ std::string matchJson(u64 seed, const MatchSummary& m) {
 int main(int argc, char** argv) {
     Options o;
     if (!parseArgs(argc, argv, o)) {
-        std::fprintf(
-            stderr,
-            "usage: po_sim --out DIR [--suites archetypes,floor,random,skill,match]\n"
-            "              [--events bridge,ring,heist,sumo] [--mutators none,lowgrav] [--seeds A..B]\n"
-            "              [--random-blueprints N] [--threads N] [--assets DIR]\n");
+        std::fprintf(stderr,
+                     "usage: po_sim --out DIR [--suites archetypes,floor,random,skill,match]\n"
+                     "              [--events bridge,ring,heist,sumo] [--mutators none,lowgrav,ice,wind]\n"
+                     "              [--seeds A..B] [--random-blueprints N] [--threads N] [--assets DIR]\n");
         return 2;
     }
 

@@ -20,6 +20,7 @@ constexpr f32 kRhythmOff = 0.15f;   // pause before the next key
 constexpr f32 kStuckJump = 0.8f;    // stuck this long: jump
 constexpr f32 kStuckReverse = 2.2f; // stuck this long: back up
 constexpr f32 kReverseFor = 0.6f;
+constexpr f32 kEdgeMargin = 1.2f; // ring and sumo: closer than this to the edge, head back in
 
 i8 steer(f32 dx, f32 deadZone = 0.3f) {
     return dx > deadZone ? kAxisMax : (dx < -deadZone ? static_cast<i8>(-kAxisMax) : i8{0});
@@ -44,7 +45,15 @@ void rhythm(BotBrain& bot, InputFrame& f, f32 dt) {
 }
 
 // Jumps when it has not moved the way it is steering for a while, and backs up if that fails.
-void unstick(BotBrain& bot, const BotView& me, InputFrame& f, f32 dt) {
+// On a platform half wide (half > 0), never backs up over the edge it is near.
+void unstick(BotBrain& bot, const BotView& me, InputFrame& f, f32 dt, f32 half) {
+    const bool nearEdge = half > 0.0f && std::fabs(me.pos.x) > half - kEdgeMargin;
+    const bool reverseOutwards =
+        nearEdge && ((f.moveX > 0 && me.pos.x < 0.0f) || (f.moveX < 0 && me.pos.x > 0.0f));
+    if (bot.reverse != 0 && reverseOutwards) {
+        bot.reverse = 0;
+        bot.stuckTime = 0.0f;
+    }
     if (bot.reverse != 0) {
         bot.stuckTime -= dt;
         f.moveX = static_cast<i8>(-f.moveX);
@@ -60,14 +69,13 @@ void unstick(BotBrain& bot, const BotView& me, InputFrame& f, f32 dt) {
     if (bot.stuckTime > kStuckJump && me.grounded) {
         f.buttons |= kButtonJump;
     }
-    if (bot.stuckTime > kStuckReverse) {
+    if (bot.stuckTime > kStuckReverse && !reverseOutwards) {
         bot.reverse = 1;
     }
 }
 
-void thinkBridge(BotBrain& bot, const BotView& me, InputFrame& f) {
+void thinkBridge(const BotView& me, InputFrame& f) {
     f.moveX = kAxisMax;
-    bot.bestX = std::max(bot.bestX, me.pos.x);
     for (const auto& gap : kBridgeGaps) {
         if (me.pos.x > gap[0] - 2.4f && me.pos.x < gap[0] - 0.4f && me.grounded) {
             f.buttons |= kButtonJump; // hop the gap
@@ -91,7 +99,7 @@ void thinkPush(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f, f
             target = p;
         }
     });
-    if (std::fabs(me.pos.x) > half - 1.2f) {
+    if (std::fabs(me.pos.x) > half - kEdgeMargin) {
         f.moveX = steer(-me.pos.x); // back from the edge first
         return;
     }
@@ -119,7 +127,6 @@ void thinkHeist(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f) 
     if (ball.y > me.pos.y + 1.5f && std::fabs(ball.x - me.pos.x) < 2.5f && me.grounded) {
         f.buttons |= kButtonJump;
     }
-    (void)bot;
 }
 
 // A bot ghost floats over the rival in the lead (furthest on the bridge, else the nearest
@@ -176,7 +183,7 @@ InputFrame thinkMasher(BotBrain& bot, f32 dt) {
 } // namespace
 
 BotBrain makeBot(BotKind kind, u8 player, u64 seed) {
-    return BotBrain{kind, player, 0, 0, Pcg32(seed, 0xb07u + player), 0.0f, 0.0f, 0.0f, -1e9f, InputFrame{}};
+    return BotBrain{kind, player, 0, 0, Pcg32(seed, 0xb07u + player), 0.0f, 0.0f, 0.0f, InputFrame{}};
 }
 
 InputFrame botThink(ecs::World& w, BotBrain& bot, f32 dt) {
@@ -194,15 +201,18 @@ InputFrame botThink(ecs::World& w, BotBrain& bot, f32 dt) {
     const BotView me{w.get<physics::Pose>(c->rig)->position, physics::toVec2(b2Body_GetLinearVelocity(body)),
                      w.get<Rig>(c->rig)->grounded != 0};
     InputFrame f{};
+    f32 half = 0.0f; // the platform's half width, where there is an edge to fall off
     switch (eventClock(w).id) {
     case EventId::Bridge:
-        thinkBridge(bot, me, f);
+        thinkBridge(me, f);
         break;
     case EventId::Ring:
-        thinkPush(w, bot, me, f, ecs::singleton<RingState>(w).half);
+        half = ecs::singleton<RingState>(w).half;
+        thinkPush(w, bot, me, f, half);
         break;
     case EventId::Sumo:
-        thinkPush(w, bot, me, f, ecs::singleton<ActiveTuning>(w).value.sumo.halfWidth);
+        half = ecs::singleton<ActiveTuning>(w).value.sumo.halfWidth;
+        thinkPush(w, bot, me, f, half);
         break;
     case EventId::Heist:
         thinkHeist(w, bot, me, f);
@@ -210,7 +220,7 @@ InputFrame botThink(ecs::World& w, BotBrain& bot, f32 dt) {
     case EventId::Count:
         break;
     }
-    unstick(bot, me, f, dt);
+    unstick(bot, me, f, dt, half);
     rhythm(bot, f, dt);
     return f;
 }

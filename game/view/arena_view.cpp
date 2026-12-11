@@ -103,6 +103,19 @@ Vec2 cameraToScreen(const ArenaCamera& cam, Vec2 p) {
                 cam.pane.y + cam.pane.h * 0.5f - (p.y - cam.center.y) * cam.pixelsPerUnit};
 }
 
+void drawGhostSheet(SDL_Renderer* r, Vec2 at, f32 pixelsPerUnit, Color color, const Theme& theme) {
+    const f32 ppu = pixelsPerUnit;
+    const Color sheet{color.r, color.g, color.b, 0.45f};
+    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    fillDisc(r, at, 0.55f * ppu, sheet);
+    SDL_SetRenderDrawColorFloat(r, sheet.r, sheet.g, sheet.b, sheet.a);
+    const SDL_FRect skirt{at.x - 0.55f * ppu, at.y, 1.1f * ppu, 0.5f * ppu};
+    SDL_RenderFillRect(r, &skirt);
+    for (const f32 side : {-1.0f, 1.0f}) {
+        fillDisc(r, Vec2{at.x + side * 0.2f * ppu, at.y - 0.08f * ppu}, 0.1f * ppu, theme.text);
+    }
+}
+
 void drawBody(SDL_Renderer* r, const ArenaCamera& cam, const Pose& pose, const BodyVisual& v,
               std::span<const ShapeDesc> shapes, const Theme& theme) {
     const f32 c = std::cos(pose.angle);

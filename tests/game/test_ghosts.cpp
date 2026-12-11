@@ -67,7 +67,7 @@ TEST_CASE("ghosts: a rig-less player haunts until the rig comes back", "[game][g
 
 TEST_CASE("ghosts: drops wait for the cooldown and hazards expire", "[game][ghost]") {
     const Tuning t = defaultTuning();
-    auto arena = eventWith(EventId::Sumo, 2, t);
+    auto arena = eventWith(EventId::Sumo, 4, t); // one out leaves the event running
     run(*arena, 0.2f);
     knockOut(*arena, 0);
     run(*arena, 0.2f); // out for good: sumo has one life
@@ -89,7 +89,7 @@ TEST_CASE("ghosts: the oldest hazard goes when a drop passes the cap", "[game][g
     Tuning t = defaultTuning();
     t.ghosts.dropCooldown = 0.2f;
     t.ghosts.hazardLife = 100.0f;
-    auto arena = eventWith(EventId::Sumo, 2, t);
+    auto arena = eventWith(EventId::Sumo, 4, t); // one out leaves the event running
     run(*arena, 0.2f);
     knockOut(*arena, 0);
     run(*arena, 0.2f);
@@ -106,7 +106,7 @@ TEST_CASE("ghosts: the oldest hazard goes when a drop passes the cap", "[game][g
 
 TEST_CASE("ghosts: bot ghosts find a target and drop on it", "[game][ghost]") {
     const Tuning t = defaultTuning();
-    auto arena = eventWith(EventId::Sumo, 2, t);
+    auto arena = eventWith(EventId::Sumo, 4, t); // one out leaves the event running
     BotBrain bot = makeBot(BotKind::Utility, 0, 1);
     run(*arena, 0.2f);
     knockOut(*arena, 0);

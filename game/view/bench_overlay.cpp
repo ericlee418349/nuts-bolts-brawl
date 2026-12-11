@@ -84,8 +84,8 @@ void drawBenchOverlay(SDL_Renderer* r, ArenaView& view, BuildBench& bench, u32 p
                   static_cast<double>(tuning.maxParts));
     drawText(r, Vec2{pane.x + 10.0f, pane.y + 30.0f}, 1.0f, cost > bp->budget ? theme.hazard : theme.text,
              line);
-    if (bp->coupon < PartType::Count) {
-        std::snprintf(line, sizeof line, "MARKET: 1ST %s -%.0f%%", partGeometry(bp->coupon).name,
+    if (bp->coupon.type < PartType::Count) {
+        std::snprintf(line, sizeof line, "MARKET: NEW %s -%.0f%%", partGeometry(bp->coupon.type).name,
                       static_cast<double>(tuning.market.discount * 100.0f));
         drawText(r, Vec2{pane.x + 10.0f, pane.y + 44.0f}, 1.0f, theme.cursor, line);
     }

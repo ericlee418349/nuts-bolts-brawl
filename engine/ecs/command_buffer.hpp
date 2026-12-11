@@ -8,6 +8,7 @@
 
 #include "core/assert.hpp"
 #include "core/types.hpp"
+#include "core/vector_growth.hpp"
 #include "ecs/component.hpp"
 #include "ecs/entity.hpp"
 
@@ -60,7 +61,7 @@ public:
         const ComponentId id = types_.id<T>();
         // Allocate everything that can throw before constructing the payload, so a failure
         // leaves neither a leaked value nor an advanced payload cursor.
-        ops_.reserve(ops_.size() + 1);
+        reserveOneMore(ops_);
         const u32 offset = reservePayload(static_cast<u32>(sizeof(T)), static_cast<u32>(alignof(T)));
         ::new (payload_ + offset) T(std::move(value));
         ops_.push_back(Op{Kind::Add, e, id, offset});

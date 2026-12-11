@@ -36,12 +36,16 @@ struct Arena {
     ecs::World world;
     ecs::Scheduler scheduler;
     u64 tick = 0;
+    // Different for every Arena the process makes (not part of the simulation): a view tells a
+    // new arena from a freed one that happened to sit at the same address.
+    u64 serial = 0;
 
     Arena(const Tuning& tuning, const ArenaOptions& options);
 
     // Runs one tick with one InputFrame per player.
     void step(std::span<const InputFrame> inputs);
-    // Hash of every Pose in query order plus Box2D's own state hash.
+    // Hash of every Pose in query order, Box2D's own state hash and the event's rules state
+    // (clock, contestants, ghosts, ring and heist).
     u64 stateHash();
 };
 

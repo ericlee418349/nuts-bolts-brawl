@@ -46,6 +46,10 @@ GameAssets::GameAssets(const std::filesystem::path& directory) {
     scheduler.add(asset::AssetPhase::Parse, "parseCaptions", &parseCaptionsSystem);
 }
 
+u32 GameAssets::tuningVersion() {
+    return world.get<asset::AssetParsed>(tuning)->version;
+}
+
 void GameAssets::update() {
     scheduler.tick(world, ecs::TickContext{frame_++, 0.0f, {}});
 }

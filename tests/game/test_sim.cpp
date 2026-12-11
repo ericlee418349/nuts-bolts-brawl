@@ -184,13 +184,17 @@ TEST_CASE("trials: the same spec gives the same result", "[game][sim]") {
         REQUIRE(a.ticks == b.ticks);
         REQUIRE(a.hash == b.hash);
         REQUIRE(a.ticks <= static_cast<u64>(12.0f * t.physics.tickHz));
-        std::set<u8> places;
+        // Ties share the better place (1, 1, 3, 3), so a seat's place is one more than the
+        // number of seats ahead of it.
         for (u32 p = 0; p < kMaxContestants; ++p) {
-            places.insert(a.seats[p].place);
+            u32 ahead = 0;
+            for (u32 q = 0; q < kMaxContestants; ++q) {
+                ahead += a.seats[q].place < a.seats[p].place ? 1u : 0u;
+            }
+            REQUIRE(a.seats[p].place == ahead + 1);
             REQUIRE(a.seats[p].stuckFraction >= 0.0f);
             REQUIRE(a.seats[p].stuckFraction <= 1.0f);
         }
-        REQUIRE(places == std::set<u8>{1, 2, 3, 4});
     }
 }
 
@@ -238,11 +242,14 @@ TEST_CASE("balance: metrics match a hand count", "[game][sim]") {
         R"({"suite":"skill","event":"ring","seconds":60,"seats":[{"bot":"utility","place":3},{"bot":"utility","place":2},{"bot":"masher","place":1},{"bot":"masher","place":4}]})",
         // archetypes, bridge, two trials of 60 s with 3 highlights each; a wins both
         R"({"suite":"archetypes","event":"bridge","seconds":60,"highlights":3,"seats":[{"design":"a","place":1,"stuck":0.1,"breaksPerMinute":2,"parts":[2,0,0,0,0,0,0,0]},{"design":"b","place":2,"stuck":0.2,"breaksPerMinute":2},{"design":"c","place":3,"stuck":0.3,"breaksPerMinute":2},{"design":"d","place":4,"stuck":0.4,"breaksPerMinute":2}]})",
-        R"({"suite":"archetypes","event":"bridge","seconds":60,"highlights":3,"seats":[{"design":"a","place":1,"stuck":0.1,"breaksPerMinute":4,"parts":[0,2,0,0,0,0,0,0]},{"design":"b","place":2,"stuck":0.2,"breaksPerMinute":4},{"design":"c","place":3,"stuck":0.3,"breaksPerMinute":4},{"design":"e","place":4,"stuck":0.4,"breaksPerMinute":4}]})",
+        R"({"suite":"archetypes","event":"bridge","seconds":60,"highlights":3,"seats":[{"design":"a","place":1,"stuck":0.1,"breaksPerMinute":4,"parts":[0,2,0,0,0,0,0,0]},{"design":"b","place":2,"stuck":0.2,"breaksPerMinute":4},{"design":"c","place":3,"stuck":0.3,"breaksPerMinute":4},{"design":"core-only","place":4,"stuck":0.4,"breaksPerMinute":4}]})",
         // match: the round-1 leader (p0) loses; spread 6 of 3 rounds x (3 + 3*3*1) = 36
-        R"({"suite":"match","scoreAfter":[[3,2,1,0],[4,5,3,2],[5,8,6,2]]})", "not json", ""};
+        R"({"suite":"match","scoreAfter":[[3,2,1,0],[4,5,3,2],[5,8,6,2]],"scores":[5,8,6,2]})",
+        // the same rounds, but the awards carry p0 back to the top: no comeback
+        R"({"suite":"match","scoreAfter":[[3,2,1,0],[4,5,3,2],[5,8,6,2]],"scores":[10,8,6,2]})", "not json",
+        ""};
     const BalanceMetrics m = computeMetrics(lines, t);
-    REQUIRE(m.trials == 7);
+    REQUIRE(m.trials == 8);
     REQUIRE(m.skipped == 1);
     REQUIRE(m.floorFinishRate.value == 0.25);
     REQUIRE(m.floorFinishRate.samples == 4);
@@ -259,9 +266,11 @@ TEST_CASE("balance: metrics match a hand count", "[game][sim]") {
     REQUIRE(bridge.viableArchetypes.value == 1.0);
     REQUIRE(bridge.partEntropy.value ==
             Catch::Approx(std::log(2.0) / std::log(static_cast<f64>(kPartTypeCount))));
-    REQUIRE(m.rotation.value == Catch::Approx(3.0 / 5.0));
-    REQUIRE(m.neverTop3 == std::vector<std::string>{"d", "e"});
-    REQUIRE(m.comebackRate.value == 1.0);
+    // Only a won; b, c and d never did. core-only is a baseline and is left out.
+    REQUIRE(m.rotation.value == Catch::Approx(1.0 / 4.0));
+    REQUIRE(m.neverTop3 == std::vector<std::string>{"b", "c", "d"});
+    REQUIRE(m.comebackRate.value == 0.5);
+    REQUIRE(m.comebackRate.samples == 2);
     REQUIRE(m.scoreSpread.value == Catch::Approx(6.0 / 36.0));
     REQUIRE(m.events[static_cast<u32>(EventId::Ring)].topArchetypeShare.samples == 0);
 }

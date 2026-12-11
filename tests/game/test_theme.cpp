@@ -18,6 +18,15 @@ TEST_CASE("parseTheme overrides only the listed fields", "[game][asset]") {
     REQUIRE(t.cursor.g == 1.0f);
 }
 
+TEST_CASE("parseTheme puts a field taken out of the file back to its default", "[game][asset]") {
+    Theme t;
+    std::string error;
+    REQUIRE(parseTheme(R"({"cursor": "#000000"})", t, error));
+    REQUIRE(t.cursor.g == 0.0f);
+    REQUIRE(parseTheme("{}", t, error));
+    REQUIRE(t.cursor.g == Theme{}.cursor.g);
+}
+
 TEST_CASE("parseTheme rejects bad values and leaves the theme unchanged", "[game][asset]") {
     Theme t;
     std::string error;

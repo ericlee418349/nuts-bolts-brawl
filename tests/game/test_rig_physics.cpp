@@ -64,6 +64,19 @@ struct Sandbox {
     Vec2 core(ecs::Entity r) { return arena.world.get<Pose>(r)->position; }
     const Blueprint& design(ecs::Entity r) { return arena.world.get<RigDesign>(r)->blueprint; }
     u32 clusters() { return arena.world.query<DebrisCluster>().count(); }
+    // Moves every body of an assembly (a rig or a debris cluster) so its root sits at to, at rest.
+    void place(ecs::Entity owner, Vec2 to) {
+        const ecs::Entity root = arena.world.get<DebrisCluster>(owner)->root;
+        const Vec2 shift = to - arena.world.get<Pose>(root)->position;
+        arena.world.query<RigPart, RigidBody>().each([&](ecs::Entity, const RigPart& p, const RigidBody& rb) {
+            if (p.owner == owner) {
+                const b2Vec2 at = b2Body_GetPosition(rb.id);
+                b2Body_SetTransform(rb.id, b2Vec2{at.x + shift.x, at.y + shift.y}, b2Body_GetRotation(rb.id));
+                b2Body_SetLinearVelocity(rb.id, b2Vec2{0.0f, 0.0f});
+                b2Body_SetAngularVelocity(rb.id, 0.0f);
+            }
+        });
+    }
     bool finite(ecs::Entity r) {
         bool ok = true;
         arena.world.query<RigPart, Pose>().each([&](ecs::Entity, const RigPart& p, const Pose& pose) {
@@ -78,6 +91,15 @@ struct Sandbox {
         ecs::Entity found;
         arena.world.query<RigPart>().each([&](ecs::Entity e, const RigPart& p) {
             if (p.owner == r && p.node != kCoreParent && p.type == type) {
+                found = e;
+            }
+        });
+        return found;
+    }
+    ecs::Entity nodeOf(ecs::Entity r, i32 node) {
+        ecs::Entity found;
+        arena.world.query<RigPart>().each([&](ecs::Entity e, const RigPart& p) {
+            if (p.owner == r && p.node == node) {
                 found = e;
             }
         });
@@ -209,6 +231,42 @@ TEST_CASE("a broken part leaves the design and can be picked up", "[rig][L3]") {
     CHECK(s.finite(b));
 }
 
+TEST_CASE("picking up your own broken part does not make it free", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity a = s.rig(coreWith({{0, PartType::Wheel}}), 0, 0.0f);
+    s.run(0.5f);
+    const ecs::Entity cluster = detachPart(s.arena.world, s.partOf(a, PartType::Wheel));
+    REQUIRE(attachCluster(s.arena.world, a, cluster));
+    REQUIRE(s.design(a).count == 1);
+    CHECK((s.design(a).nodes[0].flags & kNodeFree) == 0); // it was paid for, and still is
+}
+
+TEST_CASE("holding pick reaches past a piece too big to carry", "[rig][L3]") {
+    Sandbox s;
+    ecs::singleton<ActiveTuning>(s.arena.world).value.maxParts = 1.0f; // room for one more part
+    Blueprint chain;
+    i32 first = kNoNode;
+    i32 second = kNoNode;
+    REQUIRE(addPart(chain, kCoreParent, 0, PartType::Arm, &first) == EditResult::Ok);
+    REQUIRE(addPart(chain, first, 0, PartType::Arm, &second) == EditResult::Ok);
+    const ecs::Entity bigRig = s.rig(chain, 0, -6.0f);
+    const ecs::Entity smallRig = s.rig(coreWith({{0, PartType::Arm}}), 2, 6.0f);
+    const ecs::Entity b = s.rig(Blueprint{}, 1, 0.0f);
+    s.run(0.3f);
+    const ecs::Entity bigPiece = detachPart(s.arena.world, s.nodeOf(bigRig, first)); // both arms
+    const ecs::Entity smallPiece = detachPart(s.arena.world, s.partOf(smallRig, PartType::Arm));
+    REQUIRE(s.arena.world.get<DebrisCluster>(bigPiece)->blueprint.count == 2);
+    // The two-part piece lies nearer the picker than the one-part piece; both within reach.
+    s.place(bigPiece, Vec2{-1.6f, 0.4f});
+    s.place(smallPiece, Vec2{2.2f, 0.4f});
+    s.state(b).pickHold = defaultTuning().scavengeHoldSeconds; // the pick completes this tick
+    s.input[1] = keys(kButtonPick);
+    s.arena.step(s.input);
+    CHECK(s.design(b).count == 1);
+    CHECK(s.arena.world.alive(bigPiece));
+    CHECK_FALSE(s.arena.world.alive(smallPiece));
+}
+
 TEST_CASE("holding pick near debris attaches it", "[rig][L3]") {
     Sandbox s;
     const ecs::Entity a = s.rig(coreWith({{0, PartType::Arm}}), 0, 0.0f);
@@ -338,6 +396,51 @@ TEST_CASE("venting a balloon dashes the rig the way the balloon points", "[rig][
     CHECK(s.core(r).y > y0 + 0.5f);
     const Thruster& air = *s.arena.world.get<Thruster>(s.partOf(r, PartType::Balloon));
     CHECK(air.fuel < defaultTuning().parts[static_cast<u32>(PartType::Balloon)].fuel);
+}
+
+TEST_CASE("a horn blast shoves the rigs around it, not its own rig or rigs out of reach", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity honker = s.rig(coreWith({{2, PartType::Horn, 1}}), 0, 0.0f);
+    const ecs::Entity left = s.rig(Blueprint{}, 1, -2.0f);
+    const ecs::Entity right = s.rig(Blueprint{}, 2, 2.0f);
+    const ecs::Entity distant = s.rig(Blueprint{}, 3, 12.0f);
+    s.run(1.0f);
+    const f32 me = s.core(honker).x;
+    const f32 l0 = s.core(left).x;
+    const f32 r0 = s.core(right).x;
+    const f32 d0 = s.core(distant).x;
+    s.input[0] = keys(kButtonAction1);
+    s.run(0.5f); // held: one blast, not one per tick
+    s.input[0] = {};
+    s.run(0.5f);
+    CHECK(s.core(left).x < l0 - 0.5f);
+    CHECK(s.core(right).x > r0 + 0.5f);
+    CHECK(std::fabs(s.core(distant).x - d0) < 0.05f);
+    CHECK(std::fabs(s.core(honker).x - me) < 0.3f);
+    const ecs::Entity horn = s.partOf(honker, PartType::Horn);
+    CHECK(s.arena.world.get<Horn>(horn)->cooldown > 0.0f);
+    CHECK(s.arena.world.get<Horn>(horn)->fired == 0);
+}
+
+TEST_CASE("a horn waits out its cooldown before blasting again", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity honker = s.rig(coreWith({{2, PartType::Horn, 1}}), 0, 0.0f);
+    s.run(1.0f);
+    const ecs::Entity horn = s.partOf(honker, PartType::Horn);
+    const f32 cooldown = defaultTuning().parts[static_cast<u32>(PartType::Horn)].honkCooldown;
+    // Tap the key five times a second for a little longer than one cooldown: the first tap
+    // blasts, the taps during the cooldown do nothing, the first tap after it blasts again.
+    u32 blasts = 0;
+    f32 last = s.arena.world.get<Horn>(horn)->cooldown;
+    const int ticks = static_cast<int>((cooldown + 0.3f) * 60.0f);
+    for (int tick = 0; tick < ticks; ++tick) {
+        s.input[0] = tick % 12 == 0 ? keys(kButtonAction1) : InputFrame{};
+        s.arena.step(s.input);
+        const f32 now = s.arena.world.get<Horn>(horn)->cooldown;
+        blasts += now > last ? 1u : 0u;
+        last = now;
+    }
+    CHECK(blasts == 2);
 }
 
 TEST_CASE("a glove punch goes out, comes back and shoves the rig it hits", "[rig][L3]") {

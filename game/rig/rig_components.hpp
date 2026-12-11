@@ -78,6 +78,12 @@ struct Punch {
     u8 landed; // this punch already knocked someone back
 };
 
+// Horn state: seconds until it can blast again; fired is set by the drive for hornBlastSystem.
+struct Horn {
+    f32 cooldown;
+    u8 fired;
+};
+
 struct Grip {
     b2JointId joint; // weld to whatever the claw holds, or null
     f32 cooldown;    // after being torn loose

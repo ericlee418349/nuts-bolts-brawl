@@ -17,7 +17,7 @@ namespace prosthetic::game {
 // Every field is an f32 so one visitor (visitTuning) can load, override, print and hash
 // all of them without a reflection system.
 
-inline constexpr u32 kPartTypeCount = 10;
+inline constexpr u32 kPartTypeCount = 11;
 
 struct HitScaleTuning {
     f32 rig = 0, hazard = 0, hazardJoint = 0, ball = 0, debris = 0, ownDebris = 0;
@@ -39,6 +39,8 @@ struct PartStats {
     f32 breakDv = 0, hitDv = 0, damage = 0, lever = 0;
     f32 punchTime = 0, knockback = 0; // glove: seconds out per punch; m/s given to the rig it hits
     f32 lift = 0;                     // balloon: upward m/s^2 given to the whole rig when full
+    // horn: reach of a blast in metres (knockback is its strength at the horn); seconds between blasts
+    f32 honkRadius = 0, honkCooldown = 0;
 };
 
 struct DurationTuning {
@@ -78,9 +80,11 @@ struct RingTuning {
 struct SumoTuning {
     f32 halfWidth = 0, lipHeight = 0, lives = 0, friction = 0;
 };
-// Rule mutators (spec 1.6): chance per event, and how much low gravity keeps.
+// Rule mutators (spec 1.6): chance per event, then what each one changes. Low gravity scales
+// gravity; ice caps the friction of the level's ground; wind pushes every body sideways at
+// windAccel m/s^2 in gusts that swap sides every half windPeriod seconds.
 struct MutatorTuning {
-    f32 chance = 0, lowGravity = 0;
+    f32 chance = 0, lowGravity = 0, iceFriction = 0, windAccel = 0, windPeriod = 0;
 };
 // The market between events (spec 1.6): seconds per pick and the share of the price taken off.
 struct MarketTuning {
@@ -126,7 +130,7 @@ struct Tuning {
 
 // JSON key of each part type, in PartType order.
 inline constexpr std::array<const char*, kPartTypeCount> kPartKeys{
-    "arm", "wheel", "piston", "thruster", "paddle", "claw", "spinner", "anchor", "glove", "balloon"};
+    "arm", "wheel", "piston", "thruster", "paddle", "claw", "spinner", "anchor", "glove", "balloon", "horn"};
 
 // Calls v(path, field) for every field, in a fixed order. path is dotted like the JSON,
 // e.g. "core.radius", "parts.wheel.speed", "placementPoints.2".
@@ -136,9 +140,14 @@ void visitTuning(Tuning& t, V&& v);
 // The values of assets/tuning.json, compiled in.
 Tuning defaultTuning();
 
-// Reads every field present in json (missing fields keep their value in t). Returns false
-// with a message naming the path if a field has the wrong type.
+// Reads every field present in json (missing fields keep their value in t). Returns false,
+// leaving t unchanged, with a message naming the path if a field has the wrong type, if a key
+// is no tuning value (a typo would otherwise do nothing), or if validateTuning refuses the result.
 bool parseTuning(const nlohmann::json& json, Tuning& t, std::string& error);
+
+// Every value finite, and the ones that size buffers, count ticks or become integers within
+// the range the code can take. Checked on every load: the file, overrides and replays.
+bool validateTuning(const Tuning& t, std::string& error);
 
 // Applies "a.b=1, c.d=2" (the prototype's PO_TUNE format). Fails, leaving t unchanged, on an
 // unknown path or a value that is not a number, so a typo never silently does nothing.

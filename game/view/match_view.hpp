@@ -22,7 +22,7 @@ void frameEvent(ArenaView& view, ecs::World& arena, bool snap);
 // with the bench HUD on top. Re-targets itself when a new bench is opened.
 struct BenchPanes {
     std::array<std::unique_ptr<ArenaView>, kMaxContestants> views;
-    const BuildBench* bound = nullptr;
+    std::array<u64, kMaxContestants> boundSerial{}; // Arena::serial each view shows
 
     void render(SDL_Renderer* r, BuildBench& bench, u32 players, SDL_FRect area, f32 alpha,
                 const Theme& theme);
@@ -41,7 +41,7 @@ struct MatchView {
     SDL_FRect screen;
     BenchPanes bench;
     std::unique_ptr<ArenaView> event;
-    const Arena* eventArena = nullptr;
+    u64 eventSerial = 0; // Arena::serial the event view shows
     u32 seenSerial = 0;
     std::array<Banner, 4> banners{};
     u32 bannerCount = 0;

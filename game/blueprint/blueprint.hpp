@@ -70,9 +70,15 @@ u32 leastUsedKey(const Blueprint& bp);
 void markFree(Blueprint& bp);
 
 f32 totalCost(const Blueprint& bp, const Tuning& t); // free nodes cost nothing
-// Market coupon (spec 1.6): the first bought part of type coupon costs market.discount less.
-// PartType::Count means no coupon.
-f32 couponDiscount(const Blueprint& bp, const Tuning& t, PartType coupon);
+// Market coupon (spec 1.6): the first part of its type bought with it costs market.discount
+// less. Parts of that type the design already held do not count: owned is how many paid ones
+// there were when the build started. type == PartType::Count: no coupon.
+struct Coupon {
+    PartType type = PartType::Count;
+    u8 owned = 0;
+};
+u32 paidParts(const Blueprint& bp, PartType type); // nodes of type that are not free
+f32 couponDiscount(const Blueprint& bp, const Tuning& t, const Coupon& coupon);
 
 // Sockets in depth-first order (core sockets first, each followed by its child's subtree),
 // so a cursor moving through the list follows the tree.

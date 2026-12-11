@@ -87,10 +87,7 @@ TrialResult runTrial(const Tuning& tuning, const TrialSpec& spec, InputLog* log)
                 bestX[p] = std::max(bestX[p], coreX(w, *c));
             }
         }
-        const EventClock& clock = eventClock(w);
-        const bool rushOver = clock.firstFinishTime >= 0.0f &&
-                              clock.time >= clock.firstFinishTime + tuning.durations.finishRush;
-        if (eventOver(*arena) || rushOver) {
+        if (eventEnded(*arena)) { // the same end as a match: rules, time limit or finish rush
             ++t;
             break;
         }
@@ -101,7 +98,7 @@ TrialResult runTrial(const Tuning& tuning, const TrialSpec& spec, InputLog* log)
 
     const Ranking ranking = rankEvent(*arena);
     for (u32 i = 0; i < ranking.count; ++i) {
-        out.seats[ranking.order[i]].place = static_cast<u8>(i + 1);
+        out.seats[ranking.order[i]].place = static_cast<u8>(ranking.place[i] + 1);
     }
     for (u32 p = 0; p < players; ++p) {
         SeatResult& s = out.seats[p];

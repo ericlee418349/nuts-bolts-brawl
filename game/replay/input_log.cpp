@@ -214,6 +214,10 @@ bool loadInputLog(const char* path, InputLog& out, std::string& error) {
         error = "tuning block is corrupt";
         return false;
     }
+    if (std::string why; !validateTuning(t, why)) {
+        error = "tuning out of range: " + why;
+        return false;
+    }
     log.tuning = t;
     log.playStart = r.get<u32>();
     log.truncated = r.get<u8>();

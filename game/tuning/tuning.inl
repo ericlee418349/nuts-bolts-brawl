@@ -101,6 +101,8 @@ void visitTuning(Tuning& t, V&& v) {
         v((base + "punchTime").c_str(), p.punchTime);
         v((base + "knockback").c_str(), p.knockback);
         v((base + "lift").c_str(), p.lift);
+        v((base + "honkRadius").c_str(), p.honkRadius);
+        v((base + "honkCooldown").c_str(), p.honkCooldown);
     }
 
     for (std::size_t i = 0; i < t.levels.bridge.pendulums.size(); ++i) {
@@ -157,6 +159,9 @@ void visitTuning(Tuning& t, V&& v) {
     v("sumo.friction", t.sumo.friction);
     v("mutators.chance", t.mutators.chance);
     v("mutators.lowGravity", t.mutators.lowGravity);
+    v("mutators.iceFriction", t.mutators.iceFriction);
+    v("mutators.windAccel", t.mutators.windAccel);
+    v("mutators.windPeriod", t.mutators.windPeriod);
     v("market.pickSeconds", t.market.pickSeconds);
     v("market.discount", t.market.discount);
     v("awardPoints", t.awardPoints);

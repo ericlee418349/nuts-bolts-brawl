@@ -20,8 +20,22 @@ namespace {
 constexpr f32 kBannerSeconds = 2.6f;
 constexpr std::array<const char*, 4> kPlaceNames{"1ST", "2ND", "3RD", "4TH"};
 
+constexpr f32 kHudMargin = 14.0f;  // pixels between a seat's column edge and its status
+constexpr f32 kGlyphPixels = 8.0f; // the debug font's glyph height at scale 1
+constexpr std::array<f32, 3> kHudScales{2.0f, 1.5f, 1.0f};
+
 Color playerColor(const Theme& theme, u32 p) {
     return theme.players[p % theme.players.size()];
+}
+
+// The largest HUD text scale at which text fits in width pixels (the smallest if none does).
+f32 hudScaleToFit(const char* text, f32 width) {
+    for (const f32 scale : kHudScales) {
+        if (textWidth(text, scale) <= width) {
+            return scale;
+        }
+    }
+    return kHudScales.back();
 }
 
 void fillRect(SDL_Renderer* r, SDL_FRect rect, Color c) {
@@ -106,13 +120,8 @@ void drawGhosts(SDL_Renderer* r, ArenaView& view, ecs::World& arena, const Theme
     const f32 ppu = view.camera().pixelsPerUnit;
     const f32 cooldown = ecs::singleton<ActiveTuning>(arena).value.ghosts.dropCooldown;
     arena.query<Ghost>().each([&](ecs::Entity, const Ghost& g) {
-        const Color c = playerColor(theme, g.player);
         const Vec2 at = view.toScreen(g.pos);
-        fillDisc(r, at, 0.55f * ppu, Color{c.r, c.g, c.b, 0.45f});
-        fillRect(r, SDL_FRect{at.x - 0.55f * ppu, at.y, 1.1f * ppu, 0.5f * ppu}, Color{c.r, c.g, c.b, 0.45f});
-        for (const f32 side : {-1.0f, 1.0f}) {
-            fillDisc(r, Vec2{at.x + side * 0.2f * ppu, at.y - 0.08f * ppu}, 0.1f * ppu, theme.text);
-        }
+        drawGhostSheet(r, at, ppu, playerColor(theme, g.player), theme);
         // Recharge bar: full when the next drop is ready.
         const f32 ready = g.cooldown <= 0.0f ? 1.0f : 1.0f - std::min(1.0f, g.cooldown / cooldown);
         fillRect(r, SDL_FRect{at.x - 0.5f * ppu, at.y + 0.65f * ppu, ppu * ready, 0.1f * ppu},
@@ -221,15 +230,17 @@ void renderResults(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme&
     std::snprintf(line, sizeof line, "%s  -  ROUND %u/%u", eventRules(res.id).name, s.round + 1u,
                   static_cast<unsigned>(s.rounds));
     centeredText(r, cx, panel.y + 24.0f, 3.0f, theme.cursor, line);
-    for (u32 place = 0; place < res.ranking.count; ++place) {
-        const u8 p = res.ranking.order[place];
-        const f32 y = panel.y + 100.0f + static_cast<f32>(place) * 64.0f;
-        std::snprintf(line, sizeof line, "%s  P%u", kPlaceNames[place], p + 1u);
+    const f32 votePoints = ecs::singleton<MatchSettings>(m.world).tuning.votePoints;
+    for (u32 i = 0; i < res.ranking.count; ++i) {
+        const u8 p = res.ranking.order[i];
+        const f32 y = panel.y + 100.0f + static_cast<f32>(i) * 64.0f;
+        std::snprintf(line, sizeof line, "%s  P%u", kPlaceNames[res.ranking.place[i]], p + 1u);
         drawText(r, Vec2{panel.x + 40.0f, y}, 3.0f, playerColor(theme, p), line);
         drawText(r, Vec2{panel.x + 300.0f, y + 6.0f}, 2.0f, theme.text, res.detail[p].data());
         if (res.votes[p] > 0) {
             std::snprintf(line, sizeof line, "+%u +%u VOTES = %u", static_cast<unsigned>(res.gains[p]),
-                          static_cast<unsigned>(res.votes[p]), static_cast<unsigned>(m.player(p).score));
+                          static_cast<unsigned>(static_cast<f32>(res.votes[p]) * votePoints),
+                          static_cast<unsigned>(m.player(p).score));
         } else {
             std::snprintf(line, sizeof line, "+%u = %u", static_cast<unsigned>(res.gains[p]),
                           static_cast<unsigned>(m.player(p).score));
@@ -382,12 +393,12 @@ void renderFinal(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& t
 
 void BenchPanes::render(SDL_Renderer* r, BuildBench& b, u32 players, SDL_FRect area, f32 alpha,
                         const Theme& theme) {
-    const bool rebind = bound != &b;
-    bound = &b;
     for (u32 p = 0; p < players && p < views.size(); ++p) {
         const SDL_FRect pane{area.x + static_cast<f32>(p % 2) * area.w * 0.5f,
                              area.y + static_cast<f32>(p / 2) * area.h * 0.5f, area.w * 0.5f, area.h * 0.5f};
         Arena& arena = *b.world.get<BenchSandbox>(b.playerEntity(p))->arena;
+        const bool rebind = boundSerial[p] != arena.serial;
+        boundSerial[p] = arena.serial;
         if (views[p] == nullptr) {
             views[p] = std::make_unique<ArenaView>(r, arena, pane, 34.0f);
         } else if (rebind) {
@@ -468,9 +479,9 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
     if (arena == nullptr) {
         return;
     }
-    const bool fresh = eventArena != arena;
+    const bool fresh = eventSerial != arena->serial;
     if (fresh) {
-        eventArena = arena;
+        eventSerial = arena->serial;
         if (event == nullptr) {
             event = std::make_unique<ArenaView>(r, *arena, screen, 24.0f);
         } else {
@@ -514,8 +525,12 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
         char status[32];
         rules.describe(*c, status, sizeof status);
         std::snprintf(line, sizeof line, "P%u%s %s", p + 1u, m.player(p).human == 0 ? "(BOT)" : "", status);
-        drawText(r, Vec2{screen.x + static_cast<f32>(p) * colW + 14.0f, screen.y + screen.h - 28.0f}, 2.0f,
-                 playerColor(theme, p), line);
+        // Long statuses ("P1(BOT) LIVES 3  KO 0") would run into the next seat: shrink to fit.
+        const f32 scale = hudScaleToFit(line, colW - 2.0f * kHudMargin);
+        drawText(r,
+                 Vec2{screen.x + static_cast<f32>(p) * colW + kHudMargin,
+                      screen.y + screen.h - 20.0f - kGlyphPixels * 0.5f * scale},
+                 scale, playerColor(theme, p), line);
     }
     // Countdown and the end.
     if (s.phase == MatchPhase::Countdown) {
