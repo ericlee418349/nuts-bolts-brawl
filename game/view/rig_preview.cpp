@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <utility>
 
+#include "parts/part_catalog.hpp"
 #include "physics/physics_components.hpp"
 #include "rig/rig_components.hpp"
 #include "rig/rig_spawn.hpp"
@@ -38,27 +40,64 @@ void RigPreview::render(SDL_FRect pane, f32 pixelsPerUnit, const Theme& theme) {
     if (view_ == nullptr) {
         return;
     }
-    view_->setPane(pane, pixelsPerUnit);
-    view_->camera().center = rigCentre(arena_->world, rig_);
+    constexpr f32 kFill = 0.86f; // of the pane the rig may take up, leaving room for its outline
+    const RigBounds b = rigBounds(arena_->world, rig_, tuning_.core.radius);
+    const Vec2 size = b.hi - b.lo;
+    f32 ppu = pixelsPerUnit;
+    if (size.x > 0.0f && size.y > 0.0f) {
+        ppu = std::min({ppu, pane.w * kFill / size.x, pane.h * kFill / size.y});
+    }
+    view_->setPane(pane, ppu);
+    view_->camera().center = (b.lo + b.hi) * 0.5f;
     view_->render(1.0f, theme);
 }
 
-Vec2 rigCentre(ecs::World& w, ecs::Entity rig) {
-    Vec2 lo{1e9f, 1e9f};
-    Vec2 hi{-1e9f, -1e9f};
+Vec2 partMiddle(PartType type, Vec2 position, f32 angle) {
+    const PartGeometry& g = partGeometry(type);
+    if (g.shapeCount == 0) {
+        return position;
+    }
+    Vec2 sum{};
+    for (u32 i = 0; i < g.shapeCount; ++i) {
+        sum = sum + g.shapes[i].center;
+    }
+    const Vec2 local = sum * (1.0f / static_cast<f32>(g.shapeCount));
+    const f32 c = std::cos(angle);
+    const f32 s = std::sin(angle);
+    return position + Vec2{local.x * c - local.y * s, local.x * s + local.y * c};
+}
+
+RigBounds rigBounds(ecs::World& w, ecs::Entity rig, f32 coreRadius) {
+    RigBounds b{Vec2{1e9f, 1e9f}, Vec2{-1e9f, -1e9f}};
+    const auto grow = [&](Vec2 at, f32 reach) {
+        b.lo = Vec2{std::min(b.lo.x, at.x - reach), std::min(b.lo.y, at.y - reach)};
+        b.hi = Vec2{std::max(b.hi.x, at.x + reach), std::max(b.hi.y, at.y + reach)};
+    };
     w.query<RigPart, physics::Pose>(ecs::Without<Debris>{})
-        .each([&](ecs::Entity, const RigPart& p, const physics::Pose& pose) {
+        .each([&](ecs::Entity e, const RigPart& p, const physics::Pose& pose) {
+            if (e == rig) {
+                grow(pose.position, coreRadius);
+                return;
+            }
             if (p.owner != rig) {
                 return;
             }
-            lo = Vec2{std::min(lo.x, pose.position.x), std::min(lo.y, pose.position.y)};
-            hi = Vec2{std::max(hi.x, pose.position.x), std::max(hi.y, pose.position.y)};
+            const PartGeometry& g = partGeometry(p.type);
+            const f32 c = std::cos(pose.angle);
+            const f32 s = std::sin(pose.angle);
+            for (u32 i = 0; i < g.shapeCount; ++i) {
+                const PartShape& shape = g.shapes[i];
+                const Vec2 at = pose.position + Vec2{shape.center.x * c - shape.center.y * s,
+                                                     shape.center.x * s + shape.center.y * c};
+                grow(at, shape.circle ? shape.halfW : std::hypot(shape.halfW, shape.halfH));
+            }
         });
-    if (lo.x > hi.x) {
+    if (b.lo.x > b.hi.x) {
         const physics::Pose* core = w.alive(rig) ? w.get<physics::Pose>(rig) : nullptr;
-        return core != nullptr ? core->position : Vec2{};
+        const Vec2 at = core != nullptr ? core->position : Vec2{};
+        return RigBounds{at - Vec2{coreRadius, coreRadius}, at + Vec2{coreRadius, coreRadius}};
     }
-    return (lo + hi) * 0.5f;
+    return b;
 }
 
 } // namespace prosthetic::game

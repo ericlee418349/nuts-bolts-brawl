@@ -71,9 +71,11 @@ void ImpactLayer::render(SDL_Renderer* r, const ArenaCamera& cam, const Theme& t
         }
         const Color fill = s.broke ? theme.hazard : theme.sticky;
         drawStar(r, at, radius, tilt(s.seed, 25.0f), withAlpha(fill, fade), theme);
-        const Color word = withAlpha(theme.text, fade);
-        drawText(r, at + Vec2{radius * 0.9f, -radius * 1.6f}, s.broke ? 26.0f : 20.0f, word,
-                 s.broke ? "啪！" : "喀！", TextAlign::Left, tilt(s.seed + 7u, 12.0f));
+        // Upright, edged and clear of the speed lines: turned or bare, small words drown in
+        // whatever they land on.
+        const f32 px = s.broke ? 30.0f : 24.0f;
+        drawOutlinedText(r, at + Vec2{radius * 1.1f, -radius * 2.4f - px}, px, withAlpha(theme.text, fade),
+                         withAlpha(theme.outline, fade), s.broke ? "啪！" : "喀！");
     }
     count = kept;
 }

@@ -1,5 +1,6 @@
 #include "view/draw2d.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <string>
@@ -109,6 +110,17 @@ std::string wrapText(std::string_view text, f32 px, f32 width) {
         out.append(glyph);
     }
     return out;
+}
+
+void drawOutlinedText(SDL_Renderer* r, Vec2 anchor, f32 px, Color fill, Color edge, std::string_view text,
+                      TextAlign align, f32 angle) {
+    const f32 e = std::max(1.5f, px * 0.06f);
+    const f32 d = e * 0.7071f;
+    for (const Vec2 step : {Vec2{-e, 0.0f}, Vec2{e, 0.0f}, Vec2{0.0f, -e}, Vec2{0.0f, e}, Vec2{-d, -d},
+                            Vec2{d, -d}, Vec2{-d, d}, Vec2{d, d}}) {
+        drawText(r, anchor + step, px, edge, text, align, angle);
+    }
+    drawText(r, anchor, px, fill, text, align, angle);
 }
 
 f32 textWidth(std::string_view text, f32 px) {

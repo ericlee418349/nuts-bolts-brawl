@@ -162,7 +162,7 @@ void drawMatPanel(SDL_Renderer* r, RigPreview& preview, SDL_FRect mat, const Ben
             if (label.empty()) {
                 return;
             }
-            const Vec2 at = view.toScreen(pose.position);
+            const Vec2 at = view.toScreen(partMiddle(p.type, pose.position, pose.angle));
             const f32 w = textWidth(label, 15.0f) + 10.0f;
             drawCard(r, at, Vec2{w, 22.0f}, tilt(static_cast<u32>(p.node), 6.0f), theme.paper, theme, 2.0f);
             drawText(r, Vec2{at.x, at.y - 9.0f}, 15.0f, theme.text, label, TextAlign::Center);

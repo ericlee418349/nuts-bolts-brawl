@@ -175,17 +175,26 @@ const char* benchMessage(BenchMessage m) {
 std::string driveLegend(const Blueprint& design) {
     std::string out = "A D 移動　空白鍵 跳";
     for (u32 k = 0; k < static_cast<u32>(kActionButtonCount); ++k) {
-        std::array<bool, kPartTypeCount> listed{};
-        std::string parts;
+        // Per part type on this key: 0 not on it, 1 on it forwards somewhere, -1 only reversed.
+        std::array<i8, kPartTypeCount> sign{};
+        std::array<u32, kPartTypeCount> order{};
+        u32 used = 0;
         for (u32 i = 0; i < design.count; ++i) {
             const PartNode& n = design.nodes[i];
             const u32 type = static_cast<u32>(n.type) % kPartTypeCount;
-            if (n.bind[k] == 0 || listed[type]) {
+            if (n.bind[k] == 0) {
                 continue;
             }
-            listed[type] = true;
-            parts += parts.empty() ? "" : "、";
-            parts += partName(n.type);
+            if (sign[type] == 0) {
+                order[used++] = type;
+            }
+            sign[type] = sign[type] > 0 || n.bind[k] > 0 ? i8{1} : i8{-1};
+        }
+        std::string parts;
+        for (u32 i = 0; i < used; ++i) {
+            parts += i == 0 ? "" : "、";
+            parts += partName(static_cast<PartType>(order[i]));
+            parts += sign[order[i]] < 0 ? "反向" : "";
         }
         if (!parts.empty()) {
             out += "　";

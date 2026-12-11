@@ -25,6 +25,10 @@ void setUiFont(Font* font);
 // of, around or right of anchor.x, and the block is turned by angle radians about anchor.
 void drawText(SDL_Renderer* r, Vec2 anchor, f32 px, Color color, std::string_view text,
               TextAlign align = TextAlign::Left, f32 angle = 0.0f);
+// drawText with an edge of edge colour all round, so it reads over anything (big numbers,
+// impact words).
+void drawOutlinedText(SDL_Renderer* r, Vec2 anchor, f32 px, Color fill, Color edge, std::string_view text,
+                      TextAlign align = TextAlign::Left, f32 angle = 0.0f);
 f32 textWidth(std::string_view text, f32 px);
 // text with line breaks added so no line is wider than width at px (breaks between any two
 // characters: Chinese has no spaces to break at).

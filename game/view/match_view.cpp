@@ -45,11 +45,7 @@ void fillRect(SDL_Renderer* r, SDL_FRect rect, Color c) {
 // Big text with a white sticker edge, centred on x with its top at y.
 void stickerText(SDL_Renderer* r, Vec2 at, f32 px, Color color, std::string_view text, const Theme& theme,
                  f32 angle = 0.0f) {
-    const f32 edge = std::max(2.0f, px * 0.05f);
-    for (const Vec2 d : {Vec2{-edge, 0.0f}, Vec2{edge, 0.0f}, Vec2{0.0f, -edge}, Vec2{0.0f, edge}}) {
-        drawText(r, at + d, px, theme.outline, text, TextAlign::Center, angle);
-    }
-    drawText(r, at, px, color, text, TextAlign::Center, angle);
+    drawOutlinedText(r, at, px, color, theme.outline, text, TextAlign::Center, angle);
 }
 
 // A tape strip across the top of the screen with a title on the left and a note on the right.
@@ -537,8 +533,8 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
         statusLine(id, *c, status, sizeof status);
         const SDL_FRect card{screen.x + 12.0f + static_cast<f32>(p) * colW + 6.0f,
                              screen.y + screen.h - kStatusH - 10.0f, colW - 12.0f, kStatusH};
-        const f32 angle = tilt(p * 3u + 1u, 1.0f);
-        drawCard(r, centreOf(card), Vec2{card.w, card.h}, angle, theme.paper, theme, 3.0f);
+        // Level, unlike the paper elsewhere: a slight turn reads as a broken edge at this width.
+        drawCard(r, centreOf(card), Vec2{card.w, card.h}, 0.0f, theme.paper, theme, 3.0f);
         fillRect(r, SDL_FRect{card.x, card.y, 8.0f, card.h}, playerColor(theme, p));
         drawText(r, Vec2{card.x + 18.0f, card.y + 11.0f}, kHudPx, playerColor(theme, p), seatName(m, p));
         drawText(r, Vec2{card.x + card.w - 12.0f, card.y + 12.0f}, kHudPx - 2.0f, theme.text, status,

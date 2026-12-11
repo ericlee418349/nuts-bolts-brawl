@@ -21,7 +21,8 @@ public:
 
     // Rebuilds the rig when design (or player) differs from the one shown.
     void show(const Blueprint& design, u8 player);
-    // Draws the rig centred in pane at pixelsPerUnit, over whatever is already there.
+    // Draws the rig centred in pane at pixelsPerUnit, or smaller where it would not fit, over
+    // whatever is already there.
     void render(SDL_FRect pane, f32 pixelsPerUnit, const Theme& theme);
 
     ecs::World& world() { return arena_->world; }
@@ -39,7 +40,14 @@ private:
     bool built_ = false;
 };
 
-// The middle of the rig's bodies (world units), for centring it.
-Vec2 rigCentre(ecs::World& w, ecs::Entity rig);
+// World-space box around the rig's attached parts, shapes included; coreRadius sizes the core.
+struct RigBounds {
+    Vec2 lo;
+    Vec2 hi;
+};
+RigBounds rigBounds(ecs::World& w, ecs::Entity rig, f32 coreRadius);
+
+// Where a part's middle is (its shapes' average centre), from its body pose.
+Vec2 partMiddle(PartType type, Vec2 position, f32 angle);
 
 } // namespace prosthetic::game
