@@ -52,7 +52,9 @@
 
 需要 CMake 3.28+ 與支援 C++20 的編譯器（Windows 用 MSVC，Linux 用 Clang）。相依套件（Catch2、SDL3、Box2D、nanobench、nlohmann/json）由 FetchContent 自動下載。
 
-Windows / MSVC：
+Windows / MSVC：最簡單是在專案資料夾執行 `build.bat`（會自己找到 Visual Studio 附的 CMake；第一次會先 configure 並下載相依套件）。
+`build.bat debug` 建 Debug 版、`build.bat all` 連測試與工具一起建、`build.bat clean` 先刪掉建置資料夾、`build.bat run` 建完直接開遊戲，選項可以組合。
+也可以手動執行：
 
 ```
 cmake --preset windows-msvc-debug
