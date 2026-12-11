@@ -236,9 +236,9 @@ void renderResults(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme&
         // The finished event is still there to ask; the recorded line is the fallback.
         char status[48];
         Arena* arena = m.stage().arena.get();
-        const Contestant* c = arena != nullptr ? findContestant(arena->world, p) : nullptr;
-        if (c != nullptr) {
-            statusLine(res.id, *c, status, sizeof status);
+        const Contestant* seat = arena != nullptr ? findContestant(arena->world, p) : nullptr;
+        if (seat != nullptr) {
+            statusLine(res.id, *seat, status, sizeof status);
         } else {
             std::snprintf(status, sizeof status, "%s", res.detail[p].data());
         }
@@ -265,7 +265,8 @@ void renderMarket(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& 
     constexpr f32 kCardW = 250.0f;
     constexpr f32 kCardH = 290.0f;
     constexpr f32 kGap = 44.0f;
-    const f32 left = cx - (kCardW * kMarketOffers + kGap * (kMarketOffers - 1)) * 0.5f;
+    constexpr f32 kOffers = static_cast<f32>(kMarketOffers);
+    const f32 left = cx - (kCardW * kOffers + kGap * (kOffers - 1.0f)) * 0.5f;
     for (u32 o = 0; o < kMarketOffers; ++o) {
         const SDL_FRect card{left + static_cast<f32>(o) * (kCardW + kGap), screen.y + 120.0f, kCardW, kCardH};
         const u8 owner = mk.takenBy[o];
