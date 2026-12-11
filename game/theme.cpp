@@ -15,7 +15,7 @@ bool parseTheme(const std::string& text, Theme& theme, std::string& error) {
         return false;
     }
     Theme t; // a key taken out of the file goes back to its default, not to its last value
-    const std::array<std::pair<const char*, Color Theme::*>, 18> colors{{
+    const std::array<std::pair<const char*, Color Theme::*>, 18> fields{{
         {"background", &Theme::background},
         {"backgroundDot", &Theme::backgroundDot},
         {"terrain", &Theme::terrain},
@@ -35,7 +35,7 @@ bool parseTheme(const std::string& text, Theme& theme, std::string& error) {
         {"button", &Theme::button},
         {"outline", &Theme::outline},
     }};
-    for (const auto& [key, member] : colors) {
+    for (const auto& [key, member] : fields) {
         if (!asset::readColor(root, key, t.*member, error)) {
             return false;
         }
