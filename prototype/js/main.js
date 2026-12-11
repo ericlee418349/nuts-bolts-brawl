@@ -138,8 +138,65 @@
   tuneBreak.addEventListener('input', applyTuning);
   tuneMotor.addEventListener('input', applyTuning);
 
+  /* 其他數值：由 tuning.js 的 PO.TUNING_PANEL 產生欄位 */
+  const fieldBox = $('tuneFields');
+  let lastGroup = null;
+  PO.TUNING_PANEL.forEach((item) => {
+    if (item.group !== lastGroup) {
+      const h = document.createElement('div');
+      h.className = 'tune-group';
+      h.textContent = item.group;
+      fieldBox.appendChild(h);
+      lastGroup = item.group;
+    }
+    const label = document.createElement('label');
+    label.textContent = item.label;
+    const box = document.createElement('input');
+    box.type = 'number';
+    box.step = item.step;
+    box.dataset.path = item.path;
+    box.addEventListener('input', () => {
+      const v = Number(box.value);
+      if (box.value !== '' && Number.isFinite(v)) PO.tuning.set(item.path, v);
+    });
+    label.appendChild(box);
+    fieldBox.appendChild(label);
+  });
+
+  /** 改過的欄位加上外框，提醒哪些數值跟 tuning.js 不一樣。 */
+  function markChanged() {
+    fieldBox.querySelectorAll('input').forEach((box) => {
+      box.classList.toggle('changed', PO.tuning.get(box.dataset.path) !== PO.tuning.get(box.dataset.path, PO.tuning.defaults));
+    });
+  }
+  function syncFields() {
+    fieldBox.querySelectorAll('input').forEach((box) => { box.value = PO.tuning.get(box.dataset.path); });
+    markChanged();
+  }
+  fieldBox.addEventListener('input', markChanged);
+
+  /* 把改過的數值複製出來：貼回 tuning.js 對應的位置，或當成批次模擬的 PO_TUNE */
+  $('tuneCopy').addEventListener('click', async () => {
+    const list = PO.tuning.changed();
+    const msg = $('tuneMsg');
+    if (!list.length) { msg.textContent = '沒有改過的數值。'; return; }
+    const text = [
+      '// 改過的數值（js/tuning.js 原本 → 現在）',
+      ...list.map((c) => `// ${c.path}: ${c.from} → ${c.to}`),
+      `PO_TUNE="${list.map((c) => `${c.path}=${c.to}`).join(',')}"`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      msg.textContent = `已複製 ${list.length} 個改過的數值。`;
+    } catch (e) {
+      console.log(text);
+      msg.textContent = '瀏覽器不允許寫入剪貼簿，已印在主控台（F12）。';
+    }
+  });
+
   function toggleTuning() {
     syncTuning();
+    syncFields();
     $('tuning').classList.toggle('hidden');
   }
 

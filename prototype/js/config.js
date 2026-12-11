@@ -1,59 +1,5 @@
-/* 全域設定與可調參數。所有數值集中在這裡，方便試玩時調整手感。 */
+/* 全域常數：按鍵配置、顏色、字型與小工具。影響玩法的數值都在 tuning.js。 */
 var PO = (globalThis.PO = globalThis.PO || {});
-
-PO.CONFIG = {
-  physicsHz: 120,
-  maxStepsPerFrame: 8,
-  velocityIterations: 14,
-  positionIterations: 6,
-  gravity: 18,
-  maxLinearSpeed: 32,
-  maxAngularSpeed: 45,
-  maxParts: 16,
-  massRatioLimit: 1.5,
-
-  breakMultiplier: 1,
-  motorMultiplier: 1,
-  breakGraceSeconds: 0.6,
-  breakCooldownSeconds: 0.25,
-  hitstopSeconds: 0.04,
-  respawnDelay: 1.5,
-  scavengeHoldSeconds: 1,
-  scavengeRadius: 2.4,
-  maxDebrisClusters: 24,
-  lastHitMemorySeconds: 4,
-
-  core: {
-    radius: 0.5,
-    density: 2,
-    friction: 0.9,
-    moveAccel: 16,
-    airAccelRatio: 0.45,
-    maxMoveSpeed: 7,
-    jumpSpeed: 8,
-    jumpCooldown: 1.5,
-    selfRightAngle: 1.2,
-    selfRightSpeed: 4,
-  },
-
-  durations: {
-    build: 60,
-    rebuild: 25,
-    event: 60,
-    countdown: 3,
-    outro: 2.5,
-    vote: 20,
-    voteReveal: 3,
-    finishRush: 10,
-  },
-
-  budget: { initial: 12, perRound: 6, unlimited: false },
-
-  replay: { hz: 20, bufferSeconds: 10, clipHalfSeconds: 1.5, slowmo: 0.5 },
-
-  events: ['bridge', 'ring', 'heist'],
-  placementPoints: [3, 2, 1, 0],
-};
 
 PO.ACTION_COUNT = 4;
 
@@ -80,9 +26,10 @@ PO.KEY_SCHEMES = [
   {
     id: 'kb3', name: '鍵盤右',
     left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown',
-    actions: ['Numpad1', 'Numpad2', 'Numpad3', 'Numpad0'],
-    labels: ['1', '2', '3', '0'],
-    moveHint: '←/→ 移動　↑ 跳　↓ 撿/切換（動作鍵在數字鍵盤）',
+    // 每個動作鍵可以有多個按鍵：沒有數字鍵盤的筆電用 , . / 和右 Shift
+    actions: [['Numpad1', 'Comma'], ['Numpad2', 'Period'], ['Numpad3', 'Slash'], ['Numpad0', 'ShiftRight']],
+    labels: [',', '.', '/', '⇧'],
+    moveHint: '←/→ 移動　↑ 跳　↓ 撿/切換（動作鍵 , . / 右Shift，或數字鍵盤 1 2 3 0）',
   },
 ];
 

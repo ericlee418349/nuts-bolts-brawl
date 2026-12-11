@@ -57,7 +57,7 @@
           <li><b>比賽</b>：左右移動、上鍵小跳（1.5 秒冷卻，翻倒時會順便轉正）。動作鍵觸發綁定的零件，一顆鍵可以同時驅動很多零件。</li>
           <li><b>斷肢</b>：被大力撞擊時關節會斷，掉下來的零件會留在場上。靠近後<b>按住下鍵 1 秒</b>就能撿來裝在自己身上。</li>
           <li><b>投票</b>：每局結束後重播每個人最誇張的 3 秒（0.5x 慢動作），投給最好笑或最強的設計（不能投自己）。</li>
-          <li><b>重組</b>：下一局保留殘存結構，用追加的點數快速修補。總分 = 競技名次分 + 人氣票。</li>
+          <li><b>重組</b>：每一項都從你組好的完整機體開始（比賽中斷掉的零件只在那一場消失），用追加的點數針對下一項改裝。總分 = 競技名次分 + 人氣票。</li>
         </ol>
         <p>比賽中：Enter 提前結束目前階段、Esc 暫停、F2 即時調整耐打度與馬達強度。</p>
       </details>
@@ -89,9 +89,13 @@
     <b>即時調整（F2 關閉）</b>
     <label>零件耐打度 <input type="range" id="tuneBreak" min="0.4" max="2.5" step="0.1"><output id="tuneBreakOut"></output></label>
     <label>馬達強度 <input type="range" id="tuneMotor" min="0.5" max="2" step="0.1"><output id="tuneMotorOut"></output></label>
+    <div id="tuneFields" class="tune-fields"></div>
+    <button id="tuneCopy" type="button">複製改過的數值</button>
+    <small id="tuneMsg" class="tune-msg">數值都在 js/tuning.js。零件立即生效，機關從下一項開始。</small>
   </div>
 
   <script src="lib/planck.min.js"></script>
+  <script src="js/tuning.js"></script>
   <script src="js/config.js"></script>
   <script src="js/parts.js"></script>
   <script src="js/blueprint.js"></script>

@@ -16,6 +16,7 @@ var PO = (globalThis.PO = globalThis.PO || {});
   const V = (x, y) => globalThis.planck.Vec2(x, y);
   const TAU = Math.PI * 2;
   const PLATFORM_HALF_THICKNESS = 0.35;
+  const T = PO.CONFIG.levels; // 各項目的機關與規則數值（js/tuning.js）
 
   function driveKinematic(body, x, y, angle, dt) {
     const p = body.getPosition();
@@ -29,8 +30,12 @@ var PO = (globalThis.PO = globalThis.PO || {});
     return body;
   }
 
-  function addHazardBox(body, hw, hh, cx, cy) {
-    body.createFixture(globalThis.planck.Box(hw, hh, V(cx, cy), 0), { friction: 0.6, userData: { kind: 'hazard' } });
+  function addHazardBox(body, hw, hh, cx, cy, friction = 0.6, isSensor = false) {
+    body.createFixture(globalThis.planck.Box(hw, hh, V(cx, cy), 0), { friction, isSensor, userData: { kind: 'hazard', visual: isSensor } });
+  }
+
+  function addHazardCircle(body, r, cx, cy, friction) {
+    body.createFixture(globalThis.planck.Circle(V(cx, cy), r), { friction, userData: { kind: 'hazard' } });
   }
 
   class BaseLevel {
@@ -65,14 +70,17 @@ var PO = (globalThis.PO = globalThis.PO || {});
 
     pendulum(px, py, length, amplitude, period, phase) {
       const body = hazardBody(this.sim, px, py);
-      addHazardBox(body, 0.1, length / 2, 0, -length / 2);
-      addHazardBox(body, 0.75, 0.55, 0, -length);
+      // 圓形、低摩擦的錘頭：被撞的機體會滑開。平頂方塊會讓機體卡在上面跟著擺、一直下不來。
+      // 細桿只是外觀（sensor 不碰撞），否則放射狀的機體會被桿子卡住、掛在上面一起擺。
+      addHazardBox(body, 0.1, length / 2, 0, -length / 2, T.bridge.pendulumFriction, true);
+      addHazardCircle(body, T.bridge.pendulumBobRadius, 0, -length, T.bridge.pendulumFriction);
       this.sim.register(body);
       this.sim.preStepHooks.push((time, dt) => {
         const t = this.clock(time + dt);
         driveKinematic(body, px, py, amplitude * Math.sin((TAU * t) / period + phase), dt);
       });
       this.decor.push({ type: 'pivot', x: px, y: py });
+      (this.pendulums = this.pendulums || []).push({ body, px, py, length });
       return body;
     }
 
@@ -120,29 +128,45 @@ var PO = (globalThis.PO = globalThis.PO || {});
       ];
 
       this.wall(-10.5, -0.7, 6);
+      const B = T.bridge;
       this.platform(-10, 22, 0);
-      this.pendulum(12, 7.2, 6.4, 1.0, 3.2, 0);
+      this.hazardsOn(-10, 22);
 
       this.platform(24.5, 28, 0);
-      this.platform(28, 39, 0, { conveyor: -3 });
+      this.platform(28, 39, 0, { conveyor: B.conveyorSpeed });
       this.platform(39, 42, 0);
-      this.decor.push({ type: 'conveyor', x0: 28, x1: 39, y: 0, speed: -3 });
+      this.decor.push({ type: 'conveyor', x0: 28, x1: 39, y: 0, speed: B.conveyorSpeed });
 
       this.platform(44.5, 62, 0);
-      this.pusher(50, 0.62, 0.5, 0.55, 3.5, 2.6, 0);
-      this.pusher(57, 0.62, 0.5, 0.55, 3, 2.2, Math.PI);
+      this.hazardsOn(44.5, 62);
 
       this.platform(62, 80, 1.3);
-      this.pendulum(67, 8.5, 6.4, 1.0, 3, 0);
-      this.pendulum(74, 8.5, 6.4, 1.0, 3, Math.PI / 2);
+      this.hazardsOn(62, 80);
 
       this.platform(82.5, 101, 1.3);
-      this.platform(86, 92, 1.4, { conveyor: -3.5 });
-      this.decor.push({ type: 'conveyor', x0: 86, x1: 92, y: 1.4, speed: -3.5 });
+      this.platform(86, 92, 1.4, { conveyor: B.finalConveyorSpeed });
+      this.decor.push({ type: 'conveyor', x0: 86, x1: 92, y: 1.4, speed: B.finalConveyorSpeed });
       this.wall(101.5, 0.6, 8);
+      const placed = this.hazardCount || 0;
+      const wanted = B.pendulums.length + B.pushers.length;
+      if (placed !== wanted) console.warn(`窄橋：tuning.js 有 ${wanted} 個機關，只有 ${placed} 個落在有機關的平台段上`);
+
+      // 平台之間的缺口（x 範圍）。只給 AI 與提示用，不影響物理。
+      this.gaps = [[22, 24.5], [42, 44.5], [80, 82.5]];
 
       this.checkpoints.forEach((cp, i) => i > 0 && this.decor.push({ type: 'flag', x: cp.x - 2, y: cp.y, label: `CP${i}` }));
       this.decor.push({ type: 'finish', x: this.finishX, y: 1.3 });
+    }
+
+    /**
+     * 建立樞軸 / 中心落在 [x0, x1) 的擺錘與推板（數值在 tuning.js）。緊接在該段平台之後呼叫，
+     * 讓剛體建立順序固定，同一個種子才會跑出同樣結果。擺錘或推板移到別段平台也會自動跟著。
+     */
+    hazardsOn(x0, x1) {
+      const inside = (h) => h.x >= x0 && h.x < x1;
+      this.hazardCount = (this.hazardCount || 0) + [...T.bridge.pendulums, ...T.bridge.pushers].filter(inside).length;
+      T.bridge.pendulums.filter(inside).forEach((h) => this.pendulum(h.x, h.pivotY, h.length, h.amplitude, h.period, h.phase));
+      T.bridge.pushers.filter(inside).forEach((h) => this.pusher(h.x, h.y, h.halfW, h.halfH, h.amplitude, h.period, h.phase));
     }
 
     initState(state) {
@@ -196,20 +220,21 @@ var PO = (globalThis.PO = globalThis.PO || {});
     constructor(sim) {
       super(sim);
       this.killY = sim.killY = -8;
-      this.lives = 3;
-      this.maxHalf = 11;
-      this.minHalf = 4.5;
-      this.shrinkDelay = 12;
-      this.shrinkRate = 0.16;
+      const R = T.ring;
+      this.lives = R.lives;
+      this.maxHalf = R.maxHalf;
+      this.minHalf = R.minHalf;
+      this.shrinkDelay = R.shrinkDelay;
+      this.shrinkRate = R.shrinkRate;
       this.platformHalf = this.maxHalf;
       this.platformBody = sim.world.createBody({ type: 'static', position: V(0, -0.5) });
       this.platformBody.setUserData({ kind: 'ground' });
       this.rebuildPlatform();
 
-      this.hub = { x: 0, y: 4.6 };
+      this.hub = { x: 0, y: R.hubY };
       this.sweepAngle = 0;
       this.sweeper = hazardBody(sim, this.hub.x, this.hub.y);
-      addHazardBox(this.sweeper, 4.4, 0.22, 0, 0);
+      addHazardBox(this.sweeper, R.sweeperHalfLength, R.sweeperHalfThickness, 0, 0);
       sim.register(this.sweeper);
       this.decor.push({ type: 'hub', x: this.hub.x, y: this.hub.y });
       this.cameraBox = { minX: -12.5, maxX: 12.5, minY: -3, maxY: 9.5 };
@@ -227,7 +252,7 @@ var PO = (globalThis.PO = globalThis.PO || {});
       this.sim.register(body);
     }
 
-    sweepSpeed(t) { return 0.9 + 0.035 * t; }
+    sweepSpeed(t) { return T.ring.sweepBaseSpeed + T.ring.sweepSpeedGain * t; }
 
     tick(time, dt) {
       const t = this.clock(time);
@@ -287,9 +312,10 @@ var PO = (globalThis.PO = globalThis.PO || {});
     constructor(sim) {
       super(sim);
       this.killY = sim.killY = -10;
-      this.goalLine = 16.6;
-      this.goalTop = 3.6;
-      this.ballSpawn = { x: 0, y: 8 };
+      const H = T.heist;
+      this.goalLine = H.goalLine;
+      this.goalTop = H.goalTop;
+      this.ballSpawn = { x: 0, y: H.ballSpawnY };
       this.ballResetTimer = 0;
 
       sim.addStaticBox(0, -0.5, 20, 0.5);
@@ -301,8 +327,8 @@ var PO = (globalThis.PO = globalThis.PO || {});
         this.decor.push({ type: 'goal', side, x0: side * this.goalLine, x1: side * 19.5, y0: 0, y1: this.goalTop });
       });
 
-      const ball = sim.world.createBody({ type: 'dynamic', position: V(this.ballSpawn.x, this.ballSpawn.y), angularDamping: 0.3, linearDamping: 0.1 });
-      ball.createFixture(globalThis.planck.Circle(0.8), { density: 0.25, friction: 0.5, restitution: 0.55, userData: { kind: 'ball' } });
+      const ball = sim.world.createBody({ type: 'dynamic', position: V(this.ballSpawn.x, this.ballSpawn.y), angularDamping: H.ballAngularDamping, linearDamping: H.ballLinearDamping });
+      ball.createFixture(globalThis.planck.Circle(H.ballRadius), { density: H.ballDensity, friction: H.ballFriction, restitution: H.ballRestitution, userData: { kind: 'ball' } });
       ball.setUserData({ kind: 'ball' });
       sim.register(ball);
       this.ball = ball;
@@ -328,13 +354,13 @@ var PO = (globalThis.PO = globalThis.PO || {});
     }
 
     scoreGoal() {
-      this.ballResetTimer = 1.2;
+      this.ballResetTimer = T.heist.goalResetSeconds;
       this.sim.effects.push({ type: 'goal', scorer: this.sim.ballLastTouch });
     }
 
     resetBall() {
       this.ball.setTransform(V(this.ballSpawn.x, this.ballSpawn.y), 0);
-      this.ball.setLinearVelocity(V((Math.random() - 0.5) * 4, 0));
+      this.ball.setLinearVelocity(V((Math.random() - 0.5) * T.heist.ballResetKick, 0));
       this.ball.setAngularVelocity(0);
       this.sim.ballLastTouch = -1;
     }
@@ -357,19 +383,19 @@ var PO = (globalThis.PO = globalThis.PO || {});
   }
 
   PO.LEVELS = {
-    sandbox: { name: '試駕沙盒', gravity: PO.CONFIG.gravity, create: (sim) => new SandboxLevel(sim) },
+    sandbox: { name: '試駕沙盒', get gravity() { return PO.CONFIG.gravity; }, create: (sim) => new SandboxLevel(sim) },
     bridge: {
-      name: '窄橋衝刺', gravity: PO.CONFIG.gravity,
+      name: '窄橋衝刺', get gravity() { return PO.CONFIG.gravity; },
       intro: '衝向終點！小心擺錘、滑牆與反向輸送帶',
       create: (sim) => new BridgeLevel(sim),
     },
     ring: {
-      name: '旋轉擂台', gravity: PO.CONFIG.gravity,
+      name: '旋轉擂台', get gravity() { return PO.CONFIG.gravity; },
       intro: '把對手打下擂台！中央旋轉臂會越轉越快，擂台會縮小',
       create: (sim) => new RingLevel(sim),
     },
     heist: {
-      name: '皇冠搶奪', gravity: 8,
+      name: '皇冠搶奪', get gravity() { return T.heist.gravity; },
       intro: '低重力足球：最後碰到皇冠球的人在它進門時得分',
       create: (sim) => new HeistLevel(sim),
     },

@@ -21,7 +21,7 @@ var PO = (globalThis.PO = globalThis.PO || {});
 
       PO.KEY_SCHEMES.forEach((s) => {
         this.devices.push(this.makeDevice(s.id, s.name, s.labels, s.moveHint, { keyboard: s }));
-        [s.left, s.right, s.up, s.down, ...s.actions].forEach((c) => this.gameKeys.add(c));
+        [s.left, s.right, s.up, s.down, ...s.actions.flat()].forEach((c) => this.gameKeys.add(c));
       });
       for (let i = 0; i < PO.MAX_GAMEPADS; i++) {
         this.devices.push(this.makeDevice(`gp${i}`, `手把 ${i + 1}`, PO.GAMEPAD_LABELS, PO.GAMEPAD_HINT, { gamepad: i }));
@@ -84,7 +84,7 @@ var PO = (globalThis.PO = globalThis.PO || {});
       const h = this.held;
       return {
         left: h.has(s.left), right: h.has(s.right), up: h.has(s.up), down: h.has(s.down),
-        actions: s.actions.map((c) => h.has(c)),
+        actions: s.actions.map((c) => (Array.isArray(c) ? c.some((k) => h.has(k)) : h.has(c))),
       };
     }
 

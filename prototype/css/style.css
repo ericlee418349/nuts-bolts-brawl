@@ -145,3 +145,10 @@ table.results td.name { text-align: left; font-weight: bold; }
 }
 .tuning label { display: flex; align-items: center; gap: 8px; }
 .tuning output { width: 30px; color: var(--accent); }
+.tuning { max-height: calc(100vh - 140px); overflow-y: auto; }
+.tune-fields { display: flex; flex-direction: column; gap: 4px; }
+.tune-fields label { justify-content: space-between; font-size: 13px; }
+.tune-fields input { width: 72px; }
+.tune-fields input.changed { outline: 2px solid var(--accent); }
+.tune-group { margin-top: 6px; font-size: 12px; color: var(--accent); font-weight: 700; }
+.tune-msg { max-width: 240px; color: #b9c2d6; }

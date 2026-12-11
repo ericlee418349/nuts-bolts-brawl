@@ -13,7 +13,7 @@ context.globalThis = context;
 context.planck = planck;
 context.window = { devicePixelRatio: 1, innerWidth: 1280, innerHeight: 720 };
 
-['config', 'parts', 'blueprint', 'sim', 'rig', 'levels', 'replay', 'input', 'audio', 'effects', 'render', 'build', 'game', 'ui']
+['tuning', 'config', 'parts', 'blueprint', 'sim', 'rig', 'levels', 'replay', 'input', 'audio', 'effects', 'render', 'build', 'game', 'ui']
   .forEach((name) => vm.runInContext(fs.readFileSync(path.join(root, 'js', `${name}.js`), 'utf8'), context, { filename: `${name}.js` }));
 
 const PO = context.PO;
@@ -163,6 +163,25 @@ console.log('── 8. 斷肢後撿零件 ──');
   const res = b.attachFragment(sim.debris[0]);
   step(sim, 1);
   check(res === 'ok' && BP.countParts(b.blueprint) === 1 && b.blueprint.children.some((c) => c && c.free && c.bind.some(Boolean)), `撿起後接到 B 身上並自動綁鍵（結果 ${res}）`);
+}
+
+console.log('── 8b. 斷肢不延續到下一項 ──');
+{
+  const input = new PO.InputManager(null);
+  const game = new PO.Game(input);
+  game.join(input.devices[0]);
+  game.players[0].blueprint = bpWith([[0, 'wheel', [1, 0, 0, 0]], [2, 'arm', [0, 1, 0, 0]]]);
+  game.eventOrder = ['ring', 'heist'];
+  game.round = 0;
+  game.enterEvent('ring');
+  const rig = game.states[0].rig;
+  step(game.sim, C.breakGraceSeconds + 0.1);
+  rig.detach(rig.insts.find((i) => i.type === 'wheel'));
+  check(BP.countParts(game.states[0].blueprint) === 1, '這一場的藍圖少了斷掉的動力輪');
+  check(BP.countParts(game.players[0].blueprint) === 2, '玩家組好的藍圖不受影響');
+  game.round = 1;
+  game.enterEvent('heist');
+  check(BP.countParts(game.states[0].blueprint) === 2, '下一項從完整藍圖開始');
 }
 
 console.log('── 9. 零件上限與質量比 ──');

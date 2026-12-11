@@ -10,8 +10,6 @@ var PO = (globalThis.PO = globalThis.PO || {});
   const V = (x, y) => globalThis.planck.Vec2(x, y);
   const SPAWN_LIFT = 5;
   const GROUND_CLEARANCE = 0.12;
-  const STRESS_DECAY_PER_SEC = 2;
-  const MIN_REST_MASS = 0.1;
 
   const scaled = (perKg, max, mass) => Math.min(perKg * mass, max) * C.motorMultiplier;
 
@@ -196,7 +194,7 @@ var PO = (globalThis.PO = globalThis.PO || {});
       accumulate(this.core);
       this.insts.forEach((inst) => {
         if (inst === this.core) return;
-        inst.breakMass = Math.max(inst.subtreeMass, this.totalMass - inst.subtreeMass, MIN_REST_MASS);
+        inst.breakMass = Math.max(inst.subtreeMass, this.totalMass - inst.subtreeMass, C.minRestMass);
       });
     }
 
@@ -230,7 +228,8 @@ var PO = (globalThis.PO = globalThis.PO || {});
       this.grounded = this.isGrounded();
 
       const dir = (inp.right ? 1 : 0) - (inp.left ? 1 : 0);
-      if (dir !== 0 && core.getLinearVelocity().x * dir < cc.maxMoveSpeed) {
+      const maxSpeed = cc.maxMoveSpeed * Math.min(1, Math.sqrt(cc.speedMassRef / this.totalMass));
+      if (dir !== 0 && core.getLinearVelocity().x * dir < maxSpeed) {
         const accel = cc.moveAccel * (this.grounded ? 1 : cc.airAccelRatio);
         core.applyForceToCenter(V(dir * accel * this.totalMass, 0), true);
       }
@@ -381,13 +380,15 @@ var PO = (globalThis.PO = globalThis.PO || {});
 
       this.breakCooldown -= dt;
       let worst = null, worstStress = 1;
+      const jointScale = this.hazardTouch ? C.hitScale.hazardJoint : 1;
+      this.hazardTouch = false;
       this.insts.forEach((inst) => {
         if (inst.grip) this.updateGrip(inst, dt);
         const hit = inst.hitImpulse;
         inst.hitImpulse = 0;
         if (!inst.joint) return;
-        const stress = Math.max(this.jointStress(inst), this.hitStress(inst, hit));
-        inst.stress = Math.max(stress, inst.stress - STRESS_DECAY_PER_SEC * dt);
+        const stress = Math.max(this.jointStress(inst) * jointScale, this.hitStress(inst, hit));
+        inst.stress = Math.max(stress, inst.stress - C.stressDecayPerSec * dt);
         const breakable = this.sim.time - inst.spawnTime > C.breakGraceSeconds && this.breakCooldown <= 0;
         if (breakable && stress > worstStress) { worst = inst; worstStress = stress; }
       });

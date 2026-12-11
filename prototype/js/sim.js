@@ -9,8 +9,6 @@ var PO = (globalThis.PO = globalThis.PO || {});
   const V = (x, y) => globalThis.planck.Vec2(x, y);
   const DEBRIS_GROUP_BASE = 100;
   const DEBRIS_GROUP_SPAN = 20000;
-  const ATTACK_IMPULSE_MIN = 0.3;
-  const HAZARD_HIT_SCALE = 0.15;
 
   class Sim {
     constructor({ gravity = C.gravity } = {}) {
@@ -63,7 +61,7 @@ var PO = (globalThis.PO = globalThis.PO || {});
     static describeShapes(body) {
       const shapes = [];
       for (let f = body.getFixtureList(); f; f = f.getNext()) {
-        if (f.isSensor()) continue;
+        if (f.isSensor() && !(f.getUserData() && f.getUserData().visual)) continue; // 純外觀的 sensor 照樣畫
         const s = f.getShape();
         if (s.getType() === 'circle') {
           const c = s.getCenter();
@@ -104,19 +102,38 @@ var PO = (globalThis.PO = globalThis.PO || {});
       this.world.destroyJoint(joint);
     }
 
-    /** 撞擊傷害只算「被別人或機關打中」，碰地板（靜態物件）不算，所以跳躍落地不會斷。 */
+    /** 撞擊傷害只算「被別人、機關、球或殘骸打中」，碰地板（靜態物件）不算，所以跳躍落地不會斷。倍率見 CONFIG.hitScale。 */
     static recordHit(me, other, impulse) {
       const ud = me.getUserData();
       if (!ud || !ud.inst || !ud.inst.rig) return;
       const otherBody = other.getBody();
       if (otherBody.isStatic()) return;
+      const k = C.hitScale;
       if (otherBody.isKinematic()) {
-        ud.inst.hitImpulse += impulse * HAZARD_HIT_SCALE;
+        ud.inst.hitImpulse += impulse * k.hazard;
+        ud.inst.rig.hazardTouch = true;
         return;
       }
       const attacker = other.getUserData();
-      const damage = attacker && attacker.inst && attacker.inst.rig ? attacker.inst.def.damage || 1 : 1;
-      ud.inst.hitImpulse += impulse * damage;
+      const inst = attacker && attacker.inst;
+      let scale = 1;
+      if (inst && inst.rig) scale = k.rig * (inst.def.damage || 1);
+      else if (inst && inst.cluster) scale = inst.cluster.formerOwner === ud.inst.rig.playerIndex ? k.ownDebris : k.debris;
+      else if (attacker && attacker.kind === 'ball') scale = k.ball;
+      ud.inst.hitImpulse += impulse * scale;
+    }
+
+    /**
+     * 精彩片段只算跟玩家有關的撞擊：被別台機體打到算全額，殘骸與球算一半，
+     * 地形與機關（擺錘、推板）不算，否則鏡頭會選到「機關撞機體」或普通落地。
+     * 機關打斷零件仍會透過斷肢次數計分。
+     */
+    static highlightWeight(rig, otherFixture) {
+      const body = otherFixture.getBody();
+      if (body.isStatic() || body.isKinematic()) return 0;
+      const other = Sim.ownerRig(otherFixture);
+      if (other) return other === rig ? 0 : 1;
+      return 0.5;
     }
 
     static ownerRig(fixture) {
@@ -141,9 +158,9 @@ var PO = (globalThis.PO = globalThis.PO || {});
       Sim.recordHit(fa, fb, total);
       Sim.recordHit(fb, fa, total);
       const ra = Sim.ownerRig(fa), rb = Sim.ownerRig(fb);
-      if (ra) ra.impactAccum = Math.max(ra.impactAccum, imp);
-      if (rb) rb.impactAccum = Math.max(rb.impactAccum, imp);
-      if (ra && rb && ra !== rb && imp > ATTACK_IMPULSE_MIN) {
+      if (ra) ra.impactAccum = Math.max(ra.impactAccum, imp * Sim.highlightWeight(ra, fb));
+      if (rb) rb.impactAccum = Math.max(rb.impactAccum, imp * Sim.highlightWeight(rb, fa));
+      if (ra && rb && ra !== rb && imp > C.attackImpulseMin) {
         ra.lastHit = { by: rb.playerIndex, time: this.time };
         rb.lastHit = { by: ra.playerIndex, time: this.time };
       }

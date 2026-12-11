@@ -7,8 +7,6 @@ var PO = (globalThis.PO = globalThis.PO || {});
 (function () {
   const C = PO.CONFIG;
   const FIELDS = 5;
-  const ANGULAR_WEIGHT = 0.6;
-  const BREAK_WEIGHT = 8;
   const STATE_NORMAL = 0, STATE_ACTIVE = 1, STATE_DEBRIS = 2;
 
   class Recorder {
@@ -66,7 +64,7 @@ var PO = (globalThis.PO = globalThis.PO || {});
         const impact = rig.impactAccum / rig.totalMass;
         const breaks = rig.breakEvents - tr.breaks;
         tr.angVel = w; tr.breaks = rig.breakEvents; rig.impactAccum = 0;
-        const score = impact + angDelta * ANGULAR_WEIGHT + breaks * BREAK_WEIGHT;
+        const score = impact + angDelta * C.replay.angularWeight + breaks * C.replay.breakWeight;
         const b = this.best[i];
         if (score > b.score) {
           b.score = score;

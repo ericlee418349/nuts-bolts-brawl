@@ -183,6 +183,9 @@ var PO = (globalThis.PO = globalThis.PO || {});
       this.level = L.create(this.sim);
       this.states = this.players.map((player, index) => ({
         player, index, rig: null, respawnTimer: 0,
+        // 本場用的藍圖副本：斷掉的零件只在這一場消失（重生後也還是缺），
+        // 下一項從玩家組好的完整藍圖重新開始，避免被打爛的機體一路落後。
+        blueprint: PO.Blueprint.clone(player.blueprint),
         finished: false, eliminated: false, progress: 0,
         scavenge: { t: 0, cluster: null }, nearCluster: null,
       }));
@@ -205,7 +208,7 @@ var PO = (globalThis.PO = globalThis.PO || {});
     }
 
     spawnRig(state, point) {
-      state.rig = new PO.Rig(this.sim, state.player.blueprint, {
+      state.rig = new PO.Rig(this.sim, state.blueprint, {
         playerIndex: state.index, color: state.player.color, x: point.x, groundY: point.groundY,
       });
     }

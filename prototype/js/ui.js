@@ -34,7 +34,10 @@ var PO = (globalThis.PO = globalThis.PO || {});
       return [0, 1].map((i) => ({ x: area.x + i * (w + GAP), y: area.y, w, h: area.h }));
     }
     const w = (area.w - GAP) / 2, h = (area.h - GAP) / 2;
-    return [0, 1, 2, 3].slice(0, n).map((i) => ({ x: area.x + (i % 2) * (w + GAP), y: area.y + Math.floor(i / 2) * (h + GAP), w, h }));
+    const cells = [0, 1, 2, 3].slice(0, n).map((i) => ({ x: area.x + (i % 2) * (w + GAP), y: area.y + Math.floor(i / 2) * (h + GAP), w, h }));
+    // 3 人時第三格佔滿下排，不留一塊黑色的空格
+    if (n === 3) cells[2].w = area.w;
+    return cells;
   }
 
   function topBar(title, right, sub) {
@@ -252,15 +255,30 @@ var PO = (globalThis.PO = globalThis.PO || {});
       UI.drawScavengeHints(game, view);
       R.drawParticles(game.particles);
       R.endWorld();
+      const placed = [];
       game.states.forEach((s) => {
         if (!s.rig || !s.rig.alive) return;
         R.drawBadges(s.rig, view, s.player.device.labels, 7);
         const p = s.rig.corePosition();
         const [sx, sy] = view.toScreen(p.x, p.y);
-        R.text(s.player.name, sx, sy - view.s * 1.1 - 10, { size: 14, color: s.player.color });
+        const [lx, ly] = UI.placeLabel(placed, sx, sy - view.s * 1.1 - 10);
+        R.text(s.player.name, lx, ly, { size: 14, color: s.player.color });
         if (!view.contains(p.x, p.y, -20)) UI.offscreenArrow(sx, sy, s.player.color);
       });
       UI.drawEventHud(game);
+    },
+
+    /** 名字標籤避開已經放好的標籤：擠在一起時往上疊一行，而不是互相蓋住。 */
+    placeLabel(placed, x, y) {
+      const LABEL_W = 34, LINE_H = 17;
+      let ly = y;
+      for (let guard = 0; guard < 4; guard++) {
+        const hit = placed.some((q) => Math.abs(q.x - x) < LABEL_W && Math.abs(q.y - ly) < LINE_H);
+        if (!hit) break;
+        ly -= LINE_H;
+      }
+      placed.push({ x, y: ly });
+      return [x, ly];
     },
 
     drawScavengeHints(game, view) {
@@ -344,7 +362,7 @@ var PO = (globalThis.PO = globalThis.PO || {});
       if (warn) R.text('⚠ 快斷了', x + CARD_W - 12, y + 17, { size: 12, align: 'right', color: '#ff6b6b' });
 
       const counts = new Array(PO.ACTION_COUNT).fill(0);
-      PO.Blueprint.forEach(s.player.blueprint, (n) => n.bind.forEach((b, k) => { if (b) counts[k]++; }));
+      PO.Blueprint.forEach(s.blueprint, (n) => n.bind.forEach((b, k) => { if (b) counts[k]++; }));
       const cur = s.player.device.cur;
       counts.forEach((c, k) => {
         const bx = x + 26 + k * 50, by = y + 48;
