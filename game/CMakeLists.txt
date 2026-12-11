@@ -24,6 +24,7 @@ add_library(prosthetic_game STATIC
     view/craft.cpp
     view/draw2d.cpp
     view/font.cpp
+    view/impact_layer.cpp
     view/labels.cpp
     view/match_view.cpp
     view/replay_screen.cpp

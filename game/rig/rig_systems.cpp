@@ -21,6 +21,17 @@ void pushGameEvent(ecs::World& w, const GameEvent& e) {
     }
 }
 
+void reportHit(ecs::World& w, const Rig& victim, u8 attacker, Vec2 at, u64 tick) {
+    if (victim.lastHitBy == attacker && tick - victim.lastHitTick < kHitRepeatTicks) {
+        return;
+    }
+    GameEvents& ev = ecs::singleton<GameEvents>(w);
+    if (ev.events.size() * 2 >= ev.events.capacity()) {
+        return;
+    }
+    ev.events.push_back(GameEvent{GameEventType::Hit, victim.player, at, attacker});
+}
+
 namespace {
 
 using input::PlayerInput;
@@ -433,7 +444,7 @@ void hitAccumulateSystem(ecs::World& w, const ecs::TickContext& ctx) {
             if (rig == nullptr) {
                 return;
             }
-            forEachTouching(rb.id, [&](b2ShapeId other, Vec2, const b2Manifold& m) {
+            forEachTouching(rb.id, [&](b2ShapeId other, Vec2 at, const b2Manifold& m) {
                 const b2BodyId otherBody = b2Shape_GetBody(other);
                 const b2BodyType type = b2Body_GetType(otherBody);
                 if (type == b2_staticBody || b2Shape_IsSensor(other)) {
@@ -457,6 +468,7 @@ void hitAccumulateSystem(ecs::World& w, const ecs::TickContext& ctx) {
                         if (const Rig* attacker = w.get<Rig>(op->owner)) {
                             scale = k.rig * (op->node == kCoreParent ? 1.0f : partStats(t, op->type).damage);
                             if (impulse >= t.attackImpulseMin) { // credit for knocking this rig out
+                                reportHit(w, *rig, attacker->player, at, ctx.tick);
                                 rig->lastHitBy = attacker->player;
                                 rig->lastHitTick = ctx.tick;
                             }

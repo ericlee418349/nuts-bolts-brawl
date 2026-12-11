@@ -1,0 +1,81 @@
+#include "view/impact_layer.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+#include "view/craft.hpp"
+#include "view/draw2d.hpp"
+
+namespace prosthetic::game {
+
+namespace {
+
+constexpr f32 kSparkSeconds = 0.6f;
+constexpr f32 kPopSeconds = 0.12f;
+constexpr f32 kFadeSeconds = 0.2f;
+constexpr f32 kHitRadius = 14.0f; // star size in pixels
+constexpr f32 kBreakRadius = 20.0f;
+constexpr f32 kRise = 26.0f; // pixels the star floats up over its life
+constexpr int kSpeedLines = 4;
+constexpr f32 kPi = 3.14159265359f;
+
+// Pops past full size, then settles: 0 -> 1.2 -> 1.
+f32 pop(f32 age) {
+    if (age >= kPopSeconds) {
+        return 1.0f;
+    }
+    const f32 t = age / kPopSeconds;
+    return t < 0.7f ? t / 0.7f * 1.2f : 1.2f - (t - 0.7f) / 0.3f * 0.2f;
+}
+
+} // namespace
+
+void ImpactLayer::reset(const EffectFeed& feed) {
+    count = 0;
+    seen = feed.serial;
+}
+
+void ImpactLayer::take(const EffectFeed& feed) {
+    while (seen < feed.serial) {
+        ++seen;
+        const Impact& i = feed.items[seen % feed.items.size()];
+        if (i.serial != seen) {
+            continue; // overwritten before we saw it
+        }
+        if (count == sparks.size()) {
+            std::move(sparks.begin() + 1, sparks.end(), sparks.begin()); // drop the oldest
+            --count;
+        }
+        sparks[count++] = Spark{i.at, 0.0f, i.serial * 2654435761u, i.player, i.broke};
+    }
+}
+
+void ImpactLayer::render(SDL_Renderer* r, const ArenaCamera& cam, const Theme& theme, f32 frameSeconds) {
+    u32 kept = 0;
+    for (u32 n = 0; n < count; ++n) {
+        Spark s = sparks[n];
+        s.age += frameSeconds;
+        if (s.age >= kSparkSeconds) {
+            continue;
+        }
+        sparks[kept++] = s;
+        const f32 life = s.age / kSparkSeconds;
+        const f32 fade = std::clamp((kSparkSeconds - s.age) / kFadeSeconds, 0.0f, 1.0f);
+        const f32 radius = (s.broke ? kBreakRadius : kHitRadius) * pop(s.age);
+        const Vec2 at = cameraToScreen(cam, s.at) - Vec2{0.0f, kRise * life};
+        const Color ink = withAlpha(theme.text, 0.8f * fade);
+        for (int k = 0; k < kSpeedLines; ++k) {
+            const f32 a = tilt(s.seed + static_cast<u32>(k), 180.0f) + static_cast<f32>(k) * kPi * 0.5f;
+            const Vec2 dir{std::cos(a), std::sin(a)};
+            drawLine(r, at + dir * (radius * 1.3f), at + dir * (radius * (1.9f + 0.6f * life)), 2.0f, ink);
+        }
+        const Color fill = s.broke ? theme.hazard : theme.sticky;
+        drawStar(r, at, radius, tilt(s.seed, 25.0f), withAlpha(fill, fade), theme);
+        const Color word = withAlpha(theme.text, fade);
+        drawText(r, at + Vec2{radius * 0.9f, -radius * 1.6f}, s.broke ? 26.0f : 20.0f, word,
+                 s.broke ? "啪！" : "喀！", TextAlign::Left, tilt(s.seed + 7u, 12.0f));
+    }
+    count = kept;
+}
+
+} // namespace prosthetic::game

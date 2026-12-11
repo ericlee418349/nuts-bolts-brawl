@@ -10,6 +10,7 @@
 #include "theme.hpp"
 #include "view/arena_view.hpp"
 #include "view/click_zones.hpp"
+#include "view/impact_layer.hpp"
 
 namespace prosthetic::game {
 
@@ -48,6 +49,7 @@ struct MatchView {
     u64 eventSerial = 0; // Arena::serial the event view shows
     u32 seenSerial = 0;
     std::array<Banner, 4> banners{};
+    ImpactLayer impacts;
     u32 bannerCount = 0;
 
     MatchView(SDL_Renderer* r, f32 width, f32 height);

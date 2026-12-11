@@ -122,6 +122,7 @@ enum class GameEventType : u8 {
     Goal,       // player scored
     OwnGoal,    // the ball went in and nobody gets the point
     GhostDrop,  // a ghost dropped a hazard
+    Hit,        // a rival hit this rig hard; other = the rival. Only the view reads it.
 };
 struct GameEvent {
     GameEventType type;

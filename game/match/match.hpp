@@ -134,6 +134,19 @@ struct MatchFeed {
     u32 serial = 0;                       // serial of the newest item
 };
 
+// Hard hits and broken parts, where they happened, for the view's impact stars. Copied out of
+// the arena's GameEvents like MatchFeed; nothing in the match reads it back.
+struct Impact {
+    Vec2 at;    // world position
+    u8 player;  // the rig that was hit or lost a part
+    bool broke; // a part came off (otherwise just a hard hit)
+    u32 serial;
+};
+struct EffectFeed {
+    std::array<Impact, 32> items{}; // ring buffer indexed by serial
+    u32 serial = 0;
+};
+
 // Owns whichever world the current phase plays in.
 struct MatchStage {
     std::unique_ptr<BuildBench> bench;

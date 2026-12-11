@@ -471,10 +471,13 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
         }
         bannerCount = 0;
         seenSerial = ecs::singleton<MatchFeed>(m.world).serial;
+        impacts.reset(ecs::singleton<EffectFeed>(m.world));
     }
     frameEvent(*event, arena->world, fresh);
     event->render(alpha, theme);
     drawEventDecor(r, *event, arena->world, theme);
+    impacts.take(ecs::singleton<EffectFeed>(m.world));
+    impacts.render(r, event->camera(), theme, frameSeconds);
 
     const MatchState& s = m.state();
     const EventRules& rules = eventRules(eventClock(arena->world).id);

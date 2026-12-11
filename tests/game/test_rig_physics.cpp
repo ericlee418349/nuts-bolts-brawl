@@ -462,3 +462,47 @@ TEST_CASE("a glove punch goes out, comes back and shoves the rig it hits", "[rig
     CHECK(s.arena.world.get<Punch>(glove)->landed == 1);
     CHECK(s.state(target).breakCount == 0);
 }
+
+namespace {
+
+u32 countEvents(ecs::World& w, GameEventType type) {
+    const auto& events = ecs::singleton<GameEvents>(w).events;
+    return static_cast<u32>(
+        std::count_if(events.begin(), events.end(), [&](const GameEvent& e) { return e.type == type; }));
+}
+
+} // namespace
+
+TEST_CASE("hits: a rival's hard hit is reported once per 0.2 s", "[rig]") {
+    Arena arena{defaultTuning(), ArenaOptions{defaultTuning().gravity}};
+    Rig victim{};
+    victim.player = 1;
+    victim.lastHitBy = kNoPlayer;
+    reportHit(arena.world, victim, 2, Vec2{1.0f, 2.0f}, 100);
+    victim.lastHitBy = 2;
+    victim.lastHitTick = 100;
+    reportHit(arena.world, victim, 2, Vec2{}, 100 + kHitRepeatTicks - 1); // same rival, too soon
+    reportHit(arena.world, victim, 3, Vec2{}, 105);                       // another rival counts
+    reportHit(arena.world, victim, 2, Vec2{}, 100 + kHitRepeatTicks);     // long enough after
+    REQUIRE(countEvents(arena.world, GameEventType::Hit) == 3);
+    const GameEvent& first = ecs::singleton<GameEvents>(arena.world).events.front();
+    REQUIRE(first.player == 1);
+    REQUIRE(first.other == 2);
+    REQUIRE(first.position == Vec2{1.0f, 2.0f});
+}
+
+TEST_CASE("hits never crowd out rule events", "[rig]") {
+    ArenaOptions options{defaultTuning().gravity};
+    options.eventCapacity = 8;
+    Arena arena{defaultTuning(), options};
+    Rig victim{};
+    victim.lastHitBy = kNoPlayer;
+    for (u8 attacker = 0; attacker < 10; ++attacker) {
+        reportHit(arena.world, victim, attacker, Vec2{}, 0);
+    }
+    REQUIRE(countEvents(arena.world, GameEventType::Hit) == 4);
+    for (int i = 0; i < 4; ++i) {
+        pushGameEvent(arena.world, GameEvent{GameEventType::Fall, 1, Vec2{}});
+    }
+    REQUIRE(countEvents(arena.world, GameEventType::Fall) == 4);
+}

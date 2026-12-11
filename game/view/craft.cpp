@@ -153,7 +153,8 @@ void drawStar(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, Color fill, c
         return center + Vec2{std::cos(a), std::sin(a)} * rad;
     };
     // Drawn as five convex kites around the centre (the star itself is not convex).
-    for (const auto& [rad, color] : {std::pair{radius + 3.0f, theme.outline}, std::pair{radius, fill}}) {
+    for (const auto& [rad, color] :
+         {std::pair{radius + 3.0f, withAlpha(theme.outline, fill.a)}, std::pair{radius, fill}}) {
         for (int i = 0; i < 10; i += 2) {
             const std::array<Vec2, 4> kite{center, point(i - 1, rad * 0.45f), point(i, rad),
                                            point(i + 1, rad * 0.45f)};

@@ -260,6 +260,12 @@ void announce(ecs::World& w, ecs::World& arena) {
             feed.items[feed.serial % feed.items.size()] =
                 Announcement{e.type, e.player, e.other, feed.serial};
         }
+        if (e.type == GameEventType::Hit || e.type == GameEventType::Break) {
+            EffectFeed& fx = ecs::singleton<EffectFeed>(w);
+            ++fx.serial;
+            fx.items[fx.serial % fx.items.size()] =
+                Impact{e.position, e.player, e.type == GameEventType::Break, fx.serial};
+        }
     }
 }
 
@@ -662,12 +668,14 @@ MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
     world.registerComponent<MatchSettings>("MatchSettings");
     world.registerComponent<MatchFrames>("MatchFrames");
     world.registerComponent<MatchFeed>("MatchFeed");
+    world.registerComponent<EffectFeed>("EffectFeed");
     world.registerComponent<MatchCommands>("MatchCommands");
     world.registerComponent<MarketState>("MarketState");
     world.registerComponent<AwardState>("AwardState");
     world.spawnWith(MarketState{});
     world.spawnWith(AwardState{});
     world.spawnWith(MatchFeed{});
+    world.spawnWith(EffectFeed{});
     world.spawnWith(MatchCommands{});
     world.spawnWith(MatchSettings{tuning, players_, std::nullopt});
     world.spawnWith(MatchFrames{});
