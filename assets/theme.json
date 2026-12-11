@@ -1,0 +1,9 @@
+{
+  "background": "#1b1f2a",
+  "terrain": "#4a546b",
+  "hazard": "#d9544f",
+  "debris": "#8c919e",
+  "text": "#ebedf5",
+  "cursor": "#ffd640",
+  "players": ["#ff8c42", "#3db8ff", "#5cdb73", "#ff73bf"]
+}

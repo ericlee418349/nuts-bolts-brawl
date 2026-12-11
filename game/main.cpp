@@ -7,16 +7,16 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <span>
 #include <string>
 #include <vector>
 
+#include "bench/bench.hpp"
 #include "core/fixed_step_clock.hpp"
 #include "core/input_frame.hpp"
 #include "core/math.hpp"
 #include "core/types.hpp"
-#include "demo_simulation.hpp"
-#include "demo_view.hpp"
 #include "draw.hpp"
 #include "ecs/scheduler.hpp"
 #include "ecs/world.hpp"
@@ -26,13 +26,15 @@
 #include "platform/input_devices.hpp"
 #include "platform/sdl_context.hpp"
 #include "platform/window.hpp"
+#include "sandbox/sandbox_level.hpp"
+#include "view/arena_view.hpp"
+#include "view/bench_overlay.hpp"
 
 namespace {
 
-using prosthetic::game::DemoSimulation;
-using prosthetic::game::DemoView;
-using prosthetic::game::kPlayers;
-using prosthetic::game::kTickSeconds;
+constexpr prosthetic::u32 kPlayers = prosthetic::input::kMaxLocalPlayers;
+constexpr prosthetic::f64 kTickSeconds = 1.0 / 60.0; // tuning physics.tickHz
+constexpr prosthetic::f32 kPixelsPerUnit = 34.0f;
 
 constexpr int kMaxStepsPerFrame = 5;
 constexpr int kWindowW = 1280;
@@ -41,29 +43,12 @@ constexpr int kScreenshotFrame = 120;        // frame captured by --screenshot (
 constexpr int kRecordFrames = 480;           // frames saved by --record (8 s at 60 Hz)
 constexpr const char* kTitle = "義肢奧運會"; // user-facing string; sources are UTF-8
 
+// Runs the test-drive sandbox with every player's starter rig and a fixed input script on the
+// built-in tuning, and prints the final state hash. Two runs must print the same line.
 int runHeadless(prosthetic::u64 ticks) {
-    DemoSimulation demo;
-    prosthetic::FixedStepClock clock(kTickSeconds, kMaxStepsPerFrame);
-    prosthetic::u64 digest = 0;
-    for (prosthetic::u64 i = 0; i < ticks; ++i) {
-        // Feed exactly one tick of time per frame so every frame runs one step.
-        const int steps = clock.advance(kTickSeconds);
-        for (int s = 0; s < steps; ++s) {
-            const prosthetic::u64 tick = clock.tickCount() - 1;
-            const auto inputs = prosthetic::game::scriptedInput(tick);
-            demo.runTick(tick, inputs);
-            digest = demo.hashPositions();
-        }
-    }
-    // Report the ticks actually simulated, not the ticks requested.
-    std::printf("ticks=%llu hash=%016llx\n", static_cast<unsigned long long>(clock.tickCount()),
+    const prosthetic::u64 digest = prosthetic::game::runScriptedSandbox(ticks, kPlayers);
+    std::printf("ticks=%llu hash=%016llx\n", static_cast<unsigned long long>(ticks),
                 static_cast<unsigned long long>(digest));
-    if (clock.tickCount() != ticks) {
-        std::fprintf(stderr, "prosthetic_olympics: simulated %llu ticks, expected %llu\n",
-                     static_cast<unsigned long long>(clock.tickCount()),
-                     static_cast<unsigned long long>(ticks));
-        return 1;
-    }
     return 0;
 }
 
@@ -159,18 +144,63 @@ void pushRecordedTouches(const prosthetic::input::TouchLayout& layout, int frame
     }
 }
 
-// Static touches for --screenshot: stick pushed up-right, jump and action 2 held.
-void pushScriptedTouches(const prosthetic::input::TouchLayout& layout) {
-    const prosthetic::Vec2 stickStart{220.0f, 520.0f};
-    pushFinger(SDL_EVENT_FINGER_DOWN, 1, stickStart);
-    pushFinger(SDL_EVENT_FINGER_MOTION, 1,
-               stickStart + prosthetic::Vec2{60.0f, -40.0f});       // up and to the right
-    pushFinger(SDL_EVENT_FINGER_DOWN, 2, layout.buttons[0].center); // hold jump
-    pushFinger(SDL_EVENT_FINGER_DOWN, 3, layout.buttons[3].center); // hold action 2
+// Pane of player p in the 2x2 split screen.
+SDL_FRect paneOf(prosthetic::u32 p) {
+    const prosthetic::f32 w = static_cast<prosthetic::f32>(kWindowW) * 0.5f;
+    const prosthetic::f32 h = static_cast<prosthetic::f32>(kWindowH) * 0.5f;
+    return SDL_FRect{static_cast<prosthetic::f32>(p % 2) * w, static_cast<prosthetic::f32>(p / 2) * h, w, h};
 }
 
-// Runs the windowed demo. With a screenshot path, captures frame kScreenshotFrame to that
-// file and exits (returns 1 if saving failed).
+// The build bench and one arena view per player. Rebuilt when tuning.json changes; designs
+// and modes carry over.
+struct BenchScreen {
+    std::unique_ptr<prosthetic::game::BuildBench> bench;
+    std::array<std::unique_ptr<prosthetic::game::ArenaView>, kPlayers> views;
+    prosthetic::u64 tuningHash = 0;
+
+    void open(SDL_Renderer* r, const prosthetic::game::Tuning& tuning) {
+        using namespace prosthetic::game;
+        std::array<BenchPlayer, kPlayers> kept{};
+        const bool reopen = bench != nullptr;
+        for (prosthetic::u32 p = 0; reopen && p < kPlayers; ++p) {
+            kept[p] = *bench->world.get<BenchPlayer>(bench->playerEntity(p));
+        }
+        bench = std::make_unique<BuildBench>(tuning, kPlayers);
+        tuningHash = hashTuning(tuning);
+        for (prosthetic::u32 p = 0; p < kPlayers; ++p) {
+            if (reopen) {
+                bench->setDesign(p, kept[p].design, kept[p].mode);
+            }
+            Arena& arena = *bench->world.get<BenchSandbox>(bench->playerEntity(p))->arena;
+            if (views[p] == nullptr) {
+                views[p] = std::make_unique<ArenaView>(r, arena, paneOf(p), kPixelsPerUnit);
+            } else {
+                views[p]->setArena(arena);
+            }
+        }
+    }
+
+    void render(SDL_Renderer* r, prosthetic::f32 alpha, const prosthetic::game::Theme& theme) {
+        using namespace prosthetic::game;
+        for (prosthetic::u32 p = 0; p < kPlayers; ++p) {
+            views[p]->follow(bench->world.get<BenchSandbox>(bench->playerEntity(p))->rig,
+                             prosthetic::Vec2{0.0f, 1.5f});
+            views[p]->render(alpha, theme);
+            drawBenchOverlay(r, *views[p], *bench, p, theme);
+        }
+        SDL_SetRenderDrawColorFloat(r, 0.0f, 0.0f, 0.0f, 1.0f);
+        const prosthetic::f32 w = static_cast<prosthetic::f32>(kWindowW);
+        const prosthetic::f32 h = static_cast<prosthetic::f32>(kWindowH);
+        const SDL_FRect vertical{w * 0.5f - 1.0f, 0.0f, 2.0f, h};
+        const SDL_FRect horizontal{0.0f, h * 0.5f - 1.0f, w, 2.0f};
+        SDL_RenderFillRect(r, &vertical);
+        SDL_RenderFillRect(r, &horizontal);
+    }
+};
+
+// Runs the build bench. With a screenshot path, every player gets a starter rig (half of them
+// test-drive it on a fixed input script), frame kScreenshotFrame is saved to that file and the program exits
+// (returns 1 if saving failed).
 int runWindowed(const WindowedOptions& opt) {
 #ifdef SDL_PLATFORM_IOS
     constexpr bool kTouchDevice = true;
@@ -190,10 +220,10 @@ int runWindowed(const WindowedOptions& opt) {
     }
     SDL_SetRenderVSync(window->renderer(), 1);
 
-    DemoSimulation demo;
     prosthetic::game::GameAssets assets(prosthetic::game::findAssetDirectory(opt.assetDir));
-    DemoView view(window->renderer(), demo.world, assets.world, assets.theme,
-                  static_cast<prosthetic::f32>(kWindowW), static_cast<prosthetic::f32>(kWindowH));
+    assets.update(); // read the data files before the bench copies the tuning
+    BenchScreen screen;
+    screen.open(window->renderer(), assets.currentTuning());
     const prosthetic::input::TouchLayout layout = prosthetic::input::TouchLayout::standard(
         static_cast<prosthetic::f32>(kWindowW), static_cast<prosthetic::f32>(kWindowH));
     InputContext input(layout);
@@ -205,7 +235,12 @@ int runWindowed(const WindowedOptions& opt) {
     const bool recording = opt.recordDir != nullptr;
     const bool scripted = opt.screenshotPath != nullptr || recording;
     if (opt.screenshotPath != nullptr) {
-        pushScriptedTouches(layout);
+        for (prosthetic::u32 p = 0; p < kPlayers; ++p) {
+            // Players 1 and 3 show the build screen, players 2 and 4 test-drive.
+            screen.bench->setDesign(p, prosthetic::game::starterBlueprint(p),
+                                    p % 2 == 0 ? prosthetic::game::BenchMode::Edit
+                                               : prosthetic::game::BenchMode::Drive);
+        }
     }
 
     while (window->pumpEvents(&forwardToInput, &input)) {
@@ -217,13 +252,19 @@ int runWindowed(const WindowedOptions& opt) {
             pushRecordedTouches(layout, frame);
         }
         // Sample once per rendered frame; every tick of this frame sees the same input.
-        const auto frames = input.sample();
+        auto frames = input.sample();
+        if (opt.screenshotPath != nullptr) {
+            for (prosthetic::u32 p = 0; p < kPlayers; ++p) {
+                frames[p] = p % 2 == 0 ? prosthetic::InputFrame{}
+                                       : prosthetic::game::scriptedDriveInput(clock.tickCount(), p);
+            }
+        }
 
         // A screenshot run steps exactly one tick per frame so the image is reproducible.
         const int steps = scripted ? clock.advance(kTickSeconds)
                                    : clock.advance(static_cast<prosthetic::f64>(frameNs) * 1e-9);
         for (int s = 0; s < steps; ++s) {
-            demo.runTick(clock.tickCount() - static_cast<prosthetic::u64>(steps - s), frames);
+            screen.bench->step(frames);
         }
 
         titleTimer += frameNs;
@@ -234,8 +275,11 @@ int runWindowed(const WindowedOptions& opt) {
         }
 
         assets.update(); // picks up edited data files
-        // The view World reads the simulation, interpolates between the last two ticks and draws.
-        view.render(clock.tickCount(), static_cast<prosthetic::f32>(clock.alpha()));
+        if (prosthetic::game::hashTuning(assets.currentTuning()) != screen.tuningHash) {
+            screen.open(window->renderer(), assets.currentTuning());
+        }
+        // Each view World reads its sandbox, interpolates between the last two ticks and draws.
+        screen.render(window->renderer(), static_cast<prosthetic::f32>(clock.alpha()), assets.currentTheme());
         if (kTouchDevice || opt.touchOverlay || prosthetic::input::touchSeen(input.world)) {
             prosthetic::game::drawTouchOverlay(window->renderer(), input.world);
         }

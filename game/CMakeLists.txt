@@ -1,16 +1,19 @@
 # Everything but main() lives in a library so the tests can link the game code too.
 add_library(prosthetic_game STATIC
     blueprint/blueprint.cpp
+    bench/bench.cpp
     parts/part_catalog.cpp
     rig/rig_spawn.cpp
     rig/rig_systems.cpp
     sandbox/arena.cpp
+    sandbox/sandbox_level.cpp
     tuning/tuning.cpp
-    demo_simulation.cpp
-    demo_theme.cpp
-    demo_view.cpp
+    view/arena_view.cpp
+    view/bench_overlay.cpp
+    view/draw2d.cpp
     draw.cpp
-    game_assets.cpp)
+    game_assets.cpp
+    theme.cpp)
 target_include_directories(prosthetic_game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(prosthetic_game PUBLIC prosthetic_engine)
 prosthetic_set_warnings(prosthetic_game)

@@ -8,15 +8,18 @@
 - 架構說明：[docs/architecture.md](docs/architecture.md)
 - ECS 效能基準：[docs/benchmarks.md](docs/benchmarks.md)
 
-## 目前進度（M0：引擎骨架）
+## 目前進度（M1：零件與建造台）
 
-已完成：`core`（Handle、SlotMap、FixedVector、RingBuffer、FrameArena、PoolAllocator、PCG32、hash、固定步長時脈）、
-archetype + sparse-set 混合儲存的 ECS（World、Query、CommandBuffer、分階段 Scheduler）、SDL3 視窗與無頭確定性檢查、
-鍵盤 / 手把 / 觸控輸入、模擬與畫面分開的兩個 World、可熱重載的 JSON 資料檔、Catch2 單元測試、基準測試、CI。遊戲玩法尚未開始（M1 起）。
+- **M0 引擎骨架：** `core`（Handle、SlotMap、FixedVector、RingBuffer、FrameArena、PoolAllocator、PCG32、hash、固定步長時脈）、
+  archetype + sparse-set 混合儲存的 ECS（World、Query、CommandBuffer、分階段 Scheduler）、SDL3 視窗與無頭確定性檢查、
+  鍵盤 / 手把 / 觸控輸入、模擬與畫面分開的 World、可熱重載的 JSON 資料檔、Catch2 單元測試、基準測試、CI。
+- **M1 零件與建造台：** Box2D v3.2 物理層、8 種零件與藍圖（扁平陣列的零件樹）、由藍圖組出機體（RigBuilder）、
+  4 鍵巨集驅動、零件受力斷裂與撿拾接回、所有數值集中在 [assets/tuning.json](assets/tuning.json)、
+  四人分割畫面的建造台（邊改邊試駕）。
 
 ## 建置
 
-需要 CMake 3.28+ 與支援 C++20 的編譯器（Windows 用 MSVC，Linux 用 Clang）。相依套件（Catch2、SDL3、nanobench、nlohmann/json）由 FetchContent 自動下載。
+需要 CMake 3.28+ 與支援 C++20 的編譯器（Windows 用 MSVC，Linux 用 Clang）。相依套件（Catch2、SDL3、Box2D、nanobench、nlohmann/json）由 FetchContent 自動下載。
 
 Windows / MSVC：
 
@@ -34,19 +37,20 @@ cmake --build --preset linux-clang-debug
 ctest --preset linux-clang-debug
 ```
 
-執行 demo（256 個實體在場地內移動並環繞邊界，另有 4 個可操控的玩家圓點，`Esc` 關閉）：
+執行遊戲（四人分割畫面的建造台，`Esc` 關閉）：
 
 ```
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe                       # 視窗模式
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --touch               # 顯示觸控介面，滑鼠可當手指測試
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --headless-ticks 600  # 無畫面，印出狀態 hash
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --screenshot out.bmp  # 跑 120 幀後存成 BMP 並結束
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --headless-ticks 600  # 無畫面跑試駕場的固定腳本，印出狀態 hash
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --screenshot out.bmp  # 範例機體跑 120 幀後存成 BMP 並結束
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --assets D:/my-assets  # 指定資料檔資料夾（可放在其他模式前面）
 ```
 
 ### 調整資料檔
 
-畫面用的顏色與大小在 [assets/demo_theme.json](assets/demo_theme.json)。遊戲開著的時候修改並存檔，約半秒內就會套用（主控台印出 `reloaded`）；
+畫面顏色在 [assets/theme.json](assets/theme.json)，玩法數值（核心移動、每種零件的成本 / 力量 / 耐久、預算、物理設定）在 [assets/tuning.json](assets/tuning.json)。
+遊戲開著的時候修改並存檔，約半秒內就會套用（主控台印出 `reloaded`）：顏色立即生效；數值會重開建造台的試駕場（設計保留），因為進行中的模擬不能中途換數值。
 存了錯誤的內容時會印出哪個欄位有問題，並繼續使用上一次正確的值。開發時遊戲直接讀原始碼樹裡的 `assets/`，所以改的就是版控裡的檔案。
 架構與「哪些資料檔可以熱重載」的規則見 [docs/architecture.md](docs/architecture.md#資料檔asset)。
 
@@ -62,7 +66,17 @@ build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --assets D:/my-asset
 | 手把（依連線順序） | 左搖桿 / 十字鍵 | LB / RB / RT | LT | A B X Y | P1–P4 |
 | 觸控 | 左半邊任意處按下即為浮動搖桿 | JUMP 鈕 | PICK 鈕 | 1–4 鈕 | P1 |
 
-demo 中按住「跳」會加速，按住動作鍵會在玩家上方顯示標記，按住「撿」會顯示外圈。
+建造台（每位玩家一個畫面，畫面下方有操作提示）：
+
+| 模式 | 操作 | 效果 |
+|---|---|---|
+| 建造 | 左 / 右 | 游標在插槽之間移動（依零件樹深度優先） |
+| 建造 | 上 | 切換要放的零件種類 |
+| 建造 | 動作 k | 空插槽：放上零件並綁到 k；已有零件：切換它在 k 的綁定（開 → 反向 → 關） |
+| 建造 | 跳 | 把游標上的零件換成選擇的種類 |
+| 建造 | 撿 | 拆掉游標上的零件與它上面的一切（退回成本） |
+| 兩者 | 下 | 切換建造 / 試駕 |
+| 試駕 | 移動、跳、動作 1–4、按住撿 | 開動機體；按住「撿」靠近碎片可以把它接回來 |
 觸控介面在 iOS 上一律顯示；桌面版在第一次收到觸控事件或使用 `--touch` 時顯示。
 
 ### iOS

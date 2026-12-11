@@ -14,7 +14,8 @@ add_executable(prosthetic_tests
     ecs/test_scheduler.cpp
     ecs/test_world.cpp
     game/test_blueprint.cpp
-    game/test_demo_theme.cpp
+    game/test_theme.cpp
+    game/test_bench.cpp
     game/test_rig_physics.cpp
     game/test_tuning.cpp
     input/test_input.cpp

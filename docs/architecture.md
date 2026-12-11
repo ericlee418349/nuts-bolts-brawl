@@ -86,12 +86,31 @@ graph TD
 
 可調整的數值放在 `assets/*.json`，遊戲執行中修改存檔就會套用，不需要重新編譯：
 
-- 每個資料檔是資料檔 World 裡的一個實體：`AssetFile{path, modified}` 記錄路徑與修改時間，`AssetText{text, version}` 是讀到的原文，`AssetParsed{version}` 記錄已解析到哪一版，`T` 本身（例如 `DemoTheme`）是解析後的值，解析失敗時多掛一個 `AssetError{message}`。
+- 每個資料檔是資料檔 World 裡的一個實體：`AssetFile{path, modified}` 記錄路徑與修改時間，`AssetText{text, version}` 是讀到的原文，`AssetParsed{version}` 記錄已解析到哪一版，`T` 本身（例如 `Theme`、`TuningAsset`）是解析後的值，解析失敗時多掛一個 `AssetError{message}`。
 - `pollAssetFilesSystem`（Watch）每 N 幀比對一次修改時間，有變就讀檔、`version + 1`。`parseChangedAssets<T>`（Parse）把新版本交給該資料檔的解析函式：成功就取代舊值；失敗（JSON 語法錯、欄位型別錯、數值不合理）就**保留上一次成功的值**並印出錯誤，所以存檔存到一半不會讓遊戲壞掉。檔案不存在時使用程式內建的預設值。
 - 使用方不直接讀檔，而是保存資料檔實體的 handle，比對 `AssetParsed.version` 決定要不要重新套用。例如畫面 World 的 `applyThemeSystem` 只在版本變了才更新所有 sprite 的顏色與大小。
 - 解析工具（`asset/json_fields.*`）：欄位都是選填，沒寫就用預設值；顏色用 `"#rrggbb"` 或 `"#rrggbbaa"`；錯誤訊息帶完整欄位路徑（如 `players.colors[2]`）；允許 `//` 註解。
 - **規則：只影響畫面的資料檔（顏色、大小、特效）可以隨時熱重載；會影響模擬的資料檔（零件數值、關卡）只在比賽開始時讀取**，否則同一場比賽的重播會因為中途改了數值而對不上。
 - 資料夾位置依序找：`--assets DIR`、原始碼樹裡的 `assets/`（開發時直接改版控裡的檔案）、執行檔旁的 `assets/`（建置時會複製過去；iOS 放在 app bundle 的 `Resources/assets`）。
+
+## 物理、零件與機體（M1）
+
+模擬 World 的資料流（每 tick，依 Scheduler 階段）：
+
+```
+InputFrame ──▶ Input:   beginTick、readPlayerInput（PlayerInput{now, prev}）
+               PreSim:  rigGround → rigMove（推、跳、自動扶正）→ partDrive（4 鍵巨集 → 馬達 / 推力 / 夾爪）
+               Physics: physicsStep（Box2D 60 Hz × 4 子步）→ poseReadback（Pose）
+               PostSim: hitAccumulate → grip → break → pickup → cleanup
+```
+
+- **Box2D 只是儲存體。** 物理世界的擁有者是 `PhysicsWorldOwner`（RAII、只能移動），ECS 裡的 `PhysicsWorld` 單例只存 id。每個剛體實體有 `RigidBody{b2BodyId}` 與 `Pose`；Box2D 的 userData 存回 Entity，接觸事件因此能直接換成實體。睡眠關閉、`workerCount = 1`，確定性由 `stateHash()`（Pose 加上 `b2World_GetStateHash`）檢查。
+- **藍圖是扁平陣列。** `Blueprint{PartNode[16], count}`，父節點索引一定比自己小，所以組裝是一次往前掃，整份藍圖可以直接 memcpy（之後的重播檔案用）。編輯都是純函式（`addPart`、`removeSubtree`、`graft`、`replacePart`、`cycleBinding`），測試不需要物理。
+- **零件 = 實體。** 核心實體帶 `Rig`、`RigDesign`、`PlayerInput`；每個零件一個實體，帶 `RigPart{owner, parent, node}`、`PartJoint`、`PartStress`，依種類多掛 `Thruster` 或 `Grip`。驅動方式是封閉集合（`DriveKind`），在 `partDriveSystem` 用 switch 分派，不用虛擬函式。
+- **斷裂。** 關節應力 = 約束力 × dt ÷（較重一側質量 × breakDv）；撞擊應力 = 縮放後的接觸衝量 ÷（質量 × hitDv）。每個機體每 tick 最多斷最受力的一個零件；斷下的子樹變成 `DebrisCluster`（帶自己的藍圖），按住「撿」靠近就用 `graft` 接回原機體。
+- **建造台是另一個 World。** `BuildBench` 的每位玩家是一個實體：`BenchPlayer`（設計、游標、模式、預算）與 `BenchSandbox`（自己的 `Arena` 與機體）。`benchEditSystem` 把輸入變成藍圖編輯，`benchSimulateSystem` 在設計變了或機體掉出世界時重建機體，再推進各自的試駕場。試駕場和比賽用同一個 `Arena`。
+- **畫面。** 每個分割畫面是一個 `ArenaView`（畫面 World）：同步系統為每個有 `Pose` 的模擬剛體建立分身（`MirrorOf`、`PoseSnapshot{previous, current}`、`BodyVisual`），繪製時在兩個快照之間內插位置與角度，形狀直接讀 Box2D 的 shape（唯讀）。建造台的 HUD（游標、綁定、成本）畫在上面。
+- **數值。** 全部在 `Tuning`（每個欄位都是 f32，由 `visitTuning` 一次處理讀檔、覆寫、印出與 hash）。`Arena` 建立時複製一份，之後模擬只讀這份，所以改 `tuning.json` 只影響下一個試駕場或下一場比賽。
 
 ## 記憶體規則
 
@@ -134,6 +153,6 @@ ECS 的設計見規格 2.4（archetype + 16 KiB chunk 的 SoA 儲存，加上 `S
 ## 建置與 CI
 
 - CMake Presets：`windows-msvc-debug/release/bench`、`linux-clang-debug/release/asan`（asan 為 ASan + UBSan）。
-- 第三方套件（Catch2、SDL3、nanobench、nlohmann/json）一律用 FetchContent 釘版本。SDL3 以 `SYSTEM` 宣告，標頭不會觸發本專案的 `-Werror`。無頭 Linux 環境需傳 `-DSDL_UNIX_CONSOLE_BUILD=ON`，否則 SDL 會要求 X11/Wayland 開發套件。
+- 第三方套件（Catch2、SDL3、Box2D v3.2、nanobench、nlohmann/json）一律用 FetchContent 釘版本。SDL3 以 `SYSTEM` 宣告，標頭不會觸發本專案的 `-Werror`。無頭 Linux 環境需傳 `-DSDL_UNIX_CONSOLE_BUILD=ON`，否則 SDL 會要求 X11/Wayland 開發套件。
 - `.github/workflows/ci.yml`：`windows`（MSVC Debug 與 Release）、`linux-clang`、`linux-asan`、`format`（`clang-format --dry-run --Werror`）、`ios`。警告視為錯誤（`PROSTHETIC_WARNINGS_AS_ERRORS=ON`）。
 - `.clang-tidy` 已提供設定（bugprone、performance、命名規則），M0 不在 CI 中強制執行。

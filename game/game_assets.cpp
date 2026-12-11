@@ -6,7 +6,7 @@
 
 #include "asset/asset_components.hpp"
 #include "asset/asset_systems.hpp"
-#include "demo_theme.hpp"
+#include "asset/json_fields.hpp"
 
 namespace prosthetic::game {
 
@@ -14,13 +14,33 @@ namespace {
 constexpr u32 kFramesBetweenPolls = 30; // about twice a second at 60 fps
 }
 
+bool parseTuningAsset(const std::string& text, TuningAsset& out, std::string& error) {
+    nlohmann::json root;
+    if (!asset::parseObject(text, root, error)) {
+        return false;
+    }
+    TuningAsset parsed;
+    if (!parseTuning(root, parsed.value, error)) {
+        return false;
+    }
+    out = parsed;
+    return true;
+}
+
+void parseTuningSystem(ecs::World& w, const ecs::TickContext&) {
+    asset::parseChangedAssets<TuningAsset>(w, &parseTuningAsset);
+}
+
 GameAssets::GameAssets(const std::filesystem::path& directory) {
     asset::registerAssetComponents(world);
-    world.registerComponent<DemoTheme>("DemoTheme");
+    world.registerComponent<Theme>("Theme");
+    world.registerComponent<TuningAsset>("TuningAsset");
     asset::spawnAssetWatch(world, kFramesBetweenPolls);
-    theme = asset::spawnAsset<DemoTheme>(world, directory / kDemoThemeFile);
+    theme = asset::spawnAsset<Theme>(world, directory / kThemeFile);
+    tuning = asset::spawnAsset<TuningAsset>(world, directory / kTuningFile);
     scheduler.add(asset::AssetPhase::Watch, "pollAssetFiles", &asset::pollAssetFilesSystem);
-    scheduler.add(asset::AssetPhase::Parse, "parseDemoTheme", &parseDemoThemeSystem);
+    scheduler.add(asset::AssetPhase::Parse, "parseTheme", &parseThemeSystem);
+    scheduler.add(asset::AssetPhase::Parse, "parseTuning", &parseTuningSystem);
 }
 
 void GameAssets::update() {
