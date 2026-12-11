@@ -10,7 +10,7 @@
 
 TEST_CASE("FrameArena honours alignment and resets", "[core][arena]") {
     po::FrameArena a(1024);
-    a.allocate(3, 1);
+    REQUIRE(a.allocate(3, 1) != nullptr);
     void* p = a.allocate(16, 64);
     REQUIRE(reinterpret_cast<std::uintptr_t>(p) % 64 == 0);
     auto used = a.used();

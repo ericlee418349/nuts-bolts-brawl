@@ -24,10 +24,10 @@ public:
     FrameArena& operator=(FrameArena&& other) noexcept;
 
     // Returns nullptr (after PO_ASSERT) if the request does not fit. State is untouched on failure.
-    void* allocate(std::size_t size, std::size_t align);
+    [[nodiscard]] void* allocate(std::size_t size, std::size_t align);
 
     template <class T, class... A>
-    T* make(A&&... args) {
+    [[nodiscard]] T* make(A&&... args) {
         static_assert(std::is_trivially_destructible_v<T>,
                       "FrameArena only holds trivially destructible types");
         void* p = allocate(sizeof(T), alignof(T));
@@ -36,7 +36,7 @@ public:
 
     // Elements are value-initialized.
     template <class T>
-    std::span<T> makeArray(std::size_t n) {
+    [[nodiscard]] std::span<T> makeArray(std::size_t n) {
         static_assert(std::is_trivially_destructible_v<T>,
                       "FrameArena only holds trivially destructible types");
         if (n > capacity_ / sizeof(T)) {

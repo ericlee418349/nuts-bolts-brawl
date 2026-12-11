@@ -20,7 +20,7 @@ public:
 
     // Strong guarantee: every allocation, and the move of value into storage, happens before
     // any bookkeeping changes, so a throw leaves the map unchanged.
-    HandleType insert(T value) {
+    [[nodiscard]] HandleType insert(T value) {
         const bool fresh = freeHead_ == kNoSlot;
         if (fresh) {
             PO_ASSERT(slots_.size() <= HandleType::kMaxIndex, "SlotMap index overflow");

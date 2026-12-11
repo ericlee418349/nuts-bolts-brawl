@@ -31,7 +31,7 @@ public:
 
     // Returns nullptr when the pool is full.
     template <class... A>
-    T* create(A&&... args) {
+    [[nodiscard]] T* create(A&&... args) {
         if (!freeHead_) return nullptr;
         Slot* slot = freeHead_;
         Slot* next = slot->next; // must be read before construction overwrites the union
