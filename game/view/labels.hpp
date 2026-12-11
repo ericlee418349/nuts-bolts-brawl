@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
 
+#include "bench/bench.hpp"
 #include "core/types.hpp"
 #include "event/event_components.hpp"
 #include "match/match.hpp"
@@ -37,6 +39,19 @@ const char* seatLabel(bool human, u32 seat);
 
 // The keyboard key of action key k (0-3): J, K, L or ;.
 const char* keyName(u32 k);
+// A part's binding on key k as a sticker: "J", "J反" (reversed) or "" (off).
+std::string keySticker(u32 k, i8 bind);
+
+// A template from archetypes.json by its name ("speedster"): a title and a one-line pitch.
+const char* templateTitle(const char* name);
+const char* templateBlurb(const char* name);
+
+// What the last bench edit did, e.g. "先點一個圓圈選位置".
+const char* benchMessage(BenchMessage m);
+
+// The test drive's keys for a design: "A D 移動　空白鍵 跳　J 輪子　K 噴射　按住 Shift 撿零件".
+// Each used action key appears once, with the names of the parts on it.
+std::string driveLegend(const Blueprint& design);
 
 // The HUD status of a contestant in an event, e.g. "2 條命　撞下 1".
 void statusLine(EventId id, const Contestant& c, char* out, std::size_t size);

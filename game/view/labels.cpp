@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdio>
+#include <cstring>
 
 namespace prosthetic::game {
 
@@ -44,6 +45,34 @@ constexpr std::array<const char*, kAwardKinds> kAwards{"最常散架", "飛行�
 constexpr std::array<const char*, 5> kSeats{"電腦 4", "電腦 1", "電腦 2", "電腦 3", "電腦"};
 
 constexpr std::array<const char*, 4> kKeys{"J", "K", "L", ";"};
+
+struct TemplateText {
+    const char* name;
+    const char* title;
+    const char* blurb;
+};
+
+constexpr std::array<TemplateText, 10> kTemplates{{
+    {"speedster", "快車", "三個輪子加一具噴射，跑得最快"},
+    {"bruiser", "大力士", "有秤砣壓著，手臂末端的槳板會拍人"},
+    {"rocket", "火箭", "兩具噴射加一顆氣球，可以飛過坑洞"},
+    {"pogo", "彈跳", "兩根推桿撐著輪子，一按就跳起來"},
+    {"grabber", "夾夾手", "兩隻手臂各有夾子，抓住東西就不放"},
+    {"blender", "果汁機", "兩把旋刀一起轉，靠近的人都被甩開"},
+    {"crawler", "爬爬蟲", "三隻手臂輪流划，慢但很穩"},
+    {"prankster", "搗蛋鬼", "拳套、槳板加喇叭，專門整人"},
+    {"core-only", "空機體", "什麼都沒裝，從零開始"},
+    {"one-key", "一鍵到底", "所有零件都在同一個鍵上"},
+}};
+
+const TemplateText* findTemplate(const char* name) {
+    for (const TemplateText& t : kTemplates) {
+        if (name != nullptr && std::strcmp(t.name, name) == 0) {
+            return &t;
+        }
+    }
+    return nullptr;
+}
 
 } // namespace
 
@@ -98,6 +127,75 @@ const char* seatLabel(bool human, u32 seat) {
 
 const char* keyName(u32 k) {
     return kKeys[k % kKeys.size()];
+}
+
+std::string keySticker(u32 k, i8 bind) {
+    if (bind == 0) {
+        return {};
+    }
+    std::string out = keyName(k);
+    if (bind < 0) {
+        out += "反";
+    }
+    return out;
+}
+
+const char* templateTitle(const char* name) {
+    const TemplateText* t = findTemplate(name);
+    return t != nullptr ? t->title : "我的機體";
+}
+
+const char* templateBlurb(const char* name) {
+    const TemplateText* t = findTemplate(name);
+    return t != nullptr ? t->blurb : "上一輪用的機體，壞掉的零件不會回來";
+}
+
+const char* benchMessage(BenchMessage m) {
+    switch (m) {
+    case BenchMessage::Placed:
+        return "貼上去了！";
+    case BenchMessage::Removed:
+        return "拆掉了";
+    case BenchMessage::Rebound:
+        return "按鍵改好了";
+    case BenchMessage::Replaced:
+        return "換好了";
+    case BenchMessage::OverBudget:
+        return "錢不夠了";
+    case BenchMessage::Full:
+        return "這裡裝不下";
+    case BenchMessage::PickSocketFirst:
+        return "先點一個圓圈選位置";
+    case BenchMessage::None:
+        break;
+    }
+    return "";
+}
+
+std::string driveLegend(const Blueprint& design) {
+    std::string out = "A D 移動　空白鍵 跳";
+    for (u32 k = 0; k < static_cast<u32>(kActionButtonCount); ++k) {
+        std::array<bool, kPartTypeCount> listed{};
+        std::string parts;
+        for (u32 i = 0; i < design.count; ++i) {
+            const PartNode& n = design.nodes[i];
+            const u32 type = static_cast<u32>(n.type) % kPartTypeCount;
+            if (n.bind[k] == 0 || listed[type]) {
+                continue;
+            }
+            listed[type] = true;
+            parts += parts.empty() ? "" : "、";
+            parts += partName(n.type);
+        }
+        if (!parts.empty()) {
+            out += "　";
+            out += keyName(k);
+            out += " ";
+            out += parts;
+        }
+    }
+    out += "　按住 Shift 撿零件";
+    return out;
 }
 
 void statusLine(EventId id, const Contestant& c, char* out, std::size_t size) {

@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <span>
+#include <string>
 #include <string_view>
 
 #include "core/color.hpp"
@@ -25,6 +26,9 @@ void setUiFont(Font* font);
 void drawText(SDL_Renderer* r, Vec2 anchor, f32 px, Color color, std::string_view text,
               TextAlign align = TextAlign::Left, f32 angle = 0.0f);
 f32 textWidth(std::string_view text, f32 px);
+// text with line breaks added so no line is wider than width at px (breaks between any two
+// characters: Chinese has no spaces to break at).
+std::string wrapText(std::string_view text, f32 px, f32 width);
 
 Color scaleColor(Color c, f32 k);
 Color mixColor(Color a, Color b, f32 t);

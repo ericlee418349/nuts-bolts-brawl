@@ -4,6 +4,8 @@
 #include <cmath>
 #include <string>
 
+#include "view/utf8.hpp"
+
 namespace prosthetic::game {
 
 namespace {
@@ -85,6 +87,28 @@ void drawText(SDL_Renderer* r, Vec2 anchor, f32 px, Color color, std::string_vie
     SDL_SetRenderDrawColorFloat(r, color.r, color.g, color.b, color.a);
     SDL_RenderDebugText(r, x / scale, anchor.y / scale, copy.c_str());
     SDL_SetRenderScale(r, sx, sy);
+}
+
+std::string wrapText(std::string_view text, f32 px, f32 width) {
+    std::string out;
+    std::size_t lineStart = 0;
+    while (!text.empty()) {
+        const std::string_view before = text;
+        const char32_t cp = nextCodepoint(text);
+        const std::string_view glyph = before.substr(0, before.size() - text.size());
+        if (cp == U'\n') {
+            out += '\n';
+            lineStart = out.size();
+            continue;
+        }
+        const std::string_view line(out.data() + lineStart, out.size() - lineStart);
+        if (!line.empty() && textWidth(std::string(line).append(glyph), px) > width) {
+            out += '\n';
+            lineStart = out.size();
+        }
+        out.append(glyph);
+    }
+    return out;
 }
 
 f32 textWidth(std::string_view text, f32 px) {

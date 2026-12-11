@@ -248,14 +248,15 @@ struct ScreenInput {
     };
     std::vector<Click> clicks;
     prosthetic::Vec2 pointer{-1.0f, -1.0f}; // render coordinates; kept between frames
-    bool toggleDrive = false;               // Tab, or a gamepad's Back
-    bool confirm = false;                   // Enter, or a gamepad's Start: ready, play again
+    bool confirm = false;                   // Enter, or a gamepad's Start: start building, ready, play again
     bool remove = false;                    // Delete or Backspace: the selected part
+    int browse = 0;                         // Left / right arrows: another card on the event card screen
 
     ScreenInput() { clicks.reserve(kMaxClicksPerFrame); }
     void reset() {
         clicks.clear();
-        toggleDrive = confirm = remove = false;
+        confirm = remove = false;
+        browse = 0;
     }
 };
 
@@ -284,14 +285,14 @@ void handleEvent(void* user, const SDL_Event& ev) {
         if (ev.key.repeat) {
             break;
         }
-        s.toggleDrive = s.toggleDrive || ev.key.scancode == SDL_SCANCODE_TAB;
         s.confirm =
             s.confirm || ev.key.scancode == SDL_SCANCODE_RETURN || ev.key.scancode == SDL_SCANCODE_KP_ENTER;
         s.remove =
             s.remove || ev.key.scancode == SDL_SCANCODE_DELETE || ev.key.scancode == SDL_SCANCODE_BACKSPACE;
+        s.browse +=
+            ev.key.scancode == SDL_SCANCODE_RIGHT ? 1 : (ev.key.scancode == SDL_SCANCODE_LEFT ? -1 : 0);
         break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-        s.toggleDrive = s.toggleDrive || ev.gbutton.button == SDL_GAMEPAD_BUTTON_BACK;
         s.confirm = s.confirm || ev.gbutton.button == SDL_GAMEPAD_BUTTON_START;
         break;
     default:
@@ -418,7 +419,7 @@ struct GameScreen {
         }
         bench = std::make_unique<BuildBench>(tuning, kBenchPlayers);
         for (prosthetic::u32 p = 0; p < kBenchPlayers; ++p) {
-            bench->setDesign(p, kept[p].design, kept[p].mode);
+            bench->setDesign(p, kept[p].design);
         }
     }
 
@@ -435,18 +436,24 @@ struct GameScreen {
                 send(*command);
             }
         }
-        if (in.toggleDrive) {
-            send(MatchCommand{MatchCommandKind::Bench, 0, BenchCommand{BenchCommandKind::ToggleDrive}});
-        }
         if (in.remove) {
             if (const BenchPlayer* bp = personsBench()) {
                 send(MatchCommand{MatchCommandKind::Bench, 0,
                                   BenchCommand{BenchCommandKind::Remove, bp->cursor}});
             }
         }
+        if (in.browse != 0 && match != nullptr && match->state().phase == MatchPhase::Brief) {
+            const BriefOptions options = briefOptions(match->world, kHumanSeat);
+            const int choice = static_cast<int>(match->player(kHumanSeat).choice) + in.browse;
+            if (options.count > 0) {
+                send(MatchCommand{
+                    MatchCommandKind::Choose,
+                    static_cast<prosthetic::u8>(std::clamp(choice, 0, static_cast<int>(options.count) - 1))});
+            }
+        }
         if (in.confirm && match != nullptr) {
             const MatchPhase phase = match->state().phase;
-            if (phase == MatchPhase::Build) {
+            if (phase == MatchPhase::Brief || phase == MatchPhase::Build) {
                 send(MatchCommand{MatchCommandKind::Ready});
             } else if (phase == MatchPhase::Final) {
                 send(MatchCommand{MatchCommandKind::Continue});
@@ -481,7 +488,7 @@ struct GameScreen {
             pane.render(r, *bench, prosthetic::game::kHumanSeat,
                         SDL_FRect{0.0f, 0.0f, static_cast<prosthetic::f32>(kWindowW),
                                   static_cast<prosthetic::f32>(kWindowH)},
-                        alpha, theme, benchZones);
+                        alpha, theme, benchZones, prosthetic::game::BenchHeader{"組裝台"});
         }
     }
 };
@@ -552,7 +559,10 @@ int runWindowed(const WindowedOptions& opt) {
     const int shotFrame =
         opt.screenshotFrame > 0 ? opt.screenshotFrame : (benchShot ? kBenchShotFrame : kMatchShotFrame);
     if (benchShot) {
-        screen.bench->setDesign(0, prosthetic::game::starterBlueprint(0), prosthetic::game::BenchMode::Edit);
+        screen.bench->setDesign(0, prosthetic::game::starterBlueprint(0));
+        // Show a chosen socket's card too: slot 1 is the core's socket 1, where this starter has its arm.
+        screen.bench->command(
+            0, prosthetic::game::BenchCommand{prosthetic::game::BenchCommandKind::SelectSocket, 1});
     }
 
     while (window->pumpEvents(&handleEvent, &sink)) {

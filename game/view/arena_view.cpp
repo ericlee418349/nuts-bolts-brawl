@@ -321,7 +321,9 @@ void ArenaView::render(f32 alpha, const Theme& theme) {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     // The paper's dots drift at half the camera's speed, so a moving camera reads as moving.
     const f32 drift = cam.pixelsPerUnit * kBackgroundParallax;
-    drawKraft(r, cam.pane, theme, Vec2{-cam.center.x * drift, cam.center.y * drift});
+    if (paper) {
+        drawKraft(r, cam.pane, theme, Vec2{-cam.center.x * drift, cam.center.y * drift});
+    }
 
     // Back to front; each body's shapes are read from Box2D (read only).
     for (const VisualKind pass : kDrawOrder) {
