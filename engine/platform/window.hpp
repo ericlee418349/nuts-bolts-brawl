@@ -11,7 +11,7 @@ namespace po {
 class Window {
 public:
     // Returns nullopt (and logs the SDL error) if the window or renderer cannot be created.
-    static std::optional<Window> create(const char* title, int w, int h);
+    [[nodiscard]] static std::optional<Window> create(const char* title, int w, int h);
 
     ~Window();
     Window(const Window&) = delete;
@@ -19,7 +19,7 @@ public:
     Window(Window&& other) noexcept;
     Window& operator=(Window&& other) noexcept;
 
-    // Drains the SDL event queue. Returns false once a close request was seen.
+    // Drains the SDL event queue. Returns false once a close request or Escape was seen.
     bool pumpEvents();
 
     SDL_Window* sdl() const { return window_; }

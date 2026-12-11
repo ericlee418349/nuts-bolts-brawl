@@ -16,6 +16,7 @@ add_executable(po_tests
     unit/test_assert.cpp
     unit/test_fixed_step_clock.cpp
     unit/test_fixed_vector.cpp
+    unit/test_math.cpp
     unit/test_ring_buffer.cpp
     unit/test_rng_hash.cpp
     unit/test_slot_map.cpp

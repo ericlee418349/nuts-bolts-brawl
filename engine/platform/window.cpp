@@ -51,6 +51,8 @@ bool Window::pumpEvents() {
     while (SDL_PollEvent(&ev)) {
         if (ev.type == SDL_EVENT_QUIT || ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
             keepRunning = false;
+        } else if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) {
+            keepRunning = false;
         }
     }
     return keepRunning;
