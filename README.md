@@ -8,7 +8,7 @@
 - 架構說明：[docs/architecture.md](docs/architecture.md)
 - ECS 效能基準：[docs/benchmarks.md](docs/benchmarks.md)
 
-## 目前進度（M1：零件與建造台）
+## 目前進度（M2：比賽流程）
 
 - **M0 引擎骨架：** `core`（Handle、SlotMap、FixedVector、RingBuffer、FrameArena、PoolAllocator、PCG32、hash、固定步長時脈）、
   archetype + sparse-set 混合儲存的 ECS（World、Query、CommandBuffer、分階段 Scheduler）、SDL3 視窗與無頭確定性檢查、
@@ -16,6 +16,9 @@
 - **M1 零件與建造台：** Box2D v3.2 物理層、8 種零件與藍圖（扁平陣列的零件樹）、由藍圖組出機體（RigBuilder）、
   4 鍵巨集驅動、零件受力斷裂與撿拾接回、所有數值集中在 [assets/tuning.json](assets/tuning.json)、
   四人分割畫面的建造台（邊改邊試駕）。
+- **M2 比賽流程：** 三個項目（窄橋競速、旋轉擂台、皇冠搶奪）、兩種機器人（亂按型、效用評分型）、
+  大廳 → 組裝 → 倒數 → 比賽 → 結果 → 總結算的狀態機（每階段是表格裡的 enter / tick / exit 函式）、
+  名次積分 3-2-1-0、空位由機器人補上、整場比賽可以無畫面跑完並印出 hash。
 
 ## 建置
 
@@ -37,15 +40,20 @@ cmake --build --preset linux-clang-debug
 ctest --preset linux-clang-debug
 ```
 
-執行遊戲（四人分割畫面的建造台，`Esc` 關閉）：
+執行遊戲（從大廳開始，`Esc` 關閉）：
 
 ```
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe                       # 視窗模式
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --touch               # 顯示觸控介面，滑鼠可當手指測試
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --headless-ticks 600  # 無畫面跑試駕場的固定腳本，印出狀態 hash
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --screenshot out.bmp  # 範例機體跑 120 幀後存成 BMP 並結束
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --assets D:/my-assets  # 指定資料檔資料夾（可放在其他模式前面）
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe                        # 視窗模式：大廳 → 三個項目 → 總結算
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --bots-only            # 不經大廳，四個機器人一場接一場打
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --bench                # 只開四人建造台（M1 的試駕場）
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --touch                # 顯示觸控介面，滑鼠可當手指測試
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --headless-ticks 600   # 無畫面跑試駕場的固定腳本，印出狀態 hash
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --headless-match 7     # 無畫面跑完一整場機器人比賽，印出分數與 hash
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --screenshot out.bmp --frame 600  # 機器人比賽跑到第 600 幀存成 BMP
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --assets D:/my-assets   # 指定資料檔資料夾
 ```
+
+其他選項：`--seed N`（項目順序與機器人的亂數種子）、`--rounds 1-3`（比賽輪數）。`--screenshot` 搭配 `--bench` 時拍建造台（預設第 120 幀），否則拍機器人比賽（預設第 600 幀）。
 
 ### 調整資料檔
 
@@ -77,6 +85,17 @@ build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --assets D:/my-asset
 | 建造 | 撿 | 拆掉游標上的零件與它上面的一切（退回成本） |
 | 兩者 | 下 | 切換建造 / 試駕 |
 | 試駕 | 移動、跳、動作 1–4、按住撿 | 開動機體；按住「撿」靠近碎片可以把它接回來 |
+
+比賽流程：
+
+| 畫面 | 操作 | 效果 |
+|---|---|---|
+| 大廳 | 跳 | 加入（沒加入的位置由機器人代打） |
+| 大廳 | 動作 1（已加入的玩家） | 開始比賽 |
+| 組裝 | 同建造台；試駕模式按「上」 | 標記準備好；所有真人都準備好就提早開始 |
+| 比賽 | 同試駕 | 窄橋：先到終點旗；擂台：把別人推下去，最後留下的贏；皇冠：把皇冠帶進對方的球門 |
+| 總結算 | 動作 1 | 回到大廳 |
+
 觸控介面在 iOS 上一律顯示；桌面版在第一次收到觸控事件或使用 `--touch` 時顯示。
 
 ### iOS
@@ -97,7 +116,7 @@ cmake --build --preset ios-device      # 未簽章的實機版本
 ## 架構摘要
 
 - `engine/`（靜態函式庫 `prosthetic_engine`，不認識任何遊戲概念）：`core/` 基礎型別與容器、`ecs/` 實體元件系統、`input/` 輸入元件與觸控系統、`view/` 畫面 World、`asset/` 資料檔 World、`platform/` SDL3 包裝與繪圖系統。
-- `game/`：函式庫 `prosthetic_game` 與執行檔 `prosthetic_olympics`；`prosthetic_engine` 不能 include 任何 `game/` 的東西。
+- `game/`：函式庫 `prosthetic_game` 與執行檔 `prosthetic_olympics`（`rig/` 機體、`bench/` 建造台、`event/` 三個項目、`bot/` 機器人、`match/` 比賽流程、`view/` 繪圖）；`prosthetic_engine` 不能 include 任何 `game/` 的東西。
 - 四個 World：模擬（固定 60 Hz，唯一參與確定性 hash）、輸入、畫面、資料檔。模擬 World 不知道畫面存在，畫面 World 唯讀地看著它並自己內插。
 - 固定步長 60 Hz 模擬，模擬與呈現分離；模擬使用明確種子的 PCG32，不開 fast-math，目標是可重播、可無畫面批次模擬。
 - ECS：預設把元件以 SoA 存在 16 KiB 的 chunk（archetype），常常加上／拿掉的元件可標成 `Storage::Sparse`。結構變更在遍歷期間寫進 `CommandBuffer`，tick 結束時統一套用。

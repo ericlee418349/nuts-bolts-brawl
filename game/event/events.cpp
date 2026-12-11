@@ -144,8 +144,9 @@ void buildBridge(Arena& arena, const Tuning& t, u64) {
     eventClock(arena.world).killY = -10.0f;
 }
 
+// Wider apart than the prototype's 2.4 m: rigs spawned overlapping break each other's parts.
 SpawnPoint bridgeSpawn(ecs::World&, u8 player) {
-    return SpawnPoint{-7.0f + static_cast<f32>(player) * 2.4f, 0.0f};
+    return SpawnPoint{-7.0f + static_cast<f32>(player) * 3.4f, 0.0f};
 }
 
 SpawnPoint bridgeRespawn(ecs::World&, const Contestant& c) {
@@ -467,12 +468,6 @@ std::unique_ptr<Arena> createEventArena(const Tuning& tuning, const EventSetup& 
     const f32 gravity = setup.id == EventId::Heist ? tuning.levels.heist.gravity : tuning.gravity;
     auto arena = std::make_unique<Arena>(tuning, ArenaOptions{gravity});
     ecs::World& w = arena->world;
-    w.registerComponent<Contestant>("Contestant");
-    w.registerComponent<EventClock>("EventClock");
-    w.registerComponent<KinematicPath>("KinematicPath");
-    w.registerComponent<Ball>("Ball");
-    w.registerComponent<RingState>("RingState");
-    w.registerComponent<HeistState>("HeistState");
     w.spawnWith(EventClock{setup.id, 0, 0, 0, 0.0f, -1.0f, -10.0f});
 
     const EventRules& rules = eventRules(setup.id);

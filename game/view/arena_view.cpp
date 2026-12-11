@@ -2,10 +2,12 @@
 
 #include <box2d/box2d.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 
 #include "ecs/singleton.hpp"
+#include "event/events.hpp"
 #include "rig/rig_components.hpp"
 #include "sandbox/arena.hpp"
 #include "view/draw2d.hpp"
@@ -42,6 +44,10 @@ BodyVisual describe(ecs::World& sim, ecs::Entity e, b2BodyId body) {
     if (const StaticBox* box = sim.get<StaticBox>(e)) {
         v.kind = VisualKind::Terrain;
         v.halfSize = box->halfSize;
+        return v;
+    }
+    if (sim.has<Ball>(e)) {
+        v.kind = VisualKind::Ball;
         return v;
     }
     if (const Rig* rig = sim.get<Rig>(e)) {
@@ -170,6 +176,18 @@ void ArenaView::follow(ecs::Entity simulationEntity, Vec2 offset) {
     camera().followOffset = offset;
 }
 
+void ArenaView::frame(Vec2 lo, Vec2 hi, f32 minPpu, f32 maxPpu, bool snap) {
+    ArenaCamera& cam = camera();
+    cam.follow = ecs::Entity{};
+    const f32 w = std::max(hi.x - lo.x, 1.0f);
+    const f32 h = std::max(hi.y - lo.y, 1.0f);
+    const f32 ppu = std::clamp(std::min(cam.pane.w / w, cam.pane.h / h), minPpu, maxPpu);
+    const Vec2 center = (lo + hi) * 0.5f;
+    const f32 k = snap ? 1.0f : 0.08f;
+    cam.center = cam.center + (center - cam.center) * k;
+    cam.pixelsPerUnit += (ppu - cam.pixelsPerUnit) * k;
+}
+
 ArenaCamera& ArenaView::camera() {
     return ecs::singleton<ArenaCamera>(world);
 }
@@ -219,6 +237,9 @@ void ArenaView::render(f32 alpha, const Theme& theme) {
         case VisualKind::Prop:
             fill = v.round == 2 ? theme.hazard : mixColor(theme.terrain, theme.cursor, 0.35f);
             break;
+        case VisualKind::Ball:
+            fill = theme.cursor;
+            break;
         default:
             fill = partColor(v, theme);
             break;
@@ -227,16 +248,15 @@ void ArenaView::render(f32 alpha, const Theme& theme) {
         const int count = b2Body_GetShapes(rb->id, shapes.data(), kMaxBodyShapes);
         for (int i = 0; i < count; ++i) {
             const b2ShapeId shape = shapes[static_cast<std::size_t>(i)];
-            if (b2Shape_IsSensor(shape)) {
-                continue;
-            }
+            // Sensors (a pendulum's rod) never collide: drawn faint so they read as decoration.
+            const Color shapeFill = b2Shape_IsSensor(shape) ? Color{fill.r, fill.g, fill.b, 0.45f} : fill;
             switch (b2Shape_GetType(shape)) {
             case b2_circleShape: {
                 const b2Circle circle = b2Shape_GetCircle(shape);
                 const Vec2 center = pose.position + rotateVec(physics::toVec2(circle.center), c, s);
                 const Vec2 screen = toScreen(center);
                 const f32 radius = circle.radius * cam.pixelsPerUnit;
-                fillDisc(r, screen, radius, fill);
+                fillDisc(r, screen, radius, shapeFill);
                 // A spoke shows the wheel turning.
                 const Vec2 rim = toScreen(center + rotateVec(Vec2{circle.radius * 0.8f, 0.0f}, c, s));
                 SDL_SetRenderDrawColorFloat(r, 0.0f, 0.0f, 0.0f, 0.35f);
@@ -251,8 +271,8 @@ void ArenaView::render(f32 alpha, const Theme& theme) {
                     pts[static_cast<std::size_t>(k)] = toScreen(pose.position + rotateVec(local, c, s));
                 }
                 const std::span<const Vec2> outline(pts.data(), static_cast<std::size_t>(poly.count));
-                fillConvex(r, outline, fill);
-                strokeConvex(r, outline, scaleColor(fill, 0.6f));
+                fillConvex(r, outline, shapeFill);
+                strokeConvex(r, outline, scaleColor(shapeFill, 0.6f));
                 break;
             }
             default:
@@ -272,8 +292,8 @@ void ArenaView::render(f32 alpha, const Theme& theme) {
     };
 
     // Back to front: terrain, props, debris, parts, cores.
-    for (const VisualKind pass :
-         {VisualKind::Terrain, VisualKind::Prop, VisualKind::Debris, VisualKind::Part, VisualKind::Core}) {
+    for (const VisualKind pass : {VisualKind::Terrain, VisualKind::Prop, VisualKind::Debris, VisualKind::Part,
+                                  VisualKind::Core, VisualKind::Ball}) {
         world.query<MirrorOf, PoseSnapshot, BodyVisual>().each(
             [&](ecs::Entity, const MirrorOf& m, const PoseSnapshot& snap, const BodyVisual& v) {
                 if (v.kind == pass) {

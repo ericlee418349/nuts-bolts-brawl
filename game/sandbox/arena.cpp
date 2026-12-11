@@ -2,6 +2,7 @@
 
 #include "core/hash.hpp"
 #include "ecs/singleton.hpp"
+#include "event/event_components.hpp"
 #include "input/player_input.hpp"
 #include "rig/rig_components.hpp"
 #include "rig/rig_systems.hpp"
@@ -14,6 +15,12 @@ void registerSimulationComponents(ecs::World& w) {
     registerRigComponents(w);
     w.registerComponent<Terrain>("Terrain");
     w.registerComponent<StaticBox>("StaticBox");
+    w.registerComponent<Contestant>("Contestant");
+    w.registerComponent<EventClock>("EventClock");
+    w.registerComponent<KinematicPath>("KinematicPath");
+    w.registerComponent<Ball>("Ball");
+    w.registerComponent<RingState>("RingState");
+    w.registerComponent<HeistState>("HeistState");
 }
 
 Arena::Arena(const Tuning& tuning, const ArenaOptions& options)

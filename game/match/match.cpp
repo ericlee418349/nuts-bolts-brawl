@@ -198,10 +198,38 @@ void playEnter(ecs::World& w) {
     stateOf(w).timer = tuningOf(w).durations.event;
 }
 
+// Copies this tick's announceable arena events into the feed.
+void announce(ecs::World& w, ecs::World& arena) {
+    MatchFeed& feed = ecs::singleton<MatchFeed>(w);
+    const bool ring = eventClock(arena).id == EventId::Ring;
+    for (const GameEvent& e : ecs::singleton<GameEvents>(arena).events) {
+        bool keep = false;
+        switch (e.type) {
+        case GameEventType::Finish:
+        case GameEventType::Eliminated:
+        case GameEventType::Goal:
+        case GameEventType::OwnGoal:
+            keep = true;
+            break;
+        case GameEventType::Fall:
+            keep = ring || e.other != kNoPlayer; // a plain fall only matters where lives count
+            break;
+        default:
+            break;
+        }
+        if (keep) {
+            ++feed.serial;
+            feed.items[feed.serial % feed.items.size()] =
+                Announcement{e.type, e.player, e.other, feed.serial};
+        }
+    }
+}
+
 void playTick(ecs::World& w, const ecs::TickContext& ctx) {
     MatchState& s = stateOf(w);
     Arena& arena = *stageOf(w).arena;
     arena.step(seatsOf(w, playFrames(w, ctx)));
+    announce(w, arena.world);
     // Someone crossed the line: the rest get finishRush seconds at most.
     const f32 rush = tuningOf(w).durations.finishRush;
     if (s.rushApplied == 0 && eventClock(arena.world).firstFinishTime >= 0.0f) {
@@ -354,6 +382,8 @@ MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
     world.registerComponent<MatchStage>("MatchStage");
     world.registerComponent<MatchSettings>("MatchSettings");
     world.registerComponent<MatchFrames>("MatchFrames");
+    world.registerComponent<MatchFeed>("MatchFeed");
+    world.spawnWith(MatchFeed{});
     world.spawnWith(MatchSettings{tuning, players_});
     world.spawnWith(MatchFrames{});
     world.spawnWith(MatchStage{});

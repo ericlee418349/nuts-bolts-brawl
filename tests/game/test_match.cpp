@@ -175,3 +175,31 @@ TEST_CASE("match: the final standings order seats by score", "[game][match]") {
         REQUIRE(m.player(order[i]).score >= m.player(order[i + 1]).score);
     }
 }
+
+TEST_CASE("match: goals and knockouts reach the announcement feed", "[game][match]") {
+    MatchOptions o;
+    o.botsOnly = true;
+    MatchFlow m(defaultTuning(), o);
+    REQUIRE(runUntil(m, MatchPhase::Play));
+    REQUIRE(eventClock(m.stage().arena->world).id == EventId::Heist); // seed 1 opens with the heist
+    HeistState& h = ecs::singleton<HeistState>(m.stage().arena->world);
+    h.lastTouch = 3;
+    b2Body_SetTransform(m.stage().arena->world.get<physics::RigidBody>(h.ball)->id, b2Vec2{18.0f, 1.5f},
+                        b2Rot_identity);
+    const u32 before = ecs::singleton<MatchFeed>(m.world).serial;
+    m.step({});
+    const MatchFeed& feed = ecs::singleton<MatchFeed>(m.world);
+    REQUIRE(feed.serial == before + 1);
+    const Announcement& a = feed.items[feed.serial % feed.items.size()];
+    REQUIRE(a.type == GameEventType::Goal);
+    REQUIRE(a.player == 3);
+}
+
+TEST_CASE("match: a one-round match goes straight to the final standings", "[game][match]") {
+    MatchOptions o;
+    o.botsOnly = true;
+    o.rounds = 1;
+    MatchFlow m(defaultTuning(), o);
+    REQUIRE(runUntil(m, MatchPhase::Final, {}, 60ull * 60ull * 5ull));
+    REQUIRE(m.state().round == 1);
+}

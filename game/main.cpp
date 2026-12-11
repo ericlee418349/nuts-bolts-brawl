@@ -19,27 +19,28 @@
 #include "core/types.hpp"
 #include "draw.hpp"
 #include "ecs/scheduler.hpp"
+#include "ecs/singleton.hpp"
 #include "ecs/world.hpp"
 #include "game_assets.hpp"
 #include "input/input_components.hpp"
 #include "input/touch_systems.hpp"
+#include "match/match.hpp"
 #include "platform/input_devices.hpp"
 #include "platform/sdl_context.hpp"
 #include "platform/window.hpp"
 #include "sandbox/sandbox_level.hpp"
-#include "view/arena_view.hpp"
-#include "view/bench_overlay.hpp"
+#include "view/match_view.hpp"
 
 namespace {
 
 constexpr prosthetic::u32 kPlayers = prosthetic::input::kMaxLocalPlayers;
 constexpr prosthetic::f64 kTickSeconds = 1.0 / 60.0; // tuning physics.tickHz
-constexpr prosthetic::f32 kPixelsPerUnit = 34.0f;
 
 constexpr int kMaxStepsPerFrame = 5;
 constexpr int kWindowW = 1280;
 constexpr int kWindowH = 720;
-constexpr int kScreenshotFrame = 120;        // frame captured by --screenshot (2 s at 60 Hz)
+constexpr int kBenchShotFrame = 120;         // frame --screenshot captures on the bench (2 s at 60 Hz)
+constexpr int kMatchShotFrame = 600;         // ... and in a bots-only match (7 s into the first event)
 constexpr int kRecordFrames = 480;           // frames saved by --record (8 s at 60 Hz)
 constexpr const char* kTitle = "義肢奧運會"; // user-facing string; sources are UTF-8
 
@@ -49,6 +50,20 @@ int runHeadless(prosthetic::u64 ticks) {
     const prosthetic::u64 digest = prosthetic::game::runScriptedSandbox(ticks, kPlayers);
     std::printf("ticks=%llu hash=%016llx\n", static_cast<unsigned long long>(ticks),
                 static_cast<unsigned long long>(digest));
+    return 0;
+}
+
+// Plays a whole bots-only match on the built-in tuning and prints the scores and state hash.
+int runHeadlessMatch(prosthetic::u64 seed) {
+    const prosthetic::game::MatchSummary m =
+        prosthetic::game::runHeadlessMatch(prosthetic::game::defaultTuning(), seed);
+    std::printf("seed=%llu events=", static_cast<unsigned long long>(seed));
+    for (prosthetic::u32 r = 0; r < m.rounds; ++r) {
+        std::printf("%s%s", r == 0 ? "" : ",", prosthetic::game::eventRules(m.order[r]).name);
+    }
+    std::printf(" scores=%u,%u,%u,%u ticks=%llu hash=%016llx\n", m.scores[0], m.scores[1], m.scores[2],
+                m.scores[3], static_cast<unsigned long long>(m.ticks),
+                static_cast<unsigned long long>(m.hash));
     return 0;
 }
 
@@ -68,8 +83,15 @@ bool saveScreenshot(SDL_Renderer* r, const char* path) {
 }
 
 struct WindowedOptions {
-    // Capture frame kScreenshotFrame to this file and exit; also drives scripted input.
+    // Capture one frame to this file and exit; the run is scripted (bots, fixed steps).
     const char* screenshotPath = nullptr;
+    int screenshotFrame = 0; // 0: the mode's default
+    // Only the build bench (no lobby or events); --record implies it.
+    bool benchOnly = false;
+    // No lobby: bots fill every seat and play match after match.
+    bool botsOnly = false;
+    prosthetic::u64 seed = 1;
+    prosthetic::u32 rounds = prosthetic::game::kMaxRounds;
     // Always draw the touch overlay and let the mouse act as a finger (desktop testing).
     bool touchOverlay = false;
     // Save kRecordFrames frames as DIR/frame_NNNN.bmp and exit, driven by animated touches.
@@ -144,63 +166,77 @@ void pushRecordedTouches(const prosthetic::input::TouchLayout& layout, int frame
     }
 }
 
-// Pane of player p in the 2x2 split screen.
-SDL_FRect paneOf(prosthetic::u32 p) {
-    const prosthetic::f32 w = static_cast<prosthetic::f32>(kWindowW) * 0.5f;
-    const prosthetic::f32 h = static_cast<prosthetic::f32>(kWindowH) * 0.5f;
-    return SDL_FRect{static_cast<prosthetic::f32>(p % 2) * w, static_cast<prosthetic::f32>(p / 2) * h, w, h};
-}
-
-// The build bench and one arena view per player. Rebuilt when tuning.json changes; designs
-// and modes carry over.
-struct BenchScreen {
+// What the window shows: a match (lobby, build, events, results) or just the build bench.
+struct GameScreen {
+    std::unique_ptr<prosthetic::game::MatchFlow> match;
     std::unique_ptr<prosthetic::game::BuildBench> bench;
-    std::array<std::unique_ptr<prosthetic::game::ArenaView>, kPlayers> views;
+    prosthetic::game::MatchView view;
+    prosthetic::game::BenchPanes panes;
     prosthetic::u64 tuningHash = 0;
 
-    void open(SDL_Renderer* r, const prosthetic::game::Tuning& tuning) {
+    GameScreen(SDL_Renderer* r, const WindowedOptions& opt, const prosthetic::game::Tuning& tuning)
+        : view(r, static_cast<prosthetic::f32>(kWindowW), static_cast<prosthetic::f32>(kWindowH)) {
         using namespace prosthetic::game;
+        tuningHash = hashTuning(tuning);
+        if (opt.benchOnly) {
+            bench = std::make_unique<BuildBench>(tuning, kPlayers);
+            return;
+        }
+        MatchOptions mo;
+        mo.players = kPlayers;
+        mo.seed = opt.seed;
+        mo.botsOnly = opt.botsOnly;
+        mo.loop = opt.botsOnly;
+        mo.rounds = opt.rounds;
+        match = std::make_unique<MatchFlow>(tuning, mo);
+    }
+
+    void step(std::span<const prosthetic::InputFrame> frames) {
+        if (match != nullptr) {
+            match->step(frames);
+        } else {
+            bench->step(frames);
+        }
+    }
+
+    // A saved tuning.json reaches the next bench or event; the running one keeps its numbers.
+    void retune(const prosthetic::game::Tuning& tuning) {
+        using namespace prosthetic::game;
+        const prosthetic::u64 h = hashTuning(tuning);
+        if (h == tuningHash) {
+            return;
+        }
+        tuningHash = h;
+        if (match != nullptr) {
+            prosthetic::ecs::singleton<MatchSettings>(match->world).tuning = tuning;
+            return;
+        }
         std::array<BenchPlayer, kPlayers> kept{};
-        const bool reopen = bench != nullptr;
-        for (prosthetic::u32 p = 0; reopen && p < kPlayers; ++p) {
+        for (prosthetic::u32 p = 0; p < kPlayers; ++p) {
             kept[p] = *bench->world.get<BenchPlayer>(bench->playerEntity(p));
         }
         bench = std::make_unique<BuildBench>(tuning, kPlayers);
-        tuningHash = hashTuning(tuning);
         for (prosthetic::u32 p = 0; p < kPlayers; ++p) {
-            if (reopen) {
-                bench->setDesign(p, kept[p].design, kept[p].mode);
-            }
-            Arena& arena = *bench->world.get<BenchSandbox>(bench->playerEntity(p))->arena;
-            if (views[p] == nullptr) {
-                views[p] = std::make_unique<ArenaView>(r, arena, paneOf(p), kPixelsPerUnit);
-            } else {
-                views[p]->setArena(arena);
-            }
+            bench->setDesign(p, kept[p].design, kept[p].mode);
         }
     }
 
-    void render(SDL_Renderer* r, prosthetic::f32 alpha, const prosthetic::game::Theme& theme) {
-        using namespace prosthetic::game;
-        for (prosthetic::u32 p = 0; p < kPlayers; ++p) {
-            views[p]->follow(bench->world.get<BenchSandbox>(bench->playerEntity(p))->rig,
-                             prosthetic::Vec2{0.0f, 1.5f});
-            views[p]->render(alpha, theme);
-            drawBenchOverlay(r, *views[p], *bench, p, theme);
+    void render(SDL_Renderer* r, prosthetic::f32 alpha, prosthetic::f32 frameSeconds,
+                const prosthetic::game::Theme& theme) {
+        if (match != nullptr) {
+            view.render(*match, theme, alpha, frameSeconds);
+        } else {
+            panes.render(r, *bench, kPlayers,
+                         SDL_FRect{0.0f, 0.0f, static_cast<prosthetic::f32>(kWindowW),
+                                   static_cast<prosthetic::f32>(kWindowH)},
+                         alpha, theme);
         }
-        SDL_SetRenderDrawColorFloat(r, 0.0f, 0.0f, 0.0f, 1.0f);
-        const prosthetic::f32 w = static_cast<prosthetic::f32>(kWindowW);
-        const prosthetic::f32 h = static_cast<prosthetic::f32>(kWindowH);
-        const SDL_FRect vertical{w * 0.5f - 1.0f, 0.0f, 2.0f, h};
-        const SDL_FRect horizontal{0.0f, h * 0.5f - 1.0f, w, 2.0f};
-        SDL_RenderFillRect(r, &vertical);
-        SDL_RenderFillRect(r, &horizontal);
     }
 };
 
-// Runs the build bench. With a screenshot path, every player gets a starter rig (half of them
-// test-drive it on a fixed input script), frame kScreenshotFrame is saved to that file and the program exits
-// (returns 1 if saving failed).
+// Runs the game (or the bench alone). With a screenshot path the run is scripted: a bots-only
+// match, or on the bench starter rigs (half of them test-driving on a fixed input script); one
+// frame is saved to that file and the program exits (returns 1 if saving failed).
 int runWindowed(const WindowedOptions& opt) {
 #ifdef SDL_PLATFORM_IOS
     constexpr bool kTouchDevice = true;
@@ -218,12 +254,13 @@ int runWindowed(const WindowedOptions& opt) {
     if (!window) {
         return 1;
     }
-    SDL_SetRenderVSync(window->renderer(), 1);
+    // Scripted runs (screenshots, recordings) render as fast as they can.
+    const bool unthrottled = opt.screenshotPath != nullptr || opt.recordDir != nullptr;
+    SDL_SetRenderVSync(window->renderer(), unthrottled ? 0 : 1);
 
     prosthetic::game::GameAssets assets(prosthetic::game::findAssetDirectory(opt.assetDir));
-    assets.update(); // read the data files before the bench copies the tuning
-    BenchScreen screen;
-    screen.open(window->renderer(), assets.currentTuning());
+    assets.update(); // read the data files before the match copies the tuning
+    GameScreen screen(window->renderer(), opt, assets.currentTuning());
     const prosthetic::input::TouchLayout layout = prosthetic::input::TouchLayout::standard(
         static_cast<prosthetic::f32>(kWindowW), static_cast<prosthetic::f32>(kWindowH));
     InputContext input(layout);
@@ -234,7 +271,10 @@ int runWindowed(const WindowedOptions& opt) {
     constexpr prosthetic::u64 kSecondNs = 1'000'000'000ULL;
     const bool recording = opt.recordDir != nullptr;
     const bool scripted = opt.screenshotPath != nullptr || recording;
-    if (opt.screenshotPath != nullptr) {
+    const bool benchShot = opt.screenshotPath != nullptr && screen.bench != nullptr;
+    const int shotFrame =
+        opt.screenshotFrame > 0 ? opt.screenshotFrame : (benchShot ? kBenchShotFrame : kMatchShotFrame);
+    if (benchShot) {
         for (prosthetic::u32 p = 0; p < kPlayers; ++p) {
             // Players 1 and 3 show the build screen, players 2 and 4 test-drive.
             screen.bench->setDesign(p, prosthetic::game::starterBlueprint(p),
@@ -253,7 +293,7 @@ int runWindowed(const WindowedOptions& opt) {
         }
         // Sample once per rendered frame; every tick of this frame sees the same input.
         auto frames = input.sample();
-        if (opt.screenshotPath != nullptr) {
+        if (benchShot) {
             for (prosthetic::u32 p = 0; p < kPlayers; ++p) {
                 frames[p] = p % 2 == 0 ? prosthetic::InputFrame{}
                                        : prosthetic::game::scriptedDriveInput(clock.tickCount(), p);
@@ -264,7 +304,7 @@ int runWindowed(const WindowedOptions& opt) {
         const int steps = scripted ? clock.advance(kTickSeconds)
                                    : clock.advance(static_cast<prosthetic::f64>(frameNs) * 1e-9);
         for (int s = 0; s < steps; ++s) {
-            screen.bench->step(frames);
+            screen.step(frames);
         }
 
         titleTimer += frameNs;
@@ -275,11 +315,12 @@ int runWindowed(const WindowedOptions& opt) {
         }
 
         assets.update(); // picks up edited data files
-        if (prosthetic::game::hashTuning(assets.currentTuning()) != screen.tuningHash) {
-            screen.open(window->renderer(), assets.currentTuning());
-        }
-        // Each view World reads its sandbox, interpolates between the last two ticks and draws.
-        screen.render(window->renderer(), static_cast<prosthetic::f32>(clock.alpha()), assets.currentTheme());
+        screen.retune(assets.currentTuning());
+        // View Worlds read the arenas, interpolate between the last two ticks and draw.
+        screen.render(window->renderer(), static_cast<prosthetic::f32>(clock.alpha()),
+                      scripted ? static_cast<prosthetic::f32>(kTickSeconds)
+                               : static_cast<prosthetic::f32>(static_cast<prosthetic::f64>(frameNs) * 1e-9),
+                      assets.currentTheme());
         if (kTouchDevice || opt.touchOverlay || prosthetic::input::touchSeen(input.world)) {
             prosthetic::game::drawTouchOverlay(window->renderer(), input.world);
         }
@@ -292,7 +333,7 @@ int runWindowed(const WindowedOptions& opt) {
             if (++frame == kRecordFrames) {
                 return 0;
             }
-        } else if (scripted && ++frame == kScreenshotFrame) {
+        } else if (scripted && ++frame == shotFrame) {
             return saveScreenshot(window->renderer(), opt.screenshotPath) ? 0 : 1;
         }
         SDL_RenderPresent(window->renderer());
@@ -302,8 +343,12 @@ int runWindowed(const WindowedOptions& opt) {
 
 int usage() {
     std::fprintf(
-        stderr, "usage: prosthetic_olympics [--assets DIR] [--touch | --screenshot FILE.bmp | --record DIR]\n"
-                "       prosthetic_olympics --headless-ticks N   (N is a positive integer)\n");
+        stderr,
+        "usage: prosthetic_olympics [--assets DIR] [--bots-only | --bench] [--seed N] [--rounds 1-3] "
+        "[--touch]\n"
+        "                           [--screenshot FILE.bmp [--frame N] | --record DIR]\n"
+        "       prosthetic_olympics --headless-ticks N     sandbox script, prints the state hash\n"
+        "       prosthetic_olympics --headless-match SEED  bots-only match, prints scores and hash\n");
     return 2;
 }
 
@@ -324,36 +369,50 @@ bool parsePositive(const char* s, prosthetic::u64& out) {
 } // namespace
 
 int main(int argc, char** argv) {
-    WindowedOptions opt;
-    int i = 1;
-    // --assets DIR may precede any windowed mode.
-    if (argc >= 3 && std::strcmp(argv[1], "--assets") == 0) {
-        opt.assetDir = argv[2];
-        i = 3;
-    }
-    const int rest = argc - i;
-    if (rest == 0) {
-        return runWindowed(opt);
-    }
-    if (rest == 1 && std::strcmp(argv[i], "--touch") == 0) {
-        opt.touchOverlay = true;
-        return runWindowed(opt);
-    }
-    if (rest == 2 && std::strcmp(argv[i], "--record") == 0) {
-        opt.recordDir = argv[i + 1];
-        return runWindowed(opt);
-    }
-    if (rest == 2 && std::strcmp(argv[i], "--screenshot") == 0) {
-        opt.screenshotPath = argv[i + 1];
-        return runWindowed(opt);
-    }
-    // The headless run never reads data files: it must hash the same on every machine.
-    if (rest == 2 && i == 1 && std::strcmp(argv[i], "--headless-ticks") == 0) {
+    // Headless runs never read data files: they must hash the same on every machine.
+    if (argc == 3 && std::strcmp(argv[1], "--headless-ticks") == 0) {
         prosthetic::u64 ticks = 0;
-        if (!parsePositive(argv[i + 1], ticks)) {
+        return parsePositive(argv[2], ticks) ? runHeadless(ticks) : usage();
+    }
+    if (argc == 3 && std::strcmp(argv[1], "--headless-match") == 0) {
+        prosthetic::u64 seed = 0;
+        return parsePositive(argv[2], seed) ? runHeadlessMatch(seed) : usage();
+    }
+    WindowedOptions opt;
+    for (int i = 1; i < argc; ++i) {
+        const char* a = argv[i];
+        const bool hasValue = i + 1 < argc;
+        prosthetic::u64 n = 0;
+        if (std::strcmp(a, "--assets") == 0 && hasValue) {
+            opt.assetDir = argv[++i];
+        } else if (std::strcmp(a, "--touch") == 0) {
+            opt.touchOverlay = true;
+        } else if (std::strcmp(a, "--bots-only") == 0) {
+            opt.botsOnly = true;
+        } else if (std::strcmp(a, "--bench") == 0) {
+            opt.benchOnly = true;
+        } else if (std::strcmp(a, "--seed") == 0 && hasValue && parsePositive(argv[i + 1], n)) {
+            opt.seed = n;
+            ++i;
+        } else if (std::strcmp(a, "--rounds") == 0 && hasValue && parsePositive(argv[i + 1], n) &&
+                   n <= prosthetic::game::kMaxRounds) {
+            opt.rounds = static_cast<prosthetic::u32>(n);
+            ++i;
+        } else if (std::strcmp(a, "--record") == 0 && hasValue) {
+            opt.recordDir = argv[++i];
+            opt.benchOnly = true; // touches drive player 1 on the bench
+        } else if (std::strcmp(a, "--screenshot") == 0 && hasValue) {
+            opt.screenshotPath = argv[++i];
+        } else if (std::strcmp(a, "--frame") == 0 && hasValue && parsePositive(argv[i + 1], n) &&
+                   n < 100000) {
+            opt.screenshotFrame = static_cast<int>(n);
+            ++i;
+        } else {
             return usage();
         }
-        return runHeadless(ticks);
     }
-    return usage();
+    if (opt.screenshotPath != nullptr && !opt.benchOnly) {
+        opt.botsOnly = true; // a scripted match: nobody to press join
+    }
+    return runWindowed(opt);
 }

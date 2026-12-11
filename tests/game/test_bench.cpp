@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "bench/bench.hpp"
+#include "event/event_components.hpp"
 #include "rig/rig_components.hpp"
 #include "sandbox/sandbox_level.hpp"
 
@@ -159,4 +160,13 @@ TEST_CASE("bench: every starter design fits the starting budget and part limit",
 TEST_CASE("scripted sandbox runs hash the same twice", "[game][bench][determinism]") {
     REQUIRE(runScriptedSandbox(300, 4) == runScriptedSandbox(300, 4));
     REQUIRE(runScriptedSandbox(300, 4) != runScriptedSandbox(301, 4));
+}
+
+TEST_CASE("bench sandboxes register the event components too", "[game][bench]") {
+    // The arena view asks every arena about Ball; an unregistered type would assert.
+    BuildBench bench(defaultTuning(), 1);
+    bench.step(std::array<InputFrame, 1>{});
+    BenchSandbox* sb = bench.world.get<BenchSandbox>(bench.playerEntity(0));
+    REQUIRE_FALSE(sb->arena->world.has<Ball>(sb->rig));
+    REQUIRE_FALSE(sb->arena->world.has<KinematicPath>(sb->rig));
 }

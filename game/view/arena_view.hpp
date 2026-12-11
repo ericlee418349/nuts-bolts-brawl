@@ -19,7 +19,7 @@ struct Arena;
 // that keeps the last two poses; drawing interpolates between them, so the arena can be
 // shown at any frame rate. Reads the arena, never writes it.
 
-enum class VisualKind : u8 { Core, Part, Terrain, Debris, Prop };
+enum class VisualKind : u8 { Core, Part, Terrain, Debris, Prop, Ball };
 
 struct PoseSnapshot {
     physics::Pose previous;
@@ -74,6 +74,9 @@ struct ArenaView {
     void setArena(Arena& arena);
     void setPane(SDL_FRect pane, f32 pixelsPerUnit);
     void follow(ecs::Entity simulationEntity, Vec2 offset = {});
+    // Stops following and eases the camera towards showing the world rectangle [lo, hi]
+    // (snap: jump there at once). Zoom stays within [minPpu, maxPpu].
+    void frame(Vec2 lo, Vec2 hi, f32 minPpu, f32 maxPpu, bool snap = false);
     // Syncs, then draws the arena into the pane with the given interpolation.
     void render(f32 alpha, const Theme& theme);
 

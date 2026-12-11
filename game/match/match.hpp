@@ -11,6 +11,7 @@
 #include "ecs/scheduler.hpp"
 #include "ecs/world.hpp"
 #include "event/events.hpp"
+#include "rig/rig_components.hpp"
 #include "tuning/tuning.hpp"
 
 namespace prosthetic::game {
@@ -62,6 +63,19 @@ struct MatchState {
     std::array<EventId, kMaxRounds> order;
     std::array<RoundResult, kMaxRounds> results;
     u64 hash; // mixed from every event's final state, for determinism checks
+};
+
+// Moments worth announcing (knockouts, finishes, goals), copied out of the arena's per-tick
+// GameEvents so the view sees every one even when a frame runs several ticks.
+struct Announcement {
+    GameEventType type;
+    u8 player;
+    u8 other;
+    u32 serial; // 1, 2, 3, ... in the order they happened
+};
+struct MatchFeed {
+    std::array<Announcement, 16> items{}; // ring buffer indexed by serial
+    u32 serial = 0;                       // serial of the newest item
 };
 
 // Owns whichever world the current phase plays in.

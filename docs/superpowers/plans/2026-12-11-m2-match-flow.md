@@ -1,6 +1,6 @@
 # M2 比賽流程 Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** 可以完整打完一場：原型的 3 個項目（窄橋衝刺、旋轉擂台、皇冠搶奪）、比賽流程狀態機、計分、本機 4 人，空位由機器人補上。
 
@@ -39,34 +39,34 @@
 
 **Files:** `game/event/event_components.hpp`、`game/event/events.{hpp,cpp}`、`game/event/hazards.{hpp,cpp}`、`game/tuning/*`、`assets/tuning.json`、`game/rig/*`（最後撞擊者）、`tests/game/test_events.cpp`
 
-- [ ] `Tuning::levels`（bridge 擺錘 ×3、推板 ×2、輸送帶；ring；heist）與 JSON。
-- [ ] 機關：`KinematicPath{kind, anchor, a, b, period, phase}`，`hazardMotionSystem`（PreSim）。輸送帶用 shape 的 `tangentSpeed`。
-- [ ] `Rig::lastHitBy / lastHitTick`：rig 對 rig 的撞擊衝量超過 `attackImpulseMin` 時記錄。
-- [ ] `Contestant`、`EventClock`、三個項目的 build / spawn / tick / onFall / isOver / rank；`eventFallSystem`、`eventRespawnSystem`、`eventRulesSystem`。
-- [ ] 測試：三個場地都能建立並跑 10 秒不當機；擂台淘汰順序與排名；窄橋排名（到終點優先、再比進度）；進球歸屬與烏龍球；出界歸屬；同一輸入兩次 hash 相同。
+- [x] `Tuning::levels`（bridge 擺錘 ×3、推板 ×2、輸送帶；ring；heist）與 JSON。
+- [x] 機關：`KinematicPath{kind, anchor, a, b, period, phase}`，`hazardMotionSystem`（PreSim）。輸送帶用 shape 的 `tangentSpeed`。
+- [x] `Rig::lastHitBy / lastHitTick`：rig 對 rig 的撞擊衝量超過 `attackImpulseMin` 時記錄。
+- [x] `Contestant`、`EventClock`、三個項目的 build / spawn / tick / onFall / isOver / rank；`eventFallSystem`、`eventRespawnSystem`、`eventRulesSystem`。
+- [x] 測試：三個場地都能建立並跑 10 秒不當機；擂台淘汰順序與排名；窄橋排名（到終點優先、再比進度）；進球歸屬與烏龍球；出界歸屬；同一輸入兩次 hash 相同。
 
 ### Task 2：機器人
 
 **Files:** `game/bot/bot.{hpp,cpp}`、`tests/game/test_bots.cpp`
 
-- [ ] `BotBrain{kind, rng, stuckTime, lastX}`；`botThink(const Arena&, player, BotBrain&) -> InputFrame`。
-- [ ] Utility：窄橋往右、缺口前跳、卡住時倒退再跳；擂台靠近最近的對手、往擂台中央回、靠近時輪流按動作鍵；皇冠搶奪繞到球的外側往對方球門推。
-- [ ] 測試：窄橋上 Utility 20 秒的進度大於 Masher 與不動；擂台上 4 個 Utility 最後會分出勝負；機器人只回傳 InputFrame。
+- [x] `BotBrain{kind, rng, stuckTime, lastX}`；`botThink(const Arena&, player, BotBrain&) -> InputFrame`。
+- [x] Utility：窄橋往右、缺口前跳、卡住時倒退再跳；擂台靠近最近的對手、往擂台中央回、靠近時輪流按動作鍵；皇冠搶奪繞到球的外側往對方球門推。
+- [x] 測試：窄橋上 Utility 20 秒的進度大於 Masher 與不動；擂台上 4 個 Utility 最後會分出勝負；機器人只回傳 InputFrame。
 
 ### Task 3：比賽流程與計分
 
 **Files:** `game/match/match.{hpp,cpp}`、`tests/game/test_match.cpp`
 
-- [ ] `MatchState`、`MatchPlayer`、`MatchStage`；狀態表 enter / tick / exit。
-- [ ] Build / Rebuild 用 `BuildBench`（預算、真人在試駕模式按「上」表示準備好；全員準備好或時間到就開始）；機器人直接用起始設計。
-- [ ] Play：真人輸入或機器人輸出 → `Arena::step`；結束條件；finishRush；排名 → 計分；損傷延續。
-- [ ] `runHeadlessMatch(seed, events)`：全機器人跑完整場，回傳分數與 hash。
-- [ ] 測試：全機器人比賽一定走到 Final、總分 = 各輪名次分之和；同種子兩次結果相同；損傷延續與預算累加。
+- [x] `MatchState`、`MatchPlayer`、`MatchStage`；狀態表 enter / tick / exit。
+- [x] Build / Rebuild 用 `BuildBench`（預算、真人在試駕模式按「上」表示準備好；全員準備好或時間到就開始）；機器人直接用起始設計。
+- [x] Play：真人輸入或機器人輸出 → `Arena::step`；結束條件；finishRush；排名 → 計分；損傷延續。
+- [x] `runHeadlessMatch(seed, events)`：全機器人跑完整場，回傳分數與 hash。
+- [x] 測試：全機器人比賽一定走到 Final、總分 = 各輪名次分之和；同種子兩次結果相同；損傷延續與預算累加。
 
 ### Task 4：畫面與主程式
 
 **Files:** `game/view/match_view.{hpp,cpp}`、`game/main.cpp`、`README.md`、`docs/architecture.md`
 
-- [ ] 大廳（按跳加入、按動作 1 開始）、組裝畫面（計時與準備狀態）、比賽畫面（相機框住所有人、計時、每人狀態、橫幅、場地標記）、每輪結果與總結算。
-- [ ] `--bots-only`（不經大廳、全機器人）、`--headless-match SEED`、`--screenshot FILE [--frame N]`。
-- [ ] 文件更新；全部測試、clang 檢查、格式、截圖確認；commit。
+- [x] 大廳（按跳加入、按動作 1 開始）、組裝畫面（計時與準備狀態）、比賽畫面（相機框住所有人、計時、每人狀態、橫幅、場地標記）、每輪結果與總結算。
+- [x] `--bots-only`（不經大廳、全機器人）、`--headless-match SEED`、`--screenshot FILE [--frame N]`。
+- [x] 文件更新；全部測試、clang 檢查、格式、截圖確認；commit。
