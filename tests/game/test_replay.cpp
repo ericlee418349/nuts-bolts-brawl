@@ -144,8 +144,12 @@ TEST_CASE("replay: the event's mutator is saved with the log", "[game][replay]")
 // Archetypes, chunks, entity slots and query-cache catch-up scans: grows only when the World
 // meets a component set or an entity count for the first time, or a query first sees an
 // archetype made earlier. Those ticks are warmup by the memory rules (docs/architecture.md).
+// The pool's own chunk count matters as well as the live ones: a part spawned through empty
+// in-between archetypes holds two chunks for a moment, so the pool can grow by one while the
+// live count ends the tick where it started.
 u64 structureSize(const ecs::World& w) {
-    u64 n = w.archetypeCount() + w.entitySlotCount() + w.queryCacheStats().archetypesScanned;
+    u64 n = w.archetypeCount() + w.entitySlotCount() + w.queryCacheStats().archetypesScanned +
+            w.chunks().liveChunks() + w.chunks().pooledChunks();
     for (u32 a = 0; a < w.archetypeCount(); ++a) {
         n += w.archetype(a).chunkCount();
     }
