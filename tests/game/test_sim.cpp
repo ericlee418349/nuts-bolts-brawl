@@ -184,13 +184,17 @@ TEST_CASE("trials: the same spec gives the same result", "[game][sim]") {
         REQUIRE(a.ticks == b.ticks);
         REQUIRE(a.hash == b.hash);
         REQUIRE(a.ticks <= static_cast<u64>(12.0f * t.physics.tickHz));
-        std::set<u8> places;
+        // Ties share the better place (1, 1, 3, 3), so a seat's place is one more than the
+        // number of seats ahead of it.
         for (u32 p = 0; p < kMaxContestants; ++p) {
-            places.insert(a.seats[p].place);
+            u32 ahead = 0;
+            for (u32 q = 0; q < kMaxContestants; ++q) {
+                ahead += a.seats[q].place < a.seats[p].place ? 1u : 0u;
+            }
+            REQUIRE(a.seats[p].place == ahead + 1);
             REQUIRE(a.seats[p].stuckFraction >= 0.0f);
             REQUIRE(a.seats[p].stuckFraction <= 1.0f);
         }
-        REQUIRE(places == std::set<u8>{1, 2, 3, 4});
     }
 }
 
