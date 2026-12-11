@@ -1,7 +1,8 @@
 # 架構
 
-本文件描述 `cpp-remake` 分支（M0：引擎骨架）的實際架構。完整設計見
-[設計規格](superpowers/specs/2026-12-11-cpp-remake-design.md)，效能數字見 [benchmarks.md](benchmarks.md)。
+本文件描述 M0（引擎骨架）的實際架構。完整設計見
+[設計規格](superpowers/specs/2026-12-11-cpp-remake-design.md)，效能數字見 [benchmarks.md](benchmarks.md)，
+撰寫規範見 [coding-standards.md](coding-standards.md)。
 
 ## 模組相依圖
 

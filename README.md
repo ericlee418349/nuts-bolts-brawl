@@ -45,6 +45,7 @@ ctest --preset linux-clang-debug
 - ECS：預設把元件以 SoA 存在 16 KiB 的 chunk（archetype），常常加上／拿掉的元件可標成 `Storage::Sparse`。結構變更在遍歷期間寫進 `CommandBuffer`，tick 結束時統一套用。
 
 細節（記憶體規則、ECS 注意事項、ID 分配決策、模組相依圖）見 [docs/architecture.md](docs/architecture.md)。
+寫程式時要遵守的規範（struct/class、記憶體配置順序、ECS 元件與系統寫法、utility 函式）見 [docs/coding-standards.md](docs/coding-standards.md)。
 
 ## ECS 效能（摘要）
 
