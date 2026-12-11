@@ -1,0 +1,124 @@
+#pragma once
+
+#include <box2d/box2d.h>
+
+#include <vector>
+
+#include "blueprint/blueprint.hpp"
+#include "core/math.hpp"
+#include "core/types.hpp"
+#include "ecs/entity.hpp"
+#include "tuning/tuning.hpp"
+
+namespace prosthetic::ecs {
+class World;
+}
+
+namespace prosthetic::game {
+
+// Components of rigs and debris. A rig is a core entity plus one entity per part; every
+// body-carrying entity of an assembly has a RigPart naming the assembly's root entity (the
+// core for a rig, the DebrisCluster for a broken-off piece), so "all bodies of X" is one query.
+
+// On the core entity of a rig.
+struct Rig {
+    f32 totalMass;
+    f32 jumpCooldown;
+    f32 breakCooldown;
+    f32 pickHold;   // seconds the pick button has been held
+    u16 breakCount; // parts lost so far
+    u8 player;
+    u8 grounded;     // any body of the rig touched something that is not its own
+    u8 hazardTouch;  // touched a kinematic hazard this step (scales joint stress)
+    u8 needsRespawn; // fell out of the world or went non-finite
+};
+
+// On the core entity: the rig's current design. Broken parts leave it, picked-up parts join
+// it, so at the end of an event it is the damaged rig (spec 1.7).
+struct RigDesign {
+    Blueprint blueprint;
+};
+
+// On every body of a rig or debris cluster, the core included (node == kCoreParent).
+struct RigPart {
+    ecs::Entity owner;  // rig core or DebrisCluster entity
+    ecs::Entity parent; // body this one is jointed to (null for the core and debris roots)
+    i8 node;            // index in the owner's blueprint
+    PartType type;      // meaningless for the core
+    u8 active;          // drive engaged this tick (for the view and effects)
+    u8 pad = 0;
+};
+
+// The joint to the parent body.
+struct PartJoint {
+    b2JointId id;
+};
+
+// Break bookkeeping per part (spec 2.5).
+struct PartStress {
+    f32 stress;     // shown stress, decays over time; >= 1 breaks
+    f32 hitImpulse; // scaled impulse from hits this step
+    f32 breakMass;  // heavier side of the joint, for joint stress
+    u64 spawnTick;  // breaking is suppressed for breakGraceSeconds after this
+};
+
+struct Thruster {
+    f32 fuel;
+    u8 locked; // ran dry; waits for lockoutFuel before firing again
+};
+
+struct Grip {
+    b2JointId joint; // weld to whatever the claw holds, or null
+    f32 cooldown;    // after being torn loose
+    u8 closed;
+};
+
+// Tag: a body of a debris cluster.
+struct Debris {};
+
+// A broken-off piece lying in the arena. Its part entities carry RigPart{owner = this}.
+struct DebrisCluster {
+    Blueprint blueprint; // rooted at node 0
+    ecs::Entity root;    // body of node 0
+    u64 bornTick;
+    i32 group;      // Box2D collision group of its shapes
+    u8 formerOwner; // player who lost it
+};
+
+// On non-rig bodies that can hit parts (balls, hazards): how much their hits count.
+struct HitSource {
+    f32 scale;
+};
+
+// Gameplay events of the latest tick, for effects, audio, highlights and scoring.
+enum class GameEventType : u8 { Jump, Break, Attach, Grab, Piston, Respawn };
+struct GameEvent {
+    GameEventType type;
+    u8 player;
+    Vec2 position;
+};
+
+// Singleton: cleared at the start of every tick. Reserved up front.
+struct GameEvents {
+    std::vector<GameEvent> events;
+};
+
+// Singleton: the numbers the arena plays with.
+struct ActiveTuning {
+    Tuning value;
+};
+
+// Singleton: arena-wide state the rig systems need.
+struct ArenaState {
+    u64 tick;
+    f32 killY; // bodies below this are out of the world
+    u32 nextClusterId;
+};
+
+void registerRigComponents(ecs::World& w);
+
+inline i32 rigGroup(u8 player) {
+    return -(static_cast<i32>(player) + 1);
+}
+
+} // namespace prosthetic::game

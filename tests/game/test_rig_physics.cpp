@@ -1,0 +1,309 @@
+// L3 physics stability tests (spec 3.1): the C++ port of prototype/tools/smoke-test.js.
+#include <catch2/catch_test_macros.hpp>
+
+#include <array>
+#include <cmath>
+#include <initializer_list>
+
+#include "ecs/singleton.hpp"
+#include "rig/rig_components.hpp"
+#include "rig/rig_spawn.hpp"
+#include "rig/rig_systems.hpp"
+#include "sandbox/arena.hpp"
+
+using namespace prosthetic;
+using namespace prosthetic::game;
+using physics::Pose;
+using physics::RigidBody;
+
+namespace {
+
+struct PartSpec {
+    u32 socket;
+    PartType type;
+    i8 key0 = 0; // binding of action key 1
+    i8 key1 = 0;
+};
+
+Blueprint coreWith(std::initializer_list<PartSpec> parts) {
+    Blueprint bp;
+    for (const PartSpec& p : parts) {
+        i32 index = kNoNode;
+        REQUIRE(addPart(bp, kCoreParent, p.socket, p.type, &index) == EditResult::Ok);
+        bp.nodes[static_cast<u32>(index)].bind[0] = p.key0;
+        bp.nodes[static_cast<u32>(index)].bind[1] = p.key1;
+    }
+    return bp;
+}
+
+struct Sandbox {
+    Arena arena{defaultTuning(), ArenaOptions{defaultTuning().gravity}};
+    std::array<InputFrame, 4> input{};
+
+    Sandbox() { addStaticBox(arena, Vec2{0.0f, -0.5f}, Vec2{80.0f, 0.5f}); }
+
+    ecs::Entity rig(const Blueprint& bp, u8 player = 0, f32 x = 0.0f, f32 groundY = 0.0f) {
+        return spawnRig(arena.world, bp, player, Vec2{x, 0.0f}, groundY);
+    }
+    void run(f32 seconds) {
+        const int ticks = static_cast<int>(seconds * 60.0f + 0.5f);
+        for (int i = 0; i < ticks; ++i) {
+            arena.step(input);
+        }
+    }
+    template <class Fn>
+    void run(f32 seconds, Fn&& each) {
+        const int ticks = static_cast<int>(seconds * 60.0f + 0.5f);
+        for (int i = 0; i < ticks; ++i) {
+            arena.step(input);
+            each();
+        }
+    }
+    Rig& state(ecs::Entity r) { return *arena.world.get<Rig>(r); }
+    Vec2 core(ecs::Entity r) { return arena.world.get<Pose>(r)->position; }
+    const Blueprint& design(ecs::Entity r) { return arena.world.get<RigDesign>(r)->blueprint; }
+    u32 clusters() { return arena.world.query<DebrisCluster>().count(); }
+    bool finite(ecs::Entity r) {
+        bool ok = true;
+        arena.world.query<RigPart, Pose>().each([&](ecs::Entity, const RigPart& p, const Pose& pose) {
+            if (p.owner == r) {
+                ok = ok && std::isfinite(pose.position.x) && std::isfinite(pose.position.y) &&
+                     std::isfinite(pose.angle);
+            }
+        });
+        return ok;
+    }
+    ecs::Entity partOf(ecs::Entity r, PartType type) {
+        ecs::Entity found;
+        arena.world.query<RigPart>().each([&](ecs::Entity e, const RigPart& p) {
+            if (p.owner == r && p.node != kCoreParent && p.type == type) {
+                found = e;
+            }
+        });
+        return found;
+    }
+};
+
+InputFrame keys(u8 buttons, i8 moveX = 0) {
+    return InputFrame{moveX, 0, buttons, 0};
+}
+
+} // namespace
+
+TEST_CASE("every part rests without breaking and survives being driven", "[rig][L3]") {
+    for (u32 type = 0; type < kPartTypeCount; ++type) {
+        CAPTURE(partGeometry(static_cast<PartType>(type)).name);
+        Sandbox s;
+        const PartType t = static_cast<PartType>(type);
+        const ecs::Entity r = s.rig(coreWith({{0, t, 1}, {4, t, 1}, {6, t, 1}}));
+        s.run(2.5f);
+        CHECK(s.state(r).breakCount == 0);
+        s.input[0] = keys(kButtonAction1);
+        s.run(1.5f);
+        s.input[0] = {};
+        s.run(1.0f);
+        CHECK(s.finite(r));
+        CHECK(s.state(r).needsRespawn == 0);
+    }
+}
+
+TEST_CASE("a bare core can move and jump", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity r = s.rig(Blueprint{});
+    s.run(0.5f);
+    s.input[0] = keys(0, 127);
+    s.run(1.2f);
+    CHECK(s.core(r).x > 4.0f);
+    s.input[0] = {};
+    s.run(1.0f);
+    s.input[0] = keys(kButtonJump);
+    f32 maxY = 0.0f;
+    s.run(0.5f, [&] { maxY = std::max(maxY, s.core(r).y); });
+    CHECK(maxY > 1.6f);
+}
+
+TEST_CASE("a heavy rig still moves", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity r =
+        s.rig(coreWith({{6, PartType::Anchor}, {5, PartType::Anchor}, {7, PartType::Anchor}}));
+    s.run(0.5f);
+    const f32 x0 = s.core(r).x;
+    s.input[0] = keys(0, 127);
+    s.run(2.0f);
+    CHECK(s.core(r).x - x0 > 2.0f);
+}
+
+TEST_CASE("a driven wheel rolls the rig to the right", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity r = s.rig(coreWith({{5, PartType::Wheel, 1}, {7, PartType::Wheel, 1}}));
+    s.run(0.5f);
+    const f32 x0 = s.core(r).x;
+    s.input[0] = keys(kButtonAction1);
+    s.run(1.5f);
+    CHECK(s.core(r).x - x0 > 3.0f);
+}
+
+TEST_CASE("landing from a height breaks nothing", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity r =
+        s.rig(coreWith({{0, PartType::Arm}, {4, PartType::Arm}, {6, PartType::Paddle}}), 0, 0.0f, 3.0f);
+    s.run(2.0f);
+    CHECK(s.state(r).breakCount == 0);
+}
+
+TEST_CASE("a fast heavy hit breaks a part off", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity r = s.rig(coreWith({{0, PartType::Arm}}));
+    s.run(1.0f);
+    // A heavy block thrown at the arm, counted like an opponent's part.
+    const ecs::Entity block = s.arena.world.spawn();
+    b2BodyDef bd = b2DefaultBodyDef();
+    bd.type = b2_dynamicBody;
+    bd.position = b2Vec2{s.core(r).x + 6.0f, s.core(r).y};
+    bd.linearVelocity = b2Vec2{-30.0f, 0.0f};
+    bd.gravityScale = 0.0f;
+    bd.userData = physics::toUserData(block);
+    const b2BodyId body = b2CreateBody(s.arena.physics.id(), &bd);
+    b2ShapeDef sd = b2DefaultShapeDef();
+    sd.density = 20.0f;
+    const b2Polygon box = b2MakeBox(0.4f, 0.4f);
+    b2CreatePolygonShape(body, &sd, &box);
+    s.arena.world.add<RigidBody>(block, RigidBody{body});
+    s.arena.world.add<Pose>(block, physics::readPose(body));
+    s.arena.world.add<HitSource>(block, HitSource{1.0f});
+    s.run(1.0f);
+    CHECK(s.state(r).breakCount == 1);
+    CHECK(s.design(r).count == 0);
+    CHECK(s.clusters() == 1);
+}
+
+TEST_CASE("spinners fighting stay finite", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity a =
+        s.rig(coreWith({{0, PartType::Spinner, 1}, {4, PartType::Arm}, {2, PartType::Arm}}), 0, -1.6f);
+    const ecs::Entity b =
+        s.rig(coreWith({{4, PartType::Spinner, 1}, {0, PartType::Arm}, {2, PartType::Arm}}), 1, 1.6f);
+    s.run(0.8f);
+    s.input[0] = keys(kButtonAction1, 127);
+    s.input[1] = keys(kButtonAction1, -127);
+    s.run(4.0f);
+    CHECK(s.finite(a));
+    CHECK(s.finite(b));
+}
+
+TEST_CASE("a broken part leaves the design and can be picked up", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity a = s.rig(coreWith({{0, PartType::Wheel}}), 0, 0.0f);
+    const ecs::Entity b = s.rig(Blueprint{}, 1, 2.0f);
+    s.run(0.5f);
+    const ecs::Entity cluster = detachPart(s.arena.world, s.partOf(a, PartType::Wheel));
+    CHECK(s.design(a).count == 0);
+    CHECK(s.clusters() == 1);
+    REQUIRE(attachCluster(s.arena.world, b, cluster));
+    REQUIRE(s.design(b).count == 1);
+    CHECK((s.design(b).nodes[0].flags & kNodeFree) != 0);
+    CHECK(hasBinding(s.design(b).nodes[0])); // picked-up actuated parts get a key
+    CHECK(s.clusters() == 0);
+    s.run(1.0f);
+    CHECK(s.finite(b));
+}
+
+TEST_CASE("holding pick near debris attaches it", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity a = s.rig(coreWith({{0, PartType::Arm}}), 0, 0.0f);
+    const ecs::Entity b = s.rig(Blueprint{}, 1, 4.0f);
+    s.run(0.5f);
+    detachPart(s.arena.world, s.partOf(a, PartType::Arm));
+    s.run(0.5f);
+    s.input[1] = keys(kButtonPick, -60); // walk towards the piece while holding pick
+    s.run(2.5f);
+    CHECK(s.design(b).count == 1);
+    CHECK(s.clusters() == 0);
+}
+
+TEST_CASE("a full rig does not pick anything up", "[rig][L3]") {
+    Sandbox s;
+    Blueprint full;
+    i32 parent = kCoreParent;
+    for (u32 i = 0; i < kMaxParts; ++i) {
+        addPart(full, parent, 0, PartType::Arm, &parent);
+    }
+    const ecs::Entity a = s.rig(coreWith({{4, PartType::Wheel}}), 0, -3.0f);
+    const ecs::Entity b = s.rig(full, 1, 3.0f);
+    s.run(0.2f);
+    const ecs::Entity cluster = detachPart(s.arena.world, s.partOf(a, PartType::Wheel));
+    CHECK_FALSE(attachCluster(s.arena.world, b, cluster));
+    CHECK(s.arena.world.alive(cluster));
+    CHECK(s.design(b).count == kMaxParts);
+}
+
+TEST_CASE("after a break the remaining parts keep their own bindings", "[rig][L3]") {
+    Sandbox s;
+    // Node 0 is the arm (key 1), node 1 the wheel (key 2).
+    const ecs::Entity r = s.rig(coreWith({{0, PartType::Arm, 1, 0}, {6, PartType::Wheel, 0, 1}}));
+    s.run(0.5f);
+    detachPart(s.arena.world, s.partOf(r, PartType::Arm));
+    REQUIRE(s.design(r).count == 1);
+    const ecs::Entity wheel = s.partOf(r, PartType::Wheel);
+    CHECK(s.arena.world.get<RigPart>(wheel)->node == 0);
+    s.input[0] = keys(kButtonAction2);
+    s.run(0.1f);
+    CHECK(s.arena.world.get<RigPart>(wheel)->active == 1);
+}
+
+TEST_CASE("long chains respect the mass ratio and stay stable", "[rig][L3]") {
+    Sandbox s;
+    Blueprint chain;
+    i32 parent = kCoreParent;
+    for (int i = 0; i < 6; ++i) {
+        addPart(chain, parent, 0, PartType::Anchor, &parent);
+    }
+    const ecs::Entity r = s.rig(chain);
+    const Tuning t = defaultTuning();
+    bool ratioOk = true;
+    s.arena.world.query<RigPart, RigidBody>().each([&](ecs::Entity, const RigPart& p, const RigidBody& rb) {
+        if (p.owner == r && !p.parent.isNull()) {
+            const f32 parentMass = b2Body_GetMass(s.arena.world.get<RigidBody>(p.parent)->id);
+            ratioOk = ratioOk && b2Body_GetMass(rb.id) <= t.massRatioLimit * parentMass + 1e-4f;
+        }
+    });
+    CHECK(ratioOk);
+    s.run(2.0f);
+    CHECK(s.finite(r));
+}
+
+TEST_CASE("a claw lets go of a body that disappears", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity a = s.rig(coreWith({{4, PartType::Claw, 1}}), 0, 0.0f);
+    const ecs::Entity b = s.rig(coreWith({{0, PartType::Anchor}}), 1, -2.4f);
+    s.run(0.5f);
+    s.input[0] = keys(kButtonAction1, -127); // close the claw and push left into the other rig
+    s.run(0.05f);
+    s.input[0] = keys(0, -127);
+    ecs::Entity claw = s.partOf(a, PartType::Claw);
+    bool held = false;
+    s.run(2.0f, [&] { held = held || B2_IS_NON_NULL(s.arena.world.get<Grip>(claw)->joint); });
+    REQUIRE(held);
+    destroyAssembly(s.arena.world, b);
+    s.input[0] = {};
+    s.run(0.1f);
+    CHECK(B2_IS_NULL(s.arena.world.get<Grip>(claw)->joint));
+    CHECK(s.finite(a));
+}
+
+TEST_CASE("the same blueprint and inputs give the same state hash", "[rig][determinism]") {
+    auto runOnce = [] {
+        Sandbox s;
+        s.rig(coreWith({{0, PartType::Arm, 1}, {6, PartType::Wheel, 0, 1}, {2, PartType::Piston, 1}}), 0,
+              -2.0f);
+        s.rig(coreWith({{4, PartType::Spinner, 1}, {7, PartType::Thruster, 0, 1}}), 1, 2.0f);
+        for (int tick = 0; tick < 600; ++tick) {
+            s.input[0] = keys(static_cast<u8>((tick / 20) % 2 ? kButtonAction1 : kButtonAction2), 100);
+            s.input[1] = keys(
+                static_cast<u8>((tick / 30) % 3 == 0 ? kButtonAction1 | kButtonJump : kButtonAction2), -90);
+            s.arena.step(s.input);
+        }
+        return s.arena.stateHash();
+    };
+    CHECK(runOnce() == runOnce());
+}

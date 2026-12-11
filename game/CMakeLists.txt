@@ -2,6 +2,9 @@
 add_library(prosthetic_game STATIC
     blueprint/blueprint.cpp
     parts/part_catalog.cpp
+    rig/rig_spawn.cpp
+    rig/rig_systems.cpp
+    sandbox/arena.cpp
     tuning/tuning.cpp
     demo_simulation.cpp
     demo_theme.cpp

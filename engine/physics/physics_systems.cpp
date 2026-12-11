@@ -42,7 +42,8 @@ PhysicsWorldOwner PhysicsWorldOwner::create(Vec2 gravity, f32 hitThreshold) {
     return PhysicsWorldOwner(b2CreateWorld(&def));
 }
 
-PhysicsWorldOwner::PhysicsWorldOwner(PhysicsWorldOwner&& o) noexcept : id_(std::exchange(o.id_, b2_nullWorldId)) {}
+PhysicsWorldOwner::PhysicsWorldOwner(PhysicsWorldOwner&& o) noexcept
+    : id_(std::exchange(o.id_, b2_nullWorldId)) {}
 
 PhysicsWorldOwner& PhysicsWorldOwner::operator=(PhysicsWorldOwner&& o) noexcept {
     if (this != &o) {
@@ -89,7 +90,8 @@ Pose readPose(b2BodyId body) {
 }
 
 void poseReadbackSystem(ecs::World& w, const ecs::TickContext&) {
-    w.query<RigidBody, Pose>().each([](ecs::Entity, const RigidBody& rb, Pose& pose) { pose = readPose(rb.id); });
+    w.query<RigidBody, Pose>().each(
+        [](ecs::Entity, const RigidBody& rb, Pose& pose) { pose = readPose(rb.id); });
 }
 
 void addPhysicsSystems(ecs::Scheduler& s) {

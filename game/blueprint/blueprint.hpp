@@ -57,8 +57,8 @@ EditResult graft(Blueprint& bp, i32 parent, u32 socket, const Blueprint& sub, i3
 
 // Changes a node's type. Children on sockets the new type lacks are removed and returned in
 // dropped (summed into one count for refunds); bindings are cleaned for the new drive.
-void replacePart(Blueprint& bp, i32 node, PartType type, u32* droppedParts = nullptr, f32* droppedCost = nullptr,
-                 const Tuning* tuning = nullptr);
+void replacePart(Blueprint& bp, i32 node, PartType type, u32* droppedParts = nullptr,
+                 f32* droppedCost = nullptr, const Tuning* tuning = nullptr);
 
 // Off -> on -> reversed -> off for polar parts, off <-> on otherwise; nothing for parts
 // without a drive.

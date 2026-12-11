@@ -112,7 +112,8 @@ EditResult graft(Blueprint& bp, i32 parent, u32 socket, const Blueprint& sub, i3
     return EditResult::Ok;
 }
 
-void replacePart(Blueprint& bp, i32 node, PartType type, u32* droppedParts, f32* droppedCost, const Tuning* tuning) {
+void replacePart(Blueprint& bp, i32 node, PartType type, u32* droppedParts, f32* droppedCost,
+                 const Tuning* tuning) {
     PROSTHETIC_ASSERT(node >= 0 && node < bp.count, "node index out of range");
     const u32 sockets = partGeometry(type).socketCount;
     // Remove children on sockets the new type lacks, highest index first so lower indices

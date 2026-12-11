@@ -72,8 +72,8 @@ struct Tuning {
 };
 
 // JSON key of each part type, in PartType order.
-inline constexpr std::array<const char*, kPartTypeCount> kPartKeys{"arm",  "wheel", "piston",  "thruster",
-                                                                   "paddle", "claw", "spinner", "anchor"};
+inline constexpr std::array<const char*, kPartTypeCount> kPartKeys{"arm",    "wheel", "piston",  "thruster",
+                                                                   "paddle", "claw",  "spinner", "anchor"};
 
 // Calls v(path, field) for every field, in a fixed order. path is dotted like the JSON,
 // e.g. "core.radius", "parts.wheel.speed", "placementPoints.2".

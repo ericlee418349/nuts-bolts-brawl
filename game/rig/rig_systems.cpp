@@ -1,0 +1,679 @@
+#include "rig/rig_systems.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+
+#include "core/assert.hpp"
+#include "ecs/singleton.hpp"
+#include "ecs/world.hpp"
+#include "input/player_input.hpp"
+#include "physics/physics_systems.hpp"
+#include "rig/rig_spawn.hpp"
+
+namespace prosthetic::game {
+
+namespace {
+
+using input::PlayerInput;
+using physics::Pose;
+using physics::RigidBody;
+
+constexpr int kContactCapacity = 16;
+constexpr f32 kMoveDeadZone = 0.25f;
+constexpr i32 kDebrisGroupBase = 100;
+constexpr i32 kDebrisGroupSpan = 20000;
+constexpr u32 kMaxRigs = 8;
+
+const Tuning& tuningOf(ecs::World& w) {
+    return ecs::singleton<ActiveTuning>(w).value;
+}
+
+f32 scaled(f32 perKg, f32 max, f32 mass, f32 motorMultiplier) {
+    return std::min(perKg * mass, max) * motorMultiplier;
+}
+
+void pushEvent(ecs::World& w, GameEventType type, u8 player, Vec2 at) {
+    GameEvents& ev = ecs::singleton<GameEvents>(w);
+    if (ev.events.size() < ev.events.capacity()) {
+        ev.events.push_back(GameEvent{type, player, at});
+    }
+}
+
+// Calls fn(otherShape, contactPoint, manifold) for every touching contact of body.
+template <class Fn>
+void forEachTouching(b2BodyId body, Fn&& fn) {
+    std::array<b2ContactData, kContactCapacity> contacts{};
+    const int n = b2Body_GetContactData(body, contacts.data(), kContactCapacity);
+    for (int i = 0; i < n; ++i) {
+        const b2ContactData& c = contacts[static_cast<u32>(i)];
+        if (c.manifold.pointCount == 0) {
+            continue;
+        }
+        const b2BodyId bodyA = b2Shape_GetBody(c.shapeIdA);
+        const bool aIsMine = B2_ID_EQUALS(bodyA, body);
+        // Manifold anchors are relative to body A's centre of mass.
+        const b2Vec2 centreA = b2Body_GetWorldCenter(bodyA);
+        const b2Vec2 anchor = c.manifold.points[0].anchorA;
+        fn(aIsMine ? c.shapeIdB : c.shapeIdA, Vec2{centreA.x + anchor.x, centreA.y + anchor.y}, c.manifold);
+    }
+}
+
+f32 wrapAngle(f32 a) {
+    constexpr f32 kPi = 3.14159265358979f;
+    a = std::fmod(a + kPi, 2.0f * kPi);
+    return (a < 0.0f ? a + 2.0f * kPi : a) - kPi;
+}
+
+f32 rigCenterOfMass(ecs::World& w, ecs::Entity rig, Vec2& com) {
+    f32 mass = 0.0f;
+    Vec2 sum{};
+    w.query<RigPart, RigidBody>().each([&](ecs::Entity, const RigPart& p, const RigidBody& rb) {
+        if (p.owner == rig) {
+            const f32 m = b2Body_GetMass(rb.id);
+            const b2Vec2 c = b2Body_GetWorldCenter(rb.id);
+            sum += Vec2{c.x, c.y} * m;
+            mass += m;
+        }
+    });
+    com = mass > 0.0f ? sum * (1.0f / mass) : Vec2{};
+    return mass;
+}
+
+// Guaranteed jump: the whole rig gets at least jumpSpeed upwards; a badly tilted rig also
+// gets a rigid-body spin back towards upright (spec 1.7).
+void jump(ecs::World& w, ecs::Entity rig, const Pose& corePose, const CoreTuning& c) {
+    const f32 tilt = wrapAngle(corePose.angle);
+    const f32 spin =
+        std::fabs(tilt) > c.selfRightAngle ? (tilt > 0.0f ? -c.selfRightSpeed : c.selfRightSpeed) : 0.0f;
+    Vec2 com{};
+    rigCenterOfMass(w, rig, com);
+    w.query<RigPart, RigidBody>().each([&](ecs::Entity, const RigPart& p, const RigidBody& rb) {
+        if (p.owner != rig) {
+            return;
+        }
+        const b2Vec2 v = b2Body_GetLinearVelocity(rb.id);
+        const b2Vec2 at = b2Body_GetWorldCenter(rb.id);
+        b2Body_SetLinearVelocity(
+            rb.id, b2Vec2{v.x - spin * (at.y - com.y), std::max(v.y, c.jumpSpeed) + spin * (at.x - com.x)});
+        b2Body_SetAngularVelocity(rb.id, b2Body_GetAngularVelocity(rb.id) + spin);
+    });
+}
+
+struct DriveInput {
+    f32 drive; // summed bindings of held keys, clamped to [-1, 1]
+    bool any;
+    bool rising;
+};
+
+DriveInput readDrive(const PartNode& node, const PlayerInput& in) {
+    DriveInput d{0.0f, false, false};
+    for (u32 k = 0; k < kActionButtonCount; ++k) {
+        if (node.bind[k] == 0 || !held(in.now, actionButton(static_cast<int>(k)))) {
+            continue;
+        }
+        d.drive += static_cast<f32>(node.bind[k]);
+        d.any = true;
+        d.rising = d.rising || !held(in.prev, actionButton(static_cast<int>(k)));
+    }
+    d.drive = std::clamp(d.drive, -1.0f, 1.0f);
+    return d;
+}
+
+void releaseGrip(Grip& g) {
+    if (b2Joint_IsValid(g.joint)) {
+        b2DestroyJoint(g.joint);
+    }
+    g.joint = b2_nullJointId;
+}
+
+void setGroup(b2BodyId body, i32 group) {
+    std::array<b2ShapeId, 8> shapes{};
+    const int n = b2Body_GetShapes(body, shapes.data(), static_cast<int>(shapes.size()));
+    for (int i = 0; i < n; ++i) {
+        b2Filter f = b2Shape_GetFilter(shapes[static_cast<u32>(i)]);
+        f.groupIndex = group;
+        b2Shape_SetFilter(shapes[static_cast<u32>(i)], f);
+    }
+}
+
+void disableMotor(b2JointId joint) {
+    if (!b2Joint_IsValid(joint)) {
+        return;
+    }
+    switch (b2Joint_GetType(joint)) {
+    case b2_revoluteJoint:
+        b2RevoluteJoint_EnableMotor(joint, false);
+        break;
+    case b2_prismaticJoint:
+        b2PrismaticJoint_EnableMotor(joint, false);
+        break;
+    default:
+        break;
+    }
+}
+
+bool finite(Vec2 v) {
+    return std::isfinite(v.x) && std::isfinite(v.y);
+}
+
+} // namespace
+
+void beginTickSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    ecs::singleton<GameEvents>(w).events.clear();
+    ecs::singleton<ArenaState>(w).tick = ctx.tick;
+}
+
+void rigGroundSystem(ecs::World& w, const ecs::TickContext&) {
+    w.query<Rig>().each([](ecs::Entity, Rig& r) { r.grounded = 0; });
+    w.query<RigPart, RigidBody>().each([&](ecs::Entity, const RigPart& p, const RigidBody& rb) {
+        Rig* rig = w.get<Rig>(p.owner);
+        if (rig == nullptr || rig->grounded != 0) {
+            return;
+        }
+        forEachTouching(rb.id, [&](b2ShapeId other, Vec2, const b2Manifold&) {
+            if (!b2Shape_IsSensor(other) && b2Shape_GetFilter(other).groupIndex != rigGroup(rig->player)) {
+                rig->grounded = 1;
+            }
+        });
+    });
+}
+
+void rigMoveSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const Tuning& t = tuningOf(w);
+    const CoreTuning& c = t.core;
+    w.query<Rig, PlayerInput, RigidBody, Pose>().each([&](ecs::Entity e, Rig& rig, const PlayerInput& in,
+                                                          const RigidBody& rb, const Pose& pose) {
+        rig.jumpCooldown -= ctx.dt;
+        rig.breakCooldown -= ctx.dt;
+        if (rig.needsRespawn != 0) {
+            return;
+        }
+        const f32 axis = axisToFloat(in.now.moveX);
+        if (std::fabs(axis) > kMoveDeadZone) {
+            const f32 dir = axis > 0.0f ? 1.0f : -1.0f;
+            const f32 maxSpeed = c.maxMoveSpeed * std::min(1.0f, std::sqrt(c.speedMassRef / rig.totalMass));
+            if (b2Body_GetLinearVelocity(rb.id).x * dir < maxSpeed) {
+                const f32 accel = c.moveAccel * (rig.grounded != 0 ? 1.0f : c.airAccelRatio);
+                b2Body_ApplyForceToCenter(rb.id, b2Vec2{dir * accel * rig.totalMass, 0.0f}, true);
+            }
+        }
+        if (held(in.now, kButtonJump) && rig.jumpCooldown <= 0.0f && rig.grounded != 0) {
+            rig.jumpCooldown = c.jumpCooldown;
+            jump(w, e, pose, c);
+            pushEvent(w, GameEventType::Jump, rig.player, pose.position);
+        }
+    });
+}
+
+void partDriveSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const Tuning& t = tuningOf(w);
+    w.query<RigPart, PartJoint, RigidBody>().each([&](ecs::Entity e, RigPart& p, const PartJoint& j,
+                                                      const RigidBody& rb) {
+        const Rig* rig = w.get<Rig>(p.owner);
+        if (rig == nullptr) {
+            return; // debris parts are not driven
+        }
+        const PartNode& node = w.get<RigDesign>(p.owner)->blueprint.nodes[static_cast<u32>(p.node)];
+        const DriveInput d = readDrive(node, *w.get<PlayerInput>(p.owner));
+        const PartStats& s = partStats(t, p.type);
+        const f32 mass = rig->totalMass;
+        p.active = d.any ? 1 : 0;
+        switch (partGeometry(p.type).drive) {
+        case DriveKind::Servo: {
+            const f32 target = d.drive * s.swing;
+            const f32 angle = b2RevoluteJoint_GetCurrentAngle(j.id);
+            b2RevoluteJoint_SetTargetMotorSpeed(j.id,
+                                                std::clamp(s.gain * (target - angle), -s.speed, s.speed));
+            b2RevoluteJoint_SetMaxMotorTorque(j.id,
+                                              scaled(s.torquePerKg, s.torqueMax, mass, t.motorMultiplier) *
+                                                  (d.any ? 1.0f : s.holdRatio));
+            break;
+        }
+        case DriveKind::Spin: {
+            const f32 torque = scaled(s.torquePerKg, s.torqueMax, mass, t.motorMultiplier);
+            b2RevoluteJoint_SetTargetMotorSpeed(j.id, -d.drive * s.speed);
+            b2RevoluteJoint_SetMaxMotorTorque(j.id, d.any ? torque : torque * s.idleRatio);
+            break;
+        }
+        case DriveKind::Piston:
+            if (d.any) {
+                b2PrismaticJoint_SetTargetMotorSpeed(j.id, s.extendSpeed);
+                b2PrismaticJoint_SetMaxMotorForce(j.id,
+                                                  scaled(s.forcePerKg, s.forceMax, mass, t.motorMultiplier));
+            } else {
+                b2PrismaticJoint_SetTargetMotorSpeed(j.id, -s.retractSpeed);
+                b2PrismaticJoint_SetMaxMotorForce(
+                    j.id, scaled(s.retractForcePerKg, s.forceMax, mass, t.motorMultiplier));
+            }
+            if (d.rising) {
+                pushEvent(w, GameEventType::Piston, rig->player, w.get<Pose>(e)->position);
+            }
+            break;
+        case DriveKind::Thrust: {
+            Thruster& th = *w.get<Thruster>(e);
+            if (th.locked != 0 && th.fuel >= s.lockoutFuel) {
+                th.locked = 0;
+            }
+            const bool firing = d.any && th.locked == 0 && th.fuel > 0.0f;
+            p.active = firing ? 1 : 0;
+            if (!firing) {
+                th.fuel = std::min(s.fuel, th.fuel + s.regen * ctx.dt);
+                break;
+            }
+            th.fuel -= ctx.dt;
+            if (th.fuel <= 0.0f) {
+                th.fuel = 0.0f;
+                th.locked = 1;
+            }
+            const b2Vec2 back = b2Body_GetWorldVector(rb.id, b2Vec2{-1.0f, 0.0f});
+            const f32 thrust = scaled(s.accel, s.thrustMax, mass, t.motorMultiplier);
+            b2Body_ApplyForceToCenter(rb.id, b2Vec2{back.x * thrust, back.y * thrust}, true);
+            break;
+        }
+        case DriveKind::Grab: {
+            Grip& g = *w.get<Grip>(e);
+            if (d.rising) {
+                g.closed = g.closed != 0 ? 0 : 1;
+                if (g.closed == 0) {
+                    releaseGrip(g);
+                }
+            }
+            p.active = g.closed;
+            break;
+        }
+        case DriveKind::None:
+            break;
+        }
+    });
+}
+
+void hitAccumulateSystem(ecs::World& w, const ecs::TickContext&) {
+    const Tuning& t = tuningOf(w);
+    const HitScaleTuning& k = t.hitScale;
+    w.query<RigPart, RigidBody, PartStress>().each(
+        [&](ecs::Entity, const RigPart& p, const RigidBody& rb, PartStress& stress) {
+            Rig* rig = w.get<Rig>(p.owner);
+            if (rig == nullptr) {
+                return;
+            }
+            forEachTouching(rb.id, [&](b2ShapeId other, Vec2, const b2Manifold& m) {
+                const b2BodyId otherBody = b2Shape_GetBody(other);
+                const b2BodyType type = b2Body_GetType(otherBody);
+                if (type == b2_staticBody || b2Shape_IsSensor(other)) {
+                    return; // terrain: landing never breaks anything
+                }
+                f32 impulse = 0.0f;
+                for (int i = 0; i < m.pointCount; ++i) {
+                    impulse += m.points[i].totalNormalImpulse + std::fabs(m.points[i].tangentImpulse);
+                }
+                f32 scale = 1.0f;
+                if (type == b2_kinematicBody) {
+                    scale = k.hazard;
+                    rig->hazardTouch = 1;
+                } else {
+                    const ecs::Entity oe = physics::entityOf(other);
+                    const RigPart* op = w.alive(oe) ? w.get<RigPart>(oe) : nullptr;
+                    if (op != nullptr) {
+                        if (op->owner == p.owner) {
+                            return;
+                        }
+                        if (w.get<Rig>(op->owner) != nullptr) {
+                            scale = k.rig * (op->node == kCoreParent ? 1.0f : partStats(t, op->type).damage);
+                        } else if (const DebrisCluster* dc = w.get<DebrisCluster>(op->owner)) {
+                            scale = dc->formerOwner == rig->player ? k.ownDebris : k.debris;
+                        }
+                    } else if (const HitSource* hs = w.alive(oe) ? w.get<HitSource>(oe) : nullptr) {
+                        scale = hs->scale;
+                    }
+                }
+                stress.hitImpulse += impulse * scale;
+            });
+        });
+}
+
+void gripSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const Tuning& t = tuningOf(w);
+    const b2WorldId world = ecs::singleton<physics::PhysicsWorld>(w).id;
+    w.query<RigPart, RigidBody, Grip>().each(
+        [&](ecs::Entity, const RigPart& p, const RigidBody& rb, Grip& g) {
+            const Rig* rig = w.get<Rig>(p.owner);
+            g.cooldown -= ctx.dt;
+            if (!b2Joint_IsValid(g.joint)) {
+                g.joint = b2_nullJointId; // the held body was destroyed
+            }
+            if (rig == nullptr) {
+                return;
+            }
+            const PartStats& s = partStats(t, p.type);
+            if (g.closed != 0 && B2_IS_NULL(g.joint) && g.cooldown <= 0.0f) {
+                bool grabbed = false;
+                forEachTouching(rb.id, [&](b2ShapeId other, Vec2 contact, const b2Manifold&) {
+                    if (grabbed || b2Shape_IsSensor(other) ||
+                        b2Shape_GetFilter(other).groupIndex == rigGroup(rig->player)) {
+                        return;
+                    }
+                    const b2BodyId otherBody = b2Shape_GetBody(other);
+                    const b2Vec2 point = physics::toB2(contact);
+                    b2WeldJointDef def = b2DefaultWeldJointDef();
+                    def.base.bodyIdA = rb.id;
+                    def.base.bodyIdB = otherBody;
+                    const b2WorldTransform xa = b2Body_GetTransform(rb.id);
+                    const b2WorldTransform xb = b2Body_GetTransform(otherBody);
+                    def.base.localFrameA = b2Transform{b2Body_GetLocalPoint(rb.id, point), b2Rot_identity};
+                    def.base.localFrameB =
+                        b2Transform{b2Body_GetLocalPoint(otherBody, point), b2InvMulRot(xb.q, xa.q)};
+                    g.joint = b2CreateWeldJoint(world, &def);
+                    grabbed = true;
+                    pushEvent(w, GameEventType::Grab, rig->player, Vec2{point.x, point.y});
+                });
+                return;
+            }
+            if (B2_IS_NON_NULL(g.joint)) {
+                const b2Vec2 f = b2Joint_GetConstraintForce(g.joint);
+                const f32 dv = std::sqrt(f.x * f.x + f.y * f.y) * ctx.dt / rig->totalMass;
+                if (dv > s.grabDv * t.breakMultiplier) {
+                    releaseGrip(g);
+                    g.cooldown = s.regrabDelay;
+                }
+            }
+        });
+}
+
+void breakSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const Tuning& t = tuningOf(w);
+    const u64 tick = ecs::singleton<ArenaState>(w).tick;
+    struct Candidate {
+        ecs::Entity rig;
+        ecs::Entity part;
+        f32 stress;
+    };
+    std::array<Candidate, kMaxRigs> worst{};
+    u32 worstCount = 0;
+    w.query<RigPart, PartJoint, RigidBody, PartStress>().each(
+        [&](ecs::Entity e, const RigPart& p, const PartJoint& j, const RigidBody& rb, PartStress& ps) {
+            const Rig* rig = w.get<Rig>(p.owner);
+            if (rig == nullptr) {
+                ps.hitImpulse = 0.0f;
+                return;
+            }
+            const PartStats& s = partStats(t, p.type);
+            const b2Vec2 f = b2Joint_GetConstraintForce(j.id);
+            f32 linear = std::sqrt(f.x * f.x + f.y * f.y);
+            if (partGeometry(p.type).joint == JointKind::Prismatic) {
+                // Along the axis the load comes from the part's own motor and end stops.
+                const b2Vec2 axis = b2Body_GetWorldVector(rb.id, b2Vec2{1.0f, 0.0f});
+                linear = std::fabs(f.x * -axis.y + f.y * axis.x);
+            }
+            const f32 angular = std::fabs(b2Joint_GetConstraintTorque(j.id)) / s.lever;
+            const f32 jointScale = rig->hazardTouch != 0 ? t.hitScale.hazardJoint : 1.0f;
+            const f32 jointStress = std::max(linear, angular) * ctx.dt * jointScale /
+                                    (ps.breakMass * s.breakDv * t.breakMultiplier);
+            const f32 hitStress = ps.hitImpulse / (b2Body_GetMass(rb.id) * s.hitDv * t.breakMultiplier);
+            ps.hitImpulse = 0.0f;
+            const f32 stress = std::max(jointStress, hitStress);
+            ps.stress = std::max(stress, ps.stress - t.stressDecayPerSec * ctx.dt);
+            const f32 age = static_cast<f32>(tick - ps.spawnTick) * ctx.dt;
+            if (stress <= 1.0f || age <= t.breakGraceSeconds || rig->breakCooldown > 0.0f) {
+                return;
+            }
+            u32 slot = 0;
+            while (slot < worstCount && worst[slot].rig != p.owner) {
+                ++slot;
+            }
+            if (slot == worstCount) {
+                if (worstCount == kMaxRigs) {
+                    return;
+                }
+                worst[worstCount++] = Candidate{p.owner, e, stress};
+            } else if (stress > worst[slot].stress) {
+                worst[slot] = Candidate{p.owner, e, stress};
+            }
+        });
+    for (u32 i = 0; i < worstCount; ++i) {
+        detachPart(w, worst[i].part);
+        w.get<Rig>(worst[i].rig)->breakCooldown = t.breakCooldownSeconds;
+    }
+    w.query<Rig>().each([](ecs::Entity, Rig& r) { r.hazardTouch = 0; });
+}
+
+ecs::Entity detachPart(ecs::World& w, ecs::Entity part) {
+    const Tuning& t = tuningOf(w);
+    ArenaState& arena = ecs::singleton<ArenaState>(w);
+    const RigPart start = *w.get<RigPart>(part);
+    PROSTHETIC_ASSERT(start.node != kCoreParent, "the core cannot break off");
+    const ecs::Entity rig = start.owner;
+    Rig& rigState = *w.get<Rig>(rig);
+    const u8 player = rigState.player;
+    if (const PartJoint* j = w.get<PartJoint>(part); j != nullptr && b2Joint_IsValid(j->id)) {
+        b2DestroyJoint(j->id);
+    }
+    w.get<PartJoint>(part)->id = b2_nullJointId;
+
+    Blueprint& design = w.get<RigDesign>(rig)->blueprint;
+    const u32 oldCount = design.count;
+    Blueprint sub;
+    NodeRemap remap{};
+    removeSubtree(design, start.node, &sub, &remap);
+    NodeRemap toSub{};
+    i8 next = 0;
+    for (u32 i = 0; i < oldCount; ++i) {
+        toSub[i] = remap[i] == kNoNode ? next++ : static_cast<i8>(kNoNode);
+    }
+
+    const ecs::Entity cluster = w.spawn();
+    const i32 group =
+        -(kDebrisGroupBase + static_cast<i32>(arena.nextClusterId++ % static_cast<u32>(kDebrisGroupSpan)));
+
+    std::array<ecs::Entity, kMaxParts> moved{};
+    u32 movedCount = 0;
+    w.query<RigPart, RigidBody>().each([&](ecs::Entity e, RigPart& p, const RigidBody& rb) {
+        if (p.owner != rig || p.node == kCoreParent) {
+            return;
+        }
+        const u32 old = static_cast<u32>(p.node);
+        if (remap[old] != kNoNode) {
+            p.node = remap[old];
+            return;
+        }
+        p.owner = cluster;
+        p.node = toSub[old];
+        p.active = 0;
+        if (e == part) {
+            p.parent = ecs::Entity{};
+        }
+        setGroup(rb.id, group);
+        moved[movedCount++] = e;
+    });
+    for (u32 i = 0; i < movedCount; ++i) {
+        const ecs::Entity e = moved[i];
+        if (const PartJoint* j = w.get<PartJoint>(e)) {
+            disableMotor(j->id);
+        }
+        if (Grip* g = w.get<Grip>(e)) {
+            releaseGrip(*g);
+            g->closed = 0;
+        }
+        w.get<PartStress>(e)->stress = 0.0f;
+        w.add<Debris>(e);
+    }
+    w.add<DebrisCluster>(cluster, DebrisCluster{sub, part, arena.tick, group, player});
+
+    recomputeRigMass(w, rig);
+    ++rigState.breakCount;
+    pushEvent(w, GameEventType::Break, player, w.get<Pose>(part)->position);
+
+    // Keep the number of clusters bounded so Box2D's own allocations stay bounded (spec 3.7).
+    u32 clusters = 0;
+    ecs::Entity oldest;
+    u64 oldestTick = ~u64{0};
+    w.query<DebrisCluster>().each([&](ecs::Entity e, const DebrisCluster& dc) {
+        ++clusters;
+        if (dc.bornTick < oldestTick) {
+            oldestTick = dc.bornTick;
+            oldest = e;
+        }
+    });
+    if (clusters > static_cast<u32>(t.maxDebrisClusters) && oldest != cluster) {
+        destroyAssembly(w, oldest);
+    }
+    return cluster;
+}
+
+bool attachCluster(ecs::World& w, ecs::Entity rig, ecs::Entity cluster) {
+    const Tuning& t = tuningOf(w);
+    Blueprint& design = w.get<RigDesign>(rig)->blueprint;
+    const DebrisCluster dc = *w.get<DebrisCluster>(cluster);
+    if (static_cast<u32>(design.count) + dc.blueprint.count >
+        std::min(kMaxParts, static_cast<u32>(t.maxParts))) {
+        return false;
+    }
+    const Vec2 target = w.get<Pose>(dc.root)->position;
+    i32 bestParent = kNoNode;
+    u32 bestSocket = 0;
+    f32 bestD = 1e30f;
+    bool found = false;
+    std::array<ecs::Entity, kMaxParts + 1> bodies{};
+    u32 n = 0;
+    w.query<RigPart>().each([&](ecs::Entity e, const RigPart& p) {
+        if (p.owner == rig) {
+            bodies[n++] = e;
+        }
+    });
+    for (u32 b = 0; b < n; ++b) {
+        const i32 node = w.get<RigPart>(bodies[b])->node;
+        const u32 sockets = socketCount(design, node);
+        for (u32 s = 0; s < sockets; ++s) {
+            if (childAt(design, node, s) != kNoNode) {
+                continue;
+            }
+            const Vec2 d = socketPose(w, bodies[b], s).position - target;
+            if (lengthSq(d) < bestD) {
+                bestD = lengthSq(d);
+                bestParent = node;
+                bestSocket = s;
+                found = true;
+            }
+        }
+    }
+    if (!found) {
+        return false;
+    }
+    Blueprint piece = dc.blueprint;
+    markFree(piece);
+    if (isActuated(piece.nodes[0].type) && !hasBinding(piece.nodes[0])) {
+        piece.nodes[0].bind[leastUsedKey(design)] = 1;
+    }
+    i32 root = kNoNode;
+    if (graft(design, bestParent, bestSocket, piece, &root) != EditResult::Ok) {
+        return false;
+    }
+    destroyAssembly(w, cluster);
+    spawnRigNodes(w, rig, root);
+    recomputeRigMass(w, rig);
+    pushEvent(w, GameEventType::Attach, w.get<Rig>(rig)->player, target);
+    return true;
+}
+
+void pickupSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const Tuning& t = tuningOf(w);
+    struct Pick {
+        ecs::Entity rig;
+        ecs::Entity cluster;
+    };
+    std::array<Pick, kMaxRigs> picks{};
+    u32 pickCount = 0;
+    w.query<Rig, PlayerInput, Pose>().each([&](ecs::Entity e, Rig& rig, const PlayerInput& in,
+                                               const Pose& pose) {
+        rig.pickHold = held(in.now, kButtonPick) ? rig.pickHold + ctx.dt : 0.0f;
+        if (rig.pickHold < t.scavengeHoldSeconds || pickCount == kMaxRigs) {
+            return;
+        }
+        rig.pickHold = 0.0f;
+        ecs::Entity best;
+        f32 bestD = t.scavengeRadius * t.scavengeRadius;
+        w.query<RigPart, Pose, Debris>().each([&](ecs::Entity, const RigPart& p, const Pose& piece, Debris&) {
+            const f32 d = lengthSq(piece.position - pose.position);
+            if (d < bestD) {
+                bestD = d;
+                best = p.owner;
+            }
+        });
+        if (!best.isNull()) {
+            picks[pickCount++] = Pick{e, best};
+        }
+    });
+    for (u32 i = 0; i < pickCount; ++i) {
+        if (w.alive(picks[i].cluster)) { // two rigs may reach for the same piece
+            attachCluster(w, picks[i].rig, picks[i].cluster);
+        }
+    }
+}
+
+void cleanupSystem(ecs::World& w, const ecs::TickContext&) {
+    const Tuning& t = tuningOf(w);
+    const f32 killY = ecs::singleton<ArenaState>(w).killY;
+    w.query<RigidBody>().each([&](ecs::Entity, const RigidBody& rb) {
+        if (b2Body_GetType(rb.id) != b2_dynamicBody) {
+            return;
+        }
+        const b2Vec2 v = b2Body_GetLinearVelocity(rb.id);
+        const f32 speed = std::sqrt(v.x * v.x + v.y * v.y);
+        if (speed > t.maxLinearSpeed) {
+            const f32 k = t.maxLinearSpeed / speed;
+            b2Body_SetLinearVelocity(rb.id, b2Vec2{v.x * k, v.y * k});
+        }
+        const f32 spin = b2Body_GetAngularVelocity(rb.id);
+        if (std::fabs(spin) > t.maxAngularSpeed) {
+            b2Body_SetAngularVelocity(rb.id, spin > 0.0f ? t.maxAngularSpeed : -t.maxAngularSpeed);
+        }
+    });
+    std::array<ecs::Entity, 32> lost{};
+    u32 lostCount = 0;
+    w.query<DebrisCluster>().each([&](ecs::Entity e, const DebrisCluster& dc) {
+        const Pose* p = w.get<Pose>(dc.root);
+        if ((p == nullptr || p->position.y < killY || !finite(p->position)) && lostCount < lost.size()) {
+            lost[lostCount++] = e;
+        }
+    });
+    for (u32 i = 0; i < lostCount; ++i) {
+        destroyAssembly(w, lost[i]);
+    }
+    w.query<Rig, Pose>().each([&](ecs::Entity, Rig& rig, const Pose& p) {
+        if (p.position.y < killY || !finite(p.position)) {
+            rig.needsRespawn = 1;
+        }
+    });
+}
+
+void addRigSystems(ecs::Scheduler& s) {
+    s.add(ecs::Phase::Input, "beginTick", &beginTickSystem);
+    s.add(ecs::Phase::Input, "readPlayerInput", &input::readPlayerInputSystem);
+    s.add(ecs::Phase::PreSim, "rigGround", &rigGroundSystem);
+    s.add(ecs::Phase::PreSim, "rigMove", &rigMoveSystem);
+    s.add(ecs::Phase::PreSim, "partDrive", &partDriveSystem);
+    physics::addPhysicsSystems(s);
+    s.add(ecs::Phase::PostSim, "hitAccumulate", &hitAccumulateSystem);
+    s.add(ecs::Phase::PostSim, "grip", &gripSystem);
+    s.add(ecs::Phase::PostSim, "break", &breakSystem);
+    s.add(ecs::Phase::PostSim, "pickup", &pickupSystem);
+    s.add(ecs::Phase::PostSim, "cleanup", &cleanupSystem);
+}
+
+void registerRigComponents(ecs::World& w) {
+    w.registerComponent<Rig>("Rig");
+    w.registerComponent<RigDesign>("RigDesign");
+    w.registerComponent<RigPart>("RigPart");
+    w.registerComponent<PartJoint>("PartJoint");
+    w.registerComponent<PartStress>("PartStress");
+    w.registerComponent<Thruster>("Thruster");
+    w.registerComponent<Grip>("Grip");
+    w.registerComponent<Debris>("Debris");
+    w.registerComponent<DebrisCluster>("DebrisCluster");
+    w.registerComponent<HitSource>("HitSource");
+    w.registerComponent<GameEvents>("GameEvents");
+    w.registerComponent<ActiveTuning>("ActiveTuning");
+    w.registerComponent<ArenaState>("ArenaState");
+}
+
+} // namespace prosthetic::game

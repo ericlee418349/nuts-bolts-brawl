@@ -43,8 +43,8 @@ struct PartGeometry {
     char letter; // one-character label for the build screen
     JointKind joint;
     DriveKind drive;
-    bool polar;  // bindings can be reversed (+1 / -1); otherwise on/off
-    f32 offset;  // distance from the socket to the part's origin along the socket direction
+    bool polar; // bindings can be reversed (+1 / -1); otherwise on/off
+    f32 offset; // distance from the socket to the part's origin along the socket direction
     std::array<PartShape, kMaxPartShapes> shapes;
     u8 shapeCount;
     std::array<Socket, kMaxPartSockets> sockets;
