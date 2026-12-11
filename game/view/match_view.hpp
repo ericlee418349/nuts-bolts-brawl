@@ -9,8 +9,11 @@
 #include "match/match.hpp"
 #include "theme.hpp"
 #include "view/arena_view.hpp"
+#include "view/bench_overlay.hpp"
+#include "view/brief_view.hpp"
 #include "view/click_zones.hpp"
 #include "view/impact_layer.hpp"
+#include "view/transition.hpp"
 
 namespace prosthetic::game {
 
@@ -20,23 +23,13 @@ void drawEventDecor(SDL_Renderer* r, ArenaView& view, ecs::World& arena, const T
 // Where the camera looks: the whole field for the ring and heist, the pack on the bridge.
 void frameEvent(ArenaView& view, ecs::World& arena, bool snap);
 
-// One player's build bench filling area: an ArenaView following the test rig, with the bench
-// HUD and its controls on top. Re-targets itself when a new bench is opened.
-struct BenchPane {
-    std::unique_ptr<ArenaView> view;
-    u64 boundSerial = 0; // Arena::serial the view shows
-
-    void render(SDL_Renderer* r, BuildBench& bench, u32 player, SDL_FRect area, f32 alpha, const Theme& theme,
-                ClickZones& zones);
-};
-
-// Draws whatever the match is doing: the person's bench, the event with its HUD and
-// announcements, round results, the market, the awards and the final standings. Reads the
-// match, never writes it; what can be clicked goes into zones, which the caller turns into
-// MatchFlow::command calls.
+// Draws whatever the match is doing in the workshop style: the event card, the person's bench,
+// the event with its HUD and announcements, round results, the market, the awards and the
+// final standings, with a paper transition between screens. Reads the match, never writes it;
+// what can be clicked goes into zones, which the caller turns into MatchFlow::command calls.
 struct MatchView {
     struct Banner {
-        char text[48];
+        char text[96];
         Color color;
         f32 age; // seconds shown so far
     };
@@ -44,6 +37,9 @@ struct MatchView {
     SDL_Renderer* renderer;
     SDL_FRect screen;
     BenchPane bench;
+    BriefView brief;
+    Transition transition;
+    MatchPhase shownPhase = MatchPhase::Count; // the phase drawn last frame
     ClickZones zones;
     std::unique_ptr<ArenaView> event;
     u64 eventSerial = 0; // Arena::serial the event view shows

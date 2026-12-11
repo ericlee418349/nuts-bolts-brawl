@@ -20,6 +20,7 @@ add_library(prosthetic_game STATIC
     view/arena_view.cpp
     view/bench_overlay.cpp
     view/body_visual.cpp
+    view/brief_view.cpp
     view/click_zones.cpp
     view/craft.cpp
     view/draw2d.cpp
@@ -28,6 +29,8 @@ add_library(prosthetic_game STATIC
     view/labels.cpp
     view/match_view.cpp
     view/replay_screen.cpp
+    view/rig_preview.cpp
+    view/transition.cpp
     draw.cpp
     game_assets.cpp
     theme.cpp)
