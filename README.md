@@ -8,7 +8,7 @@
 - 架構說明：[docs/architecture.md](docs/architecture.md)
 - ECS 效能基準：[docs/benchmarks.md](docs/benchmarks.md)
 
-## 目前進度（M3：確定性與重播）
+## 目前進度（M4：驗證工具）
 
 - **M0 引擎骨架：** `core`（Handle、SlotMap、FixedVector、RingBuffer、FrameArena、PoolAllocator、PCG32、hash、固定步長時脈）、
   archetype + sparse-set 混合儲存的 ECS（World、Query、CommandBuffer、分階段 Scheduler）、SDL3 視窗與無頭確定性檢查、
@@ -22,6 +22,10 @@
 - **M3 確定性與重播：** 每個項目留下輸入紀錄（種子、藍圖、數值、每 tick 的輸入與狀態 hash），可以存檔、重跑並逐 tick 比對；
   20 Hz 快照環形緩衝；自動偵測精彩片段（擊倒、自己掉下去、連續斷肢、長時間滯空、進球、搶先到終點）並依
   [assets/captions.json](assets/captions.json) 產生字幕；比賽後四格同時播放、三類投票（最好笑、最帥、最慘），每票 1 分。
+- **M4 驗證工具：** `po_sim` 用機器人平行跑上百場比賽（每個執行緒一個 World，輸出與執行緒數無關），
+  10 台原型機體（[assets/archetypes.json](assets/archetypes.json)）加隨機藍圖（隨便拼／合理拼）；
+  `balance_report` 依 [assets/balance_targets.json](assets/balance_targets.json) 算出規格 3.4 的指標，
+  第一份報告在 [docs/balance/2026-12-11.md](docs/balance/2026-12-11.md)；每晚 CI 自動產生（只報告、不擋）。
 
 ## 建置
 
@@ -57,6 +61,13 @@ build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --verify-replay out/
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --replay out/seed7_round1.porec         # 開視窗看紀錄重跑
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --screenshot out.bmp --frame 600  # 機器人比賽跑到第 600 幀存成 BMP
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --assets D:/my-assets   # 指定資料檔資料夾
+```
+
+批次模擬與平衡報告（說明見 [docs/balance/README.md](docs/balance/README.md)）：
+
+```
+build/windows-msvc-debug/tools/Debug/po_sim.exe --out results --seeds 1..20 --random-blueprints 400 --threads 8
+build/windows-msvc-debug/tools/Debug/balance_report.exe --in results/results.jsonl --out report.md --title today
 ```
 
 其他選項：`--seed N`（項目順序與機器人的亂數種子）、`--rounds 1-3`（比賽輪數）。`--screenshot` 搭配 `--bench` 時拍建造台（預設第 120 幀），否則拍機器人比賽（預設第 600 幀）。
@@ -123,7 +134,7 @@ cmake --build --preset ios-device      # 未簽章的實機版本
 ## 架構摘要
 
 - `engine/`（靜態函式庫 `prosthetic_engine`，不認識任何遊戲概念）：`core/` 基礎型別與容器、`ecs/` 實體元件系統、`input/` 輸入元件與觸控系統、`view/` 畫面 World、`asset/` 資料檔 World、`platform/` SDL3 包裝與繪圖系統。
-- `game/`：函式庫 `prosthetic_game` 與執行檔 `prosthetic_olympics`（`rig/` 機體、`bench/` 建造台、`event/` 三個項目、`bot/` 機器人、`match/` 比賽流程、`view/` 繪圖）；`prosthetic_engine` 不能 include 任何 `game/` 的東西。
+- `game/`：函式庫 `prosthetic_game` 與執行檔 `prosthetic_olympics`（`rig/` 機體、`bench/` 建造台、`event/` 三個項目、`bot/` 機器人、`match/` 比賽流程、`replay/` 重播與精彩片段、`sim/` 批次模擬與平衡指標、`view/` 繪圖）；`tools/` 是 `po_sim` 與 `balance_report` 兩個命令列工具；`prosthetic_engine` 不能 include 任何 `game/` 的東西。
 - 四個 World：模擬（固定 60 Hz，唯一參與確定性 hash）、輸入、畫面、資料檔。模擬 World 不知道畫面存在，畫面 World 唯讀地看著它並自己內插。
 - 固定步長 60 Hz 模擬，模擬與呈現分離；模擬使用明確種子的 PCG32，不開 fast-math，目標是可重播、可無畫面批次模擬。
 - ECS：預設把元件以 SoA 存在 16 KiB 的 chunk（archetype），常常加上／拿掉的元件可標成 `Storage::Sparse`。結構變更在遍歷期間寫進 `CommandBuffer`，tick 結束時統一套用。
@@ -146,4 +157,5 @@ cmake --build --preset ios-device      # 未簽章的實機版本
 ## CI
 
 `.github/workflows/ci.yml`：Windows（MSVC Debug 與 Release）、Linux（Clang Debug）、Linux（Clang ASan + UBSan）建置並執行 ctest（含 `headless_determinism`），另有 clang-format 檢查與 iOS 建置（macOS runner，不跑測試）。
+`.github/workflows/nightly-balance.yml`：每晚（台北 02:00）用 Release 版跑 `po_sim`（50 個種子、1000 個隨機藍圖）並產生平衡報告，報告貼在該次執行的摘要頁，結果與可疑場次的紀錄上傳成 `balance-report` artifact；指標超出範圍不會讓它失敗。
 每次執行會上傳兩個 artifact：`prosthetic_olympics-windows-x64`（Release 版 `prosthetic_olympics.exe` 與 `assets/` 資料夾）與 `prosthetic_olympics-ios`（未簽章的實機 `.app` 與模擬器 `.app`，各自壓成 zip），可在 GitHub Actions 該次執行的頁面下載。

@@ -1,4 +1,7 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
 
 #include <cstring>
 #include <fstream>
@@ -11,6 +14,7 @@
 #include "parts/part_catalog.hpp"
 #include "replay/input_log.hpp"
 #include "sim/archetypes.hpp"
+#include "sim/balance.hpp"
 #include "sim/random_blueprint.hpp"
 #include "sim/trial.hpp"
 
@@ -220,4 +224,64 @@ TEST_CASE("trials: a recorded trial verifies as a replay", "[game][sim]") {
     const ReplayCheck check = verifyInputLog(log);
     REQUIRE(check.firstMismatch == kNoMismatch);
     REQUIRE(check.finalHash == r.hash);
+}
+
+TEST_CASE("balance: metrics match a hand count", "[game][sim]") {
+    const Tuning t = defaultTuning();
+    const std::vector<std::string> lines{
+        // floor: 1 of 4 finished
+        R"({"suite":"floor","event":"bridge","seconds":30,"seats":[{"finished":true},{"finished":false},{"finished":false},{"finished":false}]})",
+        // random: wild 1/2 playable, sensible 2/2
+        R"({"suite":"random","event":"bridge","seconds":10,"seats":[{"design":"random-wild","distance10s":6},{"design":"random-wild","distance10s":1},{"design":"random-sensible","distance10s":5},{"design":"random-sensible","distance10s":9}]})",
+        // skill: Utility wins once, Masher once
+        R"({"suite":"skill","event":"ring","seconds":60,"seats":[{"bot":"utility","place":1},{"bot":"utility","place":2},{"bot":"masher","place":3},{"bot":"masher","place":4}]})",
+        R"({"suite":"skill","event":"ring","seconds":60,"seats":[{"bot":"utility","place":3},{"bot":"utility","place":2},{"bot":"masher","place":1},{"bot":"masher","place":4}]})",
+        // archetypes, bridge, two trials of 60 s with 3 highlights each; a wins both
+        R"({"suite":"archetypes","event":"bridge","seconds":60,"highlights":3,"seats":[{"design":"a","place":1,"stuck":0.1,"breaksPerMinute":2,"parts":[2,0,0,0,0,0,0,0]},{"design":"b","place":2,"stuck":0.2,"breaksPerMinute":2},{"design":"c","place":3,"stuck":0.3,"breaksPerMinute":2},{"design":"d","place":4,"stuck":0.4,"breaksPerMinute":2}]})",
+        R"({"suite":"archetypes","event":"bridge","seconds":60,"highlights":3,"seats":[{"design":"a","place":1,"stuck":0.1,"breaksPerMinute":4,"parts":[0,2,0,0,0,0,0,0]},{"design":"b","place":2,"stuck":0.2,"breaksPerMinute":4},{"design":"c","place":3,"stuck":0.3,"breaksPerMinute":4},{"design":"e","place":4,"stuck":0.4,"breaksPerMinute":4}]})",
+        // match: the round-1 leader (p0) loses; spread 6 of 3 rounds x (3 + 3*3*1) = 36
+        R"({"suite":"match","scoreAfter":[[3,2,1,0],[4,5,3,2],[5,8,6,2]]})", "not json", ""};
+    const BalanceMetrics m = computeMetrics(lines, t);
+    REQUIRE(m.trials == 7);
+    REQUIRE(m.skipped == 1);
+    REQUIRE(m.floorFinishRate.value == 0.25);
+    REQUIRE(m.floorFinishRate.samples == 4);
+    REQUIRE(m.playableWild.value == 0.5);
+    REQUIRE(m.playableSensible.value == 1.0);
+    REQUIRE(m.skillGap.value == 0.5);
+    REQUIRE(m.skillGap.samples == 2);
+    REQUIRE(m.stuckMedian.value == Catch::Approx(0.25));
+    REQUIRE(m.breaksPerMinute.value == Catch::Approx(3.0));
+    REQUIRE(m.highlightDensity.value == Catch::Approx(3.0));
+    const EventBalance& bridge = m.events[static_cast<u32>(EventId::Bridge)];
+    REQUIRE(bridge.topArchetype == "a");
+    REQUIRE(bridge.topArchetypeShare.value == 1.0);
+    REQUIRE(bridge.viableArchetypes.value == 1.0);
+    REQUIRE(bridge.partEntropy.value == Catch::Approx(std::log(2.0) / std::log(8.0)));
+    REQUIRE(m.rotation.value == Catch::Approx(3.0 / 5.0));
+    REQUIRE(m.neverTop3 == std::vector<std::string>{"d", "e"});
+    REQUIRE(m.comebackRate.value == 1.0);
+    REQUIRE(m.scoreSpread.value == Catch::Approx(6.0 / 36.0));
+    REQUIRE(m.events[static_cast<u32>(EventId::Ring)].topArchetypeShare.samples == 0);
+}
+
+TEST_CASE("balance: empty runs report no data", "[game][sim]") {
+    const BalanceMetrics m = computeMetrics({}, defaultTuning());
+    BalanceTargets targets;
+    std::string error;
+    std::ifstream in(PROSTHETIC_TEST_ASSET_DIR "/balance_targets.json");
+    std::stringstream text;
+    text << in.rdbuf();
+    REQUIRE(parseBalanceTargets(text.str(), targets, error));
+    REQUIRE(targets.size() == 13);
+    REQUIRE(checkTarget(m.floorFinishRate, targets, "floorFinishRate") == TargetStatus::NoData);
+    REQUIRE(checkTarget(Metric{0.65, 10}, targets, "floorFinishRate") == TargetStatus::InRange);
+    REQUIRE(checkTarget(Metric{0.5, 10}, targets, "floorFinishRate") == TargetStatus::OutOfRange);
+    REQUIRE(checkTarget(Metric{2.0, 10}, targets, "breaksPerMinute") == TargetStatus::InRange);
+    REQUIRE(checkTarget(Metric{3.5, 10}, targets, "breaksPerMinute") == TargetStatus::OutOfRange);
+    const std::string report = renderReport(m, targets, "test");
+    REQUIRE(report.find("無資料") != std::string::npos);
+    REQUIRE(report.find("nan") == std::string::npos);
+    REQUIRE_FALSE(parseBalanceTargets(R"({"x":{"min":"low"}})", targets, error));
+    REQUIRE(error.find("x.min") != std::string::npos);
 }

@@ -1,0 +1,42 @@
+name: Nightly balance
+
+# Runs the batch simulator every night and publishes the balance report as an artifact.
+# Report only (spec 3.7): numbers outside the target ranges never fail this workflow; only a
+# simulator or report crash does. Thresholds become blocking after M5 calibrates them.
+
+on:
+  schedule:
+    - cron: "0 18 * * *" # 02:00 Taipei
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-balance
+  cancel-in-progress: true
+
+jobs:
+  balance:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Configure
+        run: cmake --preset windows-msvc-release -DPROSTHETIC_BUILD_BENCH=OFF -DPROSTHETIC_BUILD_TESTS=OFF
+      - name: Build tools
+        run: cmake --build --preset windows-msvc-release --target po_sim balance_report
+      - name: Simulate
+        shell: bash
+        run: |
+          build/windows-msvc-release/tools/Release/po_sim.exe --out results --seeds 1..50 \
+            --random-blueprints 1000 --threads 4
+      - name: Report
+        shell: bash
+        run: |
+          build/windows-msvc-release/tools/Release/balance_report.exe --in results/results.jsonl \
+            --out results/balance-report.md --title "$(date -u +%Y-%m-%d) nightly"
+          cat results/balance-report.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: balance-report
+          path: results/
+          if-no-files-found: error
