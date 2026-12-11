@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <span>
@@ -193,12 +194,8 @@ bool saveScreenshot(SDL_Renderer* r, const char* path) {
     return ok;
 }
 
-struct FileCloser {
-    void operator()(std::FILE* f) const { std::fclose(f); }
-};
-
 // Appends the frame as raw RGB24 rows, kWindowW x kWindowH whatever the output's pixel size.
-bool writeVideoFrame(SDL_Renderer* r, std::FILE* out) {
+bool writeVideoFrame(SDL_Renderer* r, std::ofstream& out) {
     SDL_Surface* shot = SDL_RenderReadPixels(r, nullptr);
     if (shot == nullptr) {
         SDL_Log("SDL_RenderReadPixels failed: %s", SDL_GetError());
@@ -215,13 +212,12 @@ bool writeVideoFrame(SDL_Renderer* r, std::FILE* out) {
         SDL_Log("converting a video frame failed: %s", SDL_GetError());
         return false;
     }
-    const auto* pixels = static_cast<const std::byte*>(rgb->pixels);
-    const std::size_t row = static_cast<std::size_t>(rgb->w) * 3u;
-    bool ok = true;
-    for (int y = 0; y < rgb->h && ok; ++y) {
-        ok = std::fwrite(pixels + static_cast<std::size_t>(y) * static_cast<std::size_t>(rgb->pitch), 1, row,
-                         out) == row;
+    const auto* pixels = static_cast<const char*>(rgb->pixels);
+    const auto row = static_cast<std::streamsize>(rgb->w) * 3;
+    for (int y = 0; y < rgb->h && out.good(); ++y) {
+        out.write(pixels + static_cast<std::ptrdiff_t>(y) * rgb->pitch, row);
     }
+    const bool ok = out.good();
     SDL_DestroySurface(rgb);
     if (!ok) {
         SDL_Log("writing a video frame failed");
@@ -613,10 +609,10 @@ int runWindowed(const WindowedOptions& opt) {
     if (opt.demo && screen.match != nullptr) {
         pilot.emplace(opt.seed);
     }
-    std::unique_ptr<std::FILE, FileCloser> videoOut;
+    std::ofstream videoOut;
     if (video) {
-        videoOut.reset(std::fopen(opt.videoPath, "wb"));
-        if (videoOut == nullptr) {
+        videoOut.open(opt.videoPath, std::ios::binary | std::ios::trunc);
+        if (!videoOut) {
             SDL_Log("cannot open %s for the video", opt.videoPath);
             return 1;
         }
@@ -686,7 +682,7 @@ int runWindowed(const WindowedOptions& opt) {
         drawMs.add(static_cast<prosthetic::f64>(drawn - simulated) * 1e-6);
         frameMs.add(static_cast<prosthetic::f64>(frameNs) * 1e-6);
         if (video) {
-            if (!writeVideoFrame(window->renderer(), videoOut.get())) {
+            if (!writeVideoFrame(window->renderer(), videoOut)) {
                 return 1;
             }
             if ((pilot.has_value() && pilot->finished()) || ++frame == kVideoMaxFrames) {
