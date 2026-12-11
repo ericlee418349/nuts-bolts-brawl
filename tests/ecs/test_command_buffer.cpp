@@ -86,7 +86,7 @@ TEST_CASE("CommandBuffer applies ops in recorded order", "[ecs][cmd]") {
     w.commands().remove<Vel>(e);
     w.commands().add<Vel>(e, Vel{2, 2});
     w.commands().flush(w);
-    REQUIRE(w.get<Vel>(e)->x == 2);
+    REQUIRE(w.get<Vel>(e)->x == 2.0f);
 }
 
 TEST_CASE("CommandBuffer skips ops on entities destroyed earlier in the buffer", "[ecs][cmd]") {

@@ -51,6 +51,8 @@ TEST_CASE("Component storage comes from the in-type trait, then kStorageOf", "[e
     STATIC_REQUIRE(kComponentStorage<Stunned> == Storage::Sparse);  // kStorageOf fallback
     STATIC_REQUIRE(kComponentStorage<Poisoned> == Storage::Sparse); // in-type trait
     STATIC_REQUIRE(kComponentStorage<TraitBeatsSpecialization> == Storage::Table);
+    // The specialization exists and says Sparse; the in-type trait above still wins.
+    STATIC_REQUIRE(po::ecs::kStorageOf<TraitBeatsSpecialization> == Storage::Sparse);
     STATIC_REQUIRE(kComponentStorage<UnrelatedMember> == Storage::Table);
 
     po::ecs::ComponentTypes types;
