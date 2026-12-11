@@ -4,6 +4,7 @@
 
 #include "core/hash.hpp"
 #include "ecs/singleton.hpp"
+#include "parts/part_catalog.hpp"
 #include "replay/highlights.hpp"
 #include "replay/input_log.hpp"
 #include "rig/rig_components.hpp"
@@ -69,6 +70,11 @@ void lobbyEnter(ecs::World& w) {
         mp.budget = t.budget.initial;
         mp.score = 0;
         mp.ready = 0;
+        mp.coupon = PartType::Count;
+        mp.breaks = 0;
+        mp.falls = 0;
+        mp.ghostDrops = 0;
+        mp.longestAir = 0.0f;
         if (s.botsOnly != 0) {
             mp.joined = 0;
         }
@@ -126,13 +132,15 @@ void buildEnter(ecs::World& w) {
         if (mp.human == 0) {
             // Bots rebuild their starter design whenever they can afford it.
             const Blueprint starter = starterBlueprint(mp.player + s.round);
-            if (totalCost(starter, t) <= mp.budget) {
+            if (totalCost(starter, t) - couponDiscount(starter, t, mp.coupon) <= mp.budget) {
                 mp.design = starter;
             }
         }
         mp.ready = mp.human == 0 ? 1 : 0;
         bench->setDesign(mp.player, mp.design, BenchMode::Edit);
-        bench->world.get<BenchPlayer>(bench->playerEntity(mp.player))->budget = mp.budget;
+        BenchPlayer& bp = *bench->world.get<BenchPlayer>(bench->playerEntity(mp.player));
+        bp.budget = mp.budget;
+        bp.coupon = mp.coupon;
     });
     stageOf(w).bench = std::move(bench);
 }
@@ -166,8 +174,12 @@ void buildTick(ecs::World& w, const ecs::TickContext& ctx) {
 
 void buildExit(ecs::World& w) {
     BuildBench& bench = *stageOf(w).bench;
+    const Tuning& t = tuningOf(w);
     forSeats(w, [&](MatchPlayer& mp) {
         mp.design = bench.world.get<BenchPlayer>(bench.playerEntity(mp.player))->design;
+        // A used coupon becomes budget, so later builds can count the part at full price.
+        mp.budget += couponDiscount(mp.design, t, mp.coupon);
+        mp.coupon = PartType::Count;
     });
     stageOf(w).bench.reset();
 }
@@ -208,8 +220,17 @@ void playEnter(ecs::World& w) {
 // Copies this tick's announceable arena events into the feed.
 void announce(ecs::World& w, ecs::World& arena) {
     MatchFeed& feed = ecs::singleton<MatchFeed>(w);
-    const bool ring = eventClock(arena).id == EventId::Ring;
+    const EventId id = eventClock(arena).id;
+    const bool ring = id == EventId::Ring || id == EventId::Sumo;
     for (const GameEvent& e : ecs::singleton<GameEvents>(arena).events) {
+        if (e.type == GameEventType::Break || e.type == GameEventType::GhostDrop) {
+            forSeats(w, [&](MatchPlayer& mp) {
+                if (mp.player == e.player && eventClock(arena).started != 0) {
+                    u16& count = e.type == GameEventType::Break ? mp.breaks : mp.ghostDrops;
+                    ++count;
+                }
+            });
+        }
         bool keep = false;
         switch (e.type) {
         case GameEventType::Finish:
@@ -404,10 +425,20 @@ void resultsEnter(ecs::World& w) {
     forSeats(w, [&](MatchPlayer& mp) {
         mp.score = static_cast<u16>(mp.score + r.gains[mp.player]);
         if (const Contestant* c = findContestant(arena.world, mp.player)) {
+            mp.falls = static_cast<u16>(mp.falls + c->falls);
             mp.design = c->design; // what is left of the rig is what the next build starts from
             rules.describe(*c, r.detail[mp.player].data(), r.detail[mp.player].size());
         }
     });
+    for (const HighlightCandidate& c : ecs::singleton<HighlightLog>(arena.world).items) {
+        if (c.kind == HighlightKind::Airtime) {
+            forSeats(w, [&](MatchPlayer& mp) {
+                if (mp.player == c.player) {
+                    mp.longestAir = std::max(mp.longestAir, c.value);
+                }
+            });
+        }
+    }
     Fnv1a64 h;
     h.value(s.hash);
     h.value(arena.stateHash());
@@ -420,13 +451,192 @@ void resultsTick(ecs::World& w, const ecs::TickContext& ctx) {
     MatchState& s = stateOf(w);
     s.timer -= ctx.dt;
     if (s.timer <= 0.0f) {
-        s.next = s.round + 1u < s.rounds ? MatchPhase::Build : MatchPhase::Final;
+        s.next = s.round + 1u < s.rounds ? MatchPhase::Market : MatchPhase::Awards;
     }
 }
 
 void resultsExit(ecs::World& w) {
     stageOf(w).arena.reset();
     ++stateOf(w).round;
+}
+
+// ---- Market: three discounted parts, trailing players pick first ----
+
+MarketState& marketOf(ecs::World& w) {
+    return ecs::singleton<MarketState>(w);
+}
+
+MatchPlayer* seat(ecs::World& w, u8 player) {
+    MatchPlayer* found = nullptr;
+    forSeats(w, [&](MatchPlayer& mp) {
+        if (mp.player == player) {
+            found = &mp;
+        }
+    });
+    return found;
+}
+
+u8 firstOpenOffer(const MarketState& m, u8 from, int dir) {
+    for (u32 i = 0; i < kMarketOffers; ++i) {
+        const u32 step = dir > 0 ? i : kMarketOffers - i;
+        const u8 o = static_cast<u8>((from + step) % kMarketOffers);
+        if (m.takenBy[o] == kNoPlayer) {
+            return o;
+        }
+    }
+    return 0;
+}
+
+bool offersLeft(const MarketState& m) {
+    return std::any_of(m.takenBy.begin(), m.takenBy.end(), [](u8 p) { return p == kNoPlayer; });
+}
+
+void startPick(ecs::World& w, MarketState& m, Pcg32& rng) {
+    const u32 players = ecs::singleton<MatchSettings>(w).players;
+    if (m.turn >= players || !offersLeft(m)) {
+        m.turn = static_cast<u8>(players);
+        m.timer = kMarketCloseSeconds;
+        return;
+    }
+    m.cursor = firstOpenOffer(m, 0, 1);
+    m.timer = tuningOf(w).market.pickSeconds;
+    m.botDelay = 0.6f + rng.nextFloat01();
+}
+
+void takeOffer(ecs::World& w, MarketState& m, u8 offer, Pcg32& rng) {
+    const u8 picker = m.order[m.turn];
+    m.takenBy[offer] = picker;
+    if (MatchPlayer* mp = seat(w, picker)) {
+        mp->coupon = m.offers[offer];
+    }
+    ++m.turn;
+    startPick(w, m, rng);
+}
+
+void marketEnter(ecs::World& w) {
+    MatchState& s = stateOf(w);
+    MarketState& m = marketOf(w);
+    m = MarketState{};
+    Pcg32 rng(s.seed * 1000u + s.round, 0x6d6b74ull);
+    std::array<PartType, kPartTypeCount> pool{};
+    for (u32 i = 0; i < kPartTypeCount; ++i) {
+        pool[i] = static_cast<PartType>(i);
+    }
+    for (u32 i = 0; i < kMarketOffers; ++i) {
+        std::swap(pool[i], pool[i + rng.nextBelow(kPartTypeCount - i)]);
+        m.offers[i] = pool[i];
+    }
+    m.takenBy.fill(kNoPlayer);
+    std::array<u16, kMaxContestants> scores{};
+    forSeats(w, [&](MatchPlayer& mp) { scores[mp.player] = mp.score; });
+    m.order = marketOrder(scores, ecs::singleton<MatchSettings>(w).players);
+    startPick(w, m, rng);
+}
+
+void marketTick(ecs::World& w, const ecs::TickContext& ctx) {
+    MatchState& s = stateOf(w);
+    MarketState& m = marketOf(w);
+    const Tuning& t = tuningOf(w);
+    const u32 players = ecs::singleton<MatchSettings>(w).players;
+    Pcg32 rng(s.seed * 1000u + s.round + ctx.tick, 0x6d6b75ull);
+    m.timer -= ctx.dt;
+    if (m.turn >= players) {
+        if (m.timer <= 0.0f) {
+            s.next = MatchPhase::Build;
+        }
+        forSeats(w, [&](MatchPlayer& mp) { mp.last = ctx.input(mp.player); });
+        return;
+    }
+    const u8 picker = m.order[m.turn];
+    bool took = false;
+    forSeats(w, [&](MatchPlayer& mp) {
+        const InputFrame now = ctx.input(mp.player);
+        if (!took && mp.player == picker) {
+            if (mp.human != 0) {
+                if (now.moveX >= 64 && mp.last.moveX < 64) {
+                    m.cursor = firstOpenOffer(m, static_cast<u8>(m.cursor + 1), 1);
+                } else if (now.moveX <= -64 && mp.last.moveX > -64) {
+                    m.cursor = firstOpenOffer(m, static_cast<u8>(m.cursor + kMarketOffers - 1), -1);
+                }
+                if (pressed(now, mp.last, actionButton(0)) || m.timer <= 0.0f) {
+                    took = true;
+                } else if (pressed(now, mp.last, kButtonJump)) { // pass
+                    ++m.turn;
+                    startPick(w, m, rng);
+                }
+            } else {
+                m.botDelay -= ctx.dt;
+                if (m.botDelay <= 0.0f) {
+                    // Bots take the dearest part on offer: the discount is worth the most there.
+                    u8 best = firstOpenOffer(m, 0, 1);
+                    for (u8 o = 0; o < kMarketOffers; ++o) {
+                        if (m.takenBy[o] == kNoPlayer &&
+                            partStats(t, m.offers[o]).cost > partStats(t, m.offers[best]).cost) {
+                            best = o;
+                        }
+                    }
+                    m.cursor = best;
+                    took = true;
+                }
+            }
+        }
+        mp.last = now;
+    });
+    if (took) {
+        takeOffer(w, m, m.cursor, rng);
+    }
+}
+
+// ---- Awards: titles revealed one by one, points added when they have all been seen ----
+
+void awardsEnter(ecs::World& w) {
+    const MatchState& s = stateOf(w);
+    std::array<AwardStats, kMaxContestants> stats{};
+    std::array<u16, kMaxContestants> scores{};
+    forSeats(w, [&](MatchPlayer& mp) {
+        AwardStats& a = stats[mp.player];
+        a.breaks = mp.breaks;
+        a.falls = mp.falls;
+        a.ghostDrops = mp.ghostDrops;
+        a.longestAir = mp.longestAir;
+        scores[mp.player] = mp.score;
+    });
+    // Awards come after the last event, so every round has been played (the round counter
+    // stays on the last one).
+    for (u32 r = 0; r < s.rounds && r < kMaxRounds; ++r) {
+        const RoundResult& res = s.results[r];
+        for (u32 p = 0; p < kMaxContestants; ++p) {
+            stats[p].votes = static_cast<u16>(stats[p].votes + res.votes[p]);
+        }
+        if (res.ranking.count > 1) {
+            ++stats[res.ranking.order[0]].wins;
+        }
+    }
+    AwardState& a = ecs::singleton<AwardState>(w);
+    a = computeAwards(stats, scores, ecs::singleton<MatchSettings>(w).players);
+    a.timer = static_cast<f32>(a.count) * kAwardRevealSeconds + kAwardHoldSeconds;
+    if (a.count == 0) {
+        stateOf(w).next = MatchPhase::Final;
+    }
+}
+
+void awardsTick(ecs::World& w, const ecs::TickContext& ctx) {
+    AwardState& a = ecs::singleton<AwardState>(w);
+    a.time += ctx.dt;
+    a.timer -= ctx.dt;
+    if (a.timer <= 0.0f) {
+        stateOf(w).next = MatchPhase::Final;
+    }
+}
+
+void awardsExit(ecs::World& w) {
+    const AwardState& a = ecs::singleton<AwardState>(w);
+    const f32 points = tuningOf(w).awardPoints;
+    for (u32 i = 0; i < a.count; ++i) {
+        if (MatchPlayer* mp = seat(w, a.awards[i].player)) {
+            mp->score = static_cast<u16>(mp->score + static_cast<u16>(points));
+        }
+    }
 }
 
 // ---- Final standings ----
@@ -470,6 +680,8 @@ constexpr std::array<PhaseRow, static_cast<u32>(MatchPhase::Count)> kPhases{{
     {"OUTRO", &outroEnter, &outroTick, &noExit},
     {"HIGHLIGHTS", &highlightsEnter, &highlightsTick, &highlightsExit},
     {"RESULTS", &resultsEnter, &resultsTick, &resultsExit},
+    {"MARKET", &marketEnter, &marketTick, &noExit},
+    {"AWARDS", &awardsEnter, &awardsTick, &awardsExit},
     {"FINAL", &finalEnter, &finalTick, &noExit},
 }};
 
@@ -478,6 +690,57 @@ const PhaseRow& rowOf(MatchPhase p) {
 }
 
 } // namespace
+
+std::array<u8, kMaxContestants> marketOrder(const std::array<u16, kMaxContestants>& scores, u32 players) {
+    std::array<u8, kMaxContestants> order{0, 1, 2, 3};
+    const u32 n = std::min(players, kMaxContestants);
+    std::stable_sort(order.begin(), order.begin() + n, [&](u8 a, u8 b) { return scores[a] < scores[b]; });
+    return order;
+}
+
+AwardState computeAwards(const std::array<AwardStats, kMaxContestants>& stats,
+                         const std::array<u16, kMaxContestants>& scores, u32 players) {
+    AwardState out;
+    const u32 n = std::min(players, kMaxContestants);
+    for (u32 k = 0; k < kAwardKinds; ++k) {
+        const AwardKind kind = static_cast<AwardKind>(k);
+        u8 best = kNoPlayer;
+        f32 bestValue = 0.0f;
+        for (u32 p = 0; p < n; ++p) {
+            const AwardStats& a = stats[p];
+            f32 v = 0.0f;
+            switch (kind) {
+            case AwardKind::MostBroken:
+                v = a.breaks;
+                break;
+            case AwardKind::FrequentFlyer:
+                v = a.longestAir;
+                break;
+            case AwardKind::BestSupporting:
+                v = a.wins == 0 ? a.votes : 0.0f;
+                break;
+            case AwardKind::Poltergeist:
+                v = a.ghostDrops;
+                break;
+            case AwardKind::Daredevil:
+                v = a.falls;
+                break;
+            case AwardKind::Count:
+                break;
+            }
+            const bool better = v > bestValue ||
+                                (v == bestValue && v > 0.0f && best != kNoPlayer && scores[p] < scores[best]);
+            if (v > 0.0f && better) {
+                best = static_cast<u8>(p);
+                bestValue = v;
+            }
+        }
+        if (best != kNoPlayer) {
+            out.awards[out.count++] = Award{kind, best, bestValue};
+        }
+    }
+    return out;
+}
 
 const char* phaseName(MatchPhase phase) {
     return rowOf(phase).name;
@@ -516,6 +779,10 @@ MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
     world.registerComponent<MatchFrames>("MatchFrames");
     world.registerComponent<MatchFeed>("MatchFeed");
     world.registerComponent<VoteState>("VoteState");
+    world.registerComponent<MarketState>("MarketState");
+    world.registerComponent<AwardState>("AwardState");
+    world.spawnWith(MarketState{});
+    world.spawnWith(AwardState{});
     world.spawnWith(MatchFeed{});
     world.spawnWith(VoteState{});
     world.spawnWith(MatchSettings{tuning, players_});
@@ -588,6 +855,7 @@ MatchSummary runHeadlessMatch(const Tuning& tuning, u64 seed, BotKind bots) {
     out.hash = match.state().hash;
     out.ticks = match.tick;
     out.logs = std::move(match.stage().logs);
+    out.awards = ecs::singleton<AwardState>(match.world).count;
     std::array<u16, kMaxContestants> running{};
     for (u32 r = 0; r < out.rounds; ++r) {
         const RoundResult& res = match.state().results[r];

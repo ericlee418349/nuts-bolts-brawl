@@ -82,6 +82,14 @@ struct SumoTuning {
 struct MutatorTuning {
     f32 chance = 0, lowGravity = 0;
 };
+// The market between events (spec 1.6): seconds per pick and the share of the price taken off.
+struct MarketTuning {
+    f32 pickSeconds = 0, discount = 0;
+};
+// Ghost mischief (spec 1.6): how fast ghosts fly, how often they drop, how long drops last.
+struct GhostTuning {
+    f32 speed = 0, dropCooldown = 0, hazardLife = 0, bananaFriction = 0, springRestitution = 0;
+};
 struct HeistTuning {
     f32 gravity = 0, goalLine = 0, goalTop = 0, ballSpawnY = 0, ballRadius = 0, ballDensity = 0;
     f32 ballFriction = 0, ballRestitution = 0, ballLinearDamping = 0, ballAngularDamping = 0;
@@ -111,6 +119,9 @@ struct Tuning {
     f32 votePoints = 0; // points per highlight vote received
     SumoTuning sumo;
     MutatorTuning mutators;
+    MarketTuning market;
+    f32 awardPoints = 0; // points per title at the awards
+    GhostTuning ghosts;
 };
 
 // JSON key of each part type, in PartType order.

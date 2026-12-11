@@ -115,6 +115,7 @@ enum class GameEventType : u8 {
     Finish,     // player crossed the finish line; other = place (1-based)
     Goal,       // player scored
     OwnGoal,    // the ball went in and nobody gets the point
+    GhostDrop,  // a ghost dropped a hazard
 };
 struct GameEvent {
     GameEventType type;

@@ -39,7 +39,8 @@ struct BenchPlayer {
     PartType preview;
     BenchMode mode;
     BenchMessage message;
-    u8 dirty; // design changed: rebuild the test rig
+    u8 dirty;                          // design changed: rebuild the test rig
+    PartType coupon = PartType::Count; // market pick: the first one costs less (couponDiscount)
 };
 
 // The player's private test arena and the rig in it.

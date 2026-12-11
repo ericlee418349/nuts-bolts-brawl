@@ -70,6 +70,9 @@ u32 leastUsedKey(const Blueprint& bp);
 void markFree(Blueprint& bp);
 
 f32 totalCost(const Blueprint& bp, const Tuning& t); // free nodes cost nothing
+// Market coupon (spec 1.6): the first bought part of type coupon costs market.discount less.
+// PartType::Count means no coupon.
+f32 couponDiscount(const Blueprint& bp, const Tuning& t, PartType coupon);
 
 // Sockets in depth-first order (core sockets first, each followed by its child's subtree),
 // so a cursor moving through the list follows the tree.

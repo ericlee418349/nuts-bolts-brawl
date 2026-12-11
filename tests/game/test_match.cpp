@@ -43,7 +43,9 @@ TEST_CASE("match: a bots-only match plays every event and scores every placing a
                                           t.placementPoints[3]);
     REQUIRE(s.votes > 0);
     REQUIRE(static_cast<u32>(s.scores[0] + s.scores[1] + s.scores[2] + s.scores[3]) ==
-            perRound * kDefaultRounds + s.votes * static_cast<u32>(t.votePoints));
+            perRound * kDefaultRounds + s.votes * static_cast<u32>(t.votePoints) +
+                s.awards * static_cast<u32>(t.awardPoints));
+    REQUIRE(s.awards > 0);
     // Three different events drawn from all of them.
     std::array<int, kEventCount> seen{};
     for (u32 r = 0; r < s.rounds; ++r) {
@@ -282,4 +284,83 @@ TEST_CASE("match: with fewer than two clips the vote is skipped", "[game][match]
     ecs::singleton<HighlightLog>(m.stage().arena->world).items.clear();
     REQUIRE(runUntil(m, MatchPhase::Results, {}, 60ull * 10ull));
     REQUIRE(m.state().results[0].votes == std::array<u16, kMaxContestants>{});
+}
+
+TEST_CASE("market: the lowest score picks first, ties by seat", "[game][match]") {
+    REQUIRE(marketOrder({9, 3, 5, 3}, 4) == std::array<u8, kMaxContestants>{1, 3, 2, 0});
+    REQUIRE(marketOrder({2, 1, 0, 0}, 2) == std::array<u8, kMaxContestants>{1, 0, 2, 3});
+}
+
+TEST_CASE("market: a coupon takes the discount off the first bought part of its type", "[game][match]") {
+    const Tuning t = defaultTuning();
+    Blueprint bp;
+    i32 n = kNoNode;
+    REQUIRE(addPart(bp, kCoreParent, 0, PartType::Glove, &n) == EditResult::Ok);
+    REQUIRE(addPart(bp, kCoreParent, 4, PartType::Glove, &n) == EditResult::Ok);
+    const f32 glove = t.parts[static_cast<u32>(PartType::Glove)].cost;
+    REQUIRE(couponDiscount(bp, t, PartType::Glove) == glove * t.market.discount);
+    REQUIRE(couponDiscount(bp, t, PartType::Wheel) == 0.0f);
+    REQUIRE(couponDiscount(bp, t, PartType::Count) == 0.0f);
+    markFree(bp); // picked-up parts were never bought
+    REQUIRE(couponDiscount(bp, t, PartType::Glove) == 0.0f);
+}
+
+TEST_CASE("awards: ties go to the lower total, zero values win nothing", "[game][match]") {
+    std::array<AwardStats, kMaxContestants> stats{};
+    stats[0].breaks = 4;
+    stats[2].breaks = 4; // same as P1, but P3 has fewer points
+    stats[1].votes = 5;  // best supporting needs no event wins...
+    stats[1].wins = 1;   // ...so P2 is out
+    stats[3].votes = 2;
+    stats[0].longestAir = 1.5f;
+    stats[3].falls = 1;
+    const AwardState a = computeAwards(stats, {10, 3, 6, 1}, 4);
+    REQUIRE(a.count == 4); // nobody dropped anything as a ghost
+    REQUIRE(a.awards[0].kind == AwardKind::MostBroken);
+    REQUIRE(a.awards[0].player == 2);
+    REQUIRE(a.awards[1].kind == AwardKind::FrequentFlyer);
+    REQUIRE(a.awards[1].player == 0);
+    REQUIRE(a.awards[2].kind == AwardKind::BestSupporting);
+    REQUIRE(a.awards[2].player == 3);
+    REQUIRE(a.awards[3].kind == AwardKind::Daredevil);
+    REQUIRE(computeAwards({}, {}, 4).count == 0);
+}
+
+TEST_CASE("market: bots buy between events and spend the discount", "[game][match]") {
+    MatchOptions o;
+    o.botsOnly = true;
+    o.seed = 3;
+    MatchFlow m(defaultTuning(), o);
+    REQUIRE(runUntil(m, MatchPhase::Market));
+    const MarketState& mk = ecs::singleton<MarketState>(m.world);
+    std::array<u16, kMaxContestants> scores{};
+    for (u32 p = 0; p < 4; ++p) {
+        scores[p] = m.player(p).score;
+    }
+    REQUIRE(mk.order == marketOrder(scores, 4));
+    REQUIRE(runUntil(m, MatchPhase::Build));
+    u32 coupons = 0;
+    for (u32 p = 0; p < 4; ++p) {
+        coupons += m.player(p).coupon != PartType::Count ? 1u : 0u;
+    }
+    REQUIRE(coupons == kMarketOffers); // three offers, four players: the leader goes without
+    REQUIRE(m.player(mk.order[3]).coupon == PartType::Count);
+}
+
+TEST_CASE("awards: an event winner is never the best supporting player", "[game][match]") {
+    for (u64 seed : {1ull, 3ull}) {
+        MatchOptions o;
+        o.botsOnly = true;
+        o.seed = seed;
+        o.rounds = 1;
+        MatchFlow m(defaultTuning(), o);
+        REQUIRE(runUntil(m, MatchPhase::Final, {}, 60 * 200));
+        const u8 winner = m.state().results[0].ranking.order[0];
+        const AwardState& a = ecs::singleton<AwardState>(m.world);
+        for (u32 i = 0; i < a.count; ++i) {
+            if (a.awards[i].kind == AwardKind::BestSupporting) {
+                REQUIRE(a.awards[i].player != winner);
+            }
+        }
+    }
 }

@@ -7,6 +7,7 @@
 
 #include "ecs/singleton.hpp"
 #include "event/events.hpp"
+#include "event/ghosts.hpp"
 #include "physics/physics_components.hpp"
 #include "rig/rig_components.hpp"
 
@@ -121,6 +122,37 @@ void thinkHeist(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f) 
     (void)bot;
 }
 
+// A bot ghost floats over the rival in the lead (furthest on the bridge, else the nearest
+// rig to the middle) and drops whenever it is above them.
+InputFrame thinkGhost(ecs::World& w, BotBrain& bot) {
+    InputFrame f{};
+    const Ghost* ghost = findGhost(w, bot.player);
+    if (ghost == nullptr) {
+        return f;
+    }
+    const bool bridge = eventClock(w).id == EventId::Bridge;
+    f32 best = -1e9f;
+    Vec2 target = ghost->pos;
+    w.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
+        if (c.player == bot.player || !w.alive(c.rig)) {
+            return;
+        }
+        const Vec2 p = w.get<physics::Pose>(c.rig)->position;
+        const f32 score = bridge ? p.x : -std::fabs(p.x);
+        if (score > best) {
+            best = score;
+            target = p;
+        }
+    });
+    const f32 lead = bridge ? 1.5f : 0.0f; // drop just ahead of a runner
+    f.moveX = steer(target.x + lead - ghost->pos.x);
+    f.moveY = steer(target.y + 4.0f - ghost->pos.y);
+    if (std::fabs(target.x + lead - ghost->pos.x) < 0.8f) {
+        f.buttons |= actionButton(0);
+    }
+    return f;
+}
+
 InputFrame thinkMasher(BotBrain& bot, f32 dt) {
     bot.moveTime -= dt;
     if (bot.moveTime <= 0.0f) {
@@ -149,8 +181,11 @@ BotBrain makeBot(BotKind kind, u8 player, u64 seed) {
 
 InputFrame botThink(ecs::World& w, BotBrain& bot, f32 dt) {
     const Contestant* c = findContestant(w, bot.player);
-    if (c == nullptr || !w.alive(c->rig) || eventClock(w).started == 0) {
+    if (c == nullptr || eventClock(w).started == 0) {
         return InputFrame{};
+    }
+    if (!w.alive(c->rig)) {
+        return bot.kind == BotKind::Masher ? thinkMasher(bot, dt) : thinkGhost(w, bot);
     }
     if (bot.kind == BotKind::Masher) {
         return thinkMasher(bot, dt);

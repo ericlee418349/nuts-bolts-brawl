@@ -18,6 +18,12 @@ BodyVisual describeBody(ecs::World& sim, ecs::Entity e, b2BodyId body) {
         v.kind = VisualKind::Terrain;
         return v;
     }
+    if (const GhostHazard* h = sim.get<GhostHazard>(e)) {
+        v.kind = VisualKind::Part; // drawn in the colour of the ghost who dropped it
+        v.player = h->player;
+        v.active = 1;
+        return v;
+    }
     if (sim.has<Ball>(e)) {
         v.kind = VisualKind::Ball;
         return v;

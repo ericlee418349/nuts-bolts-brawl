@@ -265,5 +265,17 @@
   "mutators": {
     "chance": 0.3,
     "lowGravity": 0.45
+  },
+  "market": {
+    "pickSeconds": 6,
+    "discount": 0.5
+  },
+  "awardPoints": 1,
+  "ghosts": {
+    "speed": 9,
+    "dropCooldown": 8,
+    "hazardLife": 10,
+    "bananaFriction": 0.02,
+    "springRestitution": 1.1
   }
 }

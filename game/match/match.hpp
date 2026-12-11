@@ -23,13 +23,26 @@ namespace prosthetic::game {
 // {enter, tick, exit} function pointers. All match state is components of the match World:
 // one MatchPlayer (+ BotBrain for bots) per seat and the MatchState / MatchStage singletons.
 //
-//   Lobby -> Build -> [Countdown -> Play -> Outro -> Results -> Build(rebuild)] x rounds -> Final
+//   Lobby -> Build -> [Countdown -> Play -> Outro -> Highlights -> Results -> Market -> Build]
+//         x rounds (the last Results goes to Awards) -> Awards -> Final
 //
 // Build phases hold a BuildBench, event phases an event Arena (MatchStage). After each event
-// the best moments play back four at once and everyone votes (Highlights); the market and
-// awards (M5) slot in as more phases.
+// the best moments play back four at once and everyone votes (Highlights); between events the
+// market sells three parts at a discount, trailing players first; titles are handed out last.
 
-enum class MatchPhase : u8 { Lobby, Build, Countdown, Play, Outro, Highlights, Results, Final, Count };
+enum class MatchPhase : u8 {
+    Lobby,
+    Build,
+    Countdown,
+    Play,
+    Outro,
+    Highlights,
+    Results,
+    Market,
+    Awards,
+    Final,
+    Count
+};
 
 inline constexpr u32 kMaxRounds = kEventCount;
 inline constexpr u32 kDefaultRounds = 3; // events per match; the order draws them from all kEventCount
@@ -42,10 +55,59 @@ struct MatchPlayer {
     f32 budget;
     u16 score;
     u8 player;
-    u8 human;  // a person plays this seat; otherwise it has a BotBrain
-    u8 joined; // lobby
-    u8 ready;  // build: done building
+    u8 human;                          // a person plays this seat; otherwise it has a BotBrain
+    u8 joined;                         // lobby
+    u8 ready;                          // build: done building
+    PartType coupon = PartType::Count; // market pick for the next build (couponDiscount)
+    // Running counts for the awards.
+    u16 breaks = 0;
+    u16 falls = 0;
+    u16 ghostDrops = 0;
+    f32 longestAir = 0.0f;
 };
+
+// Market (spec 1.6): three part types on offer at a discount; players pick one each, lowest
+// total score first, until the offers run out.
+inline constexpr u32 kMarketOffers = 3;
+inline constexpr f32 kMarketCloseSeconds = 2.0f; // the picks stay on screen this long
+struct MarketState {
+    std::array<PartType, kMarketOffers> offers{};
+    std::array<u8, kMarketOffers> takenBy{}; // kNoPlayer while still on offer
+    std::array<u8, kMaxContestants> order{}; // seats in picking order
+    u8 turn = 0;                             // index into order; >= players when done
+    u8 cursor = 0;                           // offer the picking player points at
+    f32 timer = 0.0f;                        // this pick, then the closing look
+    f32 botDelay = 0.0f;
+};
+// Seats by total score, lowest first; ties go to the lower seat.
+std::array<u8, kMaxContestants> marketOrder(const std::array<u16, kMaxContestants>& scores, u32 players);
+
+// Awards (spec 1.6): titles that favour the colourful losers, each worth awardPoints.
+enum class AwardKind : u8 { MostBroken, FrequentFlyer, BestSupporting, Poltergeist, Daredevil, Count };
+inline constexpr u32 kAwardKinds = static_cast<u32>(AwardKind::Count);
+inline constexpr std::array<const char*, kAwardKinds> kAwardNames{
+    "MOST BROKEN", "FREQUENT FLYER", "BEST SUPPORTING", "POLTERGEIST", "DAREDEVIL"};
+inline constexpr f32 kAwardRevealSeconds = 1.8f; // per title
+inline constexpr f32 kAwardHoldSeconds = 3.0f;   // after the last one
+struct AwardStats {
+    u16 breaks = 0, falls = 0, ghostDrops = 0, votes = 0, wins = 0;
+    f32 longestAir = 0.0f;
+};
+struct Award {
+    AwardKind kind;
+    u8 player;
+    f32 value; // what won it: parts, seconds, votes, drops or falls
+};
+struct AwardState {
+    std::array<Award, kAwardKinds> awards{};
+    u8 count = 0;
+    f32 time = 0.0f;
+    f32 timer = 0.0f;
+};
+// One award per kind whose best value is above 0 (best supporting: only players who never
+// won an event). Ties go to the lower total score, then the lower seat.
+AwardState computeAwards(const std::array<AwardStats, kMaxContestants>& stats,
+                         const std::array<u16, kMaxContestants>& scores, u32 players);
 
 struct RoundResult {
     EventId id;
@@ -169,6 +231,7 @@ struct MatchSummary {
     u64 ticks = 0;
     std::array<std::unique_ptr<InputLog>, kMaxRounds> logs; // one per event played
     u32 votes = 0;                                          // highlight votes cast in the whole match
+    u32 awards = 0;                                         // titles handed out
     std::array<std::array<u16, kMaxContestants>, kMaxRounds> scoreAfter{}; // standings after each round
 };
 

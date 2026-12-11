@@ -23,6 +23,8 @@ void registerSimulationComponents(ecs::World& w) {
     w.registerComponent<Ball>("Ball");
     w.registerComponent<RingState>("RingState");
     w.registerComponent<HeistState>("HeistState");
+    w.registerComponent<Ghost>("Ghost");
+    w.registerComponent<GhostHazard>("GhostHazard");
     w.registerComponent<InputLog>("InputLog");
     w.registerComponent<SnapshotRing>("SnapshotRing");
     w.registerComponent<HighlightLog>("HighlightLog");

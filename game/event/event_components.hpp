@@ -66,6 +66,24 @@ struct KinematicPath {
 // Tag: the crown ball of the heist.
 struct Ball {};
 
+// Ghost mischief (spec 1.6): a player without a rig (waiting to respawn, or out) flies over
+// the arena and drops a hazard every ghosts.dropCooldown seconds. Not a physics body.
+enum class HazardKind : u8 { Banana, Spring, Count };
+inline constexpr u32 kMaxHazards = 6; // the oldest goes when another is dropped
+struct Ghost {
+    Vec2 pos;
+    f32 cooldown;
+    u16 drops;
+    u8 player;
+    HazardKind next;
+};
+// A dropped hazard: a small dynamic body that disappears after ghosts.hazardLife seconds.
+struct GhostHazard {
+    f32 life;
+    u8 player;
+    HazardKind kind;
+};
+
 // Singleton of the ring event.
 struct RingState {
     ecs::Entity platform;

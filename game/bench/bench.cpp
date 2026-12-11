@@ -29,7 +29,7 @@ void say(BenchPlayer& bp, BenchMessage m) {
 
 // Keeps an edit only if the design still fits the budget.
 bool commit(BenchPlayer& bp, const Blueprint& edited, const Tuning& t, BenchMessage ok) {
-    if (totalCost(edited, t) > bp.budget + 1e-4f) {
+    if (totalCost(edited, t) - couponDiscount(edited, t, bp.coupon) > bp.budget + 1e-4f) {
         say(bp, BenchMessage::OverBudget);
         return false;
     }

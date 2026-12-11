@@ -78,12 +78,17 @@ void drawBenchOverlay(SDL_Renderer* r, ArenaView& view, BuildBench& bench, u32 p
     char line[96];
     std::snprintf(line, sizeof line, "P%u %s", player + 1, editing ? "BUILD" : "TEST DRIVE");
     drawText(r, Vec2{pane.x + 10.0f, pane.y + 8.0f}, 2.0f, mine, line);
-    const f32 cost = totalCost(bp->design, tuning);
+    const f32 cost = totalCost(bp->design, tuning) - couponDiscount(bp->design, tuning, bp->coupon);
     std::snprintf(line, sizeof line, "COST %.0f/%.0f  PARTS %u/%.0f", static_cast<double>(cost),
                   static_cast<double>(bp->budget), static_cast<unsigned>(bp->design.count),
                   static_cast<double>(tuning.maxParts));
     drawText(r, Vec2{pane.x + 10.0f, pane.y + 30.0f}, 1.0f, cost > bp->budget ? theme.hazard : theme.text,
              line);
+    if (bp->coupon < PartType::Count) {
+        std::snprintf(line, sizeof line, "MARKET: 1ST %s -%.0f%%", partGeometry(bp->coupon).name,
+                      static_cast<double>(tuning.market.discount * 100.0f));
+        drawText(r, Vec2{pane.x + 10.0f, pane.y + 44.0f}, 1.0f, theme.cursor, line);
+    }
     if (bp->messageTime > 0.0f) {
         const char* msg = benchMessageText(bp->message);
         const Color c = bp->message == BenchMessage::OverBudget || bp->message == BenchMessage::Full

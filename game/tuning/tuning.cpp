@@ -111,6 +111,9 @@ Tuning defaultTuning() {
     t.votePoints = 1.0f;
     t.sumo = SumoTuning{6.5f, 0.25f, 1.0f, 0.9f};
     t.mutators = MutatorTuning{0.3f, 0.45f};
+    t.market = MarketTuning{6.0f, 0.5f};
+    t.awardPoints = 1.0f;
+    t.ghosts = GhostTuning{9.0f, 8.0f, 10.0f, 0.02f, 1.1f};
     t.physics.tickHz = 60.0f;
     t.physics.subSteps = 4.0f;
     t.physics.hitEventThreshold = 1.0f;

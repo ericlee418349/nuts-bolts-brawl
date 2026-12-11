@@ -8,7 +8,7 @@
 - 架構說明：[docs/architecture.md](docs/architecture.md)
 - ECS 效能基準：[docs/benchmarks.md](docs/benchmarks.md)
 
-## 目前進度（M4：驗證工具）
+## 目前進度（M5：精簡內容切片）
 
 - **M0 引擎骨架：** `core`（Handle、SlotMap、FixedVector、RingBuffer、FrameArena、PoolAllocator、PCG32、hash、固定步長時脈）、
   archetype + sparse-set 混合儲存的 ECS（World、Query、CommandBuffer、分階段 Scheduler）、SDL3 視窗與無頭確定性檢查、
@@ -26,6 +26,10 @@
   10 台原型機體（[assets/archetypes.json](assets/archetypes.json)）加隨機藍圖（隨便拼／合理拼）；
   `balance_report` 依 [assets/balance_targets.json](assets/balance_targets.json) 算出規格 3.4 的指標，
   第一份報告在 [docs/balance/2026-12-11.md](docs/balance/2026-12-11.md)；每晚 CI 自動產生（只報告、不擋）。
+- **M5 精簡內容切片：** 拳擊手套（一按出拳、大擊退低傷害）與氣球（被動浮力、放氣衝刺、一撞就破）；
+  第 4 個項目「相撲」（一條命，被推出圈就出局）；每個項目 30% 機率的低重力變異；項目之間的市集（3 種零件打 5 折，總分最低的先挑）；
+  沒有機體的玩家變成鬼魂在場上飛、每 8 秒丟香蕉皮或彈簧墊；最後的頒獎（最常斷肢、飛最久、最佳配角、最愛搗蛋的鬼、最常摔），每個 +1 分。
+  M5 平衡報告與還沒達標的差距記錄在 [docs/balance/README.md](docs/balance/README.md#m5-之後的報告2026-12-11-m5)。
 
 ## 建置
 
@@ -112,6 +116,8 @@ build/windows-msvc-debug/tools/Debug/balance_report.exe --in results/results.jso
 | 組裝 | 同建造台；試駕模式按「上」 | 標記準備好；所有真人都準備好就提早開始 |
 | 比賽 | 同試駕 | 窄橋：先到終點旗；擂台：把別人推下去，最後留下的贏；皇冠：把皇冠帶進對方的球門 |
 | 精彩片段 | 左 / 右、動作 1 | 選一格、投票（依序投最好笑、最帥、最慘；不能投自己的片段） |
+| 市集 | 左 / 右、動作 1、跳 | 選一種零件、買下（下次組裝第一個打折）、放棄 |
+| 鬼魂（沒有機體時） | 方向、動作 1 | 在場地上方飛、丟干擾物（每 8 秒一次） |
 | 總結算 | 動作 1 | 回到大廳 |
 
 觸控介面在 iOS 上一律顯示；桌面版在第一次收到觸控事件或使用 `--touch` 時顯示。

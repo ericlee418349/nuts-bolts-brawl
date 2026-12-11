@@ -157,6 +157,14 @@ void visitTuning(Tuning& t, V&& v) {
     v("sumo.friction", t.sumo.friction);
     v("mutators.chance", t.mutators.chance);
     v("mutators.lowGravity", t.mutators.lowGravity);
+    v("market.pickSeconds", t.market.pickSeconds);
+    v("market.discount", t.market.discount);
+    v("awardPoints", t.awardPoints);
+    v("ghosts.speed", t.ghosts.speed);
+    v("ghosts.dropCooldown", t.ghosts.dropCooldown);
+    v("ghosts.hazardLife", t.ghosts.hazardLife);
+    v("ghosts.bananaFriction", t.ghosts.bananaFriction);
+    v("ghosts.springRestitution", t.ghosts.springRestitution);
 }
 
 } // namespace prosthetic::game

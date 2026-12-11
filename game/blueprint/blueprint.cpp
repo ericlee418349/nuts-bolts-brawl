@@ -198,6 +198,18 @@ f32 totalCost(const Blueprint& bp, const Tuning& t) {
     return cost;
 }
 
+f32 couponDiscount(const Blueprint& bp, const Tuning& t, PartType coupon) {
+    if (coupon >= PartType::Count) {
+        return 0.0f;
+    }
+    for (u32 i = 0; i < bp.count; ++i) {
+        if (bp.nodes[i].type == coupon && (bp.nodes[i].flags & kNodeFree) == 0) {
+            return partStats(t, coupon).cost * t.market.discount;
+        }
+    }
+    return 0.0f;
+}
+
 namespace {
 
 void appendSlots(const Blueprint& bp, i32 parent, u8 depth, SlotList& out) {

@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "ecs/singleton.hpp"
+#include "parts/part_catalog.hpp"
 #include "physics/physics_components.hpp"
 #include "rig/rig_components.hpp"
 #include "view/bench_overlay.hpp"
@@ -101,7 +102,26 @@ void announcementText(const Announcement& a, char* out, std::size_t size) {
 
 } // namespace
 
+void drawGhosts(SDL_Renderer* r, ArenaView& view, ecs::World& arena, const Theme& theme) {
+    const f32 ppu = view.camera().pixelsPerUnit;
+    const f32 cooldown = ecs::singleton<ActiveTuning>(arena).value.ghosts.dropCooldown;
+    arena.query<Ghost>().each([&](ecs::Entity, const Ghost& g) {
+        const Color c = playerColor(theme, g.player);
+        const Vec2 at = view.toScreen(g.pos);
+        fillDisc(r, at, 0.55f * ppu, Color{c.r, c.g, c.b, 0.45f});
+        fillRect(r, SDL_FRect{at.x - 0.55f * ppu, at.y, 1.1f * ppu, 0.5f * ppu}, Color{c.r, c.g, c.b, 0.45f});
+        for (const f32 side : {-1.0f, 1.0f}) {
+            fillDisc(r, Vec2{at.x + side * 0.2f * ppu, at.y - 0.08f * ppu}, 0.1f * ppu, theme.text);
+        }
+        // Recharge bar: full when the next drop is ready.
+        const f32 ready = g.cooldown <= 0.0f ? 1.0f : 1.0f - std::min(1.0f, g.cooldown / cooldown);
+        fillRect(r, SDL_FRect{at.x - 0.5f * ppu, at.y + 0.65f * ppu, ppu * ready, 0.1f * ppu},
+                 ready >= 1.0f ? theme.cursor : scaleColor(theme.text, 0.6f));
+    });
+}
+
 void drawEventDecor(SDL_Renderer* r, ArenaView& view, ecs::World& arena, const Theme& theme) {
+    drawGhosts(r, view, arena, theme);
     const EventClock& clock = eventClock(arena);
     switch (clock.id) {
     case EventId::Bridge: {
@@ -218,6 +238,103 @@ void renderResults(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme&
     }
 }
 
+void renderMarket(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& theme) {
+    clear(r, screen, theme);
+    const MarketState& mk = ecs::singleton<MarketState>(m.world);
+    const Tuning& t = ecs::singleton<MatchSettings>(m.world).tuning;
+    const f32 cx = screen.x + screen.w * 0.5f;
+    char line[96];
+    centeredText(r, cx, screen.y + 50.0f, 5.0f, theme.cursor, "MARKET");
+    std::snprintf(line, sizeof line,
+                  "PICK ONE PART AT %.0f%% OFF FOR THE NEXT BUILD. LOWEST SCORE PICKS FIRST.",
+                  static_cast<double>(t.market.discount * 100.0f));
+    centeredText(r, cx, screen.y + 110.0f, 1.0f, theme.text, line);
+    const bool picking = mk.turn < m.players();
+    const u8 picker = picking ? mk.order[mk.turn] : kNoPlayer;
+    constexpr f32 kCardW = 240.0f;
+    constexpr f32 kGap = 40.0f;
+    const f32 left = cx - (kCardW * kMarketOffers + kGap * (kMarketOffers - 1)) * 0.5f;
+    for (u32 o = 0; o < kMarketOffers; ++o) {
+        const SDL_FRect card{left + static_cast<f32>(o) * (kCardW + kGap), screen.y + 170.0f, kCardW, 260.0f};
+        const u8 owner = mk.takenBy[o];
+        fillRect(r, card, Color{0.0f, 0.0f, 0.0f, owner == kNoPlayer ? 0.55f : 0.3f});
+        if (picking && o == mk.cursor) {
+            fillRect(r, SDL_FRect{card.x - 4.0f, card.y - 4.0f, card.w + 8.0f, 4.0f},
+                     playerColor(theme, picker));
+            fillRect(r, SDL_FRect{card.x - 4.0f, card.y + card.h, card.w + 8.0f, 4.0f},
+                     playerColor(theme, picker));
+        }
+        const PartGeometry& g = partGeometry(mk.offers[o]);
+        std::snprintf(line, sizeof line, "%c", g.letter);
+        centeredText(r, card.x + card.w * 0.5f, card.y + 30.0f, 10.0f,
+                     owner == kNoPlayer ? theme.cursor : scaleColor(theme.text, 0.5f), line);
+        centeredText(r, card.x + card.w * 0.5f, card.y + 130.0f, 3.0f, theme.text, g.name);
+        const f32 cost = partStats(t, mk.offers[o]).cost;
+        std::snprintf(line, sizeof line, "COST %.1f -> %.1f", static_cast<double>(cost),
+                      static_cast<double>(cost * (1.0f - t.market.discount)));
+        centeredText(r, card.x + card.w * 0.5f, card.y + 175.0f, 2.0f, theme.text, line);
+        if (owner != kNoPlayer) {
+            std::snprintf(line, sizeof line, "P%u", owner + 1u);
+            centeredText(r, card.x + card.w * 0.5f, card.y + 215.0f, 3.0f, playerColor(theme, owner), line);
+        }
+    }
+    if (picking) {
+        std::snprintf(line, sizeof line, "P%u PICKS  %d", picker + 1u, static_cast<int>(std::ceil(mk.timer)));
+        centeredText(r, cx, screen.y + 470.0f, 3.0f, playerColor(theme, picker), line);
+        centeredText(r, cx, screen.y + 510.0f, 1.0f, scaleColor(theme.text, 0.75f),
+                     "LEFT/RIGHT CHOOSE   ACTION 1 BUY   JUMP PASS");
+    } else {
+        centeredText(r, cx, screen.y + 470.0f, 3.0f, theme.text, "SOLD OUT");
+    }
+    constexpr f32 kOrderStep = 190.0f;
+    centeredText(r, cx, screen.y + 560.0f, 1.0f, scaleColor(theme.text, 0.75f), "PICKING ORDER (SCORE)");
+    for (u32 i = 0; i < m.players(); ++i) {
+        const u8 p = mk.order[i];
+        std::snprintf(line, sizeof line, "%u. P%u (%u)", i + 1u, p + 1u,
+                      static_cast<unsigned>(m.player(p).score));
+        const f32 slot = cx + (static_cast<f32>(i) - static_cast<f32>(m.players() - 1) * 0.5f) * kOrderStep;
+        centeredText(r, slot, screen.y + 590.0f, 2.0f, playerColor(theme, p), line);
+    }
+}
+
+void renderAwards(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& theme) {
+    clear(r, screen, theme);
+    const AwardState& a = ecs::singleton<AwardState>(m.world);
+    const f32 points = ecs::singleton<MatchSettings>(m.world).tuning.awardPoints;
+    const f32 cx = screen.x + screen.w * 0.5f;
+    char line[96];
+    centeredText(r, cx, screen.y + 50.0f, 5.0f, theme.cursor, "AWARDS");
+    for (u32 i = 0; i < a.count; ++i) {
+        if (a.time < static_cast<f32>(i) * kAwardRevealSeconds) {
+            break;
+        }
+        const Award& aw = a.awards[i];
+        const f32 y = screen.y + 150.0f + static_cast<f32>(i) * 90.0f;
+        drawText(r, Vec2{cx - 380.0f, y}, 3.0f, theme.text, kAwardNames[static_cast<u32>(aw.kind)]);
+        switch (aw.kind) {
+        case AwardKind::FrequentFlyer:
+            std::snprintf(line, sizeof line, "%.1f S IN THE AIR", static_cast<double>(aw.value));
+            break;
+        case AwardKind::MostBroken:
+            std::snprintf(line, sizeof line, "%.0f PARTS LOST", static_cast<double>(aw.value));
+            break;
+        case AwardKind::BestSupporting:
+            std::snprintf(line, sizeof line, "%.0f VOTES, NO WINS", static_cast<double>(aw.value));
+            break;
+        case AwardKind::Poltergeist:
+            std::snprintf(line, sizeof line, "%.0f GHOST DROPS", static_cast<double>(aw.value));
+            break;
+        case AwardKind::Daredevil:
+        case AwardKind::Count:
+            std::snprintf(line, sizeof line, "%.0f FALLS", static_cast<double>(aw.value));
+            break;
+        }
+        drawText(r, Vec2{cx - 380.0f, y + 34.0f}, 1.0f, scaleColor(theme.text, 0.75f), line);
+        std::snprintf(line, sizeof line, "P%u  +%.0f", aw.player + 1u, static_cast<double>(points));
+        drawText(r, Vec2{cx + 160.0f, y}, 4.0f, playerColor(theme, aw.player), line);
+    }
+}
+
 void renderFinal(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& theme) {
     clear(r, screen, theme);
     const MatchState& s = m.state();
@@ -243,8 +360,18 @@ void renderFinal(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& t
                           static_cast<unsigned>(s.results[round].gains[p] + s.results[round].votes[p]));
             drawText(r, Vec2{x + 250.0f + static_cast<f32>(round) * 90.0f, y + 6.0f}, 2.0f, theme.text, line);
         }
+        u32 titles = 0;
+        const AwardState& awards = ecs::singleton<AwardState>(m.world);
+        for (u32 i = 0; i < awards.count; ++i) {
+            titles += awards.awards[i].player == p ? 1u : 0u;
+        }
+        if (titles > 0) {
+            std::snprintf(line, sizeof line, "+%u AWD", titles);
+            drawText(r, Vec2{x + 250.0f + static_cast<f32>(s.rounds) * 90.0f, y + 6.0f}, 2.0f, theme.cursor,
+                     line);
+        }
         std::snprintf(line, sizeof line, "%u", static_cast<unsigned>(m.player(p).score));
-        drawText(r, Vec2{x + 250.0f + static_cast<f32>(s.rounds) * 90.0f + 20.0f, y}, 3.0f, theme.cursor,
+        drawText(r, Vec2{x + 250.0f + static_cast<f32>(s.rounds + 1) * 90.0f + 40.0f, y}, 3.0f, theme.cursor,
                  line);
     }
     centeredText(r, cx, screen.y + screen.h - 60.0f, 1.0f, scaleColor(theme.text, 0.7f),
@@ -320,6 +447,12 @@ void MatchView::render(MatchFlow& m, const Theme& theme, const Captions& caption
     case MatchPhase::Results:
         renderEvent(m, theme, alpha, frameSeconds);
         renderResults(r, screen, m, theme);
+        break;
+    case MatchPhase::Market:
+        renderMarket(r, screen, m, theme);
+        break;
+    case MatchPhase::Awards:
+        renderAwards(r, screen, m, theme);
         break;
     case MatchPhase::Final:
         renderFinal(r, screen, m, theme);

@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "ecs/singleton.hpp"
+#include "event/ghosts.hpp"
 #include "physics/physics_components.hpp"
 #include "rig/rig_components.hpp"
 #include "rig/rig_spawn.hpp"
@@ -523,6 +524,7 @@ std::unique_ptr<Arena> createEventArena(const Tuning& tuning, const EventSetup& 
     s.add(ecs::Phase::PreSim, "hazardMotion", &hazardMotionSystem);
     s.add(ecs::Phase::Rules, "eventRules", &eventRulesSystem);
     s.add(ecs::Phase::Rules, "eventLife", &eventLifeSystem);
+    s.add(ecs::Phase::Rules, "ghosts", &ghostSystem);
     s.add(ecs::Phase::Rules, "eventClock", &eventClockSystem);
     return arena;
 }
