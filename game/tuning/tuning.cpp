@@ -115,8 +115,8 @@ Tuning defaultTuning() {
     t.core.jumpCooldown = 1.5f;
     t.core.selfRightAngle = 1.2f;
     t.core.selfRightSpeed = 4.0f;
-    t.durations.build = 60.0f;
-    t.durations.rebuild = 25.0f;
+    t.durations.build = 0.0f; // 0: no limit, the build waits for ready
+    t.durations.rebuild = 0.0f;
     t.durations.event = 60.0f;
     t.durations.countdown = 3.0f;
     t.durations.outro = 2.5f;

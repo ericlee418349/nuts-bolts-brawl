@@ -39,8 +39,8 @@
     "selfRightSpeed": 4
   },
   "durations": {
-    "build": 60,
-    "rebuild": 25,
+    "build": 0,
+    "rebuild": 0,
     "event": 60,
     "countdown": 3,
     "outro": 2.5,

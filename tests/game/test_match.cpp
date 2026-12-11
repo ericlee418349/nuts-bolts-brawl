@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <string>
+
 #include "ecs/singleton.hpp"
 #include "match/match.hpp"
 #include "physics/physics_components.hpp"
@@ -67,7 +69,7 @@ TEST_CASE("match: the same seed plays the same match", "[game][match][determinis
 
 TEST_CASE("match: the person plays seat 1 and computers take the other seats", "[game][match]") {
     MatchFlow m(defaultTuning(), MatchOptions{});
-    REQUIRE(m.state().phase == MatchPhase::Build); // no lobby to join
+    REQUIRE(m.state().phase == MatchPhase::Brief); // no lobby to join: straight to the event card
     REQUIRE(m.player(kHumanSeat).human == 1);
     u32 bots = 0;
     m.world.query<MatchPlayer, BotBrain>().each([&](ecs::Entity, const MatchPlayer& mp, const BotBrain&) {
@@ -76,20 +78,24 @@ TEST_CASE("match: the person plays seat 1 and computers take the other seats", "
         ++bots;
     });
     REQUIRE(bots == 3);
-    REQUIRE(m.stage().bench != nullptr);
 }
 
 TEST_CASE("match: bench clicks reach the person's bench and ready ends the build", "[game][match]") {
     MatchFlow m(defaultTuning(), MatchOptions{});
+    m.command(MatchCommand{MatchCommandKind::Ready}); // start from the first template
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(m.state().phase == MatchPhase::Build);
     BuildBench& bench = *m.stage().bench;
     const BenchPlayer& bp = *bench.world.get<BenchPlayer>(bench.playerEntity(kHumanSeat));
-    m.command(MatchCommand{MatchCommandKind::Bench, 0, BenchCommand{BenchCommandKind::ToggleDrive}});
+    m.command(MatchCommand{MatchCommandKind::Bench, 0, BenchCommand{BenchCommandKind::SelectSocket, 1}});
     m.step(std::array<InputFrame, 4>{});
-    REQUIRE(bp.mode == BenchMode::Drive);
-    // Up while test-driving is only up: a stray key never ends the build.
-    InputFrame up{};
-    up.moveY = 127;
-    m.step(std::array<InputFrame, 4>{up});
+    REQUIRE(bp.selected == 1);
+    REQUIRE(bp.cursor == 1);
+    // Driving the test rig is only driving: a stray key never ends the build.
+    InputFrame keys{};
+    keys.moveY = 127;
+    keys.buttons = static_cast<u8>(actionButton(0) | kButtonJump);
+    m.step(std::array<InputFrame, 4>{keys});
     m.step(std::array<InputFrame, 4>{});
     REQUIRE(m.state().phase == MatchPhase::Build);
     m.command(MatchCommand{MatchCommandKind::Ready});
@@ -97,6 +103,105 @@ TEST_CASE("match: bench clicks reach the person's bench and ready ends the build
     REQUIRE(m.state().phase == MatchPhase::Countdown);
     REQUIRE(m.stage().bench == nullptr);
     REQUIRE(m.stage().arena != nullptr);
+}
+
+TEST_CASE("brief: round one offers three affordable templates for the event", "[game][match]") {
+    const Tuning t = defaultTuning();
+    MatchFlow m(t, MatchOptions{});
+    const BriefOptions o = briefOptions(m.world, kHumanSeat);
+    REQUIRE(o.count == 3);
+    constexpr std::array<std::array<const char*, 3>, kEventCount> kExpected{{
+        {"speedster", "rocket", "pogo"},
+        {"bruiser", "blender", "prankster"},
+        {"rocket", "grabber", "speedster"},
+        {"bruiser", "crawler", "blender"},
+    }};
+    const auto& names = kExpected[static_cast<u32>(m.state().order[0])];
+    for (u32 i = 0; i < o.count; ++i) {
+        REQUIRE_FALSE(o.items[i].keep);
+        REQUIRE(std::string(o.items[i].name) == names[i]);
+        REQUIRE(o.items[i].design.count > 0);
+        REQUIRE(totalCost(o.items[i].design, t) <= t.budget.initial);
+    }
+}
+
+TEST_CASE("brief: later rounds offer keep plus two templates", "[game][match]") {
+    MatchFlow m(defaultTuning(), MatchOptions{});
+    m.state().round = 1;
+    m.player(kHumanSeat).design = starterBlueprint(1);
+    const BriefOptions o = briefOptions(m.world, kHumanSeat);
+    REQUIRE(o.count == 3);
+    REQUIRE(o.items[0].keep);
+    REQUIRE(o.items[0].design.count == starterBlueprint(1).count);
+    REQUIRE_FALSE(o.items[1].keep);
+    REQUIRE_FALSE(o.items[2].keep);
+}
+
+TEST_CASE("brief offers only affordable designs", "[game][match]") {
+    const Tuning t = defaultTuning();
+    MatchFlow m(t, MatchOptions{});
+    m.player(kHumanSeat).budget = 5.0f;
+    const BriefOptions o = briefOptions(m.world, kHumanSeat);
+    REQUIRE(o.count == 3); // other templates fill the places of those too dear
+    for (u32 i = 0; i < o.count; ++i) {
+        REQUIRE(totalCost(o.items[i].design, t) <= 5.0f);
+    }
+    m.player(kHumanSeat).budget = 0.0f;
+    REQUIRE(briefOptions(m.world, kHumanSeat).count == 0);
+    m.command(MatchCommand{MatchCommandKind::Ready}); // still lets the person build
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(m.state().phase == MatchPhase::Build);
+}
+
+TEST_CASE("brief: choose then ready sets the design and opens the build", "[game][match]") {
+    MatchFlow m(defaultTuning(), MatchOptions{});
+    const BriefOptions o = briefOptions(m.world, kHumanSeat);
+    m.command(MatchCommand{MatchCommandKind::Choose, 2});
+    m.command(MatchCommand{MatchCommandKind::Choose, 7}); // no such option: ignored
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(m.player(kHumanSeat).choice == 2);
+    REQUIRE(m.state().phase == MatchPhase::Brief);
+    m.command(MatchCommand{MatchCommandKind::Ready});
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(m.state().phase == MatchPhase::Build);
+    REQUIRE(m.player(kHumanSeat).design.count == o.items[2].design.count);
+    BuildBench& bench = *m.stage().bench;
+    REQUIRE(bench.world.get<BenchPlayer>(bench.playerEntity(kHumanSeat))->design.count ==
+            o.items[2].design.count);
+}
+
+TEST_CASE("enter on the brief confirms once", "[game][match]") {
+    MatchFlow m(defaultTuning(), MatchOptions{});
+    m.command(MatchCommand{MatchCommandKind::Ready});
+    m.command(MatchCommand{MatchCommandKind::Ready}); // a second press in the same tick
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(m.state().phase == MatchPhase::Build);
+    REQUIRE(m.player(kHumanSeat).ready == 0); // the build still waits for its own ready
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(m.state().phase == MatchPhase::Build);
+}
+
+TEST_CASE("brief: a bots-only match passes through in one tick", "[game][match]") {
+    MatchOptions o;
+    o.botsOnly = true;
+    MatchFlow m(defaultTuning(), o);
+    REQUIRE(m.state().phase == MatchPhase::Build); // the brief went by at once
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(m.state().phase == MatchPhase::Countdown); // every bot is ready
+}
+
+TEST_CASE("build: with a person the build waits for ready however long it takes", "[game][match]") {
+    MatchFlow m(defaultTuning(), MatchOptions{});
+    m.command(MatchCommand{MatchCommandKind::Ready});
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(m.state().phase == MatchPhase::Build);
+    for (u32 i = 0; i < 60u * 90u; ++i) { // longer than the old 60 s limit
+        m.step(std::array<InputFrame, 4>{});
+    }
+    REQUIRE(m.state().phase == MatchPhase::Build);
+    m.command(MatchCommand{MatchCommandKind::Ready});
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(m.state().phase == MatchPhase::Countdown);
 }
 
 TEST_CASE("match: a command lasts one tick, whatever the phase", "[game][match]") {
