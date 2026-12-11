@@ -1,0 +1,114 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include <vector>
+
+#include "bot/bot.hpp"
+#include "event/events.hpp"
+#include "sandbox/sandbox_level.hpp"
+
+using namespace prosthetic;
+using namespace prosthetic::game;
+
+namespace {
+
+struct Result {
+    std::array<f32, 4> progress{};
+    std::array<u16, 4> kos{};
+    std::array<u16, 4> goals{};
+    std::array<u16, 4> falls{};
+    u32 eliminated = 0;
+    bool over = false;
+    f32 time = 0;
+};
+
+// kinds[p] < 0: idle player.
+Result play(EventId id, std::array<int, 4> kinds, u32 players, u32 seconds, bool starters, u64 seed = 3) {
+    EventSetup s;
+    s.id = id;
+    s.players = players;
+    for (u32 p = 0; p < players; ++p) {
+        s.designs[p] = starters ? starterBlueprint(p) : Blueprint{};
+    }
+    s.seed = seed;
+    auto arena = createEventArena(defaultTuning(), s);
+    startEvent(*arena);
+    std::vector<BotBrain> bots;
+    for (u32 p = 0; p < players; ++p) {
+        bots.push_back(makeBot(kinds[p] == 1 ? BotKind::Utility : BotKind::Masher, static_cast<u8>(p), seed));
+    }
+    std::array<InputFrame, 4> frames{};
+    Result r;
+    for (u32 t = 0; t < seconds * 60 && !eventOver(*arena); ++t) {
+        for (u32 p = 0; p < players; ++p) {
+            frames[p] = kinds[p] < 0 ? InputFrame{} : botThink(arena->world, bots[p], 1.0f / 60.0f);
+        }
+        arena->step(std::span<const InputFrame>(frames.data(), players));
+    }
+    for (u32 p = 0; p < players; ++p) {
+        const Contestant& c = *findContestant(arena->world, static_cast<u8>(p));
+        r.progress[p] = c.progress;
+        r.kos[p] = c.kos;
+        r.goals[p] = c.goals;
+        r.falls[p] = c.falls;
+        r.eliminated += c.eliminated;
+    }
+    r.over = eventOver(*arena);
+    r.time = eventClock(arena->world).time;
+    return r;
+}
+
+} // namespace
+
+f32 mean(const std::array<f32, 4>& v) {
+    return (v[0] + v[1] + v[2] + v[3]) * 0.25f;
+}
+
+TEST_CASE("bots: utility bots get much further over the bridge than mashers or idlers", "[game][bot]") {
+    for (const bool starters : {false, true}) {
+        const Result idle = play(EventId::Bridge, {-1, -1, -1, -1}, 4, 40, starters);
+        const Result mash = play(EventId::Bridge, {0, 0, 0, 0}, 4, 40, starters);
+        const Result util = play(EventId::Bridge, {1, 1, 1, 1}, 4, 40, starters);
+        INFO("starters " << starters << ": idle " << mean(idle.progress) << " mash " << mean(mash.progress)
+                         << " util " << mean(util.progress));
+        REQUIRE(mean(util.progress) > mean(mash.progress) + 20.0f);
+        REQUIRE(mean(mash.progress) > mean(idle.progress));
+        for (const f32 p : util.progress) {
+            REQUIRE(p > 40.0f); // every utility bot clears the first gap and the conveyor
+        }
+    }
+}
+
+TEST_CASE("bots: four utility bots finish a ring match by knockouts", "[game][bot]") {
+    const Result r = play(EventId::Ring, {1, 1, 1, 1}, 4, 90, true);
+    REQUIRE(r.over);
+    REQUIRE(r.eliminated == 3);
+    REQUIRE(r.kos[0] + r.kos[1] + r.kos[2] + r.kos[3] >= 3);
+}
+
+TEST_CASE("bots: utility bots score in the heist", "[game][bot]") {
+    const Result r = play(EventId::Heist, {1, 1, 1, 1}, 4, 60, false);
+    REQUIRE(r.goals[0] + r.goals[1] + r.goals[2] + r.goals[3] >= 2);
+}
+
+TEST_CASE("bots: nothing is pressed before the event starts", "[game][bot]") {
+    EventSetup s;
+    s.players = 2;
+    auto arena = createEventArena(defaultTuning(), s);
+    BotBrain utility = makeBot(BotKind::Utility, 0, 1);
+    BotBrain masher = makeBot(BotKind::Masher, 1, 1);
+    for (int i = 0; i < 30; ++i) {
+        const InputFrame a = botThink(arena->world, utility, 1.0f / 60.0f);
+        const InputFrame b = botThink(arena->world, masher, 1.0f / 60.0f);
+        REQUIRE(a.moveX == 0);
+        REQUIRE(a.buttons == 0);
+        REQUIRE(b.buttons == 0);
+    }
+}
+
+TEST_CASE("bots: the same seed makes the same match", "[game][bot][determinism]") {
+    const Result a = play(EventId::Heist, {1, 0, 1, 0}, 4, 20, true, 11);
+    const Result b = play(EventId::Heist, {1, 0, 1, 0}, 4, 20, true, 11);
+    REQUIRE(a.goals == b.goals);
+    REQUIRE(a.falls == b.falls);
+    REQUIRE(a.time == b.time);
+}

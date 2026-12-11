@@ -1,0 +1,39 @@
+#pragma once
+
+#include "core/input_frame.hpp"
+#include "core/rng.hpp"
+#include "core/types.hpp"
+#include "ecs/world.hpp"
+
+namespace prosthetic::game {
+
+// Bots play through InputFrames only, exactly like people (spec 2.6): they read the arena and
+// return a frame, and can never change game state. That keeps bot matches fair and lets the
+// balance tools (M4) trust what bots measure.
+//
+//   Masher:  random presses, a floor for "how well does anything do".
+//   Utility: steers by the event's goal (go right, chase the nearest rival, push the crown into
+//            a goal), jumps gaps and when stuck, and cycles the action keys in a fixed rhythm.
+
+enum class BotKind : u8 { Masher, Utility };
+
+// A bot's memory between ticks. Lives in the match World, never in the arena.
+struct BotBrain {
+    BotKind kind;
+    u8 player;
+    u8 actionKey; // key the rhythm is on
+    u8 reverse;   // backing up to get unstuck
+    Pcg32 rng;
+    f32 stuckTime;  // seconds without moving the way it wants
+    f32 actionTime; // seconds into the current rhythm step
+    f32 moveTime;   // Masher: seconds left on the current random move
+    f32 bestX;      // furthest point reached (bridge)
+    InputFrame held;
+};
+
+BotBrain makeBot(BotKind kind, u8 player, u64 seed);
+
+// The frame the bot presses this tick in an event arena (see game/event). Reads only.
+InputFrame botThink(ecs::World& arena, BotBrain& bot, f32 dt);
+
+} // namespace prosthetic::game

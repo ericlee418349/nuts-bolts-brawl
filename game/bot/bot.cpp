@@ -1,0 +1,180 @@
+#include "bot/bot.hpp"
+
+#include <box2d/box2d.h>
+
+#include <algorithm>
+#include <cmath>
+
+#include "ecs/singleton.hpp"
+#include "event/events.hpp"
+#include "physics/physics_components.hpp"
+#include "rig/rig_components.hpp"
+
+namespace prosthetic::game {
+
+namespace {
+
+constexpr f32 kRhythmOn = 0.45f;    // seconds an action key is held
+constexpr f32 kRhythmOff = 0.15f;   // pause before the next key
+constexpr f32 kStuckJump = 0.8f;    // stuck this long: jump
+constexpr f32 kStuckReverse = 2.2f; // stuck this long: back up
+constexpr f32 kReverseFor = 0.6f;
+
+i8 steer(f32 dx, f32 deadZone = 0.3f) {
+    return dx > deadZone ? kAxisMax : (dx < -deadZone ? static_cast<i8>(-kAxisMax) : i8{0});
+}
+
+struct BotView {
+    Vec2 pos;
+    Vec2 vel;
+    bool grounded;
+};
+
+// Holds each action key in turn so every bound part gets used.
+void rhythm(BotBrain& bot, InputFrame& f, f32 dt) {
+    bot.actionTime += dt;
+    if (bot.actionTime >= kRhythmOn + kRhythmOff) {
+        bot.actionTime = 0.0f;
+        bot.actionKey = static_cast<u8>((bot.actionKey + 1u) % kActionButtonCount);
+    }
+    if (bot.actionTime < kRhythmOn) {
+        f.buttons |= actionButton(bot.actionKey);
+    }
+}
+
+// Jumps when it has not moved the way it is steering for a while, and backs up if that fails.
+void unstick(BotBrain& bot, const BotView& me, InputFrame& f, f32 dt) {
+    if (bot.reverse != 0) {
+        bot.stuckTime -= dt;
+        f.moveX = static_cast<i8>(-f.moveX);
+        if (bot.stuckTime <= kStuckReverse - kReverseFor) {
+            bot.reverse = 0;
+            bot.stuckTime = 0.0f;
+        }
+        return;
+    }
+    const bool trying = f.moveX != 0;
+    const bool moving = (f.moveX > 0 && me.vel.x > 0.6f) || (f.moveX < 0 && me.vel.x < -0.6f);
+    bot.stuckTime = trying && !moving ? bot.stuckTime + dt : 0.0f;
+    if (bot.stuckTime > kStuckJump && me.grounded) {
+        f.buttons |= kButtonJump;
+    }
+    if (bot.stuckTime > kStuckReverse) {
+        bot.reverse = 1;
+    }
+}
+
+void thinkBridge(BotBrain& bot, const BotView& me, InputFrame& f) {
+    f.moveX = kAxisMax;
+    bot.bestX = std::max(bot.bestX, me.pos.x);
+    for (const auto& gap : kBridgeGaps) {
+        if (me.pos.x > gap[0] - 2.4f && me.pos.x < gap[0] - 0.4f && me.grounded) {
+            f.buttons |= kButtonJump; // hop the gap
+        }
+    }
+}
+
+void thinkRing(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f) {
+    const f32 half = ecs::singleton<RingState>(w).half;
+    // Nearest standing rival.
+    f32 best = 1e9f;
+    Vec2 target = Vec2{0.0f, 0.0f};
+    w.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
+        if (c.player == bot.player || !w.alive(c.rig)) {
+            return;
+        }
+        const Vec2 p = w.get<physics::Pose>(c.rig)->position;
+        const f32 d = lengthSq(p - me.pos);
+        if (d < best) {
+            best = d;
+            target = p;
+        }
+    });
+    if (std::fabs(me.pos.x) > half - 1.2f) {
+        f.moveX = steer(-me.pos.x); // back from the edge first
+        return;
+    }
+    f.moveX = steer(target.x - me.pos.x);
+    if (best < 9.0f && me.grounded && bot.rng.nextBelow(30) == 0) {
+        f.buttons |= kButtonJump;
+    }
+}
+
+void thinkHeist(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f) {
+    const HeistState& h = ecs::singleton<HeistState>(w);
+    const Vec2 ball = w.get<physics::Pose>(h.ball)->position;
+    // Any goal pays the last toucher, so push the crown towards the nearer one.
+    const f32 side = ball.x > 0.5f ? 1.0f : (ball.x < -0.5f ? -1.0f : (bot.player % 2 == 0 ? 1.0f : -1.0f));
+    const f32 behind = ball.x - side * 1.4f; // where to stand to push it goal-wards
+    const bool wrongSide = (me.pos.x - ball.x) * side > 0.0f;
+    if (wrongSide) {
+        f.moveX = steer(behind - me.pos.x);
+        if (std::fabs(me.pos.x - ball.x) < 2.0f && me.grounded) {
+            f.buttons |= kButtonJump; // hop over the ball to get behind it
+        }
+    } else {
+        f.moveX = steer(ball.x + side * 0.5f - me.pos.x);
+    }
+    if (ball.y > me.pos.y + 1.5f && std::fabs(ball.x - me.pos.x) < 2.5f && me.grounded) {
+        f.buttons |= kButtonJump;
+    }
+    (void)bot;
+}
+
+InputFrame thinkMasher(BotBrain& bot, f32 dt) {
+    bot.moveTime -= dt;
+    if (bot.moveTime <= 0.0f) {
+        bot.moveTime = bot.rng.range(0.2f, 0.6f);
+        InputFrame f{};
+        constexpr i8 kMoves[3] = {static_cast<i8>(-kAxisMax), 0, kAxisMax};
+        f.moveX = kMoves[bot.rng.nextBelow(3)];
+        for (int k = 0; k < kActionButtonCount; ++k) {
+            if (bot.rng.nextBelow(2) == 0) {
+                f.buttons |= actionButton(k);
+            }
+        }
+        if (bot.rng.nextBelow(5) == 0) {
+            f.buttons |= kButtonJump;
+        }
+        bot.held = f;
+    }
+    return bot.held;
+}
+
+} // namespace
+
+BotBrain makeBot(BotKind kind, u8 player, u64 seed) {
+    return BotBrain{kind, player, 0, 0, Pcg32(seed, 0xb07u + player), 0.0f, 0.0f, 0.0f, -1e9f, InputFrame{}};
+}
+
+InputFrame botThink(ecs::World& w, BotBrain& bot, f32 dt) {
+    const Contestant* c = findContestant(w, bot.player);
+    if (c == nullptr || !w.alive(c->rig) || eventClock(w).started == 0) {
+        return InputFrame{};
+    }
+    if (bot.kind == BotKind::Masher) {
+        return thinkMasher(bot, dt);
+    }
+    const b2BodyId body = w.get<physics::RigidBody>(c->rig)->id;
+    const BotView me{w.get<physics::Pose>(c->rig)->position, physics::toVec2(b2Body_GetLinearVelocity(body)),
+                     w.get<Rig>(c->rig)->grounded != 0};
+    InputFrame f{};
+    switch (eventClock(w).id) {
+    case EventId::Bridge:
+        thinkBridge(bot, me, f);
+        break;
+    case EventId::Ring:
+        thinkRing(w, bot, me, f);
+        break;
+    case EventId::Heist:
+        thinkHeist(w, bot, me, f);
+        break;
+    case EventId::Count:
+        break;
+    }
+    unstick(bot, me, f, dt);
+    rhythm(bot, f, dt);
+    return f;
+}
+
+} // namespace prosthetic::game

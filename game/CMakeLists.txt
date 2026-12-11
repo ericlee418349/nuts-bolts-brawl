@@ -2,6 +2,7 @@
 add_library(prosthetic_game STATIC
     blueprint/blueprint.cpp
     bench/bench.cpp
+    bot/bot.cpp
     event/events.cpp
     parts/part_catalog.cpp
     rig/rig_spawn.cpp
