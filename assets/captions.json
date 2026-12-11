@@ -1,0 +1,8 @@
+{
+  "knockOut": "P{a} SENT P{b} FLYING",
+  "selfFall": "P{a} FELL OFF ALL ALONE",
+  "partChain": "P{a} LOST {n} PARTS AT ONCE",
+  "airtime": "P{a} FLEW FOR {t} SECONDS",
+  "goal": "P{a} STOLE THE CROWN",
+  "finish": "P{a} TOOK THE FLAG"
+}

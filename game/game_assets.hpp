@@ -5,6 +5,7 @@
 #include "ecs/entity.hpp"
 #include "ecs/scheduler.hpp"
 #include "ecs/world.hpp"
+#include "replay/highlights.hpp"
 #include "theme.hpp"
 #include "tuning/tuning.hpp"
 
@@ -22,12 +23,13 @@ inline constexpr const char* kTuningFile = "tuning.json";
 bool parseTuningAsset(const std::string& text, TuningAsset& out, std::string& error);
 void parseTuningSystem(ecs::World& w, const ecs::TickContext& ctx);
 
-// The asset World of the game: theme.json and tuning.json, watched and reloaded on save.
+// The asset World of the game: theme.json, tuning.json and captions.json, watched and reloaded on save.
 struct GameAssets {
     ecs::World world;
     ecs::Scheduler scheduler;
-    ecs::Entity theme;  // Theme
-    ecs::Entity tuning; // TuningAsset
+    ecs::Entity theme;    // Theme
+    ecs::Entity tuning;   // TuningAsset
+    ecs::Entity captions; // Captions
 
     explicit GameAssets(const std::filesystem::path& directory);
     GameAssets(const GameAssets&) = delete;
@@ -37,6 +39,7 @@ struct GameAssets {
     void update();
     const Theme& currentTheme() { return *world.get<Theme>(theme); }
     const Tuning& currentTuning() { return world.get<TuningAsset>(tuning)->value; }
+    const Captions& currentCaptions() { return *world.get<Captions>(captions); }
 
 private:
     u64 frame_ = 0;

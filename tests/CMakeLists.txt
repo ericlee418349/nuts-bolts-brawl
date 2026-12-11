@@ -20,6 +20,7 @@ add_executable(prosthetic_tests
     game/test_bots.cpp
     game/test_match.cpp
     game/test_replay.cpp
+    game/test_highlights.cpp
     game/test_rig_physics.cpp
     game/test_tuning.cpp
     input/test_input.cpp

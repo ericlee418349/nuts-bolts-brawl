@@ -4,6 +4,7 @@
 
 #include "core/hash.hpp"
 #include "ecs/singleton.hpp"
+#include "replay/highlights.hpp"
 #include "replay/input_log.hpp"
 #include "rig/rig_components.hpp"
 #include "sandbox/sandbox_level.hpp"
@@ -183,6 +184,7 @@ void countdownEnter(ecs::World& w) {
     stageOf(w).arena = createEventArena(tuningOf(w), setup);
     attachInputLog(*stageOf(w).arena, setup, tuningOf(w), eventTickBudget(tuningOf(w)));
     attachSnapshots(*stageOf(w).arena, tuningOf(w));
+    attachHighlights(*stageOf(w).arena);
     s.timer = tuningOf(w).durations.countdown;
     s.rushApplied = 0;
 }

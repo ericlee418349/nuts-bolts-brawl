@@ -9,6 +9,7 @@ add_library(prosthetic_game STATIC
     rig/rig_spawn.cpp
     rig/rig_systems.cpp
     sandbox/arena.cpp
+    replay/highlights.cpp
     replay/input_log.cpp
     replay/snapshot.cpp
     sandbox/sandbox_level.cpp
