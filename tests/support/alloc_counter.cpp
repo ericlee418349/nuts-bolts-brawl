@@ -11,6 +11,7 @@
 namespace {
 
 thread_local po::u64 g_allocCount = 0;
+thread_local bool g_failAllocations = false;
 
 void* rawAlloc(std::size_t size) noexcept {
     return std::malloc(size == 0 ? 1 : size);
@@ -40,6 +41,7 @@ void rawAlignedFree(void* p) noexcept {
 
 void* allocOrThrow(std::size_t size) {
     ++g_allocCount;
+    if (g_failAllocations) throw std::bad_alloc();
     for (;;) {
         if (void* p = rawAlloc(size)) return p;
         std::new_handler h = std::get_new_handler();
@@ -50,6 +52,7 @@ void* allocOrThrow(std::size_t size) {
 
 void* alignedAllocOrThrow(std::size_t size, std::align_val_t al) {
     ++g_allocCount;
+    if (g_failAllocations) throw std::bad_alloc();
     for (;;) {
         if (void* p = rawAlignedAlloc(size, static_cast<std::size_t>(al))) return p;
         std::new_handler h = std::get_new_handler();
@@ -63,6 +66,12 @@ void* alignedAllocOrThrow(std::size_t size, std::align_val_t al) {
 namespace po::test {
 u64 allocationCount() {
     return g_allocCount;
+}
+
+bool setFailAllocations(bool fail) {
+    const bool previous = g_failAllocations;
+    g_failAllocations = fail;
+    return previous;
 }
 } // namespace po::test
 

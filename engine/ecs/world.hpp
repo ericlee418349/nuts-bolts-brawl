@@ -46,16 +46,17 @@ public:
     // Creates an entity in the empty archetype.
     Entity spawn();
     // Creates an entity directly in the archetype for the Table components among Ts,
-    // and stores the Sparse ones in their sparse sets. Strong guarantee: if resolving an id
-    // asserts (with a throwing handler) or a copy/allocation throws, the World is unchanged
-    // apart from possibly a newly created (empty) archetype.
+    // and stores the Sparse ones in their sparse sets. If resolving an id asserts (with a
+    // throwing handler) or a copy/allocation throws, no entity is created and no component is
+    // leaked. Observable leftovers: a newly created (empty) archetype may remain, and an entity
+    // index that was taken goes back to the end of the free list with a bumped generation.
     template <class... Ts>
     Entity spawnWith(Ts&&... comps);
 
     // Destroys Table components, removes e from every sparse storage, bumps the
     // generation and queues the index for reuse (FIFO).
     void destroy(Entity e);
-    bool alive(Entity e) const;
+    [[nodiscard]] bool alive(Entity e) const;
 
     // Constructs T from args; overwrites the value if e already has a T.
     template <class T, class... A>
@@ -65,15 +66,15 @@ public:
     void remove(Entity e);
     // nullptr if e is not alive or has no T.
     template <class T>
-    T* get(Entity e);
+    [[nodiscard]] T* get(Entity e);
     template <class T>
-    bool has(Entity e) const;
+    [[nodiscard]] bool has(Entity e) const;
 
     u32 entityCount() const { return aliveCount_; }
     u32 archetypeCount() const { return static_cast<u32>(archetypes_.size()); }
     const Archetype& archetype(u32 id) const;
     // Archetype id of a live entity, kNoArchetype if e is not alive.
-    u32 archetypeOf(Entity e) const;
+    [[nodiscard]] u32 archetypeOf(Entity e) const;
 
     const ComponentTypes& types() const { return types_; }
     ChunkAllocator& chunks() { return chunks_; }
@@ -81,7 +82,7 @@ public:
     // Entities with every component in Include and none in Exclude. Matching archetypes are
     // cached per query shape and updated incrementally as new archetypes appear.
     template <class... Include, class... Exclude>
-    QueryView<Include...> query(Without<Exclude...> = {});
+    [[nodiscard]] QueryView<Include...> query(Without<Exclude...> = {});
     QueryCacheStats queryCacheStats() const { return queryStats_; }
 
     // Deferred structural changes; applied by commands().flush(*this), which is safe to call
@@ -113,6 +114,9 @@ private:
     // Entry points for CommandBuffer. spawnDeferred skips the iteration guard: the empty
     // archetype is never visited by queries, so creating there during iteration is safe.
     Entity spawnDeferred();
+    // Allocates an index and places it in the empty archetype; returns the index to the free
+    // list if placing throws, so a failed spawn never loses an index.
+    Entity spawnEmpty();
     // Type-erased add: move-constructs component id from *src (which is destroyed) into e,
     // overwriting an existing value. e must be alive.
     void addErased(Entity e, ComponentId id, void* src);

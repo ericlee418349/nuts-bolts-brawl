@@ -20,14 +20,21 @@ World::~World() {
 
 Entity World::spawn() {
     assertNotIterating();
-    const Entity e = allocateEntity();
-    place(e, kEmptyArchetype);
-    return e;
+    return spawnEmpty();
 }
 
 Entity World::spawnDeferred() {
+    return spawnEmpty();
+}
+
+Entity World::spawnEmpty() {
     const Entity e = allocateEntity();
-    place(e, kEmptyArchetype);
+    try {
+        place(e, kEmptyArchetype);
+    } catch (...) {
+        freeIndex(e.index());
+        throw;
+    }
     return e;
 }
 

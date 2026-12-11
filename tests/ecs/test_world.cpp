@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <new>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -19,6 +20,7 @@ using po::ecs::SparseSet;
 using po::ecs::World;
 using po::test::AllocScope;
 using po::test::AssertFailure;
+using po::test::FailAllocationsScope;
 using po::test::LifetimeTracker;
 using po::test::Poisoned;
 using po::test::Pos;
@@ -388,6 +390,43 @@ TEST_CASE("World steady-state spawn/destroy and migration allocate nothing", "[e
     }
     REQUIRE(scope.count() == 0);
     REQUIRE(w.entityCount() == kLive);
+}
+
+TEST_CASE("spawn never loses an entity index when allocation fails", "[ecs][world][lifetime]") {
+    World w;
+    // Enough entities that some new chunks are needed while records_ still has spare capacity,
+    // so the injected failure hits place() after an index was already taken.
+    constexpr u32 kTarget = 20000;
+    u32 failures = 0;
+    while (w.entityCount() < kTarget) {
+        try {
+            FailAllocationsScope fail;
+            (void)w.spawn();
+        } catch (const std::bad_alloc&) {
+            ++failures;
+            (void)w.spawn(); // retry with allocation allowed
+        }
+    }
+    REQUIRE(failures > 0);
+
+    // Indices are handed out densely, so a lost index would leave one of 0..kTarget-1 unused
+    // and push a later spawn to index kTarget or beyond.
+    const Entity next = w.spawn();
+    REQUIRE(next.index() < kTarget + failures);
+    std::vector<bool> seen(kTarget + failures + 1, false);
+    u32 alive = 0;
+    for (u32 index = 0; index < seen.size(); ++index) {
+        for (u32 gen = 1; gen < 8; ++gen) {
+            if (w.alive(Entity::make(index, gen))) {
+                seen[index] = true;
+                ++alive;
+            }
+        }
+    }
+    REQUIRE(alive == kTarget + 1);
+    for (u32 index = 0; index <= kTarget; ++index) {
+        REQUIRE(seen[index]);
+    }
 }
 
 TEST_CASE("spawnWith leaves the World unchanged when copying a component throws", "[ecs][world][lifetime]") {
