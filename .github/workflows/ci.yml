@@ -117,6 +117,33 @@ jobs:
           $game --bench --screenshot screenshots/bench.bmp
           $game --brief --screenshot screenshots/brief.bmp --frame 90
           $game --bots-only --screenshot screenshots/event.bmp
+      - name: Demo video
+        # The person's whole match played by --demo, as an MP4. It adds a few minutes, so only
+        # on branches with "record" in their name and on manual runs.
+        if: github.event_name == 'workflow_dispatch' || contains(github.head_ref, 'record')
+        continue-on-error: true
+        timeout-minutes: 30
+        env:
+          SDL_VIDEO_DRIVER: offscreen
+          SDL_RENDER_DRIVER: software
+        run: |
+          sudo apt-get install -y ffmpeg
+          mkdir -p video
+          mkfifo video/frames.rgb
+          timeout 1500 ffmpeg -loglevel error -y -f rawvideo -pixel_format rgb24 -video_size 1280x720 \
+            -framerate 30 -i video/frames.rgb -c:v libx264 -preset veryfast -crf 30 -pix_fmt yuv420p \
+            -movflags +faststart video/demo-flow.mp4 &
+          timeout 1500 build/linux-clang-debug/game/prosthetic_olympics --demo --video video/frames.rgb
+          wait
+          rm video/frames.rgb
+          ls -l video
+      - name: Upload demo video
+        if: always() && (github.event_name == 'workflow_dispatch' || contains(github.head_ref, 'record'))
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: demo-video
+          path: video/
       - name: Upload screenshots
         if: always()
         continue-on-error: true

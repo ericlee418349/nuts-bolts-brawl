@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <memory>
 #include <optional>
 #include <span>
@@ -27,6 +28,7 @@
 #include "game_assets.hpp"
 #include "input/input_components.hpp"
 #include "input/touch_systems.hpp"
+#include "match/autopilot.hpp"
 #include "match/match.hpp"
 #include "platform/input_devices.hpp"
 #include "platform/sdl_context.hpp"
@@ -47,9 +49,13 @@ constexpr std::size_t kMaxClicksPerFrame = 16;
 constexpr int kMaxStepsPerFrame = 5;
 constexpr int kWindowW = 1280;
 constexpr int kWindowH = 720;
-constexpr int kBenchShotFrame = 120;         // frame --screenshot captures on the bench (2 s at 60 Hz)
-constexpr int kMatchShotFrame = 600;         // ... and in a bots-only match (7 s into the first event)
-constexpr int kRecordFrames = 480;           // frames saved by --record (8 s at 60 Hz)
+constexpr int kBenchShotFrame = 120; // frame --screenshot captures on the bench (2 s at 60 Hz)
+constexpr int kMatchShotFrame = 600; // ... and in a bots-only match (7 s into the first event)
+constexpr int kRecordFrames = 480;   // frames saved by --record (8 s at 60 Hz)
+// --demo --video: one frame every second tick (30 a second at 60 Hz), and a demo that never
+// finishes still stops after 20 minutes of video.
+constexpr int kVideoTicksPerFrame = 2;
+constexpr int kVideoMaxFrames = 30 * 60 * 20;
 constexpr const char* kTitle = "義肢奧運會"; // user-facing string; sources are UTF-8
 // The UI font, copied next to the executable (or into the iOS bundle) by the build.
 constexpr const char* kFontFile = "fonts/Iansui-Regular.ttf";
@@ -188,6 +194,37 @@ bool saveScreenshot(SDL_Renderer* r, const char* path) {
     return ok;
 }
 
+// Appends the frame as raw RGB24 rows, kWindowW x kWindowH whatever the output's pixel size.
+bool writeVideoFrame(SDL_Renderer* r, std::ofstream& out) {
+    SDL_Surface* shot = SDL_RenderReadPixels(r, nullptr);
+    if (shot == nullptr) {
+        SDL_Log("SDL_RenderReadPixels failed: %s", SDL_GetError());
+        return false;
+    }
+    if (shot->w != kWindowW || shot->h != kWindowH) {
+        SDL_Surface* sized = SDL_ScaleSurface(shot, kWindowW, kWindowH, SDL_SCALEMODE_LINEAR);
+        SDL_DestroySurface(shot);
+        shot = sized;
+    }
+    SDL_Surface* rgb = shot != nullptr ? SDL_ConvertSurface(shot, SDL_PIXELFORMAT_RGB24) : nullptr;
+    SDL_DestroySurface(shot);
+    if (rgb == nullptr) {
+        SDL_Log("converting a video frame failed: %s", SDL_GetError());
+        return false;
+    }
+    const auto* pixels = static_cast<const char*>(rgb->pixels);
+    const auto row = static_cast<std::streamsize>(rgb->w) * 3;
+    for (int y = 0; y < rgb->h && out.good(); ++y) {
+        out.write(pixels + static_cast<std::ptrdiff_t>(y) * rgb->pitch, row);
+    }
+    const bool ok = out.good();
+    SDL_DestroySurface(rgb);
+    if (!ok) {
+        SDL_Log("writing a video frame failed");
+    }
+    return ok;
+}
+
 struct WindowedOptions {
     // Capture one frame to this file and exit; the run is scripted (bots, fixed steps).
     const char* screenshotPath = nullptr;
@@ -207,6 +244,12 @@ struct WindowedOptions {
     // drive player 1; with botsOnly the match plays and recording starts at screenshotFrame.
     const char* recordDir = nullptr;
     int recordFrames = kRecordFrames;
+    // The person's match played by match/autopilot.hpp: it reads each screen, edits the first
+    // bench, test-drives and plays the events (live, or for --video).
+    bool demo = false;
+    // With demo: every kVideoTicksPerFrame-th tick's frame as raw RGB24 (kWindowW x kWindowH,
+    // 30 a second) into this file until the match is over, then exit. Meant for a pipe to ffmpeg.
+    const char* videoPath = nullptr;
     // Watch this input log re-simulate instead of playing.
     const char* replayPath = nullptr;
     // Read data files from this directory instead of the default (see findAssetDirectory).
@@ -534,7 +577,8 @@ int runWindowed(const WindowedOptions& opt) {
         prosthetic::game::Font::load(window->renderer(), fontPath.c_str());
     prosthetic::game::setUiFont(font.get());
     // Scripted runs (screenshots, recordings) render as fast as they can.
-    const bool unthrottled = opt.screenshotPath != nullptr || opt.recordDir != nullptr;
+    const bool unthrottled =
+        opt.screenshotPath != nullptr || opt.recordDir != nullptr || opt.videoPath != nullptr;
     SDL_SetRenderVSync(window->renderer(), unthrottled ? 0 : 1);
 
     prosthetic::game::GameAssets assets(prosthetic::game::findAssetDirectory(opt.assetDir));
@@ -557,7 +601,22 @@ int runWindowed(const WindowedOptions& opt) {
     int frame = 0;
     constexpr prosthetic::u64 kSecondNs = 1'000'000'000ULL;
     const bool recording = opt.recordDir != nullptr;
-    const bool scripted = opt.screenshotPath != nullptr || recording;
+    const bool video = opt.videoPath != nullptr;
+    const bool scripted = opt.screenshotPath != nullptr || recording || video;
+    // Scripted runs step a fixed time per frame so the pictures are the same on every machine.
+    const prosthetic::f64 scriptedStep = tickSeconds * (video ? kVideoTicksPerFrame : 1);
+    std::optional<prosthetic::game::Autopilot> pilot;
+    if (opt.demo && screen.match != nullptr) {
+        pilot.emplace(opt.seed);
+    }
+    std::ofstream videoOut;
+    if (video) {
+        videoOut.open(opt.videoPath, std::ios::binary | std::ios::trunc);
+        if (!videoOut) {
+            SDL_Log("cannot open %s for the video", opt.videoPath);
+            return 1;
+        }
+    }
     const bool benchShot = opt.screenshotPath != nullptr && screen.bench != nullptr;
     const bool briefShot = opt.screenshotPath != nullptr && opt.briefShot;
     const int shotFrame =
@@ -586,9 +645,12 @@ int runWindowed(const WindowedOptions& opt) {
         sink.screen.reset();
 
         // A screenshot run steps exactly one tick per frame so the image is reproducible.
-        const int steps = scripted ? clock.advance(tickSeconds)
+        const int steps = scripted ? clock.advance(scriptedStep)
                                    : clock.advance(static_cast<prosthetic::f64>(frameNs) * 1e-9);
         for (int s = 0; s < steps; ++s) {
+            if (pilot.has_value()) {
+                frames[0] = pilot->step(*screen.match, static_cast<prosthetic::f32>(tickSeconds));
+            }
             screen.step(frames);
         }
         const prosthetic::u64 simulated = SDL_GetTicksNS();
@@ -608,7 +670,7 @@ int runWindowed(const WindowedOptions& opt) {
         screen.retune(assets.currentTuning(), assets.tuningVersion());
         // View Worlds read the arenas, interpolate between the last two ticks and draw.
         screen.render(window->renderer(), static_cast<prosthetic::f32>(clock.alpha()),
-                      scripted ? static_cast<prosthetic::f32>(tickSeconds)
+                      scripted ? static_cast<prosthetic::f32>(scriptedStep)
                                : static_cast<prosthetic::f32>(static_cast<prosthetic::f64>(frameNs) * 1e-9),
                       assets.currentTheme());
         if (kTouchDevice || opt.touchOverlay || prosthetic::input::touchSeen(input.world)) {
@@ -619,7 +681,14 @@ int runWindowed(const WindowedOptions& opt) {
         simMs.add(static_cast<prosthetic::f64>(simulated - now) * 1e-6);
         drawMs.add(static_cast<prosthetic::f64>(drawn - simulated) * 1e-6);
         frameMs.add(static_cast<prosthetic::f64>(frameNs) * 1e-6);
-        if (recording) {
+        if (video) {
+            if (!writeVideoFrame(window->renderer(), videoOut)) {
+                return 1;
+            }
+            if ((pilot.has_value() && pilot->finished()) || ++frame == kVideoMaxFrames) {
+                return 0;
+            }
+        } else if (recording) {
             const int first = opt.botsOnly ? opt.screenshotFrame : 0;
             if (frame >= first) {
                 char path[512];
@@ -645,6 +714,9 @@ int usage() {
         "usage: prosthetic_olympics [--assets DIR] [--bots-only | --bench] [--seed N] [--rounds 1-3] "
         "[--touch]\n"
         "                           [--screenshot FILE.bmp [--frame N] [--brief] | --record DIR]\n"
+        "       prosthetic_olympics --demo [--video FILE] [--seed N] [--rounds 1-3]\n"
+        "                           the person's match played by itself; --video writes raw RGB24\n"
+        "                           1280x720 frames at 30 fps (for ffmpeg) and exits after the match\n"
         "       prosthetic_olympics --headless-ticks N     sandbox script, prints the state hash\n"
         "       prosthetic_olympics --replay FILE.porec     watch a saved input log re-simulate\n"
         "       prosthetic_olympics --headless-match SEED [--save-records DIR]\n"
@@ -705,6 +777,10 @@ int main(int argc, char** argv) {
             opt.botsOnly = true;
         } else if (std::strcmp(a, "--bench") == 0) {
             opt.benchOnly = true;
+        } else if (std::strcmp(a, "--demo") == 0) {
+            opt.demo = true;
+        } else if (std::strcmp(a, "--video") == 0 && hasValue) {
+            opt.videoPath = argv[++i];
         } else if (std::strcmp(a, "--brief") == 0) {
             opt.briefShot = true;
         } else if (std::strcmp(a, "--seed") == 0 && hasValue && parsePositive(argv[i + 1], n)) {
@@ -731,6 +807,13 @@ int main(int argc, char** argv) {
         } else {
             return usage();
         }
+    }
+    if (opt.videoPath != nullptr && !opt.demo) {
+        return usage(); // the video is of the demo match
+    }
+    if (opt.demo && (opt.benchOnly || opt.botsOnly || opt.briefShot || opt.replayPath != nullptr ||
+                     opt.screenshotPath != nullptr || opt.recordDir != nullptr)) {
+        return usage(); // the demo is the person's match, played through
     }
     if (opt.replayPath != nullptr && (opt.benchOnly || opt.botsOnly || opt.recordDir != nullptr)) {
         return usage(); // a replay plays what it recorded: no bench, no bots, no recording

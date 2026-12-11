@@ -1,8 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <array>
 #include <string>
 
 #include "ecs/singleton.hpp"
+#include "match/autopilot.hpp"
 #include "match/match.hpp"
 #include "physics/physics_components.hpp"
 #include "rig/rig_components.hpp"
@@ -240,6 +243,32 @@ TEST_CASE("match: the budget grows every round and broken parts stay broken", "[
     REQUIRE(m.player(2).design.count < before);
     REQUIRE(runUntil(m, MatchPhase::Build));
     REQUIRE(m.player(0).budget == t.budget.initial + t.budget.perRound);
+}
+
+TEST_CASE("match: the autopilot plays the person's match through", "[game][match]") {
+    MatchOptions o;
+    o.rounds = 2;
+    MatchFlow m(defaultTuning(), o);
+    Autopilot pilot(o.seed);
+    const f32 dt = 1.0f / defaultTuning().physics.tickHz;
+    std::array<InputFrame, 4> frames{};
+    bool played = false;
+    bool shopped = false;
+    u8 tray = 0;
+    for (u64 i = 0; i < 60u * 60u * 10u && !pilot.finished(); ++i) {
+        frames[kHumanSeat] = pilot.step(m, dt);
+        m.step(frames);
+        played = played || m.state().phase == MatchPhase::Play;
+        shopped = shopped || m.state().phase == MatchPhase::Market;
+        if (m.stage().bench != nullptr) {
+            BuildBench& bench = *m.stage().bench;
+            tray = std::max(tray, bench.world.get<BenchPlayer>(bench.playerEntity(kHumanSeat))->trayPage);
+        }
+    }
+    REQUIRE(pilot.finished()); // it left the final standings by itself
+    REQUIRE(played);
+    REQUIRE(shopped);
+    REQUIRE(tray == 1); // the first bench showed the second tray tab
 }
 
 TEST_CASE("match: the first round never has a mutator, later ones may", "[game][match]") {
