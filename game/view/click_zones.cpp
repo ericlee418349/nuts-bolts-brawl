@@ -1,5 +1,6 @@
 #include "view/click_zones.hpp"
 
+#include "view/craft.hpp"
 #include "view/draw2d.hpp"
 
 namespace prosthetic::game {
@@ -35,20 +36,21 @@ std::optional<MatchCommand> ClickZones::click(Vec2 p, bool rightButton) const {
     return std::nullopt;
 }
 
-void drawButton(SDL_Renderer* r, ClickZones& zones, SDL_FRect rect, const char* label, f32 scale,
+void drawButton(SDL_Renderer* r, ClickZones& zones, SDL_FRect rect, std::string_view label, f32 px,
                 const Theme& theme, Color accent, bool on, MatchCommand command) {
     const bool hover = zones.hovered(rect);
-    const Color fill = on ? Color{accent.r, accent.g, accent.b, hover ? 0.75f : 0.55f}
-                          : Color{1.0f, 1.0f, 1.0f, hover ? 0.18f : 0.08f};
-    SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColorFloat(r, fill.r, fill.g, fill.b, fill.a);
-    SDL_RenderFillRect(r, &rect);
-    const Color edge = hover ? accent : scaleColor(theme.text, 0.5f);
-    SDL_SetRenderDrawColorFloat(r, edge.r, edge.g, edge.b, edge.a);
-    SDL_RenderRect(r, &rect);
-    drawText(
-        r, Vec2{rect.x + (rect.w - textWidth(label, scale)) * 0.5f, rect.y + (rect.h - 8.0f * scale) * 0.5f},
-        scale, on ? theme.background : theme.text, label);
+    const f32 rise = hover ? 2.0f : 0.0f; // under the pointer the card lifts off its shadow
+    const Vec2 center{rect.x + rect.w * 0.5f, rect.y + rect.h * 0.5f - rise};
+    const f32 angle = tilt(static_cast<u32>(static_cast<i32>(rect.x) * 31 + static_cast<i32>(rect.y)), 1.2f);
+    drawCard(r, center, Vec2{rect.w, rect.h}, angle, on ? accent : theme.paper, theme, 3.0f + rise * 1.5f);
+    if (!on) {
+        const Quad edge = turnedRect(center, Vec2{rect.w, rect.h}, angle);
+        for (std::size_t i = 0; i < edge.size(); ++i) {
+            drawLine(r, edge[i], edge[(i + 1) % edge.size()], hover ? 3.0f : 2.0f, accent);
+        }
+    }
+    drawText(r, Vec2{center.x, center.y - px * 0.62f}, px, on ? theme.paper : theme.text, label,
+             TextAlign::Center, angle);
     zones.add(rect, command);
 }
 

@@ -1,6 +1,8 @@
 #include "theme.hpp"
 
+#include <array>
 #include <cstddef>
+#include <utility>
 
 #include "asset/asset_systems.hpp"
 #include "asset/json_fields.hpp"
@@ -13,13 +15,30 @@ bool parseTheme(const std::string& text, Theme& theme, std::string& error) {
         return false;
     }
     Theme t; // a key taken out of the file goes back to its default, not to its last value
-    if (!asset::readColor(root, "background", t.background, error) ||
-        !asset::readColor(root, "terrain", t.terrain, error) ||
-        !asset::readColor(root, "hazard", t.hazard, error) ||
-        !asset::readColor(root, "debris", t.debris, error) ||
-        !asset::readColor(root, "text", t.text, error) ||
-        !asset::readColor(root, "cursor", t.cursor, error)) {
-        return false;
+    const std::array<std::pair<const char*, Color Theme::*>, 18> colors{{
+        {"background", &Theme::background},
+        {"backgroundDot", &Theme::backgroundDot},
+        {"terrain", &Theme::terrain},
+        {"terrainDark", &Theme::terrainDark},
+        {"hazard", &Theme::hazard},
+        {"debris", &Theme::debris},
+        {"text", &Theme::text},
+        {"textSoft", &Theme::textSoft},
+        {"cursor", &Theme::cursor},
+        {"paper", &Theme::paper},
+        {"paperLine", &Theme::paperLine},
+        {"tape", &Theme::tape},
+        {"sticky", &Theme::sticky},
+        {"mat", &Theme::mat},
+        {"matLine", &Theme::matLine},
+        {"shadow", &Theme::shadow},
+        {"button", &Theme::button},
+        {"outline", &Theme::outline},
+    }};
+    for (const auto& [key, member] : colors) {
+        if (!asset::readColor(root, key, t.*member, error)) {
+            return false;
+        }
     }
     if (const auto colors = root.find("players"); colors != root.end()) {
         if (!colors->is_array() || colors->size() > t.players.size()) {

@@ -33,6 +33,8 @@
 #include "platform/window.hpp"
 #include "replay/input_log.hpp"
 #include "sandbox/sandbox_level.hpp"
+#include "view/draw2d.hpp"
+#include "view/font.hpp"
 #include "view/match_view.hpp"
 #include "view/replay_screen.hpp"
 
@@ -49,6 +51,8 @@ constexpr int kBenchShotFrame = 120;         // frame --screenshot captures on t
 constexpr int kMatchShotFrame = 600;         // ... and in a bots-only match (7 s into the first event)
 constexpr int kRecordFrames = 480;           // frames saved by --record (8 s at 60 Hz)
 constexpr const char* kTitle = "義肢奧運會"; // user-facing string; sources are UTF-8
+// The UI font, copied next to the executable (or into the iOS bundle) by the build.
+constexpr const char* kFontFile = "fonts/Iansui-Regular.ttf";
 
 // Runs the test-drive sandbox with every player's starter rig and a fixed input script on the
 // built-in tuning, and prints the final state hash. Two runs must print the same line.
@@ -513,6 +517,12 @@ int runWindowed(const WindowedOptions& opt) {
     if (!window) {
         return 1;
     }
+    // Without the font the game still runs, in SDL's ASCII-only debug font.
+    const char* base = SDL_GetBasePath();
+    const std::string fontPath = std::string(base != nullptr ? base : "") + kFontFile;
+    const std::unique_ptr<prosthetic::game::Font> font =
+        prosthetic::game::Font::load(window->renderer(), fontPath.c_str());
+    prosthetic::game::setUiFont(font.get());
     // Scripted runs (screenshots, recordings) render as fast as they can.
     const bool unthrottled = opt.screenshotPath != nullptr || opt.recordDir != nullptr;
     SDL_SetRenderVSync(window->renderer(), unthrottled ? 0 : 1);

@@ -1,9 +1,26 @@
 {
-  "background": "#1b1f2a",
-  "terrain": "#4a546b",
-  "hazard": "#d9544f",
-  "debris": "#8c919e",
-  "text": "#ebedf5",
+  "background": "#e8d2a6",
+  "backgroundDot": "#cfb27f",
+  "terrain": "#c0915f",
+  "terrainDark": "#a87a4c",
+  "hazard": "#e0483e",
+  "debris": "#8a8f9c",
+  "text": "#2a2a2a",
+  "textSoft": "#5a3d1c",
   "cursor": "#ffd640",
-  "players": ["#ff8c42", "#3db8ff", "#5cdb73", "#ff73bf"]
+  "paper": "#fffaf0",
+  "paperLine": "#bcd3ea",
+  "tape": "#f4e8b0",
+  "sticky": "#ffe66b",
+  "mat": "#3f7d5a",
+  "matLine": "#8fc3a2",
+  "shadow": "#5a3d1c",
+  "button": "#ff8c42",
+  "outline": "#ffffff",
+  "players": [
+    "#ff8c42",
+    "#3db8ff",
+    "#5cdb73",
+    "#ff73bf"
+  ]
 }

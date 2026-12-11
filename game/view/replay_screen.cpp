@@ -56,16 +56,16 @@ void ReplayScreen::render(const Theme& theme, f32 alpha) {
     char line[96];
     std::snprintf(line, sizeof line, "REPLAY  %s  SEED %llu", eventRules(log.setup.id).name,
                   static_cast<unsigned long long>(log.setup.seed));
-    drawText(r, Vec2{screen.x + 14.0f, screen.y + 12.0f}, 2.0f, theme.cursor, line);
+    drawText(r, Vec2{screen.x + 14.0f, screen.y + 12.0f}, 16.0f, theme.cursor, line);
     std::snprintf(line, sizeof line, "TICK %u/%u", next, static_cast<unsigned>(log.ticks.size()));
-    drawText(r, Vec2{screen.x + screen.w - textWidth(line, 2.0f) - 14.0f, screen.y + 12.0f}, 2.0f, theme.text,
-             line);
+    drawText(r, Vec2{screen.x + screen.w - textWidth(line, 16.0f) - 14.0f, screen.y + 12.0f}, 16.0f,
+             theme.text, line);
     if (mismatch == kNoMismatch) {
-        drawText(r, Vec2{screen.x + 14.0f, screen.y + screen.h - 28.0f}, 2.0f, theme.text,
+        drawText(r, Vec2{screen.x + 14.0f, screen.y + screen.h - 28.0f}, 16.0f, theme.text,
                  "HASH MATCHES THE RECORDING EVERY TICK");
     } else {
         std::snprintf(line, sizeof line, "DESYNC AT TICK %u", mismatch);
-        drawText(r, Vec2{screen.x + 14.0f, screen.y + screen.h - 28.0f}, 2.0f, theme.hazard, line);
+        drawText(r, Vec2{screen.x + 14.0f, screen.y + screen.h - 28.0f}, 16.0f, theme.hazard, line);
     }
 }
 

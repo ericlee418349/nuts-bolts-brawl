@@ -39,7 +39,7 @@ const char* seatName(MatchFlow& m, u32 p) {
 // The largest HUD text scale at which text fits in width pixels (the smallest if none does).
 f32 hudScaleToFit(const char* text, f32 width) {
     for (const f32 scale : kHudScales) {
-        if (textWidth(text, scale) <= width) {
+        if (textWidth(text, scale * 8.0f) <= width) {
             return scale;
         }
     }
@@ -53,7 +53,7 @@ void fillRect(SDL_Renderer* r, SDL_FRect rect, Color c) {
 }
 
 void centeredText(SDL_Renderer* r, f32 cx, f32 y, f32 scale, Color c, const char* text) {
-    drawText(r, Vec2{cx - textWidth(text, scale) * 0.5f, y}, scale, c, text);
+    drawText(r, Vec2{cx - textWidth(text, scale * 8.0f) * 0.5f, y}, scale * 8.0f, c, text);
 }
 
 void clear(SDL_Renderer* r, SDL_FRect screen, const Theme& theme) {
@@ -210,11 +210,11 @@ void renderResults(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme&
         const u8 p = res.ranking.order[i];
         const f32 y = panel.y + 100.0f + static_cast<f32>(i) * 64.0f;
         std::snprintf(line, sizeof line, "%s  %s", kPlaceNames[res.ranking.place[i]], seatName(m, p));
-        drawText(r, Vec2{panel.x + 40.0f, y}, 3.0f, playerColor(theme, p), line);
-        drawText(r, Vec2{panel.x + 330.0f, y + 6.0f}, 2.0f, theme.text, res.detail[p].data());
+        drawText(r, Vec2{panel.x + 40.0f, y}, 24.0f, playerColor(theme, p), line);
+        drawText(r, Vec2{panel.x + 330.0f, y + 6.0f}, 16.0f, theme.text, res.detail[p].data());
         std::snprintf(line, sizeof line, "+%u = %u", static_cast<unsigned>(res.gains[p]),
                       static_cast<unsigned>(m.player(p).score));
-        drawText(r, Vec2{panel.x + 560.0f, y + 6.0f}, 2.0f, theme.cursor, line);
+        drawText(r, Vec2{panel.x + 560.0f, y + 6.0f}, 16.0f, theme.cursor, line);
     }
 }
 
@@ -267,7 +267,7 @@ void renderMarket(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& 
     if (mine) {
         std::snprintf(line, sizeof line, "YOUR PICK  %d", static_cast<int>(std::ceil(mk.timer)));
         centeredText(r, cx, screen.y + 455.0f, 3.0f, playerColor(theme, picker), line);
-        drawButton(r, zones, SDL_FRect{cx - 90.0f, screen.y + 490.0f, 180.0f, 36.0f}, "PASS", 2.0f, theme,
+        drawButton(r, zones, SDL_FRect{cx - 90.0f, screen.y + 490.0f, 180.0f, 36.0f}, "PASS", 16.0f, theme,
                    theme.hazard, false, MatchCommand{MatchCommandKind::Pass});
         centeredText(r, cx, screen.y + 535.0f, 1.0f, scaleColor(theme.text, 0.75f),
                      "CLICK A PART TO BUY IT  (OR A/D TO CHOOSE, J TO BUY, SPACE TO PASS)");
@@ -302,7 +302,7 @@ void renderAwards(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& 
         }
         const Award& aw = a.awards[i];
         const f32 y = screen.y + 150.0f + static_cast<f32>(i) * 90.0f;
-        drawText(r, Vec2{cx - 380.0f, y}, 3.0f, theme.text, kAwardNames[static_cast<u32>(aw.kind)]);
+        drawText(r, Vec2{cx - 380.0f, y}, 24.0f, theme.text, kAwardNames[static_cast<u32>(aw.kind)]);
         switch (aw.kind) {
         case AwardKind::FrequentFlyer:
             std::snprintf(line, sizeof line, "%.1f S IN THE AIR", static_cast<double>(aw.value));
@@ -321,9 +321,9 @@ void renderAwards(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& 
             std::snprintf(line, sizeof line, "%.0f FALLS", static_cast<double>(aw.value));
             break;
         }
-        drawText(r, Vec2{cx - 380.0f, y + 34.0f}, 1.0f, scaleColor(theme.text, 0.75f), line);
+        drawText(r, Vec2{cx - 380.0f, y + 34.0f}, 8.0f, scaleColor(theme.text, 0.75f), line);
         std::snprintf(line, sizeof line, "%s  +%.0f", seatName(m, aw.player), static_cast<double>(points));
-        drawText(r, Vec2{cx + 160.0f, y}, 4.0f, playerColor(theme, aw.player), line);
+        drawText(r, Vec2{cx + 160.0f, y}, 32.0f, playerColor(theme, aw.player), line);
     }
 }
 
@@ -343,17 +343,18 @@ void renderFinal(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& t
     f32 x = cx - 300.0f;
     for (u32 round = 0; round < s.rounds; ++round) {
         std::snprintf(line, sizeof line, "%.6s", eventRules(s.order[round]).name);
-        drawText(r, Vec2{x + 250.0f + static_cast<f32>(round) * 90.0f, screen.y + 190.0f}, 1.0f,
+        drawText(r, Vec2{x + 250.0f + static_cast<f32>(round) * 90.0f, screen.y + 190.0f}, 8.0f,
                  scaleColor(theme.text, 0.7f), line);
     }
     for (u32 place = 0; place < m.players(); ++place) {
         const u8 p = order[place];
         const f32 y = screen.y + 220.0f + static_cast<f32>(place) * 70.0f;
         std::snprintf(line, sizeof line, "%s  %s", kPlaceNames[place], seatName(m, p));
-        drawText(r, Vec2{x, y}, 3.0f, playerColor(theme, p), line);
+        drawText(r, Vec2{x, y}, 24.0f, playerColor(theme, p), line);
         for (u32 round = 0; round < s.rounds; ++round) {
             std::snprintf(line, sizeof line, "+%u", static_cast<unsigned>(s.results[round].gains[p]));
-            drawText(r, Vec2{x + 250.0f + static_cast<f32>(round) * 90.0f, y + 6.0f}, 2.0f, theme.text, line);
+            drawText(r, Vec2{x + 250.0f + static_cast<f32>(round) * 90.0f, y + 6.0f}, 16.0f, theme.text,
+                     line);
         }
         u32 titles = 0;
         const AwardState& awards = ecs::singleton<AwardState>(m.world);
@@ -362,16 +363,16 @@ void renderFinal(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& t
         }
         if (titles > 0) {
             std::snprintf(line, sizeof line, "+%u AWD", titles);
-            drawText(r, Vec2{x + 250.0f + static_cast<f32>(s.rounds) * 90.0f, y + 6.0f}, 2.0f, theme.cursor,
+            drawText(r, Vec2{x + 250.0f + static_cast<f32>(s.rounds) * 90.0f, y + 6.0f}, 16.0f, theme.cursor,
                      line);
         }
         std::snprintf(line, sizeof line, "%u", static_cast<unsigned>(m.player(p).score));
-        drawText(r, Vec2{x + 250.0f + static_cast<f32>(s.rounds + 1) * 90.0f + 40.0f, y}, 3.0f, theme.cursor,
+        drawText(r, Vec2{x + 250.0f + static_cast<f32>(s.rounds + 1) * 90.0f + 40.0f, y}, 24.0f, theme.cursor,
                  line);
     }
     if (s.botsOnly == 0) {
         drawButton(r, zones, SDL_FRect{cx - 130.0f, screen.y + screen.h - 90.0f, 260.0f, 44.0f}, "PLAY AGAIN",
-                   2.0f, theme, theme.cursor, true, MatchCommand{MatchCommandKind::Continue});
+                   16.0f, theme, theme.cursor, true, MatchCommand{MatchCommandKind::Continue});
         centeredText(r, cx, screen.y + screen.h - 36.0f, 1.0f, scaleColor(theme.text, 0.7f),
                      "OR PRESS ENTER");
     }
@@ -426,7 +427,7 @@ void MatchView::render(MatchFlow& m, const Theme& theme, f32 alpha, f32 frameSec
         const MatchPlayer& me = m.player(kHumanSeat);
         if (me.human != 0) {
             drawButton(r, zones, SDL_FRect{screen.x + screen.w - 252.0f, screen.y + 54.0f, 236.0f, 34.0f},
-                       me.ready != 0 ? "READY! (ENTER)" : "I'M READY (ENTER)", 1.5f, theme, theme.cursor,
+                       me.ready != 0 ? "READY! (ENTER)" : "I'M READY (ENTER)", 12.0f, theme, theme.cursor,
                        me.ready != 0, MatchCommand{MatchCommandKind::Ready});
         }
         break;
@@ -481,15 +482,15 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
     char line[64];
     // Top bar: event name and clock.
     fillRect(r, SDL_FRect{screen.x, screen.y, screen.w, 44.0f}, Color{0.0f, 0.0f, 0.0f, 0.55f});
-    drawText(r, Vec2{screen.x + 14.0f, screen.y + 12.0f}, 2.0f, theme.cursor, rules.name);
+    drawText(r, Vec2{screen.x + 14.0f, screen.y + 12.0f}, 16.0f, theme.cursor, rules.name);
     const Mutator mutator = eventClock(arena->world).mutator;
     if (mutator != Mutator::None) {
-        drawText(r, Vec2{screen.x + 14.0f + textWidth(rules.name, 2.0f) + 24.0f, screen.y + 12.0f}, 2.0f,
+        drawText(r, Vec2{screen.x + 14.0f + textWidth(rules.name, 16.0f) + 24.0f, screen.y + 12.0f}, 16.0f,
                  theme.hazard, kMutatorNames[static_cast<u32>(mutator)]);
     }
     std::snprintf(line, sizeof line, "ROUND %u/%u", s.round + 1u, static_cast<unsigned>(s.rounds));
-    drawText(r, Vec2{screen.x + screen.w - textWidth(line, 2.0f) - 14.0f, screen.y + 12.0f}, 2.0f, theme.text,
-             line);
+    drawText(r, Vec2{screen.x + screen.w - textWidth(line, 16.0f) - 14.0f, screen.y + 12.0f}, 16.0f,
+             theme.text, line);
     if (s.phase == MatchPhase::Play) {
         std::snprintf(line, sizeof line, "%d", static_cast<int>(std::ceil(s.timer)));
         centeredText(r, cx, screen.y + 6.0f, 4.0f, s.timer <= 10.0f ? theme.hazard : theme.text, line);
@@ -511,7 +512,7 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
         drawText(r,
                  Vec2{screen.x + static_cast<f32>(p) * colW + kHudMargin,
                       screen.y + screen.h - 20.0f - kGlyphPixels * 0.5f * scale},
-                 scale, playerColor(theme, p), line);
+                 scale * 8.0f, playerColor(theme, p), line);
     }
     // Countdown and the end.
     if (s.phase == MatchPhase::Countdown) {

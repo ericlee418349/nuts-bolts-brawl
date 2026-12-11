@@ -3,10 +3,12 @@
 #include <SDL3/SDL.h>
 
 #include <span>
+#include <string_view>
 
 #include "core/color.hpp"
 #include "core/math.hpp"
 #include "core/types.hpp"
+#include "view/font.hpp"
 
 namespace prosthetic::game {
 
@@ -15,9 +17,14 @@ namespace prosthetic::game {
 void fillConvex(SDL_Renderer* r, std::span<const Vec2> points, Color color);
 void fillDisc(SDL_Renderer* r, Vec2 center, f32 radius, Color color);
 void strokeConvex(SDL_Renderer* r, std::span<const Vec2> points, Color color);
-// Text in SDL's 8x8 debug font, scaled by an integer-ish factor. ASCII only.
-void drawText(SDL_Renderer* r, Vec2 topLeft, f32 scale, Color color, const char* text);
-f32 textWidth(const char* text, f32 scale);
+// The font text is drawn with; nullptr (tests, a missing font file) falls back to SDL's 8x8
+// debug font, which has ASCII only.
+void setUiFont(Font* font);
+// Text px pixels tall per line whose first line's top sits at anchor: align places it left
+// of, around or right of anchor.x, and the block is turned by angle radians about anchor.
+void drawText(SDL_Renderer* r, Vec2 anchor, f32 px, Color color, std::string_view text,
+              TextAlign align = TextAlign::Left, f32 angle = 0.0f);
+f32 textWidth(std::string_view text, f32 px);
 
 Color scaleColor(Color c, f32 k);
 Color mixColor(Color a, Color b, f32 t);

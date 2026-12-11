@@ -3,6 +3,7 @@
 #include <string_view>
 #include <vector>
 
+#include "view/draw2d.hpp"
 #include "view/font.hpp"
 #include "view/utf8.hpp"
 
@@ -44,4 +45,8 @@ TEST_CASE("font: sizes round to a few steps") {
     REQUIRE(fontSizeStep(33.0f) == 40u);
     REQUIRE(fontSizeStep(2.0f) == 8u);
     REQUIRE(fontSizeStep(1000.0f) == 192u);
+}
+
+TEST_CASE("text: with no font the debug font measures 8x8 glyphs scaled to the size") {
+    REQUIRE(textWidth("AB", 16.0f) == 32.0f);
 }

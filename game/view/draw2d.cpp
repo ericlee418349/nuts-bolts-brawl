@@ -2,12 +2,16 @@
 
 #include <array>
 #include <cmath>
+#include <string>
 
 namespace prosthetic::game {
 
 namespace {
 
 constexpr int kMaxPoints = 48;
+constexpr f32 kDebugGlyph = 8.0f; // SDL's debug font is 8x8 pixels at scale 1
+
+Font* uiFont = nullptr;
 constexpr f32 kTwoPi = 6.28318530718f;
 
 SDL_FColor toSdl(Color c) {
@@ -58,18 +62,36 @@ void strokeConvex(SDL_Renderer* r, std::span<const Vec2> points, Color color) {
     SDL_RenderLines(r, pts.data(), static_cast<int>(points.size() + 1));
 }
 
-void drawText(SDL_Renderer* r, Vec2 topLeft, f32 scale, Color color, const char* text) {
+void setUiFont(Font* font) {
+    uiFont = font;
+}
+
+void drawText(SDL_Renderer* r, Vec2 anchor, f32 px, Color color, std::string_view text, TextAlign align,
+              f32 angle) {
+    if (uiFont != nullptr) {
+        uiFont->draw(r, anchor, px, color, text, align, angle);
+        return;
+    }
+    const f32 scale = px / kDebugGlyph;
+    const f32 width = textWidth(text, px);
+    const f32 x = align == TextAlign::Left
+                      ? anchor.x
+                      : (align == TextAlign::Center ? anchor.x - 0.5f * width : anchor.x - width);
+    const std::string copy(text); // SDL_RenderDebugText wants a terminated string
     f32 sx = 1.0f;
     f32 sy = 1.0f;
     SDL_GetRenderScale(r, &sx, &sy);
     SDL_SetRenderScale(r, scale, scale);
     SDL_SetRenderDrawColorFloat(r, color.r, color.g, color.b, color.a);
-    SDL_RenderDebugText(r, topLeft.x / scale, topLeft.y / scale, text);
+    SDL_RenderDebugText(r, x / scale, anchor.y / scale, copy.c_str());
     SDL_SetRenderScale(r, sx, sy);
 }
 
-f32 textWidth(const char* text, f32 scale) {
-    return static_cast<f32>(SDL_strlen(text)) * 8.0f * scale;
+f32 textWidth(std::string_view text, f32 px) {
+    if (uiFont != nullptr) {
+        return uiFont->width(text, px);
+    }
+    return static_cast<f32>(text.size()) * px;
 }
 
 Color scaleColor(Color c, f32 k) {

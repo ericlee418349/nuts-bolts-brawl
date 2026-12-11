@@ -1,10 +1,12 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <array>
 #include <cmath>
 
 #include "asset/asset_systems.hpp"
 #include "theme.hpp"
 
+using prosthetic::Color;
 using prosthetic::f32;
 using prosthetic::game::parseTheme;
 using prosthetic::game::Theme;
@@ -46,10 +48,16 @@ TEST_CASE("the shipped theme.json matches the built-in defaults", "[game][asset]
     REQUIRE(parseTheme(text, fromFile, error));
     const Theme defaults;
     auto near = [](f32 a, f32 b) { return std::fabs(a - b) < 1.0f / 255.0f; };
-    REQUIRE(near(fromFile.background.r, defaults.background.r));
-    REQUIRE(near(fromFile.terrain.b, defaults.terrain.b));
-    REQUIRE(near(fromFile.hazard.r, defaults.hazard.r));
-    REQUIRE(near(fromFile.cursor.g, defaults.cursor.g));
+    const std::array<Color Theme::*, 18> colors{
+        &Theme::background, &Theme::backgroundDot, &Theme::terrain,  &Theme::terrainDark, &Theme::hazard,
+        &Theme::debris,     &Theme::text,          &Theme::textSoft, &Theme::cursor,      &Theme::paper,
+        &Theme::paperLine,  &Theme::tape,          &Theme::sticky,   &Theme::mat,         &Theme::matLine,
+        &Theme::shadow,     &Theme::button,        &Theme::outline};
+    for (const auto member : colors) {
+        REQUIRE(near((fromFile.*member).r, (defaults.*member).r));
+        REQUIRE(near((fromFile.*member).g, (defaults.*member).g));
+        REQUIRE(near((fromFile.*member).b, (defaults.*member).b));
+    }
     for (std::size_t i = 0; i < defaults.players.size(); ++i) {
         REQUIRE(near(fromFile.players[i].r, defaults.players[i].r));
         REQUIRE(near(fromFile.players[i].g, defaults.players[i].g));

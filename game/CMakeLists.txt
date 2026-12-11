@@ -21,8 +21,10 @@ add_library(prosthetic_game STATIC
     view/bench_overlay.cpp
     view/body_visual.cpp
     view/click_zones.cpp
+    view/craft.cpp
     view/draw2d.cpp
     view/font.cpp
+    view/labels.cpp
     view/match_view.cpp
     view/replay_screen.cpp
     draw.cpp

@@ -103,12 +103,12 @@ void drawPalette(SDL_Renderer* r, SDL_FRect pane, const BenchPlayer& bp, const T
         const Color ink = affordable ? theme.text : scaleColor(theme.text, 0.45f);
         const PartGeometry& g = partGeometry(type);
         const char letter[2] = {g.letter, '\0'};
-        drawText(r, Vec2{card.x + (card.w - textWidth(letter, 3.0f)) * 0.5f, card.y + 8.0f}, 3.0f,
+        drawText(r, Vec2{card.x + (card.w - textWidth(letter, 24.0f)) * 0.5f, card.y + 8.0f}, 24.0f,
                  chosen ? theme.cursor : ink, letter);
-        drawText(r, Vec2{card.x + (card.w - textWidth(g.name, 1.0f)) * 0.5f, card.y + 42.0f}, 1.0f, ink,
+        drawText(r, Vec2{card.x + (card.w - textWidth(g.name, 8.0f)) * 0.5f, card.y + 42.0f}, 8.0f, ink,
                  g.name);
         std::snprintf(line, sizeof line, "%.0f", static_cast<double>(cost));
-        drawText(r, Vec2{card.x + (card.w - textWidth(line, 1.0f)) * 0.5f, card.y + 58.0f}, 1.0f,
+        drawText(r, Vec2{card.x + (card.w - textWidth(line, 8.0f)) * 0.5f, card.y + 58.0f}, 8.0f,
                  affordable ? theme.cursor : theme.hazard, line);
         zones.add(card, benchCommand(BenchCommandKind::ChoosePart, static_cast<u8>(i)));
     }
@@ -122,27 +122,27 @@ void drawSocketPanel(SDL_Renderer* r, SDL_FRect pane, const BenchPlayer& bp, u32
     const f32 x = panel.x + 14.0f;
     const i32 child = childAt(bp.design, slot.parent, slot.socket);
     if (child == kNoNode) {
-        drawText(r, Vec2{x, panel.y + 14.0f}, 2.0f, theme.cursor, "EMPTY SOCKET");
-        drawText(r, Vec2{x, panel.y + 50.0f}, 1.0f, theme.text, "CLICK A PART BELOW");
-        drawText(r, Vec2{x, panel.y + 66.0f}, 1.0f, theme.text, "TO ATTACH IT HERE.");
+        drawText(r, Vec2{x, panel.y + 14.0f}, 16.0f, theme.cursor, "EMPTY SOCKET");
+        drawText(r, Vec2{x, panel.y + 50.0f}, 8.0f, theme.text, "CLICK A PART BELOW");
+        drawText(r, Vec2{x, panel.y + 66.0f}, 8.0f, theme.text, "TO ATTACH IT HERE.");
         return;
     }
     const PartNode& node = bp.design.nodes[static_cast<u32>(child)];
-    drawText(r, Vec2{x, panel.y + 14.0f}, 2.0f, theme.cursor, partGeometry(node.type).name);
+    drawText(r, Vec2{x, panel.y + 14.0f}, 16.0f, theme.cursor, partGeometry(node.type).name);
     if (isActuated(node.type)) {
-        drawText(r, Vec2{x, panel.y + 50.0f}, 1.0f, theme.text, "KEYS (CLICK: ON, REVERSED, OFF)");
+        drawText(r, Vec2{x, panel.y + 50.0f}, 8.0f, theme.text, "KEYS (CLICK: ON, REVERSED, OFF)");
         for (u32 k = 0; k < static_cast<u32>(kActionButtonCount); ++k) {
             const SDL_FRect key{x + static_cast<f32>(k) * (kKeyButton + 8.0f), panel.y + 68.0f, kKeyButton,
                                 kKeyButton};
             const i8 b = node.bind[k];
             const char label[3] = {static_cast<char>('1' + k), b < 0 ? '-' : '\0', '\0'};
-            drawButton(r, zones, key, label, 2.0f, theme, b < 0 ? theme.hazard : theme.cursor, b != 0,
+            drawButton(r, zones, key, label, 16.0f, theme, b < 0 ? theme.hazard : theme.cursor, b != 0,
                        benchCommand(BenchCommandKind::CycleKey, static_cast<u8>(k)));
         }
     } else {
-        drawText(r, Vec2{x, panel.y + 50.0f}, 1.0f, theme.text, "PASSIVE: NEEDS NO KEY");
+        drawText(r, Vec2{x, panel.y + 50.0f}, 8.0f, theme.text, "PASSIVE: NEEDS NO KEY");
     }
-    drawButton(r, zones, SDL_FRect{x, panel.y + 140.0f, kPanelWidth - 28.0f, 40.0f}, "REMOVE", 2.0f, theme,
+    drawButton(r, zones, SDL_FRect{x, panel.y + 140.0f, kPanelWidth - 28.0f, 40.0f}, "REMOVE", 16.0f, theme,
                theme.hazard, false, benchCommand(BenchCommandKind::Remove, static_cast<u8>(socket)));
 }
 
@@ -163,33 +163,33 @@ void drawBenchOverlay(SDL_Renderer* r, ArenaView& view, BuildBench& bench, u32 p
     const bool editing = bp->mode == BenchMode::Edit;
 
     char line[96];
-    drawText(r, Vec2{pane.x + kMargin, pane.y + 14.0f}, 3.0f, mine, editing ? "BUILD" : "TEST DRIVE");
+    drawText(r, Vec2{pane.x + kMargin, pane.y + 14.0f}, 24.0f, mine, editing ? "BUILD" : "TEST DRIVE");
     const f32 cost = totalCost(bp->design, tuning) - couponDiscount(bp->design, tuning, bp->coupon);
     std::snprintf(line, sizeof line, "COST %.0f / %.0f   PARTS %u / %.0f", static_cast<double>(cost),
                   static_cast<double>(bp->budget), static_cast<unsigned>(bp->design.count),
                   static_cast<double>(tuning.maxParts));
-    drawText(r, Vec2{pane.x + kMargin, pane.y + 48.0f}, 2.0f, cost > bp->budget ? theme.hazard : theme.text,
+    drawText(r, Vec2{pane.x + kMargin, pane.y + 48.0f}, 16.0f, cost > bp->budget ? theme.hazard : theme.text,
              line);
     if (bp->coupon.type < PartType::Count) {
         std::snprintf(line, sizeof line, "MARKET: NEW %s -%.0f%%", partGeometry(bp->coupon.type).name,
                       static_cast<double>(tuning.market.discount * 100.0f));
-        drawText(r, Vec2{pane.x + kMargin, pane.y + 72.0f}, 1.0f, theme.cursor, line);
+        drawText(r, Vec2{pane.x + kMargin, pane.y + 72.0f}, 8.0f, theme.cursor, line);
     }
     if (bp->messageTime > 0.0f) {
         const char* msg = benchMessageText(bp->message);
         const Color c = bp->message == BenchMessage::OverBudget || bp->message == BenchMessage::Full
                             ? theme.hazard
                             : theme.cursor;
-        drawText(r, Vec2{pane.x + (pane.w - textWidth(msg, 2.0f)) * 0.5f, pane.y + 96.0f}, 2.0f, c, msg);
+        drawText(r, Vec2{pane.x + (pane.w - textWidth(msg, 16.0f)) * 0.5f, pane.y + 96.0f}, 16.0f, c, msg);
     }
     drawButton(r, zones,
                SDL_FRect{pane.x + pane.w - kPanelWidth - kMargin, pane.y + 14.0f, kPanelWidth, 34.0f},
-               editing ? "TEST DRIVE (TAB)" : "BACK TO BUILD (TAB)", 1.5f, theme, theme.cursor, !editing,
+               editing ? "TEST DRIVE (TAB)" : "BACK TO BUILD (TAB)", 12.0f, theme, theme.cursor, !editing,
                benchCommand(BenchCommandKind::ToggleDrive));
     const char* hint =
         editing ? "CLICK A SOCKET, THEN A PART.  RIGHT CLICK A SOCKET: REMOVE.  1-4: TOGGLE KEYS"
                 : "A/D MOVE   SPACE JUMP   J K L ; (OR 1-4) PARTS   HOLD SHIFT NEAR A PIECE: PICK UP";
-    drawText(r, Vec2{pane.x + kMargin, pane.y + pane.h - 16.0f}, 1.0f, scaleColor(theme.text, 0.75f), hint);
+    drawText(r, Vec2{pane.x + kMargin, pane.y + pane.h - 16.0f}, 8.0f, scaleColor(theme.text, 0.75f), hint);
     if (!editing || !sim.alive(sb->rig)) {
         return;
     }
@@ -205,7 +205,7 @@ void drawBenchOverlay(SDL_Renderer* r, ArenaView& view, BuildBench& bench, u32 p
             bindingLabel(bp->design.nodes[static_cast<u32>(p.node)], label, sizeof label);
             if (label[0] != '\0') {
                 const Vec2 at = view.toScreen(pose.position);
-                drawText(r, Vec2{at.x - textWidth(label, 1.0f) * 0.5f, at.y - 4.0f}, 1.0f, theme.text, label);
+                drawText(r, Vec2{at.x - textWidth(label, 8.0f) * 0.5f, at.y - 4.0f}, 8.0f, theme.text, label);
             }
         });
 
@@ -245,7 +245,7 @@ void drawBenchOverlay(SDL_Renderer* r, ArenaView& view, BuildBench& bench, u32 p
         SDL_RenderLine(r, at.x, at.y, tip.x, tip.y);
         if (!occupied) {
             const char letter[2] = {partGeometry(bp->preview).letter, '\0'};
-            drawText(r, Vec2{tip.x - 8.0f, tip.y - 8.0f}, 2.0f, theme.cursor, letter);
+            drawText(r, Vec2{tip.x - 8.0f, tip.y - 8.0f}, 16.0f, theme.cursor, letter);
         }
         drawSocketPanel(r, pane, *bp, i, slot, theme, zones);
     }
