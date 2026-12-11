@@ -141,19 +141,22 @@ TEST_CASE("replay: the event's mutator is saved with the log", "[game][replay]")
     std::filesystem::remove(path);
 }
 
-// Archetypes, chunks, entity slots and query-cache catch-up scans: grows only when the World
+// Archetypes, chunks, entity slots and query-cache catch-up scans: grow only when the World
 // meets a component set or an entity count for the first time, or a query first sees an
 // archetype made earlier. Those ticks are warmup by the memory rules (docs/architecture.md).
-// The pool's own chunk count matters as well as the live ones: a part spawned through empty
-// in-between archetypes holds two chunks for a moment, so the pool can grow by one while the
-// live count ends the tick where it started.
-u64 structureSize(const ecs::World& w) {
-    u64 n = w.archetypeCount() + w.entitySlotCount() + w.queryCacheStats().archetypesScanned +
-            w.chunks().liveChunks() + w.chunks().pooledChunks();
-    for (u32 a = 0; a < w.archetypeCount(); ++a) {
-        n += w.archetype(a).chunkCount();
-    }
-    return n;
+// Each count only ever goes up and each is compared on its own: in a sum, a chunk handed back
+// to the pool could cancel a query's catch-up scan in the same tick.
+struct Structure {
+    u64 archetypes;
+    u64 entitySlots;
+    u64 archetypesScanned;
+    u64 chunksOwned; // live and pooled: the pool never frees one
+    bool operator==(const Structure&) const = default;
+};
+
+Structure structureOf(const ecs::World& w) {
+    return Structure{w.archetypeCount(), w.entitySlotCount(), w.queryCacheStats().archetypesScanned,
+                     w.chunks().liveChunks() + w.chunks().pooledChunks()};
 }
 
 TEST_CASE("replay: event ticks allocate only while the World grows", "[game][replay][alloc]") {
@@ -172,12 +175,14 @@ TEST_CASE("replay: event ticks allocate only while the World grows", "[game][rep
         for (u32 p = 0; p < kMaxContestants; ++p) {
             frames[p] = scriptedDriveInput(t, p);
         }
-        const u64 before = structureSize(arena->world);
+        const Structure before = structureOf(arena->world);
         const test::AllocScope scope;
         arena->step(frames);
         const u64 allocs = scope.count();
-        if (structureSize(arena->world) == before) {
-            INFO("tick " << t);
+        const u64 lastSize = test::lastAllocationSize(); // before INFO allocates
+        if (structureOf(arena->world) == before) {
+            INFO("tick " << t << ", event " << static_cast<int>(setup.id) << ", last allocation " << lastSize
+                         << " bytes");
             REQUIRE(allocs == 0);
             ++steadyTicks;
         }
