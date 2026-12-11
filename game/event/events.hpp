@@ -51,10 +51,18 @@ std::unique_ptr<Arena> createEventArena(const Tuning& tuning, const EventSetup& 
 
 // Starts the event clock (end of the countdown).
 void startEvent(Arena& arena);
+// The rules have a result (everyone finished, one standing). eventEnded is what ends play: this,
+// or the time limit, as decided by the simulation (EventClock::ended).
 bool eventOver(Arena& arena);
+bool eventEnded(Arena& arena);
+// Seconds of play: durations.event, cut to finishRush after the first finish.
+f32 eventTimeLimit(const Tuning& t, const EventClock& clock);
 
+// Ties (neither contestant before the other: a 0:0 heist) share the better place, so the
+// seat number never decides a result.
 struct Ranking {
-    std::array<u8, kMaxContestants> order{}; // players, best first
+    std::array<u8, kMaxContestants> order{}; // players, best first (by seat among ties)
+    std::array<u8, kMaxContestants> place{}; // place of order[i], 0 = first
     u32 count = 0;
 };
 Ranking rankEvent(Arena& arena);

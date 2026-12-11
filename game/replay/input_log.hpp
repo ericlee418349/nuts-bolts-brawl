@@ -11,7 +11,7 @@
 namespace prosthetic::game {
 
 inline constexpr u32 kNoMismatch = ~0u;
-inline constexpr u16 kInputLogVersion = 2; // 2: EventSetup::mutator
+inline constexpr u16 kInputLogVersion = 3; // 2: EventSetup::mutator; 3: rules state in the tick hash
 
 // Ticks an event can last with this tuning (countdown, event, outro) plus a margin: the
 // size to reserve so recording never allocates.

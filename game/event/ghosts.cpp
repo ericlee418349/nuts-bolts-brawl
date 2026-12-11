@@ -7,6 +7,7 @@
 #include "event/events.hpp"
 #include "physics/physics_systems.hpp"
 #include "rig/rig_components.hpp"
+#include "rig/rig_systems.hpp"
 
 namespace prosthetic::game {
 
@@ -71,7 +72,7 @@ const Ghost* findGhost(ecs::World& w, u8 player) {
 
 void ghostSystem(ecs::World& w, const ecs::TickContext& ctx) {
     const EventClock& clock = eventClock(w);
-    if (clock.started == 0) {
+    if (!eventLive(clock)) {
         return;
     }
     const GhostTuning& g = ecs::singleton<ActiveTuning>(w).value.ghosts;
@@ -152,8 +153,7 @@ void ghostSystem(ecs::World& w, const ecs::TickContext& ctx) {
         }
         spawnHazard(w, g, drops[d]);
         ++alive;
-        ecs::singleton<GameEvents>(w).events.push_back(
-            GameEvent{GameEventType::GhostDrop, drops[d].player, drops[d].at});
+        pushGameEvent(w, GameEvent{GameEventType::GhostDrop, drops[d].player, drops[d].at});
     }
 }
 

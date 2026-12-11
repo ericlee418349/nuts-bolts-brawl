@@ -4,6 +4,7 @@
 #include <cstddef>
 
 #include "core/assert.hpp"
+#include "core/vector_growth.hpp"
 #include "ecs/world.hpp"
 
 namespace prosthetic::ecs {
@@ -22,8 +23,8 @@ void Scheduler::addAt(u8 phase, u8 phaseCount, const char* name, SystemFn fn) {
     while (pos > 0 && stats_[pos - 1].phase > phase) {
         --pos;
     }
-    systems_.reserve(systems_.size() + 1);
-    stats_.reserve(stats_.size() + 1);
+    reserveOneMore(systems_);
+    reserveOneMore(stats_);
     const auto idx = static_cast<std::ptrdiff_t>(pos);
     systems_.insert(systems_.begin() + idx, Entry{fn, false});
     stats_.insert(stats_.begin() + idx, SystemStat{name, phase, 0.0, 0.0});
@@ -31,11 +32,13 @@ void Scheduler::addAt(u8 phase, u8 phaseCount, const char* name, SystemFn fn) {
 
 void Scheduler::tick(World& w, const TickContext& ctx) {
     using Clock = std::chrono::steady_clock;
+    // One clock read per system: each system's end is the next one's start.
+    auto t0 = Clock::now();
     for (size_t i = 0; i < systems_.size(); ++i) {
-        const auto t0 = Clock::now();
         systems_[i].fn(w, ctx);
         const auto t1 = Clock::now();
         const f64 ms = std::chrono::duration<f64, std::milli>(t1 - t0).count();
+        t0 = t1;
         SystemStat& st = stats_[i];
         // The first sample seeds the average.
         st.avgMs = systems_[i].sampled ? st.avgMs + kEmaAlpha * (ms - st.avgMs) : ms;

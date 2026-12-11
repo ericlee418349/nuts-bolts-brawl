@@ -28,7 +28,8 @@ struct Theme {
 
 inline constexpr const char* kThemeFile = "theme.json";
 
-// Reads the fields present in text into theme. On any error theme is left unchanged.
+// Replaces theme with the defaults overridden by the fields present in text. On any error
+// theme is left unchanged.
 bool parseTheme(const std::string& text, Theme& theme, std::string& error);
 // Asset World Parse phase: re-parses changed Theme files.
 void parseThemeSystem(ecs::World& w, const ecs::TickContext& ctx);

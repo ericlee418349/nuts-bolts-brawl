@@ -83,15 +83,22 @@ void finishEvent(EventBalance& e, const EventWork& work) {
     }
 }
 
+// The best three by win rate, among those that won at all: a design with no wins is not in
+// anybody's top 3, however few designs won.
 std::vector<std::string> topNames(const EventBalance& e) {
     std::vector<std::pair<std::string, ArchetypeStats>> v(e.archetypes.begin(), e.archetypes.end());
     std::stable_sort(v.begin(), v.end(),
                      [](const auto& a, const auto& b) { return a.second.winRate() > b.second.winRate(); });
     std::vector<std::string> out;
-    for (std::size_t i = 0; i < v.size() && i < kTopCount; ++i) {
+    for (std::size_t i = 0; i < v.size() && i < kTopCount && v[i].second.wins > 0; ++i) {
         out.push_back(v[i].first);
     }
     return out;
+}
+
+bool isBaseline(const std::string& name) {
+    return std::find(kBaselineArchetypes.begin(), kBaselineArchetypes.end(), name) !=
+           kBaselineArchetypes.end();
 }
 
 } // namespace
@@ -122,17 +129,22 @@ BalanceMetrics computeMetrics(std::span<const std::string> lines, const Tuning& 
             }
             const std::vector<f64> first = (*after)[0].get<std::vector<f64>>();
             const std::vector<f64> last = after->back().get<std::vector<f64>>();
-            if (first.empty() || first.size() != last.size()) {
+            // Who won the match: the final scores, awards included (older runs lack them).
+            const auto scores = j.find("scores");
+            const std::vector<f64> endScores =
+                scores != j.end() && scores->is_array() ? scores->get<std::vector<f64>>() : last;
+            if (first.empty() || first.size() != last.size() || endScores.size() != first.size()) {
                 ++m.skipped;
                 continue;
             }
             ++m.trials;
             const f64 lead = *std::max_element(first.begin(), first.end());
-            const f64 best = *std::max_element(last.begin(), last.end());
+            const f64 champion = *std::max_element(endScores.begin(), endScores.end());
             bool leaderWon = false;
             for (std::size_t p = 0; p < first.size(); ++p) {
-                leaderWon = leaderWon || (first[p] == lead && last[p] == best);
+                leaderWon = leaderWon || (first[p] == lead && endScores[p] == champion);
             }
+            const f64 best = *std::max_element(last.begin(), last.end());
             addSample(m.comebackRate, leaderWon ? 0.0 : 1.0);
             const f64 rounds = static_cast<f64>(after->size());
             const f64 players = static_cast<f64>(first.size());
@@ -179,7 +191,9 @@ BalanceMetrics computeMetrics(std::span<const std::string> lines, const Tuning& 
             highlightMinutes += seconds / 60.0;
             for (const nlohmann::json& s : *seats) {
                 const std::string name = s.value("design", std::string("unknown"));
-                archetypeNames.insert(name);
+                if (!isBaseline(name)) {
+                    archetypeNames.insert(name);
+                }
                 ArchetypeStats& a = e.archetypes[name];
                 ++a.appearances;
                 stuck.push_back(s.value("stuck", 0.0));

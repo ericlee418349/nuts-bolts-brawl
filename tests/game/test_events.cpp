@@ -169,6 +169,51 @@ TEST_CASE("events: a fall during the countdown respawns without costing a life",
     REQUIRE(arena->world.alive(c.rig));
 }
 
+TEST_CASE("events: the event ends itself when the time is up, and nothing scores after", "[game][event]") {
+    const Tuning t = defaultTuning();
+    auto arena = createEventArena(t, setupFor(EventId::Heist, 2, false));
+    startEvent(*arena);
+    run(*arena, 1);
+    REQUIRE_FALSE(eventEnded(*arena));
+    eventClock(arena->world).time = t.durations.event;
+    run(*arena, 1);
+    REQUIRE(eventEnded(*arena));
+
+    HeistState& h = ecs::singleton<HeistState>(arena->world);
+    h.lastTouch = 1;
+    b2Body_SetTransform(arena->world.get<physics::RigidBody>(h.ball)->id, b2Vec2{18.0f, 1.5f},
+                        b2Rot_identity);
+    run(*arena, 1);
+    REQUIRE(findContestant(arena->world, 1)->goals == 0);
+    REQUIRE_FALSE(hasEvent(*arena, GameEventType::Goal, 1));
+}
+
+TEST_CASE("events: a fall in the outro costs no life and counts no fall", "[game][event]") {
+    const Tuning t = defaultTuning();
+    auto arena = createEventArena(t, setupFor(EventId::Ring, 2, false));
+    startEvent(*arena);
+    eventClock(arena->world).time = t.durations.event;
+    run(*arena, 1);
+    REQUIRE(eventEnded(*arena));
+    teleport(*arena, 0, Vec2{0.0f, -20.0f});
+    run(*arena, 2);
+    const Contestant& c = *findContestant(arena->world, 0);
+    REQUIRE(c.lives == static_cast<u8>(t.levels.ring.lives));
+    REQUIRE(c.falls == 0);
+    REQUIRE(c.eliminated == 0);
+}
+
+TEST_CASE("events: the first finish cuts the bridge to finishRush seconds", "[game][event]") {
+    const Tuning t = defaultTuning();
+    EventClock clock{};
+    clock.firstFinishTime = -1.0f;
+    REQUIRE(eventTimeLimit(t, clock) == t.durations.event);
+    clock.firstFinishTime = 5.0f;
+    REQUIRE(eventTimeLimit(t, clock) == 5.0f + t.durations.finishRush);
+    clock.firstFinishTime = t.durations.event - 1.0f;
+    REQUIRE(eventTimeLimit(t, clock) == t.durations.event);
+}
+
 TEST_CASE("events: an old hit earns no knockout", "[game][event]") {
     const Tuning t = defaultTuning();
     auto arena = createEventArena(t, setupFor(EventId::Ring, 2, false));
@@ -210,6 +255,19 @@ TEST_CASE("events: a goal counts for the last toucher; an untouched ball scores 
     }
     REQUIRE(goals == 1);
     REQUIRE(rankEvent(*arena).order[0] == 2);
+}
+
+TEST_CASE("events: tied contestants share the better place", "[game][event]") {
+    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Heist, 4, false));
+    startEvent(*arena);
+    Ranking r = rankEvent(*arena);
+    REQUIRE(r.count == 4);
+    REQUIRE(r.place == std::array<u8, kMaxContestants>{0, 0, 0, 0}); // 0:0, nobody scored
+    findContestant(arena->world, 2)->goals = 1;
+    findContestant(arena->world, 3)->goals = 1;
+    r = rankEvent(*arena);
+    REQUIRE(r.order == std::array<u8, kMaxContestants>{2, 3, 0, 1});
+    REQUIRE(r.place == std::array<u8, kMaxContestants>{0, 0, 2, 2});
 }
 
 TEST_CASE("events: a broken part leaves the contestant's design and stays gone after respawn",

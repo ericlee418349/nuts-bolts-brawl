@@ -9,6 +9,12 @@ class World;
 
 namespace prosthetic::game {
 
+struct GameEvent;
+
+// Adds an event to this tick's GameEvents; dropped when the reserved buffer is full, so a
+// busy tick never allocates.
+void pushGameEvent(ecs::World& w, const GameEvent& e);
+
 // Rig systems, by phase (docs/coding-standards.md 3.2). Each is a free function over
 // components; cross-tick state lives in Rig, PartStress, Thruster, Grip and singletons.
 

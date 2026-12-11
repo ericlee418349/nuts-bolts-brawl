@@ -6,6 +6,7 @@
 
 #include "ecs/singleton.hpp"
 #include "event/events.hpp"
+#include "event/ghosts.hpp"
 #include "replay/highlights.hpp"
 #include "replay/snapshot.hpp"
 #include "rig/rig_components.hpp"
@@ -117,6 +118,23 @@ TEST_CASE("highlights: overlapping clips keep only the better one", "[game][high
     REQUIRE(frameAt(f.ring(), c.firstFrame) != nullptr);
     REQUIRE(frameAt(f.ring(), c.firstFrame)->tick + 90 <= c.tick + 3);
     REQUIRE(frameAt(f.ring(), c.lastFrame)->tick >= c.tick + 87);
+}
+
+TEST_CASE("highlights: snapshots keep the ghosts, who have no body", "[game][highlights]") {
+    Fixture f(EventId::Bridge);
+    f.step(30);
+    const Contestant* c = findContestant(f.arena->world, 0);
+    REQUIRE(f.arena->world.alive(c->rig));
+    b2Body_SetTransform(f.arena->world.get<physics::RigidBody>(c->rig)->id, b2Vec2{0.0f, -30.0f},
+                        b2Rot_identity);
+    f.step(12);
+    REQUIRE(findGhost(f.arena->world, 0) != nullptr);
+    const SnapshotRing& ring = f.ring();
+    REQUIRE(ring.written > 0);
+    const std::span<const GhostSample> ghosts = ghostsAt(ring, ring.written - 1);
+    REQUIRE(ghosts.size() == 1);
+    CHECK(ghosts[0].player == 0);
+    CHECK(ghostsAt(ring, 0).empty()); // nobody was haunting at the start
 }
 
 TEST_CASE("highlights: moments whose lead-in left the ring are dropped", "[game][highlights]") {

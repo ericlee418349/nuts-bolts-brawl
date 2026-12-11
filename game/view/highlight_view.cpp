@@ -121,6 +121,18 @@ void drawClip(SDL_Renderer* r, SDL_FRect pane, const SnapshotRing& ring, const C
             drawBody(r, cam, pose, lookOf(s), shapesOf(ring, s.set), theme);
         }
     }
+    const std::span<const GhostSample> ghostsNext =
+        k < clip.lastFrame ? ghostsAt(ring, k + 1) : ghostsAt(ring, k);
+    for (const GhostSample& g : ghostsAt(ring, k)) {
+        Vec2 pos = g.pos;
+        for (const GhostSample& n : ghostsNext) {
+            if (n.player == g.player) {
+                pos = g.pos + (n.pos - g.pos) * alpha;
+            }
+        }
+        drawGhostSheet(r, cameraToScreen(cam, pos), cam.pixelsPerUnit,
+                       theme.players[g.player % theme.players.size()], theme);
+    }
     SDL_SetRenderClipRect(r, nullptr);
 }
 
@@ -163,7 +175,8 @@ void drawHighlights(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme
                 x += textWidth(line, 2.0f) + 24.0f;
                 total += v.tally[c][k];
             }
-            std::snprintf(line, sizeof line, "+%u", total);
+            std::snprintf(line, sizeof line, "+%u",
+                          static_cast<unsigned>(static_cast<f32>(total) * tuning.votePoints));
             drawText(r, Vec2{pane.x + pane.w - textWidth(line, 5.0f) - 16.0f, pane.y + 12.0f}, 5.0f,
                      theme.cursor, line);
             continue;

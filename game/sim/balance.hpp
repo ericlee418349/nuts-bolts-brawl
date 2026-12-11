@@ -4,6 +4,7 @@
 #include <map>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -15,6 +16,10 @@ namespace prosthetic::game {
 
 // Turns po_sim's JSON lines into the metrics of spec 3.4 and renders the balance report.
 // samples == 0 means the run had no data for the metric ("no data", never a division by 0).
+
+// Reference designs that are meant to be weak (assets/archetypes.json): they still play in the
+// archetype suite, but rotation only asks whether the real designs take turns at the top.
+inline constexpr std::array<std::string_view, 2> kBaselineArchetypes{"core-only", "one-key"};
 
 struct Metric {
     f64 value = 0.0;
@@ -45,7 +50,7 @@ struct BalanceMetrics {
     Metric skillGap;
     // Freedom
     std::array<EventBalance, kEventCount> events{};
-    Metric rotation; // share of archetypes in some event's top 3
+    Metric rotation; // share of non-baseline archetypes that won and made some event's top 3
     std::vector<std::string> neverTop3;
     // Party
     Metric highlightDensity;

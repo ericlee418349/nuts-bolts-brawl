@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "core/assert.hpp"
+#include "core/vector_growth.hpp"
 
 namespace prosthetic::ecs {
 
@@ -45,7 +46,7 @@ std::byte* ChunkAllocator::acquire() {
     }
     // Reserve bookkeeping first so a throw cannot leak the new chunk, and so
     // that release() never has to grow the free list.
-    all_.reserve(all_.size() + 1);
+    reserveOneMore(all_);
     free_.reserve(all_.capacity());
     auto* chunk = static_cast<std::byte*>(::operator new(kChunkSize, std::align_val_t{kChunkAlign}));
     all_.push_back(chunk);

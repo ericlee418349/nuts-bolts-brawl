@@ -80,6 +80,30 @@ TEST_CASE("a wrongly typed field is reported with its path", "[tuning]") {
     CHECK(t.core.radius == defaultTuning().core.radius);
 }
 
+TEST_CASE("an unknown key in a tuning file is an error, not a silent no-op", "[tuning]") {
+    Tuning t = defaultTuning();
+    std::string error;
+    CHECK_FALSE(parseTuning(nlohmann::json::parse(R"({"core":{"raduis":0.6}})"), t, error));
+    CHECK(error == "unknown tuning value core.raduis");
+    CHECK_FALSE(parseTuning(nlohmann::json::parse(R"({"placementPoints":[3,2,1,0,9]})"), t, error));
+    CHECK(error == "unknown tuning value placementPoints.4");
+    CHECK(hashTuning(t) == hashTuning(defaultTuning()));
+}
+
+TEST_CASE("tuning values out of range are refused wherever they come from", "[tuning]") {
+    Tuning t = defaultTuning();
+    std::string error;
+    REQUIRE(validateTuning(t, error));
+    CHECK_FALSE(parseTuning(nlohmann::json::parse(R"({"physics":{"tickHz":0}})"), t, error));
+    CHECK(error.rfind("physics.tickHz must be within", 0) == 0);
+    CHECK_FALSE(parseTuning(nlohmann::json::parse(R"({"gravity":1e300})"), t, error));
+    CHECK(error == "gravity must be a finite number");
+    CHECK_FALSE(applyOverrides("physics.subSteps=0", t, error));
+    CHECK_FALSE(applyOverrides("replay.bufferSeconds=-1", t, error));
+    CHECK_FALSE(applyOverrides("placementPoints.0=-3", t, error));
+    CHECK(hashTuning(t) == hashTuning(defaultTuning()));
+}
+
 TEST_CASE("part geometry matches the prototype", "[parts]") {
     CHECK(partGeometry(PartType::Arm).socketCount == 1);
     CHECK(partGeometry(PartType::Wheel).socketCount == 0);

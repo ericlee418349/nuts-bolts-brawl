@@ -140,9 +140,14 @@ void visitTuning(Tuning& t, V&& v);
 // The values of assets/tuning.json, compiled in.
 Tuning defaultTuning();
 
-// Reads every field present in json (missing fields keep their value in t). Returns false
-// with a message naming the path if a field has the wrong type.
+// Reads every field present in json (missing fields keep their value in t). Returns false,
+// leaving t unchanged, with a message naming the path if a field has the wrong type, if a key
+// is no tuning value (a typo would otherwise do nothing), or if validateTuning refuses the result.
 bool parseTuning(const nlohmann::json& json, Tuning& t, std::string& error);
+
+// Every value finite, and the ones that size buffers, count ticks or become integers within
+// the range the code can take. Checked on every load: the file, overrides and replays.
+bool validateTuning(const Tuning& t, std::string& error);
 
 // Applies "a.b=1, c.d=2" (the prototype's PO_TUNE format). Fails, leaving t unchanged, on an
 // unknown path or a value that is not a number, so a typo never silently does nothing.

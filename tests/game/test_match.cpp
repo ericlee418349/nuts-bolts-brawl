@@ -39,12 +39,13 @@ TEST_CASE("match: a bots-only match plays every event and scores every placing a
     const Tuning t = defaultTuning();
     const MatchSummary s = runHeadlessMatch(t, 5);
     REQUIRE(s.rounds == kDefaultRounds);
+    // Ties share the better place, so a round hands out at least the points of four places.
     const u32 perRound = static_cast<u32>(t.placementPoints[0] + t.placementPoints[1] + t.placementPoints[2] +
                                           t.placementPoints[3]);
+    REQUIRE(s.placed >= perRound * kDefaultRounds);
     REQUIRE(s.votes > 0);
     REQUIRE(static_cast<u32>(s.scores[0] + s.scores[1] + s.scores[2] + s.scores[3]) ==
-            perRound * kDefaultRounds + s.votes * static_cast<u32>(t.votePoints) +
-                s.awards * static_cast<u32>(t.awardPoints));
+            s.placed + s.votes * static_cast<u32>(t.votePoints) + s.awards * static_cast<u32>(t.awardPoints));
     REQUIRE(s.awards > 0);
     // Three different events drawn from all of them.
     std::array<int, kEventCount> seen{};
@@ -136,9 +137,30 @@ TEST_CASE("match: the first finisher cuts the clock to the finish rush", "[game]
     MatchFlow m(t, o);
     REQUIRE(runUntil(m, MatchPhase::Play));
     REQUIRE(m.state().timer > t.durations.finishRush + 1.0f);
-    eventClock(m.stage().arena->world).firstFinishTime = 0.5f;
+    EventClock& clock = eventClock(m.stage().arena->world);
+    clock.firstFinishTime = clock.time; // someone crosses the line now
     m.step({});
     REQUIRE(m.state().timer <= t.durations.finishRush);
+}
+
+TEST_CASE("match: a button held through the outro does not cast a vote", "[game][match][vote]") {
+    MatchOptions o;
+    o.botsOnly = true;
+    o.rounds = 1;
+    o.seed = 4;
+    MatchFlow m(defaultTuning(), o);
+    REQUIRE(runUntil(m, MatchPhase::Outro, {}, 60ull * 60ull * 5ull));
+    m.player(0).human = 1;
+    std::array<InputFrame, kMaxContestants> held{};
+    held[0].buttons = actionButton(0);
+    REQUIRE(runUntil(m, MatchPhase::Highlights, held, 60ull * 10ull));
+    const VoteState& v = ecs::singleton<VoteState>(m.world);
+    REQUIRE(v.category < kVoteCategories);
+    m.step(held);
+    REQUIRE(v.cast[0][0] == kNoVote);
+    m.step({});
+    m.step(held); // a real press
+    REQUIRE(v.cast[0][0] != kNoVote);
 }
 
 TEST_CASE("match: bots never press for a person's seat", "[game][match]") {
@@ -298,11 +320,14 @@ TEST_CASE("market: a coupon takes the discount off the first bought part of its 
     REQUIRE(addPart(bp, kCoreParent, 0, PartType::Glove, &n) == EditResult::Ok);
     REQUIRE(addPart(bp, kCoreParent, 4, PartType::Glove, &n) == EditResult::Ok);
     const f32 glove = t.parts[static_cast<u32>(PartType::Glove)].cost;
-    REQUIRE(couponDiscount(bp, t, PartType::Glove) == glove * t.market.discount);
-    REQUIRE(couponDiscount(bp, t, PartType::Wheel) == 0.0f);
-    REQUIRE(couponDiscount(bp, t, PartType::Count) == 0.0f);
+    REQUIRE(paidParts(bp, PartType::Glove) == 2);
+    REQUIRE(couponDiscount(bp, t, Coupon{PartType::Glove, 0}) == glove * t.market.discount);
+    REQUIRE(couponDiscount(bp, t, Coupon{PartType::Glove, 1}) == glove * t.market.discount);
+    REQUIRE(couponDiscount(bp, t, Coupon{PartType::Glove, 2}) == 0.0f); // nothing new bought
+    REQUIRE(couponDiscount(bp, t, Coupon{PartType::Wheel, 0}) == 0.0f);
+    REQUIRE(couponDiscount(bp, t, Coupon{}) == 0.0f);
     markFree(bp); // picked-up parts were never bought
-    REQUIRE(couponDiscount(bp, t, PartType::Glove) == 0.0f);
+    REQUIRE(couponDiscount(bp, t, Coupon{PartType::Glove, 0}) == 0.0f);
 }
 
 TEST_CASE("awards: ties go to the lower total, zero values win nothing", "[game][match]") {

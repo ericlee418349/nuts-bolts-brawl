@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <vector>
 
 #include "bot/bot.hpp"
@@ -30,7 +31,11 @@ Result play(EventId id, std::array<int, 4> kinds, u32 players, u32 seconds, bool
         s.designs[p] = starters ? starterBlueprint(p) : Blueprint{};
     }
     s.seed = seed;
-    auto arena = createEventArena(defaultTuning(), s);
+    // The test's own limit decides how long they play, not the event clock or the finish rush.
+    Tuning t = defaultTuning();
+    t.durations.event = std::max(t.durations.event, static_cast<f32>(seconds));
+    t.durations.finishRush = t.durations.event;
+    auto arena = createEventArena(t, s);
     startEvent(*arena);
     std::vector<BotBrain> bots;
     for (u32 p = 0; p < players; ++p) {

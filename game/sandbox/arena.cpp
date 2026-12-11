@@ -1,5 +1,7 @@
 #include "sandbox/arena.hpp"
 
+#include <atomic>
+
 #include "core/hash.hpp"
 #include "ecs/singleton.hpp"
 #include "event/event_components.hpp"
@@ -10,6 +12,56 @@
 #include "rig/rig_systems.hpp"
 
 namespace prosthetic::game {
+
+namespace {
+
+std::atomic<u64> gArenaSerial{0};
+
+// The rules' state, not only the bodies: a score, a life or a clock that drifted is a desync
+// even while every body is where it should be.
+void hashEventState(ecs::World& w, Fnv1a64& h) {
+    w.query<EventClock>().each([&](ecs::Entity, const EventClock& c) {
+        h.value(c.started);
+        h.value(c.ended);
+        h.value(c.finishCount);
+        h.value(c.eliminations);
+        h.value(c.time);
+        h.value(c.firstFinishTime);
+    });
+    w.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
+        h.value(c.player);
+        h.value(c.design.count);
+        h.value(c.respawnTimer);
+        h.value(c.progress);
+        h.value(c.finishTime);
+        h.value(c.kos);
+        h.value(c.goals);
+        h.value(c.falls);
+        h.value(c.lives);
+        h.value(c.checkpoint);
+        h.value(c.finished);
+        h.value(c.finishPlace);
+        h.value(c.eliminated);
+        h.value(c.eliminatedOrder);
+    });
+    w.query<Ghost>().each([&](ecs::Entity, const Ghost& g) {
+        h.value(g.player);
+        h.value(g.pos.x);
+        h.value(g.pos.y);
+        h.value(g.cooldown);
+        h.value(g.drops);
+    });
+    w.query<RingState>().each([&](ecs::Entity, const RingState& r) {
+        h.value(r.half);
+        h.value(r.sweepAngle);
+    });
+    w.query<HeistState>().each([&](ecs::Entity, const HeistState& s) {
+        h.value(s.resetTimer);
+        h.value(s.lastTouch);
+    });
+}
+
+} // namespace
 
 void registerSimulationComponents(ecs::World& w) {
     physics::registerPhysicsComponents(w);
@@ -41,6 +93,7 @@ Arena::Arena(const Tuning& tuning, const ArenaOptions& options)
     events.events.reserve(options.eventCapacity);
     world.spawnWith(std::move(events));
     addRigSystems(scheduler);
+    serial = gArenaSerial.fetch_add(1, std::memory_order_relaxed) + 1;
 }
 
 void Arena::step(std::span<const InputFrame> inputs) {
@@ -61,6 +114,7 @@ u64 simulationHash(ecs::World& w) {
         h.value(p.angle);
     });
     h.value(b2World_GetStateHash(ecs::singleton<physics::PhysicsWorld>(w).id));
+    hashEventState(w, h);
     return h.digest();
 }
 

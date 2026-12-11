@@ -59,6 +59,9 @@ Vec2 cameraToScreen(const ArenaCamera& cam, Vec2 p);
 // live view and snapshot playback.
 void drawBody(SDL_Renderer* r, const ArenaCamera& cam, const physics::Pose& pose, const BodyVisual& look,
               std::span<const ShapeDesc> shapes, const Theme& theme);
+// Draws a ghost (a translucent sheet in its player's colour) centred at a screen point. Shared
+// by the live view and snapshot playback.
+void drawGhostSheet(SDL_Renderer* r, Vec2 at, f32 pixelsPerUnit, Color color, const Theme& theme);
 // Body kinds in drawing order, back to front.
 inline constexpr std::array<VisualKind, 6> kDrawOrder{VisualKind::Terrain, VisualKind::Prop,
                                                       VisualKind::Debris,  VisualKind::Part,

@@ -3,6 +3,8 @@
 #include <cstring>
 #include <new>
 
+#include "core/vector_growth.hpp"
+
 namespace prosthetic::ecs {
 
 namespace {
@@ -76,8 +78,8 @@ Archetype::~Archetype() {
 RowSlot Archetype::allocateRow(Entity e) {
     if (chunks_.empty() || chunkRows_.back() == capacity_) {
         // Reserve bookkeeping first so a throwing push_back cannot leak the chunk.
-        chunks_.reserve(chunks_.size() + 1);
-        chunkRows_.reserve(chunks_.size() + 1);
+        reserveOneMore(chunks_);
+        reserveOneMore(chunkRows_);
         chunks_.push_back(allocator_->acquire());
         chunkRows_.push_back(0);
     }

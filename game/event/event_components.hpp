@@ -44,17 +44,26 @@ struct Contestant {
     u8 eliminatedOrder; // ring, 1 = first out
 };
 
-// Singleton: the event's clock. time counts from the end of the countdown.
+// Singleton: the event's clock. time counts from the end of the countdown and keeps running
+// through the outro (hazards keep moving); ended is set by the simulation itself when the time
+// is up or the rules say so, so a replay ends on the same tick as the match did.
 struct EventClock {
     EventId id;
     u8 started;
+    u8 ended;
     u8 finishCount;
-    u8 eliminations;
     f32 time;
     f32 firstFinishTime; // < 0 until someone finishes
     f32 killY;
+    u8 eliminations;
     Mutator mutator;
 };
+
+// Scores, falls, eliminations, ghosts and highlights only count while the event is live: not
+// during the countdown, and not during the outro after it ended.
+constexpr bool eventLive(const EventClock& c) {
+    return c.started != 0 && c.ended == 0;
+}
 
 // A kinematic hazard and how it moves (driven every tick by hazardMotionSystem).
 enum class PathKind : u8 { Pendulum, Pusher, Sweeper };

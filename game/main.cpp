@@ -38,8 +38,6 @@
 namespace {
 
 constexpr prosthetic::u32 kPlayers = prosthetic::input::kMaxLocalPlayers;
-constexpr prosthetic::f64 kTickSeconds = 1.0 / 60.0; // tuning physics.tickHz
-
 constexpr int kMaxStepsPerFrame = 5;
 constexpr int kWindowW = 1280;
 constexpr int kWindowH = 720;
@@ -278,22 +276,29 @@ struct GameScreen {
     prosthetic::game::MatchView view;
     prosthetic::game::BenchPanes panes;
     prosthetic::u64 tuningHash = 0;
+    prosthetic::u32 tuningVersion = 0;
+    // The fixed step the window loop runs at: physics.tickHz when the program started (or the
+    // replay's). A saved tuning.json cannot change it; everything else it can.
+    prosthetic::f32 tickHz = 60.0f;
 
-    GameScreen(SDL_Renderer* r, const WindowedOptions& opt, const prosthetic::game::Tuning& tuning)
+    GameScreen(SDL_Renderer* r, const WindowedOptions& opt, const prosthetic::game::Tuning& tuning,
+               prosthetic::u32 version)
         : view(r, static_cast<prosthetic::f32>(kWindowW), static_cast<prosthetic::f32>(kWindowH)) {
         using namespace prosthetic::game;
         tuningHash = hashTuning(tuning);
+        tuningVersion = version;
+        tickHz = tuning.physics.tickHz;
         if (opt.replayPath != nullptr) {
             InputLog log;
             std::string error;
             if (!loadInputLog(opt.replayPath, log, error)) {
                 std::fprintf(stderr, "%s: %s\n", opt.replayPath, error.c_str());
-            } else {
-                replay =
-                    std::make_unique<ReplayScreen>(r, static_cast<prosthetic::f32>(kWindowW),
-                                                   static_cast<prosthetic::f32>(kWindowH), std::move(log));
-                return;
+                return; // nothing to show: runWindowed exits
             }
+            tickHz = log.tuning.physics.tickHz;
+            replay = std::make_unique<ReplayScreen>(r, static_cast<prosthetic::f32>(kWindowW),
+                                                    static_cast<prosthetic::f32>(kWindowH), std::move(log));
+            return;
         }
         if (opt.benchOnly) {
             bench = std::make_unique<BuildBench>(tuning, kPlayers);
@@ -310,7 +315,7 @@ struct GameScreen {
 
     void step(std::span<const prosthetic::InputFrame> frames) {
         if (replay != nullptr) {
-            replay->step(static_cast<prosthetic::f32>(kTickSeconds));
+            replay->step(1.0f / tickHz);
         } else if (match != nullptr) {
             match->step(frames);
         } else {
@@ -318,16 +323,26 @@ struct GameScreen {
         }
     }
 
-    // A saved tuning.json reaches the next bench or event; the running one keeps its numbers.
-    void retune(const prosthetic::game::Tuning& tuning) {
+    // A saved tuning.json reaches the bench at once (rebuilt) and a match at its next round;
+    // a running event keeps its numbers, and so does a replay.
+    void retune(const prosthetic::game::Tuning& saved, prosthetic::u32 version) {
         using namespace prosthetic::game;
+        if (version == tuningVersion || replay != nullptr) {
+            return;
+        }
+        tuningVersion = version;
+        Tuning tuning = saved;
+        if (tuning.physics.tickHz != tickHz) {
+            std::fprintf(stderr, "tuning.json: physics.tickHz takes effect on the next start\n");
+            tuning.physics.tickHz = tickHz;
+        }
         const prosthetic::u64 h = hashTuning(tuning);
-        if (h == tuningHash || replay != nullptr) { // a replay keeps its recorded numbers
+        if (h == tuningHash) { // saved without a change, or refused
             return;
         }
         tuningHash = h;
         if (match != nullptr) {
-            prosthetic::ecs::singleton<MatchSettings>(match->world).tuning = tuning;
+            match->retune(tuning);
             return;
         }
         std::array<BenchPlayer, kPlayers> kept{};
@@ -352,6 +367,17 @@ struct GameScreen {
                                    static_cast<prosthetic::f32>(kWindowH)},
                          alpha, theme);
         }
+    }
+};
+
+// Smoothed per-frame timings for the window title (spec 3.7: measure the view side too).
+struct RunningMean {
+    static constexpr prosthetic::f64 kWeight = 0.05; // about the last 20 frames
+    prosthetic::f64 mean = 0.0;
+    bool seeded = false;
+    void add(prosthetic::f64 v) {
+        mean = seeded ? mean + kWeight * (v - mean) : v;
+        seeded = true;
     }
 };
 
@@ -381,13 +407,20 @@ int runWindowed(const WindowedOptions& opt) {
 
     prosthetic::game::GameAssets assets(prosthetic::game::findAssetDirectory(opt.assetDir));
     assets.update(); // read the data files before the match copies the tuning
-    GameScreen screen(window->renderer(), opt, assets.currentTuning());
+    GameScreen screen(window->renderer(), opt, assets.currentTuning(), assets.tuningVersion());
+    if (opt.replayPath != nullptr && screen.replay == nullptr) {
+        return 1; // the input log could not be read (the reason is on stderr)
+    }
+    const prosthetic::f64 tickSeconds = 1.0 / static_cast<prosthetic::f64>(screen.tickHz);
     const prosthetic::input::TouchLayout layout = prosthetic::input::TouchLayout::standard(
         static_cast<prosthetic::f32>(kWindowW), static_cast<prosthetic::f32>(kWindowH));
     InputContext input(layout);
-    prosthetic::FixedStepClock clock(kTickSeconds, kMaxStepsPerFrame);
+    prosthetic::FixedStepClock clock(tickSeconds, kMaxStepsPerFrame);
     prosthetic::u64 last = SDL_GetTicksNS();
     prosthetic::u64 titleTimer = 0;
+    RunningMean simMs;   // input and simulation steps per frame
+    RunningMean drawMs;  // view Worlds and draw calls per frame (without present)
+    RunningMean frameMs; // whole frame, vsync included
     int frame = 0;
     constexpr prosthetic::u64 kSecondNs = 1'000'000'000ULL;
     const bool recording = opt.recordDir != nullptr;
@@ -422,29 +455,39 @@ int runWindowed(const WindowedOptions& opt) {
         }
 
         // A screenshot run steps exactly one tick per frame so the image is reproducible.
-        const int steps = scripted ? clock.advance(kTickSeconds)
+        const int steps = scripted ? clock.advance(tickSeconds)
                                    : clock.advance(static_cast<prosthetic::f64>(frameNs) * 1e-9);
         for (int s = 0; s < steps; ++s) {
             screen.step(frames);
         }
+        const prosthetic::u64 simulated = SDL_GetTicksNS();
 
         titleTimer += frameNs;
         if (titleTimer >= kSecondNs) {
             titleTimer -= kSecondNs;
-            const std::string title = std::string(kTitle) + " - tick " + std::to_string(clock.tickCount());
+            char perf[96];
+            std::snprintf(perf, sizeof perf, " - tick %llu  sim %.2f ms  draw %.2f ms  %.0f fps",
+                          static_cast<unsigned long long>(clock.tickCount()), simMs.mean, drawMs.mean,
+                          frameMs.mean > 0.0 ? 1000.0 / frameMs.mean : 0.0);
+            const std::string title = std::string(kTitle) + perf;
             SDL_SetWindowTitle(window->sdl(), title.c_str());
         }
 
         assets.update(); // picks up edited data files
-        screen.retune(assets.currentTuning());
+        screen.retune(assets.currentTuning(), assets.tuningVersion());
         // View Worlds read the arenas, interpolate between the last two ticks and draw.
         screen.render(window->renderer(), static_cast<prosthetic::f32>(clock.alpha()),
-                      scripted ? static_cast<prosthetic::f32>(kTickSeconds)
+                      scripted ? static_cast<prosthetic::f32>(tickSeconds)
                                : static_cast<prosthetic::f32>(static_cast<prosthetic::f64>(frameNs) * 1e-9),
                       assets.currentTheme(), assets.currentCaptions());
         if (kTouchDevice || opt.touchOverlay || prosthetic::input::touchSeen(input.world)) {
             prosthetic::game::drawTouchOverlay(window->renderer(), input.world);
         }
+        // Draw time stops before present, which waits for vsync.
+        const prosthetic::u64 drawn = SDL_GetTicksNS();
+        simMs.add(static_cast<prosthetic::f64>(simulated - now) * 1e-6);
+        drawMs.add(static_cast<prosthetic::f64>(drawn - simulated) * 1e-6);
+        frameMs.add(static_cast<prosthetic::f64>(frameNs) * 1e-6);
         if (recording) {
             const int first = opt.botsOnly ? opt.screenshotFrame : 0;
             if (frame >= first) {
@@ -555,6 +598,9 @@ int main(int argc, char** argv) {
         } else {
             return usage();
         }
+    }
+    if (opt.replayPath != nullptr && (opt.benchOnly || opt.botsOnly || opt.recordDir != nullptr)) {
+        return usage(); // a replay plays what it recorded: no bench, no bots, no recording
     }
     if (opt.recordDir != nullptr && !opt.botsOnly) {
         opt.benchOnly = true; // touches drive player 1 on the bench

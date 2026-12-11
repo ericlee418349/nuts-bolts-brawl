@@ -9,6 +9,7 @@
 #include "physics/physics_components.hpp"
 #include "rig/rig_components.hpp"
 #include "rig/rig_spawn.hpp"
+#include "rig/rig_systems.hpp"
 
 namespace prosthetic::game {
 
@@ -25,10 +26,7 @@ const Tuning& tuningOf(ecs::World& w) {
 }
 
 void pushEvent(ecs::World& w, GameEventType type, u8 player, Vec2 at, u8 other = kNoPlayer) {
-    GameEvents& ev = ecs::singleton<GameEvents>(w);
-    if (ev.events.size() < ev.events.capacity()) {
-        ev.events.push_back(GameEvent{type, player, at, other});
-    }
+    pushGameEvent(w, GameEvent{type, player, at, other});
 }
 
 // ---- level building helpers ----
@@ -165,7 +163,7 @@ SpawnPoint bridgeRespawn(ecs::World&, const Contestant& c) {
 
 void bridgeTick(ecs::World& w, const ecs::TickContext&) {
     EventClock& clock = eventClock(w);
-    if (clock.started == 0) {
+    if (!eventLive(clock)) {
         return;
     }
     w.query<Contestant>().each([&](ecs::Entity, Contestant& c) {
@@ -444,7 +442,7 @@ void heistTick(ecs::World& w, const ecs::TickContext& ctx) {
     const Vec2 p = physics::toVec2(b2Body_GetPosition(ball));
     if (std::fabs(p.x) > ht.goalLine && p.y < ht.goalTop) {
         h.resetTimer = ht.goalResetSeconds;
-        Contestant* scorer = clock.started != 0 ? findContestant(w, h.lastTouch) : nullptr;
+        Contestant* scorer = eventLive(clock) ? findContestant(w, h.lastTouch) : nullptr;
         if (scorer != nullptr) {
             ++scorer->goals;
             pushEvent(w, GameEventType::Goal, scorer->player, p);
@@ -510,7 +508,7 @@ std::unique_ptr<Arena> createEventArena(const Tuning& tuning, const EventSetup& 
     }
     auto arena = std::make_unique<Arena>(tuning, ArenaOptions{gravity});
     ecs::World& w = arena->world;
-    w.spawnWith(EventClock{setup.id, 0, 0, 0, 0.0f, -1.0f, -10.0f, setup.mutator});
+    w.spawnWith(EventClock{setup.id, 0, 0, 0, 0.0f, -1.0f, -10.0f, 0, setup.mutator});
 
     const EventRules& rules = eventRules(setup.id);
     rules.build(*arena, tuning, setup.seed);
@@ -548,6 +546,17 @@ bool eventOver(Arena& arena) {
     return rulesOf(arena.world).isOver(arena.world);
 }
 
+bool eventEnded(Arena& arena) {
+    return eventClock(arena.world).ended != 0;
+}
+
+f32 eventTimeLimit(const Tuning& t, const EventClock& clock) {
+    if (clock.firstFinishTime < 0.0f) {
+        return t.durations.event;
+    }
+    return std::min(t.durations.event, clock.firstFinishTime + t.durations.finishRush);
+}
+
 Ranking rankEvent(Arena& arena) {
     std::array<Contestant, kMaxContestants> all{};
     u32 n = 0;
@@ -564,6 +573,8 @@ Ranking rankEvent(Arena& arena) {
     r.count = n;
     for (u32 i = 0; i < n; ++i) {
         r.order[i] = all[i].player;
+        const bool tied = i > 0 && !rules.before(all[i - 1], all[i]);
+        r.place[i] = tied ? r.place[i - 1] : static_cast<u8>(i);
     }
     return r;
 }
@@ -608,7 +619,9 @@ void eventRulesSystem(ecs::World& w, const ecs::TickContext& ctx) {
 void eventLifeSystem(ecs::World& w, const ecs::TickContext& ctx) {
     const Tuning& t = tuningOf(w);
     const EventRules& rules = rulesOf(w);
-    const EventClock& clock = eventClock(w);
+    // Copied: falls and respawns below are structural changes.
+    const bool live = eventLive(eventClock(w));
+    const bool ended = eventClock(w).ended != 0;
     // Collect first: falls and respawns create and destroy entities.
     std::array<ecs::Entity, kMaxContestants> list{};
     u32 n = 0;
@@ -633,9 +646,11 @@ void eventLifeSystem(ecs::World& w, const ecs::TickContext& ctx) {
             destroyAssembly(w, c.rig);
             Contestant& fallen = *w.get<Contestant>(list[i]); // re-fetch after the structural change
             fallen.rig = ecs::Entity{};
-            ++fallen.falls;
-            pushEvent(w, GameEventType::Fall, fallen.player, at, attacker);
-            const bool respawn = clock.started == 0 || rules.onFall(w, fallen, attacker);
+            if (live) { // a tumble in the countdown or the outro costs nothing
+                ++fallen.falls;
+                pushEvent(w, GameEventType::Fall, fallen.player, at, attacker);
+            }
+            const bool respawn = !live || rules.onFall(w, fallen, attacker);
             Contestant& after = *w.get<Contestant>(list[i]);
             if (respawn) {
                 after.respawnTimer = t.respawnDelay;
@@ -645,7 +660,7 @@ void eventLifeSystem(ecs::World& w, const ecs::TickContext& ctx) {
             }
             continue;
         }
-        if (c.eliminated != 0) {
+        if (c.eliminated != 0 || ended) {
             continue;
         }
         c.respawnTimer -= ctx.dt;
@@ -661,8 +676,12 @@ void eventLifeSystem(ecs::World& w, const ecs::TickContext& ctx) {
 
 void eventClockSystem(ecs::World& w, const ecs::TickContext& ctx) {
     EventClock& clock = eventClock(w);
-    if (clock.started != 0) {
-        clock.time += ctx.dt;
+    if (clock.started == 0) {
+        return;
+    }
+    clock.time += ctx.dt;
+    if (clock.ended == 0 && (clock.time >= eventTimeLimit(tuningOf(w), clock) || rulesOf(w).isOver(w))) {
+        clock.ended = 1;
     }
 }
 

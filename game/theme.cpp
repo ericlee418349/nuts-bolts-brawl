@@ -12,7 +12,7 @@ bool parseTheme(const std::string& text, Theme& theme, std::string& error) {
     if (!asset::parseObject(text, root, error)) {
         return false;
     }
-    Theme t = theme;
+    Theme t; // a key taken out of the file goes back to its default, not to its last value
     if (!asset::readColor(root, "background", t.background, error) ||
         !asset::readColor(root, "terrain", t.terrain, error) ||
         !asset::readColor(root, "hazard", t.hazard, error) ||

@@ -198,16 +198,19 @@ f32 totalCost(const Blueprint& bp, const Tuning& t) {
     return cost;
 }
 
-f32 couponDiscount(const Blueprint& bp, const Tuning& t, PartType coupon) {
-    if (coupon >= PartType::Count) {
+u32 paidParts(const Blueprint& bp, PartType type) {
+    u32 n = 0;
+    for (u32 i = 0; i < bp.count; ++i) {
+        n += bp.nodes[i].type == type && (bp.nodes[i].flags & kNodeFree) == 0 ? 1u : 0u;
+    }
+    return n;
+}
+
+f32 couponDiscount(const Blueprint& bp, const Tuning& t, const Coupon& coupon) {
+    if (coupon.type >= PartType::Count || paidParts(bp, coupon.type) <= coupon.owned) {
         return 0.0f;
     }
-    for (u32 i = 0; i < bp.count; ++i) {
-        if (bp.nodes[i].type == coupon && (bp.nodes[i].flags & kNodeFree) == 0) {
-            return partStats(t, coupon).cost * t.market.discount;
-        }
-    }
-    return 0.0f;
+    return partStats(t, coupon.type).cost * t.market.discount;
 }
 
 namespace {

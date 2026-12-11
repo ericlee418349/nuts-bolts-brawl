@@ -126,7 +126,8 @@ void touchStickSystem(World& w, const TickContext&) {
         if (s.active && !w.alive(s.finger)) {
             s.active = false; // its finger lifted
         }
-        // Fresh fingers in spawn order: the first one in the zone claims a free stick.
+        // Fresh fingers in query order (not touch order: removals reorder the table); the first
+        // one in the zone claims a free stick.
         w.query<Finger>().each([&](Entity e, Finger& f) {
             if (!f.fresh) {
                 return;

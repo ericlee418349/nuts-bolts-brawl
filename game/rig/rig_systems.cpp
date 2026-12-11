@@ -14,6 +14,13 @@
 
 namespace prosthetic::game {
 
+void pushGameEvent(ecs::World& w, const GameEvent& e) {
+    GameEvents& ev = ecs::singleton<GameEvents>(w);
+    if (ev.events.size() < ev.events.capacity()) {
+        ev.events.push_back(e);
+    }
+}
+
 namespace {
 
 using input::PlayerInput;
@@ -40,16 +47,13 @@ f32 scaled(f32 perKg, f32 max, f32 mass, f32 motorMultiplier) {
 }
 
 void pushEvent(ecs::World& w, GameEventType type, u8 player, Vec2 at) {
-    GameEvents& ev = ecs::singleton<GameEvents>(w);
-    if (ev.events.size() < ev.events.capacity()) {
-        ev.events.push_back(GameEvent{type, player, at});
-    }
+    pushGameEvent(w, GameEvent{type, player, at});
 }
 
 // Calls fn(otherShape, contactPoint, manifold) for every touching contact of body.
 template <class Fn>
 void forEachTouching(b2BodyId body, Fn&& fn) {
-    std::array<b2ContactData, kContactCapacity> contacts{};
+    std::array<b2ContactData, kContactCapacity> contacts; // filled by Box2D up to n
     const int n = b2Body_GetContactData(body, contacts.data(), kContactCapacity);
     for (int i = 0; i < n; ++i) {
         const b2ContactData& c = contacts[static_cast<u32>(i)];
@@ -579,8 +583,7 @@ ecs::Entity detachPart(ecs::World& w, ecs::Entity part) {
     const RigPart start = *w.get<RigPart>(part);
     PROSTHETIC_ASSERT(start.node != kCoreParent, "the core cannot break off");
     const ecs::Entity rig = start.owner;
-    Rig& rigState = *w.get<Rig>(rig);
-    const u8 player = rigState.player;
+    const u8 player = w.get<Rig>(rig)->player;
     if (const PartJoint* j = w.get<PartJoint>(part); j != nullptr && b2Joint_IsValid(j->id)) {
         b2DestroyJoint(j->id);
     }
@@ -597,9 +600,11 @@ ecs::Entity detachPart(ecs::World& w, ecs::Entity part) {
         toSub[i] = remap[i] == kNoNode ? next++ : static_cast<i8>(kNoNode);
     }
 
-    const ecs::Entity cluster = w.spawn();
     const i32 group =
         -(kDebrisGroupBase + static_cast<i32>(arena.nextClusterId++ % static_cast<u32>(kDebrisGroupSpan)));
+    const u64 bornTick = arena.tick;
+    // No component reference is held past this point: spawn and add are structural changes.
+    const ecs::Entity cluster = w.spawn();
 
     std::array<ecs::Entity, kMaxParts> moved{};
     u32 movedCount = 0;
@@ -633,10 +638,10 @@ ecs::Entity detachPart(ecs::World& w, ecs::Entity part) {
         w.get<PartStress>(e)->stress = 0.0f;
         w.add<Debris>(e);
     }
-    w.add<DebrisCluster>(cluster, DebrisCluster{sub, part, arena.tick, group, player});
+    w.add<DebrisCluster>(cluster, DebrisCluster{sub, part, bornTick, group, player});
 
     recomputeRigMass(w, rig);
-    ++rigState.breakCount;
+    ++w.get<Rig>(rig)->breakCount;
     pushEvent(w, GameEventType::Break, player, w.get<Pose>(part)->position);
 
     // Keep the number of clusters bounded so Box2D's own allocations stay bounded (spec 3.7).
@@ -696,7 +701,10 @@ bool attachCluster(ecs::World& w, ecs::Entity rig, ecs::Entity cluster) {
         return false;
     }
     Blueprint piece = dc.blueprint;
-    markFree(piece);
+    const u8 picker = w.get<Rig>(rig)->player;
+    if (dc.formerOwner != picker) {
+        markFree(piece); // scavenged: someone else paid for it. Your own parts back cost as before.
+    }
     if (isActuated(piece.nodes[0].type) && !hasBinding(piece.nodes[0])) {
         piece.nodes[0].bind[leastUsedKey(design)] = 1;
     }
@@ -707,7 +715,7 @@ bool attachCluster(ecs::World& w, ecs::Entity rig, ecs::Entity cluster) {
     destroyAssembly(w, cluster);
     spawnRigNodes(w, rig, root);
     recomputeRigMass(w, rig);
-    pushEvent(w, GameEventType::Attach, w.get<Rig>(rig)->player, target);
+    pushEvent(w, GameEventType::Attach, picker, target);
     return true;
 }
 
@@ -728,9 +736,14 @@ void pickupSystem(ecs::World& w, const ecs::TickContext& ctx) {
         rig.pickHold = 0.0f;
         ecs::Entity best;
         f32 bestD = t.scavengeRadius * t.scavengeRadius;
+        // Only pieces that fit the part limit: the nearest one that does not must not hide the rest.
+        const u32 limit = std::min(kMaxParts, static_cast<u32>(t.maxParts));
+        const u32 count = w.get<RigDesign>(e)->blueprint.count;
+        const u32 room = count < limit ? limit - count : 0u;
         w.query<RigPart, Pose, Debris>().each([&](ecs::Entity, const RigPart& p, const Pose& piece, Debris&) {
             const f32 d = lengthSq(piece.position - pose.position);
-            if (d < bestD) {
+            const DebrisCluster* dc = w.get<DebrisCluster>(p.owner);
+            if (d < bestD && dc != nullptr && dc->blueprint.count <= room) {
                 bestD = d;
                 best = p.owner;
             }

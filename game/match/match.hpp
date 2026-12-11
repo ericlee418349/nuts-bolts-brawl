@@ -2,6 +2,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <span>
 
 #include "bench/bench.hpp"
@@ -142,7 +143,6 @@ struct MatchState {
     MatchPhase next; // set by a tick to change phase
     u8 round;        // index of the current (or last finished) event
     u8 rounds;
-    u8 rushApplied;
     u8 loop;     // bots-only attract mode: start over after the final standings
     u8 botsOnly; // skip the lobby: every seat is a bot
     BotKind botKind;
@@ -176,6 +176,9 @@ struct MatchStage {
 struct MatchSettings {
     Tuning tuning;
     u32 players;
+    // Numbers saved during a match: they take over when the next round's build starts, so no
+    // round mixes two tunings (its event, its scoring and its replay share one).
+    std::optional<Tuning> pending;
 };
 
 struct MatchOptions {
@@ -210,6 +213,8 @@ struct MatchFlow {
 
     // One 60 Hz tick with the devices' frames (seats without a person ignore theirs).
     void step(std::span<const InputFrame> inputs);
+    // New numbers from a saved tuning.json, used from the next round's build on.
+    void retune(const Tuning& tuning);
 
     MatchState& state();
     MatchStage& stage();
@@ -231,6 +236,7 @@ struct MatchSummary {
     u64 ticks = 0;
     std::array<std::unique_ptr<InputLog>, kMaxRounds> logs; // one per event played
     u32 votes = 0;                                          // highlight votes cast in the whole match
+    u32 placed = 0;                                         // placement points handed out
     u32 awards = 0;                                         // titles handed out
     std::array<std::array<u16, kMaxContestants>, kMaxRounds> scoreAfter{}; // standings after each round
 };

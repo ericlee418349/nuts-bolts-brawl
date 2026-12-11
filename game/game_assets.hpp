@@ -39,6 +39,9 @@ struct GameAssets {
     void update();
     const Theme& currentTheme() { return *world.get<Theme>(theme); }
     const Tuning& currentTuning() { return world.get<TuningAsset>(tuning)->value; }
+    // Goes up whenever tuning.json was read again (parsed or refused): cheaper to compare than
+    // the numbers.
+    u32 tuningVersion();
     const Captions& currentCaptions() { return *world.get<Captions>(captions); }
 
 private:
