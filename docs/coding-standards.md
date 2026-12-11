@@ -147,19 +147,19 @@ class FixedStepClock { /* private 狀態 + 有不變量 */ };
 C++ 沒有 C# 的 extension method，對應的做法是 **namespace 裡的非成員函式**：
 
 ```cpp
-// game/util/vec2_math.hpp
-namespace po::game {
+// engine/core/math.hpp（實際檔案）
+namespace po {
 
-struct Vec2 { f32 x, y; };
+struct Vec2 { f32 x = 0.0f; f32 y = 0.0f; };   // 純資料 aggregate
 
 constexpr Vec2 operator+(Vec2 a, Vec2 b) { return {a.x + b.x, a.y + b.y}; }
-constexpr f32 lengthSq(Vec2 v) { return v.x * v.x + v.y * v.y; }
-inline Vec2 clampLength(Vec2 v, f32 maxLen);  // 放在 .cpp 或 inline 定義
+constexpr f32 lengthSq(Vec2 v) { return dot(v, v); }
+constexpr f32 wrap(f32 v, f32 lo, f32 hi);     // 讓值落在 [lo, hi)
 
-} // namespace po::game
+} // namespace po
 ```
 
-呼叫時寫 `lengthSq(v)`，因為 ADL（引數相依查找）會自動在 `po::game` 裡找到這個函式，寫起來和 extension method 一樣自然。
+呼叫時寫 `lengthSq(v)`，因為 ADL（引數相依查找）會自動在 `po` 裡找到這個函式，寫起來和 extension method 一樣自然。
 
 ### 規則
 
@@ -174,7 +174,7 @@ inline Vec2 clampLength(Vec2 v, f32 maxLen);  // 放在 .cpp 或 inline 定義
 | 內容 | 位置 | 例子 |
 |---|---|---|
 | 跟遊戲無關、引擎也會用到 | `engine/core/` | 雜湊、亂數、容器、配置器 |
-| 數學（向量、角度、插值） | `engine/core/math.hpp`（需要時才新增） | `Vec2`、`lerp`、`wrapAngle` |
+| 數學（向量、角度、插值） | `engine/core/math.hpp` | `Vec2`、`dot`、`wrap` |
 | ECS 通用操作 | `engine/ecs/` 的自由函式 | 「對 entity 及其子物件做某件事」 |
 | 遊戲規則的共用運算 | `game/<feature>/<feature>_util.hpp` | 傷害計算、部件價格公式 |
 

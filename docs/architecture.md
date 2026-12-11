@@ -17,7 +17,7 @@ graph TD
     subgraph engine["engine/ (靜態函式庫 po_engine)"]
         ecs["ecs/<br/>World, Archetype, Query,<br/>CommandBuffer, Scheduler, SparseSet"]
         platform["platform/<br/>SdlContext, Window"]
-        core["core/<br/>types, assert, Handle, SlotMap,<br/>FixedVector, RingBuffer, FrameArena,<br/>PoolAllocator, Rng, hash, FixedStepClock"]
+        core["core/<br/>types, assert, math (Vec2), Handle, SlotMap,<br/>FixedVector, RingBuffer, FrameArena,<br/>PoolAllocator, Rng, hash, FixedStepClock"]
     end
     sdl["SDL3 (靜態，FetchContent)"]
     game --> ecs
