@@ -1,8 +1,10 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -87,6 +89,66 @@ int runHeadlessMatch(prosthetic::u64 seed, const char* recordDir) {
     return 0;
 }
 
+// Plays a bots-only match and reports how long the simulation takes: every tick of the
+// events timed (mean, p99, worst) and each arena system's share. Run it on a Release build.
+int runProfileMatch(prosthetic::u64 seed) {
+    using Clock = std::chrono::steady_clock;
+    prosthetic::game::MatchOptions o;
+    o.botsOnly = true;
+    o.seed = seed;
+    prosthetic::game::MatchFlow m(prosthetic::game::defaultTuning(), o);
+    const std::array<prosthetic::InputFrame, 4> none{};
+    std::vector<double> playMs;
+    playMs.reserve(60 * 60 * 6);
+    struct Share {
+        const char* name;
+        double ms;
+    };
+    std::vector<Share> shares;
+    double totalMs = 0.0;
+    constexpr prosthetic::u64 kLimit = 60ULL * 60ULL * 30ULL;
+    while (m.state().phase != prosthetic::game::MatchPhase::Final && m.tick < kLimit) {
+        const auto t0 = Clock::now();
+        m.step(none);
+        const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+        totalMs += ms;
+        if (m.state().phase != prosthetic::game::MatchPhase::Play || m.stage().arena == nullptr) {
+            continue;
+        }
+        playMs.push_back(ms);
+        for (const prosthetic::ecs::SystemStat& st : m.stage().arena->scheduler.stats()) {
+            auto it = std::find_if(shares.begin(), shares.end(),
+                                   [&](const Share& sh) { return std::strcmp(sh.name, st.name) == 0; });
+            if (it == shares.end()) {
+                shares.push_back(Share{st.name, 0.0});
+                it = shares.end() - 1;
+            }
+            it->ms += st.lastMs;
+        }
+    }
+    if (playMs.empty()) {
+        return 1;
+    }
+    double playTotal = 0.0;
+    for (const double v : playMs) {
+        playTotal += v;
+    }
+    std::sort(playMs.begin(), playMs.end());
+    const double p99 = playMs[std::min(playMs.size() - 1, playMs.size() * 99 / 100)];
+    std::printf("seed=%llu ticks=%llu whole match %.1f ms (%.0f ticks/s)\n",
+                static_cast<unsigned long long>(seed), static_cast<unsigned long long>(m.tick), totalMs,
+                static_cast<double>(m.tick) / (totalMs / 1000.0));
+    std::printf("event ticks=%zu mean %.1f us p99 %.1f us max %.1f us (budget 16667 us)\n", playMs.size(),
+                1000.0 * playTotal / static_cast<double>(playMs.size()), 1000.0 * p99,
+                1000.0 * playMs.back());
+    std::sort(shares.begin(), shares.end(), [](const Share& a, const Share& b) { return a.ms > b.ms; });
+    for (const Share& sh : shares) {
+        std::printf("  %-20s %6.2f us/tick %5.1f%%\n", sh.name,
+                    1000.0 * sh.ms / static_cast<double>(playMs.size()), 100.0 * sh.ms / playTotal);
+    }
+    return 0;
+}
+
 // Re-simulates a saved input log and checks every tick's hash against the recording.
 int verifyReplay(const char* path) {
     prosthetic::game::InputLog log;
@@ -132,8 +194,10 @@ struct WindowedOptions {
     prosthetic::u32 rounds = prosthetic::game::kDefaultRounds;
     // Always draw the touch overlay and let the mouse act as a finger (desktop testing).
     bool touchOverlay = false;
-    // Save kRecordFrames frames as DIR/frame_NNNN.bmp and exit, driven by animated touches.
+    // Save recordFrames frames as DIR/frame_NNNN.bmp and exit. On the bench animated touches
+    // drive player 1; with botsOnly the match plays and recording starts at screenshotFrame.
     const char* recordDir = nullptr;
+    int recordFrames = kRecordFrames;
     // Watch this input log re-simulate instead of playing.
     const char* replayPath = nullptr;
     // Read data files from this directory instead of the default (see findAssetDirectory).
@@ -345,7 +409,7 @@ int runWindowed(const WindowedOptions& opt) {
         const prosthetic::u64 frameNs = now - last;
         last = now;
 
-        if (recording) {
+        if (recording && !opt.botsOnly) {
             pushRecordedTouches(layout, frame);
         }
         // Sample once per rendered frame; every tick of this frame sees the same input.
@@ -382,12 +446,15 @@ int runWindowed(const WindowedOptions& opt) {
             prosthetic::game::drawTouchOverlay(window->renderer(), input.world);
         }
         if (recording) {
-            char path[512];
-            std::snprintf(path, sizeof path, "%s/frame_%04d.bmp", opt.recordDir, frame);
-            if (!saveScreenshot(window->renderer(), path)) {
-                return 1;
+            const int first = opt.botsOnly ? opt.screenshotFrame : 0;
+            if (frame >= first) {
+                char path[512];
+                std::snprintf(path, sizeof path, "%s/frame_%04d.bmp", opt.recordDir, frame - first);
+                if (!saveScreenshot(window->renderer(), path)) {
+                    return 1;
+                }
             }
-            if (++frame == kRecordFrames) {
+            if (++frame == first + opt.recordFrames) {
                 return 0;
             }
         } else if (scripted && ++frame == shotFrame) {
@@ -408,7 +475,9 @@ int usage() {
         "       prosthetic_olympics --replay FILE.porec     watch a saved input log re-simulate\n"
         "       prosthetic_olympics --headless-match SEED [--save-records DIR]\n"
         "                           bots-only match: prints scores and hash, saves input logs\n"
-        "       prosthetic_olympics --verify-replay FILE.porec  re-simulate, compare every tick's hash\n");
+        "       prosthetic_olympics --verify-replay FILE.porec  re-simulate, compare every tick's hash\n"
+        "       prosthetic_olympics --profile-match SEED    time a bots-only match tick by tick\n"
+        "       with --bots-only, --record DIR saves --frames N frames (default 480) from --frame on\n");
     return 2;
 }
 
@@ -442,6 +511,10 @@ int main(int argc, char** argv) {
         }
         return runHeadlessMatch(seed, records ? argv[4] : nullptr);
     }
+    if (argc == 3 && std::strcmp(argv[1], "--profile-match") == 0) {
+        prosthetic::u64 seed = 0;
+        return parsePositive(argv[2], seed) ? runProfileMatch(seed) : usage();
+    }
     if (argc == 3 && std::strcmp(argv[1], "--verify-replay") == 0) {
         return verifyReplay(argv[2]);
     }
@@ -467,7 +540,10 @@ int main(int argc, char** argv) {
             ++i;
         } else if (std::strcmp(a, "--record") == 0 && hasValue) {
             opt.recordDir = argv[++i];
-            opt.benchOnly = true; // touches drive player 1 on the bench
+        } else if (std::strcmp(a, "--frames") == 0 && hasValue && parsePositive(argv[i + 1], n) &&
+                   n <= 36000) {
+            opt.recordFrames = static_cast<int>(n);
+            ++i;
         } else if (std::strcmp(a, "--replay") == 0 && hasValue) {
             opt.replayPath = argv[++i];
         } else if (std::strcmp(a, "--screenshot") == 0 && hasValue) {
@@ -479,6 +555,9 @@ int main(int argc, char** argv) {
         } else {
             return usage();
         }
+    }
+    if (opt.recordDir != nullptr && !opt.botsOnly) {
+        opt.benchOnly = true; // touches drive player 1 on the bench
     }
     if (opt.screenshotPath != nullptr && !opt.benchOnly && opt.replayPath == nullptr) {
         opt.botsOnly = true; // a scripted match: nobody to press join

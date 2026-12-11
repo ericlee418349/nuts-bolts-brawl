@@ -1,8 +1,59 @@
 # 架構
 
-本文件描述 M0（引擎骨架）的實際架構。完整設計見
+本文件描述目前（M0–M6）的實際架構，依里程碑分節。為什麼這樣做見[決策紀錄](adr/README.md)；完整設計見
 [設計規格](superpowers/specs/2026-12-11-cpp-remake-design.md)，效能數字見 [benchmarks.md](benchmarks.md)，
 撰寫規範見 [coding-standards.md](coding-standards.md)。
+
+## 一張圖看懂
+
+```mermaid
+flowchart LR
+    subgraph frame["每個繪製幀"]
+        dev["鍵盤 / 手把 / 觸控"] --> inw["輸入 World<br/>→ 每位玩家一個 InputFrame"]
+        assets["assets/*.json"] --> aw["資料檔 World<br/>（熱重載）"]
+    end
+    subgraph tick["固定 60 Hz"]
+        mf["比賽 World（MatchFlow）<br/>階段表：大廳 → 組裝 → 項目 → 投票 → 市集 → 頒獎"]
+        bots["機器人<br/>botThink → InputFrame"]
+        arena["模擬 World（Arena）<br/>ECS + Box2D，唯一算 hash 的 World"]
+        log["InputLog + 快照環形緩衝<br/>（重播、精彩片段）"]
+    end
+    inw --> mf
+    bots --> mf
+    aw -- "比賽開始時複製 Tuning" --> mf
+    mf -- "InputFrame × 4" --> arena
+    arena --> log
+    arena -- "唯讀" --> view["畫面 World（ArenaView）<br/>分身 + 內插 → SDL3"]
+    aw -- "主題、字幕（隨時）" --> view
+    subgraph tools["命令列工具（無畫面）"]
+        posim["po_sim<br/>每執行緒一個 Arena"] --> report["balance_report<br/>→ docs/balance/*.md"]
+    end
+    posim -. "同一個 Arena 與機器人" .-> arena
+```
+
+- 模擬 World 不知道畫面、裝置或檔案的存在：它只吃 `InputFrame` 和開場時的 `Tuning`，所以同一份程式碼可以開視窗玩、無畫面跑 CI、在 8 個執行緒上批次模擬，也能逐 tick 重播。
+- 機器人和玩家都只產生 `InputFrame`，在比賽 World 合流；鬼魂也用同一條路（[ADR 0008](adr/0008-ghosts-in-the-simulation.md)）。
+
+### 比賽階段
+
+```mermaid
+stateDiagram-v2
+    [*] --> Lobby
+    Lobby --> Build: 開始
+    Build --> Countdown
+    Countdown --> Play
+    Play --> Outro: 項目結束
+    Outro --> Highlights: 有精彩片段
+    Outro --> Results: 沒有
+    Highlights --> Results: 投票結束
+    Results --> Market: 還有項目
+    Results --> Awards: 最後一個項目
+    Market --> Build
+    Awards --> Final
+    Final --> Lobby
+```
+
+每個狀態是 `kPhases` 表的一列 `{enter, tick, exit}`（[ADR 0005](adr/0005-phase-and-rule-tables.md)）。
 
 ## 模組相依圖
 
@@ -159,6 +210,12 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 - **變異是 `EventSetup` 的一部分**，所以輸入紀錄能重播（紀錄格式因此升到版本 2）。比賽替每個項目擲一次骰，種子來自比賽種子與回合。
 - **市集與頒獎是比賽狀態機的兩列。** 打折用「優惠券」表示：組裝時第一個該種零件打折，組裝結束時把省下的錢加進預算，之後的回合照原價算也不會超支。頒獎的統計（斷肢、摔落、滯空、鬼魂丟的次數）在比賽過程中從每 tick 的 `GameEvents` 和精彩片段紀錄累計。
 - **鬼魂在模擬 World 裡。** 鬼魂的位置用座位的輸入移動，所以輸入紀錄會自動包含鬼魂的行為，重播結果相同；丟出的干擾物是普通的物理物體，最多 6 個，超過時最舊的消失。鬼魂本身不是物理物體，快照重播裡看不到鬼魂（干擾物看得到）。
+
+## 作品集包裝（M6）
+
+- `--profile-match SEED`：無畫面打完整場機器人比賽，逐 tick 計時並依系統分攤；數字在 [performance.md](performance.md)。
+- `--bots-only --record DIR --frame N --frames M`：從第 N 幀開始把比賽畫面存成 BMP（一個 tick 一幀，與機器速度無關），展示影片就是用它加 ffmpeg 做的。
+- 決策紀錄在 [adr/](adr/README.md)，延後的內容在 [backlog.md](backlog.md)。
 
 ## 記憶體規則
 

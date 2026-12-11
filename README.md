@@ -1,14 +1,29 @@
 # 義肢奧運會 (Prosthetic Olympics)
 
-2D 物理派對遊戲。本分支 (`cpp-remake`) 是以 C++20 重製的作品集專案。
+2D 物理派對遊戲：四個人各自用零件拼出一台「義肢機器人」，再拿它去比窄橋競速、旋轉擂台、皇冠搶奪與相撲，零件會被打斷、撿回來接上。
+這個分支是以 **C++20 從零重製**的 gameplay programmer 作品集：自寫 archetype ECS、確定性模擬與逐 tick 重播、機器人加批次模擬的平衡工具。
 
-- 網頁玩法驗證原型：見 [prototype/README.md](prototype/README.md)
-- 設計文件：[docs/superpowers/specs/2026-12-11-cpp-remake-design.md](docs/superpowers/specs/2026-12-11-cpp-remake-design.md)
-- 實作計畫：[docs/superpowers/plans/](docs/superpowers/plans/)
-- 架構說明：[docs/architecture.md](docs/architecture.md)
-- ECS 效能基準：[docs/benchmarks.md](docs/benchmarks.md)
+[![展示影片：建造台、相撲、精彩片段投票、低重力窄橋、皇冠搶奪、頒獎](docs/media/demo-sheet.jpg)](docs/media/demo.mp4)
 
-## 目前進度（M5：精簡內容切片）
+▶ [展示影片（54 秒）](docs/media/demo.mp4)：建造台 → 相撲 → 精彩片段投票 → 市集 → 低重力窄橋 → 皇冠搶奪 → 頒獎。整段都是機器人在打，用 `--bots-only --record` 逐 tick 錄下來。
+
+## 10 分鐘導覽
+
+| 時間 | 看什麼 | 從哪裡開始 |
+|---|---|---|
+| 2 分 | **ECS 與資料佈局**：16 KiB chunk 的 SoA archetype、可選 sparse 儲存、CommandBuffer、分階段排程；附與 sparse-set、OOP 的基準比較 | [engine/ecs/world.hpp](engine/ecs/world.hpp)、[docs/benchmarks.md](docs/benchmarks.md)、[ADR 0001](docs/adr/0001-archetype-ecs.md) |
+| 3 分 | **確定性與重播**：只錄輸入加每 tick 狀態 hash；`--verify-replay` 指出第一個不一致的 tick；比賽後四段精彩片段同時播放並投票 | [game/replay/input_log.hpp](game/replay/input_log.hpp)、[ADR 0004](docs/adr/0004-determinism-by-input-log.md) |
+| 3 分 | **玩法系統全是表格與元件**：比賽 10 個階段是一張函式表，4 個項目是另一張；零件是元件 + `DriveKind`，市集、頒獎、鬼魂都在 M5 以「加一列」的方式加入 | [game/match/match.cpp](game/match/match.cpp)、[game/event/events.cpp](game/event/events.cpp)、[ADR 0005](docs/adr/0005-phase-and-rule-tables.md) |
+| 2 分 | **用工具做平衡**：`po_sim` 在 8 個執行緒上 2.7 秒跑 460 場（輸出與執行緒數無關），`balance_report` 對照目標產生報告，每晚 CI 自動跑 | [tools/po_sim/main.cpp](tools/po_sim/main.cpp)、[docs/balance/README.md](docs/balance/README.md) |
+
+其他文件：
+
+- 架構與資料流：[docs/architecture.md](docs/architecture.md)（含一張圖看懂與比賽階段圖）
+- 決策紀錄：[docs/adr/](docs/adr/README.md)；效能數據：[docs/performance.md](docs/performance.md)；待辦清單：[docs/backlog.md](docs/backlog.md)
+- 設計規格：[docs/superpowers/specs/2026-12-11-cpp-remake-design.md](docs/superpowers/specs/2026-12-11-cpp-remake-design.md)；各里程碑的實作計畫：[docs/superpowers/plans/](docs/superpowers/plans/)
+- 撰寫規範：[docs/coding-standards.md](docs/coding-standards.md)；網頁玩法驗證原型：[prototype/README.md](prototype/README.md)
+
+## 進度（M0–M6 完成）
 
 - **M0 引擎骨架：** `core`（Handle、SlotMap、FixedVector、RingBuffer、FrameArena、PoolAllocator、PCG32、hash、固定步長時脈）、
   archetype + sparse-set 混合儲存的 ECS（World、Query、CommandBuffer、分階段 Scheduler）、SDL3 視窗與無頭確定性檢查、
@@ -30,6 +45,8 @@
   第 4 個項目「相撲」（一條命，被推出圈就出局）；每個項目 30% 機率的低重力變異；項目之間的市集（3 種零件打 5 折，總分最低的先挑）；
   沒有機體的玩家變成鬼魂在場上飛、每 8 秒丟香蕉皮或彈簧墊；最後的頒獎（最常斷肢、飛最久、最佳配角、最愛搗蛋的鬼、最常摔），每個 +1 分。
   M5 平衡報告與還沒達標的差距記錄在 [docs/balance/README.md](docs/balance/README.md#m5-之後的報告2026-12-11-m5)。
+- **M6 作品集包裝：** 這份 README、[架構圖](docs/architecture.md#一張圖看懂)、8 份[決策紀錄](docs/adr/README.md)、
+  [效能數據](docs/performance.md)（`--profile-match`：比賽中每 tick 平均約 16 µs，物理占一半以上）、展示影片（`--bots-only --record`）、[待辦清單](docs/backlog.md)。
 
 ## 建置
 
@@ -54,7 +71,7 @@ ctest --preset linux-clang-debug
 執行遊戲（從大廳開始，`Esc` 關閉）：
 
 ```
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe                        # 視窗模式：大廳 → 三個項目 → 總結算
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe                        # 視窗模式：大廳 → 三個項目 → 頒獎 → 總結算
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --bots-only            # 不經大廳，四個機器人一場接一場打
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --bench                # 只開四人建造台（M1 的試駕場）
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --touch                # 顯示觸控介面，滑鼠可當手指測試
@@ -65,6 +82,8 @@ build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --verify-replay out/
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --replay out/seed7_round1.porec         # 開視窗看紀錄重跑
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --screenshot out.bmp --frame 600  # 機器人比賽跑到第 600 幀存成 BMP
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --assets D:/my-assets   # 指定資料檔資料夾
+build/windows-msvc-release/game/Release/prosthetic_olympics.exe --profile-match 1   # 無畫面打一場，逐 tick 計時並依系統分攤（用 Release 版）
+build/windows-msvc-release/game/Release/prosthetic_olympics.exe --bots-only --seed 3 --record out --frame 2200 --frames 420  # 錄下第 2200 幀起的 7 秒（BMP）
 ```
 
 批次模擬與平衡報告（說明見 [docs/balance/README.md](docs/balance/README.md)）：
@@ -140,7 +159,7 @@ cmake --build --preset ios-device      # 未簽章的實機版本
 ## 架構摘要
 
 - `engine/`（靜態函式庫 `prosthetic_engine`，不認識任何遊戲概念）：`core/` 基礎型別與容器、`ecs/` 實體元件系統、`input/` 輸入元件與觸控系統、`view/` 畫面 World、`asset/` 資料檔 World、`platform/` SDL3 包裝與繪圖系統。
-- `game/`：函式庫 `prosthetic_game` 與執行檔 `prosthetic_olympics`（`rig/` 機體、`bench/` 建造台、`event/` 三個項目、`bot/` 機器人、`match/` 比賽流程、`replay/` 重播與精彩片段、`sim/` 批次模擬與平衡指標、`view/` 繪圖）；`tools/` 是 `po_sim` 與 `balance_report` 兩個命令列工具；`prosthetic_engine` 不能 include 任何 `game/` 的東西。
+- `game/`：函式庫 `prosthetic_game` 與執行檔 `prosthetic_olympics`（`rig/` 機體、`bench/` 建造台、`event/` 四個項目與鬼魂、`bot/` 機器人、`match/` 比賽流程、`replay/` 重播與精彩片段、`sim/` 批次模擬與平衡指標、`view/` 繪圖）；`tools/` 是 `po_sim` 與 `balance_report` 兩個命令列工具；`prosthetic_engine` 不能 include 任何 `game/` 的東西。
 - 四個 World：模擬（固定 60 Hz，唯一參與確定性 hash）、輸入、畫面、資料檔。模擬 World 不知道畫面存在，畫面 World 唯讀地看著它並自己內插。
 - 固定步長 60 Hz 模擬，模擬與呈現分離；模擬使用明確種子的 PCG32，不開 fast-math，目標是可重播、可無畫面批次模擬。
 - ECS：預設把元件以 SoA 存在 16 KiB 的 chunk（archetype），常常加上／拿掉的元件可標成 `Storage::Sparse`。結構變更在遍歷期間寫進 `CommandBuffer`，tick 結束時統一套用。
@@ -159,6 +178,11 @@ cmake --build --preset ios-device      # 未簽章的實機版本
 - 本遊戲比賽中的實體只有數百個，三種實作的差異在遊戲內都不會成為瓶頸；採用 archetype ECS 是刻意的作品集展示。
 
 重現方式見 [docs/benchmarks.md](docs/benchmarks.md#重現方式)。
+
+## 遊戲效能（摘要）
+
+Release 版（assert 開啟）無畫面打完整場機器人比賽：項目中每 tick 平均 15～18 µs、p99 約 30 µs、最差約 80 µs（60 Hz 預算是 16,667 µs）；
+其中 Box2D 占 55～60%，全部玩法系統加起來每 tick 不到 7 µs。一場 4～5 分鐘的比賽 0.17 秒跑完。細節與重現指令見 [docs/performance.md](docs/performance.md)。
 
 ## CI
 

@@ -1,0 +1,15 @@
+# 決策紀錄（ADR）
+
+每份紀錄回答四件事：當時的背景、決定了什麼、考慮過哪些其他做法、要付出什麼代價。
+編號依決定的先後；已經被推翻的紀錄不刪，改標「已取代」並指向新的紀錄。
+
+| 編號 | 決定 | 狀態 |
+|---|---|---|
+| [0001](0001-archetype-ecs.md) | 自寫 archetype + sparse-set 混合儲存的 ECS，而不是 GameObject 或現成 ECS | 採用 |
+| [0002](0002-component-ids-by-registration.md) | 元件型別 ID 依註冊順序分配，不在編譯期決定 | 採用 |
+| [0003](0003-four-worlds.md) | 模擬、輸入、畫面、資料檔分成四個 World | 採用 |
+| [0004](0004-determinism-by-input-log.md) | 重播只錄輸入（加上每 tick 的狀態 hash），不錄狀態 | 採用 |
+| [0005](0005-phase-and-rule-tables.md) | 比賽階段與項目規則用函式指標表，不用狀態類別階層 | 採用 |
+| [0006](0006-tuning-as-one-flat-struct.md) | 所有數值放在一個扁平的 `Tuning` 結構，由一個 visitor 處理讀檔、hash 與覆寫 | 採用 |
+| [0007](0007-box2d-world-per-thread.md) | 批次模擬每個執行緒一個 World，Box2D 的世界建立與刪除加鎖 | 採用 |
+| [0008](0008-ghosts-in-the-simulation.md) | 鬼魂放在模擬 World、用座位的輸入移動 | 採用 |
