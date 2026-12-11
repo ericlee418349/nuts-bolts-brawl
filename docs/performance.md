@@ -8,7 +8,7 @@ ECS 本身的基準（archetype vs sparse-set vs OOP）在 [benchmarks.md](bench
 
 ## 一場比賽的模擬成本
 
-`prosthetic_olympics --profile-match SEED`：機器人打完整場比賽（3 個項目，包含組裝、精彩片段投票、市集、頒獎），沒有畫面。每個 tick 都計時；「項目 tick」只算 `Play` 階段（四台機體、危險物、鬼魂、精彩片段偵測都在跑的時候）。
+`prosthetic_olympics --profile-match SEED`：機器人打完整場比賽（3 個項目，包含組裝、市集、頒獎），沒有畫面。下面的數字是單人版之前量的，當時還有精彩片段的快照與偵測（約占項目 tick 的 3%），現在已經移除。每個 tick 都計時；「項目 tick」只算 `Play` 階段（四台機體、危險物、鬼魂、精彩片段偵測都在跑的時候）。
 
 | 種子 | 項目 | 整場 tick 數 | 整場耗時 | 項目 tick 平均 | p99 | 最差 |
 |---|---|---:|---:|---:|---:|---:|

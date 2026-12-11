@@ -1,19 +1,19 @@
 # 義肢奧運會 (Prosthetic Olympics)
 
-2D 物理派對遊戲：四個人各自用零件拼出一台「義肢機器人」，再拿它去比窄橋競速、旋轉擂台、皇冠搶奪與相撲，零件會被打斷、撿回來接上。
+2D 物理派對遊戲：你和三台電腦各自用零件拼出一台「義肢機器人」，再拿它去比窄橋競速、旋轉擂台、皇冠搶奪與相撲，零件會被打斷、撿回來接上。建造台用滑鼠點選，比賽用鍵盤或手把開。
 這個分支是以 **C++20 從零重製**的 gameplay programmer 作品集：自寫 archetype ECS、確定性模擬與逐 tick 重播、機器人加批次模擬的平衡工具。
 
 [![展示影片：建造台、相撲、精彩片段投票、低重力窄橋、皇冠搶奪、頒獎](docs/media/demo-sheet.jpg)](docs/media/demo.mp4)
 
-▶ [展示影片（54 秒）](docs/media/demo.mp4)：建造台 → 相撲 → 精彩片段投票 → 市集 → 低重力窄橋 → 皇冠搶奪 → 頒獎。整段都是機器人在打，用 `--bots-only --record` 逐 tick 錄下來。
+▶ [展示影片（54 秒）](docs/media/demo.mp4)：建造台 → 相撲 → 精彩片段投票 → 市集 → 低重力窄橋 → 皇冠搶奪 → 頒獎。整段都是機器人在打，用 `--bots-only --record` 逐 tick 錄下來。影片是改成單人版之前錄的，裡面的四人分割建造台與精彩片段投票已經拿掉（[ADR 0009](docs/adr/0009-single-player.md)）。
 
 ## 10 分鐘導覽
 
 | 時間 | 看什麼 | 從哪裡開始 |
 |---|---|---|
 | 2 分 | **ECS 與資料佈局**：16 KiB chunk 的 SoA archetype、可選 sparse 儲存、CommandBuffer、分階段排程；附與 sparse-set、OOP 的基準比較 | [engine/ecs/world.hpp](engine/ecs/world.hpp)、[docs/benchmarks.md](docs/benchmarks.md)、[ADR 0001](docs/adr/0001-archetype-ecs.md) |
-| 3 分 | **確定性與重播**：只錄輸入加每 tick 狀態 hash；`--verify-replay` 指出第一個不一致的 tick；比賽後四段精彩片段同時播放並投票 | [game/replay/input_log.hpp](game/replay/input_log.hpp)、[ADR 0004](docs/adr/0004-determinism-by-input-log.md) |
-| 3 分 | **玩法系統全是表格與元件**：比賽 10 個階段是一張函式表，4 個項目是另一張；零件是元件 + `DriveKind`，市集、頒獎、鬼魂都在 M5 以「加一列」的方式加入 | [game/match/match.cpp](game/match/match.cpp)、[game/event/events.cpp](game/event/events.cpp)、[ADR 0005](docs/adr/0005-phase-and-rule-tables.md) |
+| 3 分 | **確定性與重播**：只錄輸入加每 tick 狀態 hash；`--verify-replay` 指出第一個不一致的 tick；`--replay` 開視窗看重跑 | [game/replay/input_log.hpp](game/replay/input_log.hpp)、[ADR 0004](docs/adr/0004-determinism-by-input-log.md) |
+| 3 分 | **玩法系統全是表格與元件**：比賽 9 個階段是一張函式表，4 個項目是另一張；零件是元件 + `DriveKind`，市集、頒獎、鬼魂都在 M5 以「加一列」的方式加入 | [game/match/match.cpp](game/match/match.cpp)、[game/event/events.cpp](game/event/events.cpp)、[ADR 0005](docs/adr/0005-phase-and-rule-tables.md) |
 | 2 分 | **用工具做平衡**：`po_sim` 在 8 個執行緒上 2.7 秒跑 460 場（輸出與執行緒數無關），`balance_report` 對照目標產生報告，每晚 CI 自動跑 | [tools/po_sim/main.cpp](tools/po_sim/main.cpp)、[docs/balance/README.md](docs/balance/README.md) |
 
 其他文件：
@@ -35,8 +35,8 @@
   大廳 → 組裝 → 倒數 → 比賽 → 結果 → 總結算的狀態機（每階段是表格裡的 enter / tick / exit 函式）、
   名次積分 3-2-1-0、空位由機器人補上、整場比賽可以無畫面跑完並印出 hash。
 - **M3 確定性與重播：** 每個項目留下輸入紀錄（種子、藍圖、數值、每 tick 的輸入與狀態 hash），可以存檔、重跑並逐 tick 比對；
-  20 Hz 快照環形緩衝；自動偵測精彩片段（擊倒、自己掉下去、連續斷肢、長時間滯空、進球、搶先到終點）並依
-  [assets/captions.json](assets/captions.json) 產生字幕；比賽後四格同時播放、三類投票（最好笑、最帥、最慘），每票 1 分。
+  20 Hz 快照環形緩衝；自動偵測精彩片段（擊倒、自己掉下去、連續斷肢、長時間滯空、進球、搶先到終點）並依字幕檔產生字幕；
+  比賽後四格同時播放、三類投票（最好笑、最帥、最慘），每票 1 分（快照、精彩片段與投票在單人版移除）。
 - **M4 驗證工具：** `po_sim` 用機器人平行跑上百場比賽（每個執行緒一個 World，輸出與執行緒數無關），
   10 台原型機體（[assets/archetypes.json](assets/archetypes.json)）加隨機藍圖（隨便拼／合理拼）；
   `balance_report` 依 [assets/balance_targets.json](assets/balance_targets.json) 算出規格 3.4 的指標，
@@ -49,6 +49,9 @@
   [效能數據](docs/performance.md)（`--profile-match`：比賽中每 tick 平均約 16 µs，物理占一半以上）、展示影片（`--bots-only --record`）、[待辦清單](docs/backlog.md)。
 - **M6 之後：** 第 11 種零件「喇叭」、冰面與強風變異、項目結束改由模擬判定、同分同名次、數值檔範圍檢查、
   鬼魂出現在精彩片段重播裡、視窗標題的模擬／繪製時間；完整清單在[待辦清單](docs/backlog.md#已完成m6-之後)。
+- **單人版：** 固定一個人對三台電腦（不用加入，直接進組裝），整把鍵盤給玩家；建造台改成全螢幕、用滑鼠點插槽與零件，
+  市集與總結算也能點；拿掉精彩片段、快照與投票，「飛最久」改由模擬計算，「最佳配角」改成沒贏過項目、擊倒最多的人
+  （[ADR 0009](docs/adr/0009-single-player.md)）。
 
 ## 建置
 
@@ -72,12 +75,12 @@ cmake --build --preset linux-clang-debug
 ctest --preset linux-clang-debug
 ```
 
-執行遊戲（從大廳開始，`Esc` 關閉）：
+執行遊戲（直接進入組裝，`Esc` 關閉）：
 
 ```
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe                        # 視窗模式：大廳 → 三個項目 → 頒獎 → 總結算
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --bots-only            # 不經大廳，四個機器人一場接一場打
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --bench                # 只開四人建造台（M1 的試駕場）
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe                        # 視窗模式：你對三台電腦，組裝 → 三個項目 → 頒獎 → 總結算
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --bots-only            # 四個機器人一場接一場打
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --bench                # 只開建造台（試駕場）
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --touch                # 顯示觸控介面，滑鼠可當手指測試
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --headless-ticks 600   # 無畫面跑試駕場的固定腳本，印出狀態 hash
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --headless-match 7     # 無畫面跑完一整場機器人比賽，印出分數與 hash
@@ -108,40 +111,36 @@ build/windows-msvc-debug/tools/Debug/balance_report.exe --in results/results.jso
 
 ### 操作
 
-每位玩家的輸入每 tick 整理成 4 bytes 的 `InputFrame`（移動軸、跳、撿、4 個動作鍵）。模擬只讀這個結構，所以鍵盤、手把、觸控對遊戲邏輯來說沒有差別。
+一個人玩 1 號位（畫面上標成 YOU），其他三個位置是電腦（CPU 1–3）。玩家的輸入每 tick 整理成 4 bytes 的 `InputFrame`（移動軸、跳、撿、4 個動作鍵）；模擬只讀這個結構，所以鍵盤、手把、觸控對遊戲邏輯來說沒有差別。
 
-| 裝置 | 移動 | 跳 | 撿 | 動作 1–4 | 控制哪位玩家 |
-|---|---|---|---|---|---|
-| 鍵盤左 | A / D（W / S 上下） | W | S | Q E R F | P1 |
-| 鍵盤中 | J / L（I / K 上下） | I | K | U O P ; | P2 |
-| 鍵盤右 | 方向鍵 | ↑ | ↓ | 數字鍵盤 1 2 3 0 | P3 |
-| 手把（依連線順序） | 左搖桿 / 十字鍵 | LB / RB / RT | LT | A B X Y | P1–P4 |
-| 觸控 | 左半邊任意處按下即為浮動搖桿 | JUMP 鈕 | PICK 鈕 | 1–4 鈕 | P1 |
+| 裝置 | 移動 | 跳 | 撿 | 動作 1–4 |
+|---|---|---|---|---|
+| 鍵盤 | A / D 或 ← / →（W / S 或 ↑ / ↓ 上下） | Space | Shift | J K L ; 或 1 2 3 4 |
+| 手把 | 左搖桿 / 十字鍵 | LB / RB / RT | LT | A B X Y |
+| 觸控 | 左半邊任意處按下即為浮動搖桿 | JUMP 鈕 | PICK 鈕 | 1–4 鈕 |
 
-建造台（每位玩家一個畫面，畫面下方有操作提示）：
+建造台（全螢幕，畫面下方有操作提示）用滑鼠：
 
-| 模式 | 操作 | 效果 |
-|---|---|---|
-| 建造 | 左 / 右 | 游標在插槽之間移動（依零件樹深度優先） |
-| 建造 | 上 | 切換要放的零件種類 |
-| 建造 | 動作 k | 空插槽：放上零件並綁到 k；已有零件：切換它在 k 的綁定（開 → 反向 → 關） |
-| 建造 | 跳 | 把游標上的零件換成選擇的種類 |
-| 建造 | 撿 | 拆掉游標上的零件與它上面的一切（退回成本） |
-| 兩者 | 下 | 切換建造 / 試駕 |
-| 試駕 | 移動、跳、動作 1–4、按住撿 | 開動機體；按住「撿」靠近碎片可以把它接回來 |
+| 操作 | 效果 |
+|---|---|
+| 點機體上的小圈（插槽） | 選這個位置；右側面板顯示上面的零件 |
+| 點底部零件列 | 空插槽：放上這種零件（輪子綁鍵 1，其他綁 2–4 裡還沒用的）；已有零件：換成這種 |
+| 點右側的 1 2 3 4 | 切換選取零件在這個鍵的綁定（開 → 反向 → 關）；鍵盤 1–4 也可以 |
+| 右鍵點插槽，或 REMOVE、Delete | 拆掉這個零件與它上面的一切（退回成本） |
+| TEST DRIVE 或 Tab | 切換建造 / 試駕；試駕時用比賽的按鍵開動機體，按住「撿」靠近碎片可以接回來 |
+| I'M READY 或 Enter | 準備好（再按一次取消）；時間到也會開始 |
+
+不用滑鼠也可以：A / D 在插槽之間移動、W 換零件種類、動作鍵放上或切換綁定、Space 換掉、Shift 拆掉、S 切換試駕（手把同理，Back 切換試駕、Start 準備好）。
 
 比賽流程：
 
 | 畫面 | 操作 | 效果 |
 |---|---|---|
-| 大廳 | 跳 | 加入（沒加入的位置由機器人代打） |
-| 大廳 | 動作 1（已加入的玩家） | 開始比賽 |
-| 組裝 | 同建造台；試駕模式按「上」 | 標記準備好；所有真人都準備好就提早開始 |
-| 比賽 | 同試駕 | 窄橋：先到終點旗；擂台：把別人推下去，最後留下的贏；皇冠：把皇冠帶進對方的球門 |
-| 精彩片段 | 左 / 右、動作 1 | 選一格、投票（依序投最好笑、最帥、最慘；不能投自己的片段） |
-| 市集 | 左 / 右、動作 1、跳 | 選一種零件、買下（下次組裝第一個打折）、放棄 |
+| 組裝 | 見上表 | 三台電腦自己組裝；你按準備好就提早開始 |
+| 比賽 | 同試駕 | 窄橋：先到終點旗；擂台、相撲：把別人推出去，最後留下的贏；皇冠：把皇冠帶進對方的球門 |
+| 市集 | 點卡片或 PASS（或 A / D、J、Space） | 買下一種零件（下次組裝第一個打折）或放棄；總分最低的先挑 |
 | 鬼魂（沒有機體時） | 方向、動作 1 | 在場地上方飛、丟干擾物（每 8 秒一次） |
-| 總結算 | 動作 1 | 回到大廳 |
+| 總結算 | PLAY AGAIN、Enter 或 J | 再打一場 |
 
 觸控介面在 iOS 上一律顯示；桌面版在第一次收到觸控事件或使用 `--touch` 時顯示。
 
@@ -163,7 +162,7 @@ cmake --build --preset ios-device      # 未簽章的實機版本
 ## 架構摘要
 
 - `engine/`（靜態函式庫 `prosthetic_engine`，不認識任何遊戲概念）：`core/` 基礎型別與容器、`ecs/` 實體元件系統、`input/` 輸入元件與觸控系統、`view/` 畫面 World、`asset/` 資料檔 World、`platform/` SDL3 包裝與繪圖系統。
-- `game/`：函式庫 `prosthetic_game` 與執行檔 `prosthetic_olympics`（`rig/` 機體、`bench/` 建造台、`event/` 四個項目與鬼魂、`bot/` 機器人、`match/` 比賽流程、`replay/` 重播與精彩片段、`sim/` 批次模擬與平衡指標、`view/` 繪圖）；`tools/` 是 `po_sim` 與 `balance_report` 兩個命令列工具；`prosthetic_engine` 不能 include 任何 `game/` 的東西。
+- `game/`：函式庫 `prosthetic_game` 與執行檔 `prosthetic_olympics`（`rig/` 機體、`bench/` 建造台、`event/` 四個項目與鬼魂、`bot/` 機器人、`match/` 比賽流程、`replay/` 輸入紀錄與重播、`sim/` 批次模擬與平衡指標、`view/` 繪圖）；`tools/` 是 `po_sim` 與 `balance_report` 兩個命令列工具；`prosthetic_engine` 不能 include 任何 `game/` 的東西。
 - 四個 World：模擬（固定 60 Hz，唯一參與確定性 hash）、輸入、畫面、資料檔。模擬 World 不知道畫面存在，畫面 World 唯讀地看著它並自己內插。
 - 固定步長 60 Hz 模擬，模擬與呈現分離；模擬使用明確種子的 PCG32，不開 fast-math，目標是可重播、可無畫面批次模擬。
 - ECS：預設把元件以 SoA 存在 16 KiB 的 chunk（archetype），常常加上／拿掉的元件可標成 `Storage::Sparse`。結構變更在遍歷期間寫進 `CommandBuffer`，tick 結束時統一套用。

@@ -9,7 +9,7 @@
 
 ## 決定
 
-每個項目留下 `InputLog`：種子、四份藍圖、整份 `Tuning`、變異、每 tick 的 `InputFrame` 與狀態 hash。重播 = 用同樣的設定建一個新 Arena，再把輸入一個一個餵進去，並逐 tick 比對 hash。精彩片段另外用 20 Hz 的快照環形緩衝（只存剛體的位置與形狀），因為片段要能立刻跳到任意時間點播放。
+每個項目留下 `InputLog`：種子、四份藍圖、整份 `Tuning`、變異、每 tick 的 `InputFrame` 與狀態 hash。重播 = 用同樣的設定建一個新 Arena，再把輸入一個一個餵進去，並逐 tick 比對 hash。精彩片段另外用 20 Hz 的快照環形緩衝（只存剛體的位置與形狀），因為片段要能立刻跳到任意時間點播放（精彩片段與快照後來在 [ADR 0009](0009-single-player.md) 移除，輸入紀錄不受影響）。
 
 確定性的前提：固定步長、明確種子的 PCG32、不開 fast-math、Box2D 單執行緒且關閉睡眠、元件 ID 依註冊順序（[0002](0002-component-ids-by-registration.md)）。
 

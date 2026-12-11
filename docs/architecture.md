@@ -9,22 +9,24 @@
 ```mermaid
 flowchart LR
     subgraph frame["每個繪製幀"]
-        dev["鍵盤 / 手把 / 觸控"] --> inw["輸入 World<br/>→ 每位玩家一個 InputFrame"]
+        dev["鍵盤 / 手把 / 觸控"] --> inw["輸入 World<br/>→ 玩家的 InputFrame"]
+        mouse["滑鼠點擊 / 快捷鍵"] --> zones["ClickZones<br/>→ MatchCommand"]
         assets["assets/*.json"] --> aw["資料檔 World<br/>（熱重載）"]
     end
     subgraph tick["固定 60 Hz"]
-        mf["比賽 World（MatchFlow）<br/>階段表：大廳 → 組裝 → 項目 → 投票 → 市集 → 頒獎"]
+        mf["比賽 World（MatchFlow）<br/>階段表：組裝 → 項目 → 結果 → 市集 → 頒獎"]
         bots["機器人<br/>botThink → InputFrame"]
         arena["模擬 World（Arena）<br/>ECS + Box2D，唯一算 hash 的 World"]
-        log["InputLog + 快照環形緩衝<br/>（重播、精彩片段）"]
+        log["InputLog<br/>（逐 tick 重播）"]
     end
     inw --> mf
+    zones --> mf
     bots --> mf
     aw -- "比賽開始時複製 Tuning" --> mf
     mf -- "InputFrame × 4" --> arena
     arena --> log
     arena -- "唯讀" --> view["畫面 World（ArenaView）<br/>分身 + 內插 → SDL3"]
-    aw -- "主題、字幕（隨時）" --> view
+    aw -- "主題（隨時）" --> view
     subgraph tools["命令列工具（無畫面）"]
         posim["po_sim<br/>每執行緒一個 Arena"] --> report["balance_report<br/>→ docs/balance/*.md"]
     end
@@ -33,24 +35,23 @@ flowchart LR
 
 - 模擬 World 不知道畫面、裝置或檔案的存在：它只吃 `InputFrame` 和開場時的 `Tuning`，所以同一份程式碼可以開視窗玩、無畫面跑 CI、在 8 個執行緒上批次模擬，也能逐 tick 重播。
 - 機器人和玩家都只產生 `InputFrame`，在比賽 World 合流；鬼魂也用同一條路（[ADR 0008](adr/0008-ghosts-in-the-simulation.md)）。
+- 一個人坐 1 號位、三台電腦坐其他位置（[ADR 0009](adr/0009-single-player.md)）。滑鼠點的是畫面上的按鈕，不是模擬的輸入：點擊變成 `MatchCommand` 排進佇列，下一個 tick 由當時的階段處理，只會改到藍圖、準備好與市集，項目開始後就沒有作用，所以輸入紀錄不必記錄它。
 
 ### 比賽階段
 
 ```mermaid
 stateDiagram-v2
     [*] --> Lobby
-    Lobby --> Build: 開始
-    Build --> Countdown
+    Lobby --> Build: 同一個 tick（只重設分數與座位）
+    Build --> Countdown: 準備好或時間到
     Countdown --> Play
     Play --> Outro: 項目結束
-    Outro --> Highlights: 有精彩片段
-    Outro --> Results: 沒有
-    Highlights --> Results: 投票結束
+    Outro --> Results
     Results --> Market: 還有項目
     Results --> Awards: 最後一個項目
     Market --> Build
     Awards --> Final
-    Final --> Lobby
+    Final --> Lobby: 再玩一次
 ```
 
 每個狀態是 `kPhases` 表的一列 `{enter, tick, exit}`（[ADR 0005](adr/0005-phase-and-rule-tables.md)）。
@@ -160,7 +161,8 @@ InputFrame ──▶ Input:   beginTick、readPlayerInput（PlayerInput{now, pre
 - **零件 = 實體。** 核心實體帶 `Rig`、`RigDesign`、`PlayerInput`；每個零件一個實體，帶 `RigPart{owner, parent, node}`、`PartJoint`、`PartStress`，依種類多掛 `Thruster` 或 `Grip`。驅動方式是封閉集合（`DriveKind`），在 `partDriveSystem` 用 switch 分派，不用虛擬函式。
 - **斷裂。** 關節應力 = 約束力 × dt ÷（較重一側質量 × breakDv）；撞擊應力 = 縮放後的接觸衝量 ÷（質量 × hitDv）。每個機體每 tick 最多斷最受力的一個零件；斷下的子樹變成 `DebrisCluster`（帶自己的藍圖），按住「撿」靠近就用 `graft` 接回原機體。
 - **建造台是另一個 World。** `BuildBench` 的每位玩家是一個實體：`BenchPlayer`（設計、游標、模式、預算）與 `BenchSandbox`（自己的 `Arena` 與機體）。`benchEditSystem` 把輸入變成藍圖編輯，`benchSimulateSystem` 在設計變了或機體掉出世界時重建機體，再推進各自的試駕場。試駕場和比賽用同一個 `Arena`。
-- **畫面。** 每個分割畫面是一個 `ArenaView`（畫面 World）：同步系統為每個有 `Pose` 的模擬剛體建立分身（`MirrorOf`、`PoseSnapshot{previous, current}`、`BodyVisual`），繪製時在兩個快照之間內插位置與角度，形狀直接讀 Box2D 的 shape（唯讀）。建造台的 HUD（游標、綁定、成本）畫在上面。
+- **兩種編輯方式，同一組藍圖函式。** 手把（或不用滑鼠的鍵盤）走 `applyBenchInput`：游標、零件種類、動作鍵都是 `InputFrame` 的邊緣。滑鼠走 `applyBenchCommand`：`BenchCommand` 是「選插槽、選零件、切某個鍵的綁定、拆掉、切換試駕」，新零件的預設按鍵由 `suggestKey` 決定（輪子用 1，其他用 2–4 裡還沒人用的）。兩者最後都經過同一個 `commit`（預算、零件數上限、訊息），試駕中都不能編輯。
+- **畫面。** 每個畫面是一個 `ArenaView`（畫面 World）：同步系統為每個有 `Pose` 的模擬剛體建立分身（`MirrorOf`、`PoseSnapshot{previous, current}`、`BodyVisual`），繪製時在兩個快照之間內插位置與角度，形狀直接讀 Box2D 的 shape（唯讀）。建造台的 HUD（插槽、底部零件列、選取零件的按鍵與拆除鈕、試駕切換）畫在上面，每個可以點的地方同時登記一個 `ClickZone`。
 - **數值。** 全部在 `Tuning`（每個欄位都是 f32，由 `visitTuning` 一次處理讀檔、覆寫、印出與 hash）。`Arena` 建立時複製一份，之後模擬只讀這份，所以改 `tuning.json` 只影響下一個試駕場或下一場比賽。
 
 ## 比賽流程（M2）
@@ -177,28 +179,25 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 - **項目也是一張表。** `EventRules{name, intro, build, spawnPoint, respawnPoint, tick, onFall, isOver, before, describe}`，三個項目共用同一套系統（`hazardMotionSystem`、`eventRulesSystem`、`eventLifeSystem`、`eventClockSystem`），差異只在表格裡的函式與 `levels` 數值。`rankEvent` 依項目的 `before` 排出順序，同分時用玩家編號決定先後（保證確定性），但兩人共用同一個名次。
 - **項目的狀態都是元件。** `Contestant`（設計、生命、進度、擊倒數、進球）跟著玩家走，機體掉落重生時不變；危險物是帶 `KinematicPath` 的運動學剛體；擂台與皇冠搶奪各有一個單例（`RingState`、`HeistState`）。所有 Arena 都註冊這些元件，元件 ID 因此不受「哪個 Arena 先建立」影響。
 - **機器人和玩家走同一條路。** `botThink` 只讀 Arena、輸出 `InputFrame`，和鍵盤輸入在 `MatchFrames` 合流，所以重播（M3）只要錄 `InputFrame`。
-- **畫面只讀比賽。** `MatchView` 依階段畫大廳、建造台（`BenchPanes`）、項目（`ArenaView` 加上 HUD）、結果與總結算。擊倒、完賽、進球由比賽寫進 `MatchFeed` 環形緩衝（每筆有遞增的序號），畫面記住看過的序號，所以一幀跑好幾個 tick 也不會漏掉橫幅。
+- **畫面只讀比賽。** `MatchView` 依階段畫玩家的建造台（`BenchPane`，全螢幕）、項目（`ArenaView` 加上 HUD）、結果、市集、頒獎與總結算。擊倒、完賽、進球由比賽寫進 `MatchFeed` 環形緩衝（每筆有遞增的序號），畫面記住看過的序號，所以一幀跑好幾個 tick 也不會漏掉橫幅。
+- **點擊回到比賽的路。** 畫面每幀重建 `ClickZones`（矩形 + 左鍵指令 + 可選的右鍵指令），所以能點的永遠是畫面上看得到的東西。主程式在處理事件後、推進模擬前，用上一幀的區域把點擊換成 `MatchCommand`，交給 `MatchFlow::command`；Tab、Enter、Delete 與手把的 Back、Start 是同一批指令的快捷鍵。佇列在每個 tick 結束時清空，不屬於當時階段的指令直接作廢。
 - **無頭比賽。** `runHeadlessMatch` 跑完整場機器人比賽，回傳分數與每個項目結束時 Arena 狀態 hash 的組合；`--headless-match SEED` 印出來，同一個種子永遠得到相同結果。
 
 ## 確定性與重播（M3）
 
 ```
 項目 Arena 的 Record 階段（只有比賽的項目會掛上，建造台的試駕場不會）
-  recordInput   InputLog：每 tick 四人的 InputFrame + 狀態 hash（開始前預留空間）
-  snapshot      SnapshotRing：每 3 tick 一幀，存每個剛體的姿勢與外觀；形狀只在第一次出現或改變時存進形狀庫
-  highlights    HighlightLog：從 GameEvents 與滯空時間替精彩時刻打分
-比賽流程：Outro → Highlights（pickClips 挑 4 段、四格播放、三類投票）→ Results
+  recordInput   InputLog：每 tick 四個座位的 InputFrame + 狀態 hash（開始前預留空間）
 ```
 
-- **兩層重播。** 第一層是輸入紀錄：`EventSetup`（項目、人數、藍圖、種子）＋ 當時的 `Tuning` ＋ 每 tick 的輸入，`verifyInputLog` 重建同一個 Arena 再跑一次，逐 tick 比對 hash，回報第一個不一致的 tick。第二層是快照環形緩衝：投票時四格同時播放，不重新模擬，播放時在相鄰兩幀之間內插。
-- **紀錄檔（.porec）。** `"POREC"`、版本、EventSetup、Tuning（依 `visitTuning` 的順序寫出每個欄位，再附上 `hashTuning`）、開始的 tick、每 tick 的輸入與 hash。讀檔時檢查版本、長度、藍圖合法性與數值 hash，任何一項不對就回報錯誤，不會讀超出範圍。`Tuning` 新增欄位一律加在最後（`votePoints` 就是這樣加的），舊紀錄的欄位數不同時會被明確拒絕。
-- **不在比賽中配置記憶體。** 三個紀錄元件都在掛上時一次配置好：輸入紀錄滿了就標記 `truncated` 並停止，快照的幀或形狀庫滿了就少記幾個物體。測試以「這個 tick 有沒有讓 World 長大」區分暖機：archetype、chunk、實體槽位或查詢快取的新增都算暖機，其餘的 tick 必須 0 次配置。
-- **畫面共用一個繪圖函式。** `describeBody` 與 `captureShapes` 在模擬端；`drawBody(renderer, camera, pose, look, shapes, theme)` 同時給即時畫面（形狀從 Box2D 讀）和快照播放（形狀從形狀庫讀）使用，所以兩者長得一樣。
-- **精彩片段的規則。** 擊倒 6 分、進球 5 分、第一個到終點 4 分、自己掉下去 3 分、1.5 秒內連續斷肢依件數加分、滯空 1.2 秒以上每秒 2.5 分。依分數挑最多 4 段（同分時較早的優先），時間互相重疊的只留分數高的，前導的 1.5 秒已經被環形緩衝覆蓋的就捨棄。少於 2 段時略過投票。
+- **重播就是重跑。** 輸入紀錄：`EventSetup`（項目、人數、藍圖、種子）＋ 當時的 `Tuning` ＋ 每 tick 的輸入，`verifyInputLog` 重建同一個 Arena 再跑一次，逐 tick 比對 hash，回報第一個不一致的 tick；`--replay` 開視窗看重跑。M3 另有一層 20 Hz 的快照環形緩衝給賽後的精彩片段投票用，單人版連同投票一起移除了（[ADR 0009](adr/0009-single-player.md)）。
+- **紀錄檔（.porec）。** `"POREC"`、版本、EventSetup、Tuning（依 `visitTuning` 的順序寫出每個欄位，再附上 `hashTuning`）、開始的 tick、每 tick 的輸入與 hash。讀檔時檢查版本、長度、藍圖合法性與數值 hash，任何一項不對就回報錯誤，不會讀超出範圍。`Tuning` 新增欄位一律加在最後，欄位數不同的紀錄會被明確拒絕；拿掉欄位時升版本（版本 4 拿掉了重播與投票的數值）。
+- **不在比賽中配置記憶體。** 輸入紀錄在掛上時一次配置好，滿了就標記 `truncated` 並停止。測試以「這個 tick 有沒有讓 World 長大」區分暖機：archetype、chunk、實體槽位或查詢快取的新增都算暖機，其餘的 tick 必須 0 次配置。
+- **外觀在模擬端描述。** `describeBody` 與 `captureShapes`（`view/body_visual`）把剛體的種類、顏色與形狀整理成 `BodyVisual` / `ShapeDesc`，`drawBody` 依這些資料畫圖。
 
 ## 批次模擬與平衡報告（M4）
 
-- **一場試驗 = 一個 Arena。** `runTrial` 建立項目 Arena、掛上精彩片段紀錄、讓四個機器人開到結束（或時間上限），邊跑邊記每個座位的指標；不經過比賽狀態機，所以可以單獨測試。整場比賽的資料則用既有的 `runHeadlessMatch`。
+- **一場試驗 = 一個 Arena。** `runTrial` 建立項目 Arena、讓四個機器人開到結束（或時間上限），邊跑邊記每個座位的指標；不經過比賽狀態機，所以可以單獨測試。整場比賽的資料則用既有的 `runHeadlessMatch`。
 - **平行化只在最外層。** `po_sim` 把試驗清單交給 N 個執行緒，每個執行緒自己建 World，彼此只共用唯讀的 Tuning 和原型庫；結果寫進依編號排好的陣列，最後一次寫出，所以輸出與執行緒數無關。唯一的共用狀態是 Box2D 的全域世界表，建立與銷毀世界時要上鎖（`physics_systems.cpp`），step 不用。
 - **可疑場次不先錄影。** 錄輸入紀錄要預留記憶體；因為模擬是確定的，只有被標成可疑的場次才帶著紀錄重跑一次再存檔，結果與第一次相同。
 - **指標與呈現分開。** `computeMetrics` 只吃 JSON 行、輸出數字（樣本數 0 代表無資料），`renderReport` 才負責 Markdown 與目標比對，所以兩者都能用手算的小資料測試。
@@ -208,12 +207,12 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 - **新零件只是目錄多兩列。** 幾何放 `part_catalog.cpp`，數值放 `Tuning::parts`，行為是 `partDriveSystem` 的兩個新 `DriveKind`（`Punch`、`Buoyant`）。氣球沿用噴射器的 `Thruster` 元件存空氣量；手套多一個 `Punch` 元件記出拳時間與「這一拳已經打中」。
 - **相撲沿用擂台的規則函式**（`ringFall`、`ringOver`、`ringBefore`），只換場地與命數：規則表的設計讓新項目大多是組合既有函式。
 - **變異是 `EventSetup` 的一部分**，所以輸入紀錄能重播（紀錄格式因此升到版本 2）。比賽替每個項目擲一次骰，種子來自比賽種子與回合。
-- **市集與頒獎是比賽狀態機的兩列。** 打折用「優惠券」表示：組裝時第一個該種零件打折，組裝結束時把省下的錢加進預算，之後的回合照原價算也不會超支。頒獎的統計（斷肢、摔落、滯空、鬼魂丟的次數）在比賽過程中從每 tick 的 `GameEvents` 和精彩片段紀錄累計。
-- **鬼魂在模擬 World 裡。** 鬼魂的位置用座位的輸入移動，所以輸入紀錄會自動包含鬼魂的行為，重播結果相同；丟出的干擾物是普通的物理物體，最多 6 個，超過時最舊的消失。鬼魂本身不是物理物體，所以快照另外記錄每個鬼魂的位置（`GhostSample`），精彩片段重播時畫在剛體上面。
+- **市集與頒獎是比賽狀態機的兩列。** 打折用「優惠券」表示：組裝時第一個該種零件打折，組裝結束時把省下的錢加進預算，之後的回合照原價算也不會超支。頒獎的統計（斷肢、摔落、擊倒、滯空、鬼魂丟的次數）在比賽過程中從每 tick 的 `GameEvents` 與 `Contestant` 累計：滯空時間由 `eventLifeSystem` 依機體是否著地計算（落地時超過 1.2 秒才算一次飛行），擊倒數在任何項目裡「被打後不久掉下去」就記給出手的人。最佳配角是「沒贏過項目、擊倒最多」的人。
+- **鬼魂在模擬 World 裡。** 鬼魂的位置用座位的輸入移動，所以輸入紀錄會自動包含鬼魂的行為，重播結果相同；丟出的干擾物是普通的物理物體，最多 6 個，超過時最舊的消失。鬼魂本身不是物理物體，畫面直接讀 `Ghost` 元件畫在剛體上面。
 
 ## 項目的結束點
 
-- **結束是模擬狀態，不是比賽流程的判斷。** `eventClockSystem` 在時間到（`eventTimeLimit`：項目時長，或第一個人到終點後再給 `finishRush` 秒）或規則的 `isOver` 成立時把 `EventClock.ended` 設為 1。之後規則不再計分、摔落不扣命也不記錄、鬼魂停手、精彩片段不再收集；比賽流程（Outro）、`runTrial`、重播都讀同一個旗標，所以三者對「何時結束」不會有不同答案。
+- **結束是模擬狀態，不是比賽流程的判斷。** `eventClockSystem` 在時間到（`eventTimeLimit`：項目時長，或第一個人到終點後再給 `finishRush` 秒）或規則的 `isOver` 成立時把 `EventClock.ended` 設為 1。之後規則不再計分、摔落不扣命也不記錄、鬼魂停手；比賽流程（Outro）、`runTrial`、重播都讀同一個旗標，所以三者對「何時結束」不會有不同答案。
 - **狀態 hash 包含規則狀態**（`EventClock`、每個 `Contestant`、鬼魂、擂台與皇冠的狀態），不只物理；輸入紀錄因此升到版本 3。
 - **同分同名次。** `rankEvent` 依規則的 `before` 排序，相鄰兩人誰都不在前面就共用較好的名次（`Ranking::place`），積分與結果畫面都用名次。
 - **數值檔有範圍。** `parseTuning` 拒絕未知的鍵與非有限值，`validateTuning` 檢查每個欄位的範圍；輸入紀錄載入時也會檢查。遊戲中熱重載的數值存在 `MatchSettings::pending`，下一回合組裝時才生效，進行中的項目不受影響。
