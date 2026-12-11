@@ -1,0 +1,177 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include "ecs/singleton.hpp"
+#include "match/match.hpp"
+#include "physics/physics_components.hpp"
+#include "rig/rig_components.hpp"
+#include "rig/rig_systems.hpp"
+#include "sandbox/sandbox_level.hpp"
+
+using namespace prosthetic;
+using namespace prosthetic::game;
+
+namespace {
+
+InputFrame press(u8 buttons) {
+    InputFrame f{};
+    f.buttons = buttons;
+    return f;
+}
+
+// Steps with the given frames until the phase is reached (or the tick budget runs out).
+bool runUntil(MatchFlow& m, MatchPhase phase, std::array<InputFrame, 4> frames = {}, u64 limit = 60 * 300) {
+    for (u64 i = 0; i < limit && m.state().phase != phase; ++i) {
+        m.step(frames);
+    }
+    return m.state().phase == phase;
+}
+
+// Lobby with seat 0 joined as a person, then started.
+void startWithOnePerson(MatchFlow& m) {
+    m.step(std::array<InputFrame, 4>{press(kButtonJump)});
+    m.step(std::array<InputFrame, 4>{});
+    m.step(std::array<InputFrame, 4>{press(actionButton(0))});
+}
+
+} // namespace
+
+TEST_CASE("match: a bots-only match plays every event and scores every placing", "[game][match]") {
+    const Tuning t = defaultTuning();
+    const MatchSummary s = runHeadlessMatch(t, 5);
+    REQUIRE(s.rounds == kMaxRounds);
+    const u32 perRound = static_cast<u32>(t.placementPoints[0] + t.placementPoints[1] + t.placementPoints[2] +
+                                          t.placementPoints[3]);
+    REQUIRE(static_cast<u32>(s.scores[0] + s.scores[1] + s.scores[2] + s.scores[3]) == perRound * kMaxRounds);
+    // Every event once.
+    std::array<int, kEventCount> seen{};
+    for (const EventId id : s.order) {
+        ++seen[static_cast<u32>(id)];
+    }
+    REQUIRE(seen == std::array<int, kEventCount>{1, 1, 1});
+}
+
+TEST_CASE("match: the same seed plays the same match", "[game][match][determinism]") {
+    const Tuning t = defaultTuning();
+    const MatchSummary a = runHeadlessMatch(t, 9);
+    const MatchSummary b = runHeadlessMatch(t, 9);
+    REQUIRE(a.scores == b.scores);
+    REQUIRE(a.hash == b.hash);
+    REQUIRE(a.ticks == b.ticks);
+    const MatchSummary c = runHeadlessMatch(t, 10);
+    REQUIRE(c.hash != a.hash);
+}
+
+TEST_CASE("match: jump joins the lobby, action 1 starts, empty seats get bots", "[game][match]") {
+    MatchFlow m(defaultTuning(), MatchOptions{});
+    REQUIRE(m.state().phase == MatchPhase::Lobby);
+    m.step(std::array<InputFrame, 4>{InputFrame{}, press(kButtonJump)});
+    REQUIRE(m.player(1).joined == 1);
+    m.step(std::array<InputFrame, 4>{press(actionButton(0))}); // seat 0 has not joined: ignored
+    REQUIRE(m.state().phase == MatchPhase::Lobby);
+    m.step(std::array<InputFrame, 4>{InputFrame{}, press(actionButton(0))});
+    REQUIRE(m.state().phase == MatchPhase::Build);
+    REQUIRE(m.player(1).human == 1);
+    REQUIRE(m.player(0).human == 0);
+    u32 bots = 0;
+    m.world.query<MatchPlayer, BotBrain>().each([&](ecs::Entity, const MatchPlayer& mp, const BotBrain&) {
+        REQUIRE(mp.player != 1);
+        ++bots;
+    });
+    REQUIRE(bots == 3);
+    REQUIRE(m.stage().bench != nullptr);
+}
+
+TEST_CASE("match: the build ends when every person is ready", "[game][match]") {
+    MatchFlow m(defaultTuning(), MatchOptions{});
+    startWithOnePerson(m);
+    REQUIRE(m.state().phase == MatchPhase::Build);
+    InputFrame down{};
+    down.moveY = -127;
+    InputFrame up{};
+    up.moveY = 127;
+    m.step(std::array<InputFrame, 4>{down}); // test drive
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(m.state().phase == MatchPhase::Build);
+    m.step(std::array<InputFrame, 4>{up}); // ready
+    REQUIRE(m.state().phase == MatchPhase::Countdown);
+    REQUIRE(m.stage().bench == nullptr);
+    REQUIRE(m.stage().arena != nullptr);
+}
+
+TEST_CASE("match: the budget grows every round and broken parts stay broken", "[game][match]") {
+    const Tuning t = defaultTuning();
+    MatchOptions o;
+    o.botsOnly = true;
+    MatchFlow m(t, o);
+    REQUIRE(runUntil(m, MatchPhase::Play));
+    REQUIRE(m.player(0).budget == t.budget.initial);
+    // Knock a part off seat 2's rig, then let the round finish.
+    Arena& arena = *m.stage().arena;
+    ecs::Entity part{};
+    arena.world.query<RigPart>(ecs::Without<Debris>{}).each([&](ecs::Entity e, const RigPart& p) {
+        const Rig* rig = arena.world.get<Rig>(p.owner);
+        if (rig != nullptr && rig->player == 2 && p.node == 0) {
+            part = e;
+        }
+    });
+    REQUIRE_FALSE(part.isNull());
+    const u8 before = arena.world.get<RigDesign>(arena.world.get<RigPart>(part)->owner)->blueprint.count;
+    detachPart(arena.world, part);
+    REQUIRE(runUntil(m, MatchPhase::Results));
+    REQUIRE(m.player(2).design.count < before);
+    REQUIRE(runUntil(m, MatchPhase::Build));
+    REQUIRE(m.player(0).budget == t.budget.initial + t.budget.perRound);
+}
+
+TEST_CASE("match: the first finisher cuts the clock to the finish rush", "[game][match]") {
+    const Tuning t = defaultTuning();
+    MatchOptions o;
+    o.botsOnly = true;
+    MatchFlow m(t, o);
+    REQUIRE(runUntil(m, MatchPhase::Play));
+    REQUIRE(m.state().timer > t.durations.finishRush + 1.0f);
+    eventClock(m.stage().arena->world).firstFinishTime = 0.5f;
+    m.step({});
+    REQUIRE(m.state().timer <= t.durations.finishRush);
+}
+
+TEST_CASE("match: bots never press for a person's seat", "[game][match]") {
+    MatchFlow m(defaultTuning(), MatchOptions{});
+    startWithOnePerson(m);
+    InputFrame down{};
+    down.moveY = -127;
+    InputFrame up{};
+    up.moveY = 127;
+    m.step(std::array<InputFrame, 4>{down});
+    m.step(std::array<InputFrame, 4>{});
+    m.step(std::array<InputFrame, 4>{up});
+    REQUIRE(runUntil(m, MatchPhase::Play));
+    InputFrame right{};
+    right.moveX = 127;
+    bool botsPressed = false;
+    Arena& arena = *m.stage().arena;
+    const f32 x0 = arena.world.get<physics::Pose>(findContestant(arena.world, 0)->rig)->position.x;
+    for (int i = 0; i < 120 && m.state().phase == MatchPhase::Play; ++i) {
+        m.step(std::array<InputFrame, 4>{right});
+        const MatchFrames& f = ecs::singleton<MatchFrames>(m.world);
+        REQUIRE(f.frames[0].moveX == 0); // the person's seat has no bot frame
+        REQUIRE(f.frames[0].buttons == 0);
+        botsPressed = botsPressed || f.frames[1].moveX != 0 || f.frames[2].moveX != 0;
+    }
+    REQUIRE(botsPressed);
+    const Contestant* c = findContestant(arena.world, 0);
+    if (arena.world.alive(c->rig)) {
+        REQUIRE(arena.world.get<physics::Pose>(c->rig)->position.x != x0);
+    }
+}
+
+TEST_CASE("match: the final standings order seats by score", "[game][match]") {
+    MatchOptions o;
+    o.botsOnly = true;
+    MatchFlow m(defaultTuning(), o);
+    REQUIRE(runUntil(m, MatchPhase::Final, {}, 60ull * 60ull * 20ull));
+    const auto order = m.standings();
+    for (u32 i = 0; i + 1 < m.players(); ++i) {
+        REQUIRE(m.player(order[i]).score >= m.player(order[i + 1]).score);
+    }
+}

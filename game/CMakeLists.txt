@@ -4,6 +4,7 @@ add_library(prosthetic_game STATIC
     bench/bench.cpp
     bot/bot.cpp
     event/events.cpp
+    match/match.cpp
     parts/part_catalog.cpp
     rig/rig_spawn.cpp
     rig/rig_systems.cpp
