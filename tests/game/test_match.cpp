@@ -12,12 +12,6 @@ using namespace prosthetic::game;
 
 namespace {
 
-InputFrame press(u8 buttons) {
-    InputFrame f{};
-    f.buttons = buttons;
-    return f;
-}
-
 // Steps with the given frames until the phase is reached (or the tick budget runs out).
 bool runUntil(MatchFlow& m, MatchPhase phase, std::array<InputFrame, 4> frames = {}, u64 limit = 60 * 300) {
     for (u64 i = 0; i < limit && m.state().phase != phase; ++i) {
@@ -26,16 +20,20 @@ bool runUntil(MatchFlow& m, MatchPhase phase, std::array<InputFrame, 4> frames =
     return m.state().phase == phase;
 }
 
-// Lobby with seat 0 joined as a person, then started.
-void startWithOnePerson(MatchFlow& m) {
-    m.step(std::array<InputFrame, 4>{press(kButtonJump)});
-    m.step(std::array<InputFrame, 4>{});
-    m.step(std::array<InputFrame, 4>{press(actionButton(0))});
+// A bots-only match at its first market, with the first picker handed to a person (bots
+// wait a moment before they pick, so the turn is still open). Returns the picker.
+u8 personPicksFirst(MatchFlow& m) {
+    REQUIRE(runUntil(m, MatchPhase::Market));
+    const MarketState& mk = ecs::singleton<MarketState>(m.world);
+    REQUIRE(mk.turn == 0);
+    const u8 picker = mk.order[0];
+    m.player(picker).human = 1;
+    return picker;
 }
 
 } // namespace
 
-TEST_CASE("match: a bots-only match plays every event and scores every placing and vote", "[game][match]") {
+TEST_CASE("match: a bots-only match plays every event and scores every placing and title", "[game][match]") {
     const Tuning t = defaultTuning();
     const MatchSummary s = runHeadlessMatch(t, 5);
     REQUIRE(s.rounds == kDefaultRounds);
@@ -43,9 +41,8 @@ TEST_CASE("match: a bots-only match plays every event and scores every placing a
     const u32 perRound = static_cast<u32>(t.placementPoints[0] + t.placementPoints[1] + t.placementPoints[2] +
                                           t.placementPoints[3]);
     REQUIRE(s.placed >= perRound * kDefaultRounds);
-    REQUIRE(s.votes > 0);
     REQUIRE(static_cast<u32>(s.scores[0] + s.scores[1] + s.scores[2] + s.scores[3]) ==
-            s.placed + s.votes * static_cast<u32>(t.votePoints) + s.awards * static_cast<u32>(t.awardPoints));
+            s.placed + s.awards * static_cast<u32>(t.awardPoints));
     REQUIRE(s.awards > 0);
     // Three different events drawn from all of them.
     std::array<int, kEventCount> seen{};
@@ -68,41 +65,50 @@ TEST_CASE("match: the same seed plays the same match", "[game][match][determinis
     REQUIRE(c.hash != a.hash);
 }
 
-TEST_CASE("match: jump joins the lobby, action 1 starts, empty seats get bots", "[game][match]") {
+TEST_CASE("match: the person plays seat 1 and computers take the other seats", "[game][match]") {
     MatchFlow m(defaultTuning(), MatchOptions{});
-    REQUIRE(m.state().phase == MatchPhase::Lobby);
-    m.step(std::array<InputFrame, 4>{InputFrame{}, press(kButtonJump)});
-    REQUIRE(m.player(1).joined == 1);
-    m.step(std::array<InputFrame, 4>{press(actionButton(0))}); // seat 0 has not joined: ignored
-    REQUIRE(m.state().phase == MatchPhase::Lobby);
-    m.step(std::array<InputFrame, 4>{InputFrame{}, press(actionButton(0))});
-    REQUIRE(m.state().phase == MatchPhase::Build);
-    REQUIRE(m.player(1).human == 1);
-    REQUIRE(m.player(0).human == 0);
+    REQUIRE(m.state().phase == MatchPhase::Build); // no lobby to join
+    REQUIRE(m.player(kHumanSeat).human == 1);
     u32 bots = 0;
     m.world.query<MatchPlayer, BotBrain>().each([&](ecs::Entity, const MatchPlayer& mp, const BotBrain&) {
-        REQUIRE(mp.player != 1);
+        REQUIRE(mp.player != kHumanSeat);
+        REQUIRE(mp.human == 0);
         ++bots;
     });
     REQUIRE(bots == 3);
     REQUIRE(m.stage().bench != nullptr);
 }
 
-TEST_CASE("match: the build ends when every person is ready", "[game][match]") {
+TEST_CASE("match: bench clicks reach the person's bench and ready ends the build", "[game][match]") {
     MatchFlow m(defaultTuning(), MatchOptions{});
-    startWithOnePerson(m);
-    REQUIRE(m.state().phase == MatchPhase::Build);
-    InputFrame down{};
-    down.moveY = -127;
+    BuildBench& bench = *m.stage().bench;
+    const BenchPlayer& bp = *bench.world.get<BenchPlayer>(bench.playerEntity(kHumanSeat));
+    m.command(MatchCommand{MatchCommandKind::Bench, 0, BenchCommand{BenchCommandKind::ToggleDrive}});
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(bp.mode == BenchMode::Drive);
+    // Up while test-driving is only up: a stray key never ends the build.
     InputFrame up{};
     up.moveY = 127;
-    m.step(std::array<InputFrame, 4>{down}); // test drive
+    m.step(std::array<InputFrame, 4>{up});
     m.step(std::array<InputFrame, 4>{});
     REQUIRE(m.state().phase == MatchPhase::Build);
-    m.step(std::array<InputFrame, 4>{up}); // ready
+    m.command(MatchCommand{MatchCommandKind::Ready});
+    m.step(std::array<InputFrame, 4>{});
     REQUIRE(m.state().phase == MatchPhase::Countdown);
     REQUIRE(m.stage().bench == nullptr);
     REQUIRE(m.stage().arena != nullptr);
+}
+
+TEST_CASE("match: a command lasts one tick, whatever the phase", "[game][match]") {
+    MatchFlow m(defaultTuning(), MatchOptions{});
+    m.command(MatchCommand{MatchCommandKind::Continue}); // means nothing while building
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(ecs::singleton<MatchCommands>(m.world).count == 0);
+    for (u32 i = 0; i < 20; ++i) {
+        m.command(MatchCommand{MatchCommandKind::Pass});
+    }
+    REQUIRE(ecs::singleton<MatchCommands>(m.world).count ==
+            ecs::singleton<MatchCommands>(m.world).items.size());
 }
 
 TEST_CASE("match: the budget grows every round and broken parts stay broken", "[game][match]") {
@@ -143,36 +149,9 @@ TEST_CASE("match: the first finisher cuts the clock to the finish rush", "[game]
     REQUIRE(m.state().timer <= t.durations.finishRush);
 }
 
-TEST_CASE("match: a button held through the outro does not cast a vote", "[game][match][vote]") {
-    MatchOptions o;
-    o.botsOnly = true;
-    o.rounds = 1;
-    o.seed = 4;
-    MatchFlow m(defaultTuning(), o);
-    REQUIRE(runUntil(m, MatchPhase::Outro, {}, 60ull * 60ull * 5ull));
-    m.player(0).human = 1;
-    std::array<InputFrame, kMaxContestants> held{};
-    held[0].buttons = actionButton(0);
-    REQUIRE(runUntil(m, MatchPhase::Highlights, held, 60ull * 10ull));
-    const VoteState& v = ecs::singleton<VoteState>(m.world);
-    REQUIRE(v.category < kVoteCategories);
-    m.step(held);
-    REQUIRE(v.cast[0][0] == kNoVote);
-    m.step({});
-    m.step(held); // a real press
-    REQUIRE(v.cast[0][0] != kNoVote);
-}
-
 TEST_CASE("match: bots never press for a person's seat", "[game][match]") {
     MatchFlow m(defaultTuning(), MatchOptions{});
-    startWithOnePerson(m);
-    InputFrame down{};
-    down.moveY = -127;
-    InputFrame up{};
-    up.moveY = 127;
-    m.step(std::array<InputFrame, 4>{down});
-    m.step(std::array<InputFrame, 4>{});
-    m.step(std::array<InputFrame, 4>{up});
+    m.command(MatchCommand{MatchCommandKind::Ready});
     REQUIRE(runUntil(m, MatchPhase::Play));
     InputFrame right{};
     right.moveX = 127;
@@ -240,72 +219,62 @@ TEST_CASE("match: a one-round match goes straight to the final standings", "[gam
     REQUIRE(m.state().round == 1);
 }
 
-TEST_CASE("match: highlights come after the event and votes become points", "[game][match][vote]") {
+TEST_CASE("match: results come straight after the event and scores are the placing points", "[game][match]") {
     MatchOptions o;
     o.botsOnly = true;
     o.rounds = 1;
     o.seed = 4;
-    MatchFlow m(defaultTuning(), o);
-    REQUIRE(runUntil(m, MatchPhase::Highlights, {}, 60ull * 60ull * 5ull));
-    const VoteState& v = ecs::singleton<VoteState>(m.world);
-    REQUIRE(v.pick.count >= 2);
-    REQUIRE(runUntil(m, MatchPhase::Results, {}, 60ull * 60ull));
-    // Every seat voted (or abstained) in every category, never for its own clip.
-    u32 cast = 0;
-    for (u32 p = 0; p < m.players(); ++p) {
-        for (u32 k = 0; k < kVoteCategories; ++k) {
-            const u8 vote = v.cast[p][k];
-            REQUIRE(vote != kNoVote);
-            if (vote < kMaxClips) {
-                REQUIRE(v.pick.clips[vote].player != p);
-                ++cast;
-            }
-        }
-    }
-    REQUIRE(cast > 0);
-    const RoundResult& r = m.state().results[0];
-    u32 votes = 0;
-    for (u32 p = 0; p < m.players(); ++p) {
-        votes += r.votes[p];
-        REQUIRE(m.player(p).score == r.gains[p] + r.votes[p]); // votePoints is 1
-    }
-    REQUIRE(votes == cast);
-}
-
-TEST_CASE("match: a person votes with left/right and action 1", "[game][match][vote]") {
-    MatchOptions o;
-    o.botsOnly = true;
-    o.rounds = 1;
-    o.seed = 4;
-    MatchFlow m(defaultTuning(), o);
-    REQUIRE(runUntil(m, MatchPhase::Highlights, {}, 60ull * 60ull * 5ull));
-    // Hand seat 0 to a person from here on.
-    m.player(0).human = 1;
-    const VoteState& v = ecs::singleton<VoteState>(m.world);
-    const u8 first = v.cursor[0];
-    REQUIRE(first < v.pick.count);
-    REQUIRE(v.pick.clips[first].player != 0);
-    std::array<InputFrame, kMaxContestants> in{};
-    in[0].moveX = 127;
-    m.step(in); // move right once
-    in[0].moveX = 0;
-    m.step(in);
-    const u8 moved = v.cursor[0];
-    REQUIRE(v.pick.clips[moved].player != 0);
-    in[0].buttons = actionButton(0);
-    m.step(in);
-    REQUIRE(v.cast[0][0] == moved);
-}
-
-TEST_CASE("match: with fewer than two clips the vote is skipped", "[game][match][vote]") {
-    MatchOptions o;
-    o.botsOnly = true;
-    o.rounds = 1;
     MatchFlow m(defaultTuning(), o);
     REQUIRE(runUntil(m, MatchPhase::Outro, {}, 60ull * 60ull * 5ull));
-    ecs::singleton<HighlightLog>(m.stage().arena->world).items.clear();
     REQUIRE(runUntil(m, MatchPhase::Results, {}, 60ull * 10ull));
-    REQUIRE(m.state().results[0].votes == std::array<u16, kMaxContestants>{});
+    const RoundResult& r = m.state().results[0];
+    for (u32 p = 0; p < m.players(); ++p) {
+        REQUIRE(m.player(p).score == r.gains[p]);
+    }
+}
+
+TEST_CASE("market: the person buys an offer with a click or lets the turn go", "[game][match]") {
+    MatchOptions o;
+    o.botsOnly = true;
+    o.seed = 3;
+    MatchFlow m(defaultTuning(), o);
+    const u8 picker = personPicksFirst(m);
+    const MarketState& mk = ecs::singleton<MarketState>(m.world);
+    m.command(MatchCommand{MatchCommandKind::Buy, 2});
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(mk.takenBy[2] == picker);
+    REQUIRE(m.player(picker).coupon == mk.offers[2]);
+    REQUIRE(mk.turn == 1);
+}
+
+TEST_CASE("market: a pass gives the turn away without a coupon", "[game][match]") {
+    MatchOptions o;
+    o.botsOnly = true;
+    o.seed = 3;
+    MatchFlow m(defaultTuning(), o);
+    const u8 picker = personPicksFirst(m);
+    const MarketState& mk = ecs::singleton<MarketState>(m.world);
+    m.command(MatchCommand{MatchCommandKind::Buy, static_cast<u8>(kMarketOffers)}); // no such offer
+    m.command(MatchCommand{MatchCommandKind::Pass});
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(mk.turn == 1);
+    REQUIRE(m.player(picker).coupon == PartType::Count);
+    REQUIRE(mk.takenBy == std::array<u8, kMarketOffers>{kNoPlayer, kNoPlayer, kNoPlayer});
+}
+
+TEST_CASE("match: play again from the final standings starts a new build", "[game][match]") {
+    MatchOptions o;
+    o.botsOnly = true;
+    o.rounds = 1;
+    MatchFlow m(defaultTuning(), o);
+    REQUIRE(runUntil(m, MatchPhase::Final, {}, 60ull * 60ull * 5ull));
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(m.state().phase == MatchPhase::Final); // waits for the person
+    m.player(kHumanSeat).human = 1;
+    m.command(MatchCommand{MatchCommandKind::Continue});
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(m.state().phase == MatchPhase::Build);
+    REQUIRE(m.state().round == 0);
 }
 
 TEST_CASE("market: the lowest score picks first, ties by seat", "[game][match]") {
@@ -334,9 +303,9 @@ TEST_CASE("awards: ties go to the lower total, zero values win nothing", "[game]
     std::array<AwardStats, kMaxContestants> stats{};
     stats[0].breaks = 4;
     stats[2].breaks = 4; // same as P1, but P3 has fewer points
-    stats[1].votes = 5;  // best supporting needs no event wins...
+    stats[1].kos = 5;    // best supporting needs no event wins...
     stats[1].wins = 1;   // ...so P2 is out
-    stats[3].votes = 2;
+    stats[3].kos = 2;
     stats[0].longestAir = 1.5f;
     stats[3].falls = 1;
     const AwardState a = computeAwards(stats, {10, 3, 6, 1}, 4);

@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -37,7 +38,10 @@
 
 namespace {
 
-constexpr prosthetic::u32 kPlayers = prosthetic::input::kMaxLocalPlayers;
+constexpr prosthetic::u32 kPlayers = prosthetic::input::kMaxLocalPlayers; // seats in a match
+constexpr prosthetic::u32 kLocalPlayers = 1; // one person plays; the computers take the other seats
+constexpr prosthetic::u32 kBenchPlayers = 1; // --bench: the person's bench alone
+constexpr std::size_t kMaxClicksPerFrame = 16;
 constexpr int kMaxStepsPerFrame = 5;
 constexpr int kWindowW = 1280;
 constexpr int kWindowH = 720;
@@ -214,7 +218,8 @@ struct InputContext {
     explicit InputContext(const prosthetic::input::TouchLayout& layout) {
         prosthetic::input::registerInputComponents(world);
         prosthetic::input::spawnTouchControls(world, layout);
-        prosthetic::input::spawnLocalPlayers(world, kPlayers, prosthetic::platform::kKeyboardSchemeCount);
+        prosthetic::input::spawnLocalPlayers(world, kLocalPlayers,
+                                             prosthetic::platform::kKeyboardSchemeCount);
         prosthetic::platform::addInputSystems(scheduler);
     }
     ~InputContext() { prosthetic::platform::closeGamepads(world); }
@@ -229,8 +234,65 @@ struct InputContext {
     }
 };
 
-void forwardToInput(void* user, const SDL_Event& ev) {
-    prosthetic::platform::handleInputEvent(static_cast<InputContext*>(user)->world, ev);
+// What the person did to the screen itself while events were pumped: clicks on the controls
+// drawn last frame and the screen shortcuts. GameScreen::handle turns it into commands after
+// the pump, before the frame's steps.
+struct ScreenInput {
+    struct Click {
+        prosthetic::Vec2 at;
+        bool right;
+    };
+    std::vector<Click> clicks;
+    prosthetic::Vec2 pointer{-1.0f, -1.0f}; // render coordinates; kept between frames
+    bool toggleDrive = false;               // Tab, or a gamepad's Back
+    bool confirm = false;                   // Enter, or a gamepad's Start: ready, play again
+    bool remove = false;                    // Delete or Backspace: the selected part
+
+    ScreenInput() { clicks.reserve(kMaxClicksPerFrame); }
+    void reset() {
+        clicks.clear();
+        toggleDrive = confirm = remove = false;
+    }
+};
+
+// The device input and the screen input, both fed from one event pump.
+struct EventSink {
+    InputContext& input;
+    ScreenInput screen;
+};
+
+void handleEvent(void* user, const SDL_Event& ev) {
+    EventSink& sink = *static_cast<EventSink*>(user);
+    prosthetic::platform::handleInputEvent(sink.input.world, ev);
+    ScreenInput& s = sink.screen;
+    switch (ev.type) {
+    case SDL_EVENT_MOUSE_MOTION:
+        s.pointer = prosthetic::Vec2{ev.motion.x, ev.motion.y};
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        s.pointer = prosthetic::Vec2{ev.button.x, ev.button.y};
+        if ((ev.button.button == SDL_BUTTON_LEFT || ev.button.button == SDL_BUTTON_RIGHT) &&
+            s.clicks.size() < kMaxClicksPerFrame) {
+            s.clicks.push_back(ScreenInput::Click{s.pointer, ev.button.button == SDL_BUTTON_RIGHT});
+        }
+        break;
+    case SDL_EVENT_KEY_DOWN:
+        if (ev.key.repeat) {
+            break;
+        }
+        s.toggleDrive = s.toggleDrive || ev.key.scancode == SDL_SCANCODE_TAB;
+        s.confirm =
+            s.confirm || ev.key.scancode == SDL_SCANCODE_RETURN || ev.key.scancode == SDL_SCANCODE_KP_ENTER;
+        s.remove =
+            s.remove || ev.key.scancode == SDL_SCANCODE_DELETE || ev.key.scancode == SDL_SCANCODE_BACKSPACE;
+        break;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+        s.toggleDrive = s.toggleDrive || ev.gbutton.button == SDL_GAMEPAD_BUTTON_BACK;
+        s.confirm = s.confirm || ev.gbutton.button == SDL_GAMEPAD_BUTTON_START;
+        break;
+    default:
+        break;
+    }
 }
 
 // Pushes one finger event the way a real touch screen would (normalized window coordinates),
@@ -268,13 +330,14 @@ void pushRecordedTouches(const prosthetic::input::TouchLayout& layout, int frame
     }
 }
 
-// What the window shows: a match (lobby, build, events, results) or just the build bench.
+// What the window shows: a match (build, events, results) or just the person's build bench.
 struct GameScreen {
     std::unique_ptr<prosthetic::game::ReplayScreen> replay;
     std::unique_ptr<prosthetic::game::MatchFlow> match;
     std::unique_ptr<prosthetic::game::BuildBench> bench;
     prosthetic::game::MatchView view;
-    prosthetic::game::BenchPanes panes;
+    prosthetic::game::BenchPane pane;
+    prosthetic::game::ClickZones benchZones; // the bench's controls (a match keeps its own)
     prosthetic::u64 tuningHash = 0;
     prosthetic::u32 tuningVersion = 0;
     // The fixed step the window loop runs at: physics.tickHz when the program started (or the
@@ -301,7 +364,7 @@ struct GameScreen {
             return;
         }
         if (opt.benchOnly) {
-            bench = std::make_unique<BuildBench>(tuning, kPlayers);
+            bench = std::make_unique<BuildBench>(tuning, kBenchPlayers);
             return;
         }
         MatchOptions mo;
@@ -345,27 +408,76 @@ struct GameScreen {
             match->retune(tuning);
             return;
         }
-        std::array<BenchPlayer, kPlayers> kept{};
-        for (prosthetic::u32 p = 0; p < kPlayers; ++p) {
+        std::array<BenchPlayer, kBenchPlayers> kept{};
+        for (prosthetic::u32 p = 0; p < kBenchPlayers; ++p) {
             kept[p] = *bench->world.get<BenchPlayer>(bench->playerEntity(p));
         }
-        bench = std::make_unique<BuildBench>(tuning, kPlayers);
-        for (prosthetic::u32 p = 0; p < kPlayers; ++p) {
+        bench = std::make_unique<BuildBench>(tuning, kBenchPlayers);
+        for (prosthetic::u32 p = 0; p < kBenchPlayers; ++p) {
             bench->setDesign(p, kept[p].design, kept[p].mode);
         }
     }
 
+    // Turns clicks on last frame's controls and the screen shortcuts into commands.
+    void handle(const ScreenInput& in) {
+        using namespace prosthetic::game;
+        if (replay != nullptr) {
+            return;
+        }
+        ClickZones& zones = match != nullptr ? view.zones : benchZones;
+        zones.pointer = in.pointer;
+        for (const ScreenInput::Click& c : in.clicks) {
+            if (const std::optional<MatchCommand> command = zones.click(c.at, c.right)) {
+                send(*command);
+            }
+        }
+        if (in.toggleDrive) {
+            send(MatchCommand{MatchCommandKind::Bench, 0, BenchCommand{BenchCommandKind::ToggleDrive}});
+        }
+        if (in.remove) {
+            if (const BenchPlayer* bp = personsBench()) {
+                send(MatchCommand{MatchCommandKind::Bench, 0,
+                                  BenchCommand{BenchCommandKind::Remove, bp->cursor}});
+            }
+        }
+        if (in.confirm && match != nullptr) {
+            const MatchPhase phase = match->state().phase;
+            if (phase == MatchPhase::Build) {
+                send(MatchCommand{MatchCommandKind::Ready});
+            } else if (phase == MatchPhase::Final) {
+                send(MatchCommand{MatchCommandKind::Continue});
+            }
+        }
+    }
+
+    void send(const prosthetic::game::MatchCommand& c) {
+        if (match != nullptr) {
+            match->command(c);
+        } else if (bench != nullptr && c.kind == prosthetic::game::MatchCommandKind::Bench) {
+            bench->command(prosthetic::game::kHumanSeat, c.bench);
+        }
+    }
+
+    // The person's bench player while a bench is open, else nullptr.
+    const prosthetic::game::BenchPlayer* personsBench() {
+        prosthetic::game::BuildBench* b = match != nullptr ? match->stage().bench.get() : bench.get();
+        return b != nullptr ? b->world.get<prosthetic::game::BenchPlayer>(
+                                  b->playerEntity(prosthetic::game::kHumanSeat))
+                            : nullptr;
+    }
+
     void render(SDL_Renderer* r, prosthetic::f32 alpha, prosthetic::f32 frameSeconds,
-                const prosthetic::game::Theme& theme, const prosthetic::game::Captions& captions) {
+                const prosthetic::game::Theme& theme) {
         if (replay != nullptr) {
             replay->render(theme, alpha);
         } else if (match != nullptr) {
-            view.render(*match, theme, captions, alpha, frameSeconds);
+            view.render(*match, theme, alpha, frameSeconds);
         } else {
-            panes.render(r, *bench, kPlayers,
-                         SDL_FRect{0.0f, 0.0f, static_cast<prosthetic::f32>(kWindowW),
-                                   static_cast<prosthetic::f32>(kWindowH)},
-                         alpha, theme);
+            benchZones.clear();
+            pane.render(r, *bench, prosthetic::game::kHumanSeat,
+                        SDL_FRect{0.0f, 0.0f, static_cast<prosthetic::f32>(kWindowW),
+                                  static_cast<prosthetic::f32>(kWindowH)},
+                        alpha, theme, benchZones);
         }
     }
 };
@@ -382,8 +494,8 @@ struct RunningMean {
 };
 
 // Runs the game (or the bench alone). With a screenshot path the run is scripted: a bots-only
-// match, or on the bench starter rigs (half of them test-driving on a fixed input script); one
-// frame is saved to that file and the program exits (returns 1 if saving failed).
+// match, or the bench with a starter rig on the build screen; one frame is saved to that file
+// and the program exits (returns 1 if saving failed).
 int runWindowed(const WindowedOptions& opt) {
 #ifdef SDL_PLATFORM_IOS
     constexpr bool kTouchDevice = true;
@@ -415,6 +527,7 @@ int runWindowed(const WindowedOptions& opt) {
     const prosthetic::input::TouchLayout layout = prosthetic::input::TouchLayout::standard(
         static_cast<prosthetic::f32>(kWindowW), static_cast<prosthetic::f32>(kWindowH));
     InputContext input(layout);
+    EventSink sink{input, {}};
     prosthetic::FixedStepClock clock(tickSeconds, kMaxStepsPerFrame);
     prosthetic::u64 last = SDL_GetTicksNS();
     prosthetic::u64 titleTimer = 0;
@@ -429,15 +542,10 @@ int runWindowed(const WindowedOptions& opt) {
     const int shotFrame =
         opt.screenshotFrame > 0 ? opt.screenshotFrame : (benchShot ? kBenchShotFrame : kMatchShotFrame);
     if (benchShot) {
-        for (prosthetic::u32 p = 0; p < kPlayers; ++p) {
-            // Players 1 and 3 show the build screen, players 2 and 4 test-drive.
-            screen.bench->setDesign(p, prosthetic::game::starterBlueprint(p),
-                                    p % 2 == 0 ? prosthetic::game::BenchMode::Edit
-                                               : prosthetic::game::BenchMode::Drive);
-        }
+        screen.bench->setDesign(0, prosthetic::game::starterBlueprint(0), prosthetic::game::BenchMode::Edit);
     }
 
-    while (window->pumpEvents(&forwardToInput, &input)) {
+    while (window->pumpEvents(&handleEvent, &sink)) {
         const prosthetic::u64 now = SDL_GetTicksNS();
         const prosthetic::u64 frameNs = now - last;
         last = now;
@@ -448,11 +556,10 @@ int runWindowed(const WindowedOptions& opt) {
         // Sample once per rendered frame; every tick of this frame sees the same input.
         auto frames = input.sample();
         if (benchShot) {
-            for (prosthetic::u32 p = 0; p < kPlayers; ++p) {
-                frames[p] = p % 2 == 0 ? prosthetic::InputFrame{}
-                                       : prosthetic::game::scriptedDriveInput(clock.tickCount(), p);
-            }
+            frames[0] = prosthetic::InputFrame{};
         }
+        screen.handle(sink.screen);
+        sink.screen.reset();
 
         // A screenshot run steps exactly one tick per frame so the image is reproducible.
         const int steps = scripted ? clock.advance(tickSeconds)
@@ -479,7 +586,7 @@ int runWindowed(const WindowedOptions& opt) {
         screen.render(window->renderer(), static_cast<prosthetic::f32>(clock.alpha()),
                       scripted ? static_cast<prosthetic::f32>(tickSeconds)
                                : static_cast<prosthetic::f32>(static_cast<prosthetic::f64>(frameNs) * 1e-9),
-                      assets.currentTheme(), assets.currentCaptions());
+                      assets.currentTheme());
         if (kTouchDevice || opt.touchOverlay || prosthetic::input::touchSeen(input.world)) {
             prosthetic::game::drawTouchOverlay(window->renderer(), input.world);
         }

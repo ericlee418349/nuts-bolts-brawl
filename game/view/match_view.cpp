@@ -11,7 +11,6 @@
 #include "rig/rig_components.hpp"
 #include "view/bench_overlay.hpp"
 #include "view/draw2d.hpp"
-#include "view/highlight_view.hpp"
 
 namespace prosthetic::game {
 
@@ -23,9 +22,18 @@ constexpr std::array<const char*, 4> kPlaceNames{"1ST", "2ND", "3RD", "4TH"};
 constexpr f32 kHudMargin = 14.0f;  // pixels between a seat's column edge and its status
 constexpr f32 kGlyphPixels = 8.0f; // the debug font's glyph height at scale 1
 constexpr std::array<f32, 3> kHudScales{2.0f, 1.5f, 1.0f};
+constexpr f32 kBenchPixelsPerUnit = 64.0f;
+constexpr const char* kDriveKeys = "A/D MOVE   SPACE JUMP   J K L ; (OR 1-4) PARTS   HOLD SHIFT: PICK UP";
+
+constexpr std::array<const char*, kMaxContestants> kCpuNames{"CPU 1", "CPU 2", "CPU 3", "CPU 4"};
 
 Color playerColor(const Theme& theme, u32 p) {
     return theme.players[p % theme.players.size()];
+}
+
+// How the screen names a seat: the person is YOU, the others are numbered computers.
+const char* seatName(MatchFlow& m, u32 p) {
+    return p < m.players() && m.player(p).human != 0 ? "YOU" : kCpuNames[p % kCpuNames.size()];
 }
 
 // The largest HUD text scale at which text fits in width pixels (the smallest if none does).
@@ -52,58 +60,26 @@ void clear(SDL_Renderer* r, SDL_FRect screen, const Theme& theme) {
     fillRect(r, screen, Color{theme.background.r, theme.background.g, theme.background.b, 1.0f});
 }
 
-// ---- lobby ----
-
-void renderLobby(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& theme) {
-    clear(r, screen, theme);
-    const f32 cx = screen.x + screen.w * 0.5f;
-    centeredText(r, cx, screen.y + 70.0f, 5.0f, theme.cursor, "PROSTHETIC OLYMPICS");
-    centeredText(r, cx, screen.y + 130.0f, 2.0f, theme.text, "BUILD A ROBOT. BREAK IT. WIN ANYWAY.");
-    const f32 boxW = 260.0f;
-    const f32 gap = 30.0f;
-    const f32 x0 = cx - (boxW * 4.0f + gap * 3.0f) * 0.5f;
-    for (u32 p = 0; p < m.players(); ++p) {
-        const MatchPlayer& mp = m.player(p);
-        const SDL_FRect box{x0 + static_cast<f32>(p) * (boxW + gap), screen.y + 220.0f, boxW, 200.0f};
-        const Color c = playerColor(theme, p);
-        fillRect(r, box, mp.joined != 0 ? Color{c.r, c.g, c.b, 0.25f} : Color{1.0f, 1.0f, 1.0f, 0.05f});
-        char line[32];
-        std::snprintf(line, sizeof line, "P%u", p + 1);
-        centeredText(r, box.x + boxW * 0.5f, box.y + 30.0f, 4.0f, c, line);
-        centeredText(r, box.x + boxW * 0.5f, box.y + 110.0f, 2.0f, theme.text,
-                     mp.joined != 0 ? "JOINED" : "BOT");
-        if (mp.joined == 0) {
-            centeredText(r, box.x + boxW * 0.5f, box.y + 150.0f, 1.0f, scaleColor(theme.text, 0.7f),
-                         "PRESS JUMP TO JOIN");
-        }
-    }
-    centeredText(r, cx, screen.y + 480.0f, 2.0f, theme.cursor, "JOINED PLAYER: ACTION 1 TO START");
-    centeredText(
-        r, cx, screen.y + 530.0f, 1.0f, scaleColor(theme.text, 0.75f),
-        "KEYS  P1: A/D W S Q E R F   P2: J/L I K U O P ;   P3: ARROWS, NUMPAD 1 2 3 0   PADS: P1-P4");
-    centeredText(r, cx, screen.y + 550.0f, 1.0f, scaleColor(theme.text, 0.75f),
-                 "MOVE / JUMP / PICK / ACTION 1-4. THREE EVENTS, PLACEMENT POINTS 3-2-1-0.");
-}
-
 // ---- event HUD ----
 
-void announcementText(const Announcement& a, char* out, std::size_t size) {
+void announcementText(MatchFlow& m, const Announcement& a, char* out, std::size_t size) {
     switch (a.type) {
     case GameEventType::Finish:
-        std::snprintf(out, size, "P%u FINISHED #%u", a.player + 1u, static_cast<unsigned>(a.other));
+        std::snprintf(out, size, "%s FINISHED #%u", seatName(m, a.player), static_cast<unsigned>(a.other));
         break;
     case GameEventType::Fall:
         if (a.other != kNoPlayer) {
-            std::snprintf(out, size, "P%u KNOCKED OUT P%u", a.other + 1u, a.player + 1u);
+            std::snprintf(out, size, "%s KNOCKED OUT %s", seatName(m, a.other), seatName(m, a.player));
         } else {
-            std::snprintf(out, size, "P%u FELL", a.player + 1u);
+            std::snprintf(out, size, "%s FELL", seatName(m, a.player));
         }
         break;
     case GameEventType::Eliminated:
-        std::snprintf(out, size, "P%u IS OUT", a.player + 1u);
+        std::snprintf(out, size, "%s %s OUT", seatName(m, a.player),
+                      a.player < m.players() && m.player(a.player).human != 0 ? "ARE" : "IS");
         break;
     case GameEventType::Goal:
-        std::snprintf(out, size, "GOAL! P%u", a.player + 1u);
+        std::snprintf(out, size, "GOAL! %s", seatName(m, a.player));
         break;
     case GameEventType::OwnGoal:
         std::snprintf(out, size, "IN THE NET - NOBODY SCORES");
@@ -230,26 +206,19 @@ void renderResults(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme&
     std::snprintf(line, sizeof line, "%s  -  ROUND %u/%u", eventRules(res.id).name, s.round + 1u,
                   static_cast<unsigned>(s.rounds));
     centeredText(r, cx, panel.y + 24.0f, 3.0f, theme.cursor, line);
-    const f32 votePoints = ecs::singleton<MatchSettings>(m.world).tuning.votePoints;
     for (u32 i = 0; i < res.ranking.count; ++i) {
         const u8 p = res.ranking.order[i];
         const f32 y = panel.y + 100.0f + static_cast<f32>(i) * 64.0f;
-        std::snprintf(line, sizeof line, "%s  P%u", kPlaceNames[res.ranking.place[i]], p + 1u);
+        std::snprintf(line, sizeof line, "%s  %s", kPlaceNames[res.ranking.place[i]], seatName(m, p));
         drawText(r, Vec2{panel.x + 40.0f, y}, 3.0f, playerColor(theme, p), line);
-        drawText(r, Vec2{panel.x + 300.0f, y + 6.0f}, 2.0f, theme.text, res.detail[p].data());
-        if (res.votes[p] > 0) {
-            std::snprintf(line, sizeof line, "+%u +%u VOTES = %u", static_cast<unsigned>(res.gains[p]),
-                          static_cast<unsigned>(static_cast<f32>(res.votes[p]) * votePoints),
-                          static_cast<unsigned>(m.player(p).score));
-        } else {
-            std::snprintf(line, sizeof line, "+%u = %u", static_cast<unsigned>(res.gains[p]),
-                          static_cast<unsigned>(m.player(p).score));
-        }
-        drawText(r, Vec2{panel.x + 500.0f, y + 6.0f}, 2.0f, theme.cursor, line);
+        drawText(r, Vec2{panel.x + 330.0f, y + 6.0f}, 2.0f, theme.text, res.detail[p].data());
+        std::snprintf(line, sizeof line, "+%u = %u", static_cast<unsigned>(res.gains[p]),
+                      static_cast<unsigned>(m.player(p).score));
+        drawText(r, Vec2{panel.x + 560.0f, y + 6.0f}, 2.0f, theme.cursor, line);
     }
 }
 
-void renderMarket(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& theme) {
+void renderMarket(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& theme, ClickZones& zones) {
     clear(r, screen, theme);
     const MarketState& mk = ecs::singleton<MarketState>(m.world);
     const Tuning& t = ecs::singleton<MatchSettings>(m.world).tuning;
@@ -262,13 +231,19 @@ void renderMarket(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& 
     centeredText(r, cx, screen.y + 110.0f, 1.0f, theme.text, line);
     const bool picking = mk.turn < m.players();
     const u8 picker = picking ? mk.order[mk.turn] : kNoPlayer;
+    const bool mine = picking && m.player(picker).human != 0;
     constexpr f32 kCardW = 240.0f;
     constexpr f32 kGap = 40.0f;
     const f32 left = cx - (kCardW * kMarketOffers + kGap * (kMarketOffers - 1)) * 0.5f;
     for (u32 o = 0; o < kMarketOffers; ++o) {
         const SDL_FRect card{left + static_cast<f32>(o) * (kCardW + kGap), screen.y + 170.0f, kCardW, 260.0f};
         const u8 owner = mk.takenBy[o];
-        fillRect(r, card, Color{0.0f, 0.0f, 0.0f, owner == kNoPlayer ? 0.55f : 0.3f});
+        const bool open = owner == kNoPlayer;
+        fillRect(r, card,
+                 Color{0.0f, 0.0f, 0.0f, open ? (mine && zones.hovered(card) ? 0.8f : 0.55f) : 0.3f});
+        if (mine && open) {
+            zones.add(card, MatchCommand{MatchCommandKind::Buy, static_cast<u8>(o)});
+        }
         if (picking && o == mk.cursor) {
             fillRect(r, SDL_FRect{card.x - 4.0f, card.y - 4.0f, card.w + 8.0f, 4.0f},
                      playerColor(theme, picker));
@@ -285,15 +260,21 @@ void renderMarket(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& 
                       static_cast<double>(cost * (1.0f - t.market.discount)));
         centeredText(r, card.x + card.w * 0.5f, card.y + 175.0f, 2.0f, theme.text, line);
         if (owner != kNoPlayer) {
-            std::snprintf(line, sizeof line, "P%u", owner + 1u);
-            centeredText(r, card.x + card.w * 0.5f, card.y + 215.0f, 3.0f, playerColor(theme, owner), line);
+            centeredText(r, card.x + card.w * 0.5f, card.y + 215.0f, 3.0f, playerColor(theme, owner),
+                         seatName(m, owner));
         }
     }
-    if (picking) {
-        std::snprintf(line, sizeof line, "P%u PICKS  %d", picker + 1u, static_cast<int>(std::ceil(mk.timer)));
+    if (mine) {
+        std::snprintf(line, sizeof line, "YOUR PICK  %d", static_cast<int>(std::ceil(mk.timer)));
+        centeredText(r, cx, screen.y + 455.0f, 3.0f, playerColor(theme, picker), line);
+        drawButton(r, zones, SDL_FRect{cx - 90.0f, screen.y + 490.0f, 180.0f, 36.0f}, "PASS", 2.0f, theme,
+                   theme.hazard, false, MatchCommand{MatchCommandKind::Pass});
+        centeredText(r, cx, screen.y + 535.0f, 1.0f, scaleColor(theme.text, 0.75f),
+                     "CLICK A PART TO BUY IT  (OR A/D TO CHOOSE, J TO BUY, SPACE TO PASS)");
+    } else if (picking) {
+        std::snprintf(line, sizeof line, "%s PICKS  %d", seatName(m, picker),
+                      static_cast<int>(std::ceil(mk.timer)));
         centeredText(r, cx, screen.y + 470.0f, 3.0f, playerColor(theme, picker), line);
-        centeredText(r, cx, screen.y + 510.0f, 1.0f, scaleColor(theme.text, 0.75f),
-                     "LEFT/RIGHT CHOOSE   ACTION 1 BUY   JUMP PASS");
     } else {
         centeredText(r, cx, screen.y + 470.0f, 3.0f, theme.text, "SOLD OUT");
     }
@@ -301,7 +282,7 @@ void renderMarket(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& 
     centeredText(r, cx, screen.y + 560.0f, 1.0f, scaleColor(theme.text, 0.75f), "PICKING ORDER (SCORE)");
     for (u32 i = 0; i < m.players(); ++i) {
         const u8 p = mk.order[i];
-        std::snprintf(line, sizeof line, "%u. P%u (%u)", i + 1u, p + 1u,
+        std::snprintf(line, sizeof line, "%u. %s (%u)", i + 1u, seatName(m, p),
                       static_cast<unsigned>(m.player(p).score));
         const f32 slot = cx + (static_cast<f32>(i) - static_cast<f32>(m.players() - 1) * 0.5f) * kOrderStep;
         centeredText(r, slot, screen.y + 590.0f, 2.0f, playerColor(theme, p), line);
@@ -330,7 +311,7 @@ void renderAwards(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& 
             std::snprintf(line, sizeof line, "%.0f PARTS LOST", static_cast<double>(aw.value));
             break;
         case AwardKind::BestSupporting:
-            std::snprintf(line, sizeof line, "%.0f VOTES, NO WINS", static_cast<double>(aw.value));
+            std::snprintf(line, sizeof line, "%.0f KNOCKOUTS, NO WINS", static_cast<double>(aw.value));
             break;
         case AwardKind::Poltergeist:
             std::snprintf(line, sizeof line, "%.0f GHOST DROPS", static_cast<double>(aw.value));
@@ -341,18 +322,22 @@ void renderAwards(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& 
             break;
         }
         drawText(r, Vec2{cx - 380.0f, y + 34.0f}, 1.0f, scaleColor(theme.text, 0.75f), line);
-        std::snprintf(line, sizeof line, "P%u  +%.0f", aw.player + 1u, static_cast<double>(points));
+        std::snprintf(line, sizeof line, "%s  +%.0f", seatName(m, aw.player), static_cast<double>(points));
         drawText(r, Vec2{cx + 160.0f, y}, 4.0f, playerColor(theme, aw.player), line);
     }
 }
 
-void renderFinal(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& theme) {
+void renderFinal(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& theme, ClickZones& zones) {
     clear(r, screen, theme);
     const MatchState& s = m.state();
     const f32 cx = screen.x + screen.w * 0.5f;
     const auto order = m.standings();
     char line[96];
-    std::snprintf(line, sizeof line, "P%u WINS!", order[0] + 1u);
+    if (m.player(order[0]).human != 0) {
+        std::snprintf(line, sizeof line, "YOU WIN!");
+    } else {
+        std::snprintf(line, sizeof line, "%s WINS!", seatName(m, order[0]));
+    }
     centeredText(r, cx, screen.y + 60.0f, 6.0f, playerColor(theme, order[0]), line);
     centeredText(r, cx, screen.y + 140.0f, 2.0f, theme.text, "FINAL STANDINGS");
     f32 x = cx - 300.0f;
@@ -364,11 +349,10 @@ void renderFinal(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& t
     for (u32 place = 0; place < m.players(); ++place) {
         const u8 p = order[place];
         const f32 y = screen.y + 220.0f + static_cast<f32>(place) * 70.0f;
-        std::snprintf(line, sizeof line, "%s  P%u", kPlaceNames[place], p + 1u);
+        std::snprintf(line, sizeof line, "%s  %s", kPlaceNames[place], seatName(m, p));
         drawText(r, Vec2{x, y}, 3.0f, playerColor(theme, p), line);
         for (u32 round = 0; round < s.rounds; ++round) {
-            std::snprintf(line, sizeof line, "+%u",
-                          static_cast<unsigned>(s.results[round].gains[p] + s.results[round].votes[p]));
+            std::snprintf(line, sizeof line, "+%u", static_cast<unsigned>(s.results[round].gains[p]));
             drawText(r, Vec2{x + 250.0f + static_cast<f32>(round) * 90.0f, y + 6.0f}, 2.0f, theme.text, line);
         }
         u32 titles = 0;
@@ -385,65 +369,65 @@ void renderFinal(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& t
         drawText(r, Vec2{x + 250.0f + static_cast<f32>(s.rounds + 1) * 90.0f + 40.0f, y}, 3.0f, theme.cursor,
                  line);
     }
-    centeredText(r, cx, screen.y + screen.h - 60.0f, 1.0f, scaleColor(theme.text, 0.7f),
-                 "ACTION 1: BACK TO THE LOBBY");
+    if (s.botsOnly == 0) {
+        drawButton(r, zones, SDL_FRect{cx - 130.0f, screen.y + screen.h - 90.0f, 260.0f, 44.0f}, "PLAY AGAIN",
+                   2.0f, theme, theme.cursor, true, MatchCommand{MatchCommandKind::Continue});
+        centeredText(r, cx, screen.y + screen.h - 36.0f, 1.0f, scaleColor(theme.text, 0.7f),
+                     "OR PRESS ENTER");
+    }
 }
 
 } // namespace
 
-void BenchPanes::render(SDL_Renderer* r, BuildBench& b, u32 players, SDL_FRect area, f32 alpha,
-                        const Theme& theme) {
-    for (u32 p = 0; p < players && p < views.size(); ++p) {
-        const SDL_FRect pane{area.x + static_cast<f32>(p % 2) * area.w * 0.5f,
-                             area.y + static_cast<f32>(p / 2) * area.h * 0.5f, area.w * 0.5f, area.h * 0.5f};
-        Arena& arena = *b.world.get<BenchSandbox>(b.playerEntity(p))->arena;
-        const bool rebind = boundSerial[p] != arena.serial;
-        boundSerial[p] = arena.serial;
-        if (views[p] == nullptr) {
-            views[p] = std::make_unique<ArenaView>(r, arena, pane, 34.0f);
-        } else if (rebind) {
-            views[p]->setArena(arena);
-            views[p]->setPane(pane, 34.0f);
-        }
-        views[p]->follow(b.world.get<BenchSandbox>(b.playerEntity(p))->rig, Vec2{0.0f, 1.5f});
-        views[p]->render(alpha, theme);
-        drawBenchOverlay(r, *views[p], b, p, theme);
+void BenchPane::render(SDL_Renderer* r, BuildBench& b, u32 player, SDL_FRect area, f32 alpha,
+                       const Theme& theme, ClickZones& zones) {
+    BenchSandbox* sandbox = b.world.get<BenchSandbox>(b.playerEntity(player));
+    if (sandbox == nullptr) {
+        return;
     }
-    fillRect(r, SDL_FRect{area.x + area.w * 0.5f - 1.0f, area.y, 2.0f, area.h},
-             Color{0.0f, 0.0f, 0.0f, 1.0f});
-    fillRect(r, SDL_FRect{area.x, area.y + area.h * 0.5f - 1.0f, area.w, 2.0f},
-             Color{0.0f, 0.0f, 0.0f, 1.0f});
+    Arena& arena = *sandbox->arena;
+    const bool rebind = boundSerial != arena.serial;
+    boundSerial = arena.serial;
+    if (view == nullptr) {
+        view = std::make_unique<ArenaView>(r, arena, area, kBenchPixelsPerUnit);
+    } else if (rebind) {
+        view->setArena(arena);
+        view->setPane(area, kBenchPixelsPerUnit);
+    }
+    view->follow(sandbox->rig, Vec2{0.0f, 1.0f});
+    view->render(alpha, theme);
+    drawBenchOverlay(r, *view, b, player, theme, zones);
 }
 
 MatchView::MatchView(SDL_Renderer* r, f32 width, f32 height)
     : renderer(r), screen{0.0f, 0.0f, width, height} {}
 
-void MatchView::render(MatchFlow& m, const Theme& theme, const Captions& captions, f32 alpha,
-                       f32 frameSeconds) {
+void MatchView::render(MatchFlow& m, const Theme& theme, f32 alpha, f32 frameSeconds) {
     SDL_Renderer* r = renderer;
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+    zones.clear();
     const MatchState& s = m.state();
     switch (s.phase) {
     case MatchPhase::Lobby:
-        renderLobby(r, screen, m, theme);
+        clear(r, screen, theme); // passed through within a tick: never on screen for long
         break;
     case MatchPhase::Build: {
         BuildBench& b = *m.stage().bench;
-        bench.render(r, b, m.players(), screen, alpha, theme);
+        bench.render(r, b, kHumanSeat, screen, alpha, theme, zones);
         const f32 cx = screen.x + screen.w * 0.5f;
         char line[48];
         std::snprintf(line, sizeof line, "%s %02d", s.round == 0 ? "BUILD" : "REBUILD",
                       static_cast<int>(std::ceil(s.timer)));
-        fillRect(r, SDL_FRect{cx - 110.0f, screen.y + screen.h * 0.5f - 20.0f, 220.0f, 40.0f},
-                 Color{0.0f, 0.0f, 0.0f, 0.8f});
-        centeredText(r, cx, screen.y + screen.h * 0.5f - 12.0f, 3.0f, theme.cursor, line);
-        for (u32 p = 0; p < m.players(); ++p) {
-            const MatchPlayer& mp = m.player(p);
-            const f32 px = screen.x + static_cast<f32>(p % 2) * screen.w * 0.5f;
-            const f32 py = screen.y + static_cast<f32>(p / 2) * screen.h * 0.5f;
-            const char* tag = mp.human == 0 ? "BOT" : (mp.ready != 0 ? "READY" : "DRIVE + ^ = READY");
-            drawText(r, Vec2{px + screen.w * 0.5f - textWidth(tag, 1.0f) - 10.0f, py + 32.0f}, 1.0f,
-                     mp.ready != 0 ? theme.cursor : theme.text, tag);
+        fillRect(r, SDL_FRect{cx - 110.0f, screen.y + 10.0f, 220.0f, 40.0f}, Color{0.0f, 0.0f, 0.0f, 0.8f});
+        centeredText(r, cx, screen.y + 18.0f, 3.0f, s.timer <= 10.0f ? theme.hazard : theme.cursor, line);
+        std::snprintf(line, sizeof line, "ROUND %u/%u: %s", s.round + 1u, static_cast<unsigned>(s.rounds),
+                      eventRules(s.order[s.round]).name);
+        centeredText(r, cx, screen.y + 58.0f, 1.0f, theme.text, line);
+        const MatchPlayer& me = m.player(kHumanSeat);
+        if (me.human != 0) {
+            drawButton(r, zones, SDL_FRect{screen.x + screen.w - 252.0f, screen.y + 54.0f, 236.0f, 34.0f},
+                       me.ready != 0 ? "READY! (ENTER)" : "I'M READY (ENTER)", 1.5f, theme, theme.cursor,
+                       me.ready != 0, MatchCommand{MatchCommandKind::Ready});
         }
         break;
     }
@@ -452,21 +436,18 @@ void MatchView::render(MatchFlow& m, const Theme& theme, const Captions& caption
     case MatchPhase::Outro:
         renderEvent(m, theme, alpha, frameSeconds);
         break;
-    case MatchPhase::Highlights:
-        drawHighlights(r, screen, m, theme, captions);
-        break;
     case MatchPhase::Results:
         renderEvent(m, theme, alpha, frameSeconds);
         renderResults(r, screen, m, theme);
         break;
     case MatchPhase::Market:
-        renderMarket(r, screen, m, theme);
+        renderMarket(r, screen, m, theme, zones);
         break;
     case MatchPhase::Awards:
         renderAwards(r, screen, m, theme);
         break;
     case MatchPhase::Final:
-        renderFinal(r, screen, m, theme);
+        renderFinal(r, screen, m, theme, zones);
         break;
     case MatchPhase::Count:
         break;
@@ -524,7 +505,7 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
         }
         char status[32];
         rules.describe(*c, status, sizeof status);
-        std::snprintf(line, sizeof line, "P%u%s %s", p + 1u, m.player(p).human == 0 ? "(BOT)" : "", status);
+        std::snprintf(line, sizeof line, "%s %s", seatName(m, p), status);
         // Long statuses ("P1(BOT) LIVES 3  KO 0") would run into the next seat: shrink to fit.
         const f32 scale = hudScaleToFit(line, colW - 2.0f * kHudMargin);
         drawText(r,
@@ -541,6 +522,7 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
             centeredText(r, cx, screen.y + screen.h * 0.5f + 100.0f, 3.0f, theme.hazard,
                          kMutatorNames[static_cast<u32>(mutator)]);
         }
+        centeredText(r, cx, screen.y + screen.h - 70.0f, 1.0f, scaleColor(theme.text, 0.85f), kDriveKeys);
     } else if (s.phase == MatchPhase::Play && eventClock(arena->world).time < 1.0f) {
         centeredText(r, cx, screen.y + screen.h * 0.5f - 60.0f, 14.0f, theme.cursor, "GO!");
     } else if (s.phase == MatchPhase::Outro) {
@@ -559,7 +541,7 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
             banners[i] = banners[i - 1];
         }
         Banner& b = banners[0];
-        announcementText(a, b.text, sizeof b.text);
+        announcementText(m, a, b.text, sizeof b.text);
         const u8 who = a.type == GameEventType::Fall && a.other != kNoPlayer ? a.other : a.player;
         b.color = who == kNoPlayer ? theme.text : playerColor(theme, who);
         b.age = 0.0f;

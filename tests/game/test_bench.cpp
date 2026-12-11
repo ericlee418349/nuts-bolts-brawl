@@ -123,6 +123,60 @@ TEST_CASE("bench: down switches between building and driving; driving ignores ed
     REQUIRE(bp.mode == BenchMode::Edit);
 }
 
+TEST_CASE("bench commands: pick a socket, pick a part, toggle its keys, remove it", "[game][bench]") {
+    const Tuning t = defaultTuning();
+    BenchPlayer bp = freshPlayer(t);
+    applyBenchCommand(bp, BenchCommand{BenchCommandKind::SelectSocket, 2}, t);
+    REQUIRE(bp.cursor == 2);
+    applyBenchCommand(bp, BenchCommand{BenchCommandKind::ChoosePart, static_cast<u8>(PartType::Wheel)}, t);
+    REQUIRE(bp.design.count == 1);
+    REQUIRE(bp.design.nodes[0].socket == 2);
+    REQUIRE(bp.design.nodes[0].bind[0] == 1); // wheels drive on key 1
+    REQUIRE(bp.message == BenchMessage::Placed);
+    // The part's sockets come after its own in the list, so the cursor still points at it.
+    applyBenchCommand(bp, BenchCommand{BenchCommandKind::ChoosePart, static_cast<u8>(PartType::Piston)}, t);
+    REQUIRE(bp.design.count == 1);
+    REQUIRE(bp.design.nodes[0].type == PartType::Piston);
+    REQUIRE(bp.message == BenchMessage::Replaced);
+    applyBenchCommand(bp, BenchCommand{BenchCommandKind::CycleKey, 3}, t);
+    REQUIRE(bp.design.nodes[0].bind[3] == 1);
+    applyBenchCommand(bp, BenchCommand{BenchCommandKind::Remove, 2}, t);
+    REQUIRE(bp.design.count == 0);
+    REQUIRE(bp.message == BenchMessage::Removed);
+    REQUIRE(bp.cursor == 0);
+}
+
+TEST_CASE("bench commands: out-of-range arguments and edits while driving change nothing", "[game][bench]") {
+    const Tuning t = defaultTuning();
+    BenchPlayer bp = freshPlayer(t);
+    applyBenchCommand(bp, BenchCommand{BenchCommandKind::SelectSocket, 200}, t);
+    REQUIRE(bp.cursor == 0);
+    applyBenchCommand(bp, BenchCommand{BenchCommandKind::ChoosePart, static_cast<u8>(kPartTypeCount)}, t);
+    applyBenchCommand(bp, BenchCommand{BenchCommandKind::CycleKey, 0}, t); // no part there
+    applyBenchCommand(bp, BenchCommand{BenchCommandKind::Remove, 0}, t);
+    REQUIRE(bp.design.count == 0);
+    applyBenchCommand(bp, BenchCommand{BenchCommandKind::ToggleDrive}, t);
+    REQUIRE(bp.mode == BenchMode::Drive);
+    applyBenchCommand(bp, BenchCommand{BenchCommandKind::ChoosePart, static_cast<u8>(PartType::Wheel)}, t);
+    REQUIRE(bp.design.count == 0);
+    applyBenchCommand(bp, BenchCommand{BenchCommandKind::ToggleDrive}, t);
+    REQUIRE(bp.mode == BenchMode::Edit);
+}
+
+TEST_CASE("bench commands: a new part takes the first key no part uses", "[game][bench]") {
+    Blueprint b;
+    REQUIRE(suggestKey(b, PartType::Wheel) == 0);
+    REQUIRE(suggestKey(b, PartType::Piston) == 1);
+    i32 n = kNoNode;
+    REQUIRE(addPart(b, kCoreParent, 0, PartType::Piston, &n) == EditResult::Ok);
+    b.nodes[static_cast<u32>(n)].bind[1] = 1;
+    REQUIRE(suggestKey(b, PartType::Piston) == 2);
+    b.nodes[static_cast<u32>(n)].bind[2] = -1;
+    b.nodes[static_cast<u32>(n)].bind[3] = 1;
+    REQUIRE(suggestKey(b, PartType::Piston) == 1); // all taken: key 2 again
+    REQUIRE(suggestKey(b, PartType::Wheel) == 0);
+}
+
 TEST_CASE("bench: editing rebuilds the test rig; driving moves it", "[game][bench]") {
     const Tuning t = defaultTuning();
     BuildBench bench(t, 1);

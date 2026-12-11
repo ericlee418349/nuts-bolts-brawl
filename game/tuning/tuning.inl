@@ -49,17 +49,9 @@ void visitTuning(Tuning& t, V&& v) {
     v("durations.event", t.durations.event);
     v("durations.countdown", t.durations.countdown);
     v("durations.outro", t.durations.outro);
-    v("durations.vote", t.durations.vote);
-    v("durations.voteReveal", t.durations.voteReveal);
     v("durations.finishRush", t.durations.finishRush);
     v("budget.initial", t.budget.initial);
     v("budget.perRound", t.budget.perRound);
-    v("replay.hz", t.replay.hz);
-    v("replay.bufferSeconds", t.replay.bufferSeconds);
-    v("replay.clipHalfSeconds", t.replay.clipHalfSeconds);
-    v("replay.slowmo", t.replay.slowmo);
-    v("replay.angularWeight", t.replay.angularWeight);
-    v("replay.breakWeight", t.replay.breakWeight);
     v("placementPoints.0", t.placementPoints[0]);
     v("placementPoints.1", t.placementPoints[1]);
     v("placementPoints.2", t.placementPoints[2]);
@@ -152,7 +144,6 @@ void visitTuning(Tuning& t, V&& v) {
     v("levels.heist.ballAngularDamping", t.levels.heist.ballAngularDamping);
     v("levels.heist.goalResetSeconds", t.levels.heist.goalResetSeconds);
     v("levels.heist.ballResetKick", t.levels.heist.ballResetKick);
-    v("votePoints", t.votePoints);
     v("sumo.halfWidth", t.sumo.halfWidth);
     v("sumo.lipHeight", t.sumo.lipHeight);
     v("sumo.lives", t.sumo.lives);

@@ -53,7 +53,6 @@ struct BalanceMetrics {
     Metric rotation; // share of non-baseline archetypes that won and made some event's top 3
     std::vector<std::string> neverTop3;
     // Party
-    Metric highlightDensity;
     Metric comebackRate;
     Metric scoreSpread;
     u32 trials = 0;
@@ -61,7 +60,7 @@ struct BalanceMetrics {
     u32 skipped = 0; // lines that were not valid trial records
 };
 
-// tuning: for the largest possible score spread (placement and vote points).
+// tuning: for the largest possible score spread (placement points).
 BalanceMetrics computeMetrics(std::span<const std::string> lines, const Tuning& tuning);
 
 // Target ranges keyed like assets/balance_targets.json ({"name":{"min":x,"max":y}}).

@@ -1,5 +1,7 @@
 #include "bench/bench.hpp"
 
+#include <algorithm>
+
 #include "ecs/singleton.hpp"
 #include "rig/rig_components.hpp"
 #include "rig/rig_spawn.hpp"
@@ -147,6 +149,100 @@ void applyBenchInput(BenchPlayer& bp, InputFrame now, const Tuning& t) {
     }
 }
 
+u32 suggestKey(const Blueprint& bp, PartType type) {
+    if (type == PartType::Wheel) {
+        return 0;
+    }
+    for (u32 k = 1; k < static_cast<u32>(kActionButtonCount); ++k) {
+        bool used = false;
+        for (u32 i = 0; i < bp.count; ++i) {
+            used = used || bp.nodes[i].bind[k] != 0;
+        }
+        if (!used) {
+            return k;
+        }
+    }
+    return 1;
+}
+
+void applyBenchCommand(BenchPlayer& bp, BenchCommand command, const Tuning& t) {
+    if (command.kind == BenchCommandKind::ToggleDrive) {
+        bp.mode = bp.mode == BenchMode::Edit ? BenchMode::Drive : BenchMode::Edit;
+        say(bp, bp.mode == BenchMode::Drive ? BenchMessage::Driving : BenchMessage::Editing);
+        return;
+    }
+    if (bp.mode != BenchMode::Edit) {
+        return; // the test drive shows no edit controls: nothing to click
+    }
+    const SlotList slots = listSlots(bp.design);
+    if (slots.count == 0) {
+        return;
+    }
+    switch (command.kind) {
+    case BenchCommandKind::SelectSocket:
+        if (command.arg < slots.count) {
+            bp.cursor = command.arg;
+        }
+        return;
+    case BenchCommandKind::ChoosePart: {
+        if (command.arg >= kPartTypeCount) {
+            return;
+        }
+        bp.preview = static_cast<PartType>(command.arg);
+        const Slot slot = slots.slots[std::min<u32>(bp.cursor, slots.count - 1)];
+        const i32 child = childAt(bp.design, slot.parent, slot.socket);
+        Blueprint edited = bp.design;
+        if (child != kNoNode) {
+            if (bp.design.nodes[static_cast<u32>(child)].type != bp.preview) {
+                replacePart(edited, child, bp.preview, nullptr, nullptr, &t);
+                commit(bp, edited, t, BenchMessage::Replaced);
+            }
+            return;
+        }
+        i32 index = kNoNode;
+        if (addPart(edited, slot.parent, slot.socket, bp.preview, &index) != EditResult::Ok ||
+            edited.count > static_cast<u32>(t.maxParts)) {
+            say(bp, BenchMessage::Full);
+            return;
+        }
+        if (isActuated(bp.preview)) {
+            edited.nodes[static_cast<u32>(index)].bind[suggestKey(bp.design, bp.preview)] = 1;
+        }
+        commit(bp, edited, t, BenchMessage::Placed);
+        return;
+    }
+    case BenchCommandKind::CycleKey: {
+        const Slot slot = slots.slots[std::min<u32>(bp.cursor, slots.count - 1)];
+        const i32 child = childAt(bp.design, slot.parent, slot.socket);
+        if (child == kNoNode || command.arg >= static_cast<u32>(kActionButtonCount)) {
+            return;
+        }
+        Blueprint edited = bp.design;
+        cycleBinding(edited.nodes[static_cast<u32>(child)], command.arg);
+        commit(bp, edited, t, BenchMessage::Rebound);
+        return;
+    }
+    case BenchCommandKind::Remove: {
+        if (command.arg >= slots.count) {
+            return;
+        }
+        const Slot slot = slots.slots[command.arg];
+        const i32 child = childAt(bp.design, slot.parent, slot.socket);
+        if (child == kNoNode) {
+            return;
+        }
+        Blueprint edited = bp.design;
+        removeSubtree(edited, child, nullptr, nullptr);
+        if (commit(bp, edited, t, BenchMessage::Removed)) {
+            bp.cursor = 0; // the sockets after it moved or went with it
+        }
+        return;
+    }
+    case BenchCommandKind::ToggleDrive:
+        return;
+    }
+}
+
 void benchEditSystem(ecs::World& w, const ecs::TickContext& ctx) {
     const Tuning& t = ecs::singleton<BenchSettings>(w).tuning;
     w.query<BenchPlayer>().each([&](ecs::Entity, BenchPlayer& bp) {
@@ -195,6 +291,12 @@ BuildBench::BuildBench(const Tuning& tuning, u32 players) {
 void BuildBench::step(std::span<const InputFrame> inputs) {
     const f32 dt = 1.0f / ecs::singleton<BenchSettings>(world).tuning.physics.tickHz;
     scheduler.tick(world, ecs::TickContext{tick++, dt, inputs});
+}
+
+void BuildBench::command(u32 p, BenchCommand c) {
+    if (BenchPlayer* bp = world.get<BenchPlayer>(playerEntity(p))) {
+        applyBenchCommand(*bp, c, ecs::singleton<BenchSettings>(world).tuning);
+    }
 }
 
 ecs::Entity BuildBench::playerEntity(u32 p) const {

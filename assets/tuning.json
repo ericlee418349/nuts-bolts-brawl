@@ -44,21 +44,11 @@
     "event": 60,
     "countdown": 3,
     "outro": 2.5,
-    "vote": 20,
-    "voteReveal": 3,
     "finishRush": 10
   },
   "budget": {
     "initial": 12,
     "perRound": 6
-  },
-  "replay": {
-    "hz": 20,
-    "bufferSeconds": 75,
-    "clipHalfSeconds": 1.5,
-    "slowmo": 0.5,
-    "angularWeight": 0.6,
-    "breakWeight": 8
   },
   "placementPoints": [
     3,
@@ -267,7 +257,6 @@
       "ballResetKick": 4
     }
   },
-  "votePoints": 1,
   "sumo": {
     "halfWidth": 6.5,
     "lipHeight": 0.25,

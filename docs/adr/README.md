@@ -13,3 +13,4 @@
 | [0006](0006-tuning-as-one-flat-struct.md) | 所有數值放在一個扁平的 `Tuning` 結構，由一個 visitor 處理讀檔、hash 與覆寫 | 採用 |
 | [0007](0007-box2d-world-per-thread.md) | 批次模擬每個執行緒一個 World，Box2D 的世界建立與刪除加鎖 | 採用 |
 | [0008](0008-ghosts-in-the-simulation.md) | 鬼魂放在模擬 World、用座位的輸入移動 | 採用 |
+| [0009](0009-single-player.md) | 一個人對三台電腦、建造台用滑鼠；拿掉精彩片段與投票 | 採用 |

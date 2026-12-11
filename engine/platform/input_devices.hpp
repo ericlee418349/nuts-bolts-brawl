@@ -15,7 +15,7 @@ namespace prosthetic::platform {
 // SDL half of the input World (see input/input_components.hpp): turns SDL events into
 // Finger and GamepadDevice entities, and reads keyboard and gamepad state in systems.
 
-inline constexpr u32 kKeyboardSchemeCount = 3;
+inline constexpr u32 kKeyboardSchemeCount = 1;
 
 // Raw state of one gamepad, separated from SDL so the mapping can be unit-tested.
 struct GamepadSnapshot {
@@ -29,10 +29,9 @@ struct GamepadSnapshot {
 };
 
 // Keyboard scheme `scheme` read from an SDL keyboard state array (indexed by SDL_Scancode,
-// keyCount entries). Schemes follow the prototype:
-//   0: A/D move, W jump (also up), S pick (also down), Q E R F actions
-//   1: J/L move, I jump, K pick, U O P ; actions
-//   2: arrows move, Up jump, Down pick, keypad 1 2 3 0 actions
+// keyCount entries). One player has the whole keyboard:
+//   0: A/D or arrows move (W/S or up/down for up and down), Space jump, Shift pick,
+//      J K L ; or 1 2 3 4 actions
 [[nodiscard]] InputFrame keyboardFrame(const bool* keys, int keyCount, u32 scheme);
 
 // A/B/X/Y (south/east/west/north) are actions 1-4, a shoulder button or the right trigger

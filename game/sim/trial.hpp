@@ -57,11 +57,9 @@ struct TrialResult {
     u64 ticks = 0;
     u64 hash = 0;
     f32 seconds = 0.0f;
-    u32 highlights = 0; // detected moments scoring at least kHighlightThreshold
-    u8 suspicious = 0;  // a Utility bot spent most of the event stuck
+    u8 suspicious = 0; // a Utility bot spent most of the event stuck
 };
 
-inline constexpr f32 kHighlightThreshold = 4.0f;
 inline constexpr f32 kStuckSpeed = 0.25f;     // m/s
 inline constexpr f32 kSuspiciousStuck = 0.8f; // share of the event
 

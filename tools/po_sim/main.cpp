@@ -253,7 +253,6 @@ std::string matchJson(u64 seed, const MatchSummary& m) {
     j["seed"] = seed;
     j["rounds"] = m.rounds;
     j["ticks"] = m.ticks;
-    j["votes"] = m.votes;
     char hash[17];
     std::snprintf(hash, sizeof hash, "%016llx", static_cast<unsigned long long>(m.hash));
     j["hash"] = hash;

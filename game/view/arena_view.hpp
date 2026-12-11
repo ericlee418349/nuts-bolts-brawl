@@ -11,8 +11,8 @@
 #include "ecs/world.hpp"
 #include "parts/part_catalog.hpp"
 #include "physics/physics_components.hpp"
-#include "replay/snapshot.hpp"
 #include "theme.hpp"
+#include "view/body_visual.hpp"
 
 namespace prosthetic::game {
 
@@ -48,19 +48,17 @@ struct ArenaCamera {
     f32 pixelsPerUnit;
     ecs::Entity follow; // simulation entity to follow (null: stay)
     Vec2 followOffset;
-    f32 alpha; // interpolation between snapshots this frame
+    f32 alpha; // interpolation between the last two ticks this frame
 };
 
 // Shortest-way interpolation between two poses.
 physics::Pose lerpPose(const physics::Pose& a, const physics::Pose& b, f32 t);
 // World point to screen pixels for a camera.
 Vec2 cameraToScreen(const ArenaCamera& cam, Vec2 p);
-// Draws one body: its shapes at pose, coloured by look (a core also gets eyes). Shared by the
-// live view and snapshot playback.
+// Draws one body: its shapes at pose, coloured by look (a core also gets eyes).
 void drawBody(SDL_Renderer* r, const ArenaCamera& cam, const physics::Pose& pose, const BodyVisual& look,
               std::span<const ShapeDesc> shapes, const Theme& theme);
-// Draws a ghost (a translucent sheet in its player's colour) centred at a screen point. Shared
-// by the live view and snapshot playback.
+// Draws a ghost (a translucent sheet in its player's colour) centred at a screen point.
 void drawGhostSheet(SDL_Renderer* r, Vec2 at, f32 pixelsPerUnit, Color color, const Theme& theme);
 // Body kinds in drawing order, back to front.
 inline constexpr std::array<VisualKind, 6> kDrawOrder{VisualKind::Terrain, VisualKind::Prop,

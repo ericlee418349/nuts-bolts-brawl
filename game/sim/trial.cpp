@@ -8,7 +8,6 @@
 #include <nlohmann/json.hpp>
 
 #include "ecs/singleton.hpp"
-#include "replay/highlights.hpp"
 #include "replay/input_log.hpp"
 #include "rig/rig_components.hpp"
 
@@ -33,7 +32,6 @@ TrialResult runTrial(const Tuning& tuning, const TrialSpec& spec, InputLog* log)
     setup.seed = spec.seed;
     setup.mutator = spec.mutator;
     const std::unique_ptr<Arena> arena = createEventArena(tuning, setup);
-    attachHighlights(*arena);
     if (log != nullptr) {
         attachInputLog(*arena, setup, tuning, static_cast<u32>(spec.seconds * tuning.physics.tickHz) + 600u);
     }
@@ -118,9 +116,6 @@ TrialResult runTrial(const Tuning& tuning, const TrialSpec& spec, InputLog* log)
             out.suspicious = 1;
         }
     }
-    for (const HighlightCandidate& c : ecs::singleton<HighlightLog>(w).items) {
-        out.highlights += c.score >= kHighlightThreshold ? 1u : 0u;
-    }
     out.hash = arena->stateHash();
     if (log != nullptr) {
         *log = std::move(ecs::singleton<InputLog>(w));
@@ -139,7 +134,6 @@ std::string trialJson(const TrialSpec& spec, const TrialResult& r, std::span<con
     char hash[17];
     std::snprintf(hash, sizeof hash, "%016llx", static_cast<unsigned long long>(r.hash));
     j["hash"] = hash;
-    j["highlights"] = r.highlights;
     j["suspicious"] = r.suspicious != 0;
     nlohmann::json seats = nlohmann::json::array();
     for (u32 p = 0; p < std::min(spec.players, kMaxContestants); ++p) {
