@@ -8,10 +8,10 @@
 #include "lifetime_tracker.hpp"
 
 TEST_CASE("FixedVector constructs and destroys exactly once", "[core][fixedvector]") {
-    using po::test::LifetimeTracker;
+    using prosthetic::test::LifetimeTracker;
     LifetimeTracker::reset();
     {
-        po::FixedVector<LifetimeTracker, 4> v;
+        prosthetic::FixedVector<LifetimeTracker, 4> v;
         v.emplace_back();
         v.emplace_back();
         v.emplace_back();
@@ -25,15 +25,15 @@ TEST_CASE("FixedVector constructs and destroys exactly once", "[core][fixedvecto
 }
 
 TEST_CASE("FixedVector ordered erase keeps order", "[core][fixedvector]") {
-    po::FixedVector<int, 8> v;
+    prosthetic::FixedVector<int, 8> v;
     for (int i = 0; i < 5; ++i) v.push_back(i);
     v.erase(1);
     REQUIRE(std::vector<int>(v.begin(), v.end()) == std::vector<int>{0, 2, 3, 4});
 }
 
 TEST_CASE("FixedVector overflow asserts", "[core][fixedvector]") {
-    po::test::ScopedThrowingAsserts guard;
-    po::FixedVector<int, 2> v;
+    prosthetic::test::ScopedThrowingAsserts guard;
+    prosthetic::FixedVector<int, 2> v;
     v.push_back(1);
     v.push_back(2);
     REQUIRE(v.full());
@@ -42,15 +42,15 @@ TEST_CASE("FixedVector overflow asserts", "[core][fixedvector]") {
 }
 
 TEST_CASE("FixedVector move and assignment keep lifetimes balanced", "[core][fixedvector]") {
-    using po::test::LifetimeTracker;
+    using prosthetic::test::LifetimeTracker;
     LifetimeTracker::reset();
     {
-        po::FixedVector<LifetimeTracker, 4> a;
+        prosthetic::FixedVector<LifetimeTracker, 4> a;
         a.emplace_back();
         a.emplace_back();
-        po::FixedVector<LifetimeTracker, 4> b(std::move(a));
+        prosthetic::FixedVector<LifetimeTracker, 4> b(std::move(a));
         REQUIRE(b.size() == 2);
-        po::FixedVector<LifetimeTracker, 4> c;
+        prosthetic::FixedVector<LifetimeTracker, 4> c;
         c.emplace_back();
         c = b;
         REQUIRE(c.size() == 2);
@@ -61,17 +61,17 @@ TEST_CASE("FixedVector move and assignment keep lifetimes balanced", "[core][fix
 }
 
 TEST_CASE("FixedVector copy constructor cleans up when an element copy throws", "[core][fixedvector]") {
-    using po::test::LifetimeTracker;
-    using po::test::ThrowOnCopy;
+    using prosthetic::test::LifetimeTracker;
+    using prosthetic::test::ThrowOnCopy;
     LifetimeTracker::reset();
     {
-        po::FixedVector<ThrowOnCopy, 8> src;
+        prosthetic::FixedVector<ThrowOnCopy, 8> src;
         for (int i = 0; i < 5; ++i) {
             src.emplace_back(i);
         }
         const int alive = LifetimeTracker::alive();
         ThrowOnCopy::copiesBeforeThrow = 2; // the third copy throws
-        using Vec = po::FixedVector<ThrowOnCopy, 8>;
+        using Vec = prosthetic::FixedVector<ThrowOnCopy, 8>;
         REQUIRE_THROWS_AS(Vec(src), std::runtime_error);
         ThrowOnCopy::copiesBeforeThrow = -1;
         REQUIRE(LifetimeTracker::alive() == alive); // the two finished copies were destroyed
@@ -85,8 +85,8 @@ TEST_CASE("FixedVector move operations propagate noexcept", "[core][fixedvector]
         ThrowingMove(ThrowingMove&&) noexcept(false) {}
         ThrowingMove& operator=(ThrowingMove&&) noexcept(false) { return *this; }
     };
-    STATIC_REQUIRE(std::is_nothrow_move_constructible_v<po::FixedVector<int, 4>>);
-    STATIC_REQUIRE(std::is_nothrow_move_assignable_v<po::FixedVector<int, 4>>);
-    STATIC_REQUIRE_FALSE(std::is_nothrow_move_constructible_v<po::FixedVector<ThrowingMove, 4>>);
-    STATIC_REQUIRE_FALSE(std::is_nothrow_move_assignable_v<po::FixedVector<ThrowingMove, 4>>);
+    STATIC_REQUIRE(std::is_nothrow_move_constructible_v<prosthetic::FixedVector<int, 4>>);
+    STATIC_REQUIRE(std::is_nothrow_move_assignable_v<prosthetic::FixedVector<int, 4>>);
+    STATIC_REQUIRE_FALSE(std::is_nothrow_move_constructible_v<prosthetic::FixedVector<ThrowingMove, 4>>);
+    STATIC_REQUIRE_FALSE(std::is_nothrow_move_assignable_v<prosthetic::FixedVector<ThrowingMove, 4>>);
 }

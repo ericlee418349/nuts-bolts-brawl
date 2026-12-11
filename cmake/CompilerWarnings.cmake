@@ -1,7 +1,7 @@
-function(po_set_warnings target)
+function(prosthetic_set_warnings target)
     if(MSVC)
         target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 /fp:precise)
-        if(PO_WARNINGS_AS_ERRORS)
+        if(PROSTHETIC_WARNINGS_AS_ERRORS)
             target_compile_options(${target} PRIVATE /WX)
         endif()
     else()
@@ -9,7 +9,7 @@ function(po_set_warnings target)
         # Counterpart of MSVC /fp:precise: forbid fused multiply-add contraction so the
         # determinism hash and the bench checksum stay bit-identical across builds.
         target_compile_options(${target} PRIVATE -ffp-contract=off)
-        if(PO_WARNINGS_AS_ERRORS)
+        if(PROSTHETIC_WARNINGS_AS_ERRORS)
             target_compile_options(${target} PRIVATE -Werror)
         endif()
     endif()

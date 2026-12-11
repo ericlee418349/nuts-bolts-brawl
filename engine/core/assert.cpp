@@ -3,11 +3,11 @@
 #include <cstdio>
 #include <cstdlib>
 
-namespace po {
+namespace prosthetic {
 namespace {
 
 void defaultHandler(const char* file, int line, const char* expr, const char* msg) {
-    std::fprintf(stderr, "PO_ASSERT failed: %s (%s) at %s:%d\n", expr, msg, file, line);
+    std::fprintf(stderr, "PROSTHETIC_ASSERT failed: %s (%s) at %s:%d\n", expr, msg, file, line);
     std::abort();
 }
 
@@ -29,4 +29,4 @@ void assertFail(const char* file, int line, const char* expr, const char* msg) {
 }
 } // namespace detail
 
-} // namespace po
+} // namespace prosthetic

@@ -2,7 +2,7 @@
 
 #include "ecs/world.hpp"
 
-namespace po::input {
+namespace prosthetic::input {
 
 void readPlayerInputSystem(ecs::World& w, const ecs::TickContext& ctx) {
     w.query<PlayerInput>().each([&](ecs::Entity, PlayerInput& in) {
@@ -11,4 +11,4 @@ void readPlayerInputSystem(ecs::World& w, const ecs::TickContext& ctx) {
     });
 }
 
-} // namespace po::input
+} // namespace prosthetic::input

@@ -5,18 +5,18 @@
 #include "ecs/world.hpp"
 #include "test_components.hpp"
 
-using po::u32;
-using po::u64;
-using po::ecs::Entity;
-using po::ecs::Without;
-using po::ecs::World;
-using po::test::AllocScope;
-using po::test::AssertFailure;
-using po::test::Big;
-using po::test::Pos;
-using po::test::ScopedThrowingAsserts;
-using po::test::Stunned;
-using po::test::Vel;
+using prosthetic::u32;
+using prosthetic::u64;
+using prosthetic::ecs::Entity;
+using prosthetic::ecs::Without;
+using prosthetic::ecs::World;
+using prosthetic::test::AllocScope;
+using prosthetic::test::AssertFailure;
+using prosthetic::test::Big;
+using prosthetic::test::Pos;
+using prosthetic::test::ScopedThrowingAsserts;
+using prosthetic::test::Stunned;
+using prosthetic::test::Vel;
 
 namespace {
 

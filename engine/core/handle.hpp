@@ -2,7 +2,7 @@
 
 #include "core/types.hpp"
 
-namespace po {
+namespace prosthetic {
 
 // Generational handle: 20-bit index + 12-bit generation. bits == 0 is the null handle,
 // so valid generations start at 1.
@@ -30,4 +30,4 @@ constexpr u32 nextGeneration(u32 g) {
     return g >= Handle<void>::kMaxGeneration ? 1u : g + 1u;
 }
 
-} // namespace po
+} // namespace prosthetic

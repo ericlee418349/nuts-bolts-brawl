@@ -1,6 +1,6 @@
 #pragma once
 
-namespace po {
+namespace prosthetic {
 
 using AssertHandler = void (*)(const char* file, int line, const char* expr, const char* msg);
 
@@ -12,20 +12,20 @@ namespace detail {
 [[noreturn]] void assertFail(const char* file, int line, const char* expr, const char* msg);
 }
 
-} // namespace po
+} // namespace prosthetic
 
-#if !defined(NDEBUG) || defined(PO_ENABLE_ASSERTS)
-#define PO_ASSERT(cond, msg)                                                                                 \
+#if !defined(NDEBUG) || defined(PROSTHETIC_ENABLE_ASSERTS)
+#define PROSTHETIC_ASSERT(cond, msg)                                                                         \
     do {                                                                                                     \
         const bool poOk_ = static_cast<bool>(cond);                                                          \
         if (!poOk_) {                                                                                        \
-            ::po::detail::assertFail(__FILE__, __LINE__, #cond, msg);                                        \
+            ::prosthetic::detail::assertFail(__FILE__, __LINE__, #cond, msg);                                \
         }                                                                                                    \
     } while (false)
 #else
 // Disabled: cond and msg are still named (inside unevaluated sizeof) so they keep compiling
 // and variables used only in asserts do not trigger unused warnings, but nothing is evaluated.
-#define PO_ASSERT(cond, msg)                                                                                 \
+#define PROSTHETIC_ASSERT(cond, msg)                                                                         \
     do {                                                                                                     \
         (void)sizeof(!(cond));                                                                               \
         (void)sizeof(msg);                                                                                   \

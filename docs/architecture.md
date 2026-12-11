@@ -6,22 +6,30 @@
 
 ## 模組相依圖
 
-相依方向只能往下：`po_game` 可以用 `po_engine`，`po_engine` 不能 include 任何 `game/` 的東西（由 CMake target 邊界強制）。
-`engine/` 內部：`platform` 與 `ecs` 只依賴 `core`，彼此互不依賴。
+相依方向只能往下：`game/` 可以用 `prosthetic_engine`，`prosthetic_engine` 不能 include 任何 `game/` 的東西（由 CMake target 邊界強制）。
+`game/` 分成靜態函式庫 `prosthetic_game`（模擬、畫面、資料檔，測試也連結它）與只有 `main.cpp` 的執行檔 `prosthetic_olympics`。
+`engine/` 內部：`ecs` 只依賴 `core`；`view` 與 `asset` 建在 `ecs` 之上、互不依賴；只有 `platform` 碰 SDL。
+
+命名：專案前綴一律用全名 `prosthetic`（namespace `prosthetic::`、巨集 `PROSTHETIC_*`、CMake target `prosthetic_*`），不用縮寫，讓第一次看程式碼的人不需要對照表。`u8`、`f32` 這類基本型別別名維持簡寫。
 
 ```mermaid
 graph TD
-    game["game/ (po_game 執行檔)"]
-    tests["tests/ (po_tests, Catch2)"]
-    bench["bench/ (po_bench, nanobench)"]
-    subgraph engine["engine/ (靜態函式庫 po_engine)"]
+    game["game/<br/>prosthetic_game 函式庫 + prosthetic_olympics 執行檔"]
+    tests["tests/ (prosthetic_tests, Catch2)"]
+    bench["bench/ (prosthetic_bench, nanobench)"]
+    subgraph engine["engine/ (靜態函式庫 prosthetic_engine)"]
         ecs["ecs/<br/>World, Archetype, Query,<br/>CommandBuffer, Scheduler, SparseSet"]
         input["input/<br/>輸入元件與觸控系統（無 SDL，可單元測試）"]
-        platform["platform/<br/>SdlContext, Window, 輸入裝置系統"]
-        core["core/<br/>types, assert, math (Vec2), Handle, SlotMap,<br/>FixedVector, RingBuffer, FrameArena,<br/>PoolAllocator, Rng, hash, FixedStepClock"]
+        view["view/<br/>畫面 World 的元件與內插系統（無 SDL）"]
+        asset["asset/<br/>資料檔 World：輪詢、解析、熱重載"]
+        platform["platform/<br/>SdlContext, Window, 輸入裝置系統, 繪圖系統"]
+        core["core/<br/>types, assert, math (Vec2), Color, Handle, SlotMap,<br/>FixedVector, RingBuffer, FrameArena,<br/>PoolAllocator, Rng, hash, FixedStepClock"]
     end
     sdl["SDL3 (靜態，FetchContent)"]
+    json["nlohmann/json (FetchContent)"]
     game --> ecs
+    game --> view
+    game --> asset
     game --> platform
     game --> core
     tests --> ecs
@@ -30,6 +38,10 @@ graph TD
     ecs --> core
     platform --> core
     platform --> input
+    platform --> view
+    view --> ecs
+    asset --> ecs
+    asset --> json
     input --> ecs
     input --> core
     game --> input
@@ -50,6 +62,37 @@ graph TD
 - `Window` 開啟 SDL 的 logical presentation（1280×720，等比加黑邊），`pumpEvents` 先用 `SDL_ConvertEventToRenderCoordinates` 把手指座標換成繪圖座標，再交給 `handleInputEvent`。因此觸控版面、繪圖與命中判定在任何解析度的手機上都用同一套座標。
 - 視窗失焦或 App 進入背景時清空所有手指，因為對應的手指抬起事件可能永遠不會送達。
 
+## 四個 World
+
+遊戲同時跑四個 `World`，共用同一套 `World` / `Scheduler`（`Scheduler` 接受任何 `enum class : u8` 且有 `Count` 成員的階段列舉，所以每個 World 有自己的階段）：
+
+| World | 階段 | 跑的頻率 | 內容 |
+|---|---|---|---|
+| 模擬 | `Phase`：Input → PreSim → Physics → PostSim → Rules → Record | 固定 60 Hz | 遊戲狀態；唯一參與確定性 hash 與重播的 World |
+| 輸入 | `Phase::Input` | 每個繪製幀 | 裝置、手指、本機玩家（見下一節） |
+| 畫面 | `ViewPhase`：Sync → Animate → Draw | 每個繪製幀 | 模擬實體的「畫面分身」、攝影機、主題 |
+| 資料檔 | `AssetPhase`：Watch → Parse | 每個繪製幀（每 30 幀才真的查一次檔案） | 每個資料檔一個實體 |
+
+### 模擬與畫面分開
+
+模擬 World 不知道畫面存在：沒有顏色、半徑、圖層這類元件，也不 include `view/` 或 SDL。畫面 World 用唯讀指標看模擬 World：
+
+- `SimulationSource{world, tick}` 是畫面 World 的單例。`syncFromSimulationSystem`（Sync）只在模擬 tick 前進時，依模擬實體建立或刪除畫面分身（`SimulationEntity{id}`），並把新位置推進 `SimulationSnapshot{previous, current}`。同一個 tick 不重複推，否則內插會失效（曾經是 bug，有測試）。位移超過場地一半視為瞬移，直接跳過內插。
+- `interpolateSystem`（Animate）用 `FrameTiming.alpha` 在前後兩個快照之間內插，寫入 `RenderTransform`。
+- `clearSystem`、`drawSpritesSystem`（Draw，在 `platform/render_systems.*`）依 `DrawLayer` 分層畫 `CircleSprite` / `RectSprite`，連續同色的實心方塊合併成一次 `SDL_RenderFillRects`。`Camera` 負責世界座標到螢幕座標（y 軸向上翻成向下）。
+- 好處：模擬可以無畫面執行與重播（`--headless-ticks`、之後的無畫面批次模擬）；畫面可以隨意加特效實體而不影響 hash；暖機後畫面每幀不配置記憶體（有測試）。
+
+## 資料檔（asset）
+
+可調整的數值放在 `assets/*.json`，遊戲執行中修改存檔就會套用，不需要重新編譯：
+
+- 每個資料檔是資料檔 World 裡的一個實體：`AssetFile{path, modified}` 記錄路徑與修改時間，`AssetText{text, version}` 是讀到的原文，`AssetParsed{version}` 記錄已解析到哪一版，`T` 本身（例如 `DemoTheme`）是解析後的值，解析失敗時多掛一個 `AssetError{message}`。
+- `pollAssetFilesSystem`（Watch）每 N 幀比對一次修改時間，有變就讀檔、`version + 1`。`parseChangedAssets<T>`（Parse）把新版本交給該資料檔的解析函式：成功就取代舊值；失敗（JSON 語法錯、欄位型別錯、數值不合理）就**保留上一次成功的值**並印出錯誤，所以存檔存到一半不會讓遊戲壞掉。檔案不存在時使用程式內建的預設值。
+- 使用方不直接讀檔，而是保存資料檔實體的 handle，比對 `AssetParsed.version` 決定要不要重新套用。例如畫面 World 的 `applyThemeSystem` 只在版本變了才更新所有 sprite 的顏色與大小。
+- 解析工具（`asset/json_fields.*`）：欄位都是選填，沒寫就用預設值；顏色用 `"#rrggbb"` 或 `"#rrggbbaa"`；錯誤訊息帶完整欄位路徑（如 `players.colors[2]`）；允許 `//` 註解。
+- **規則：只影響畫面的資料檔（顏色、大小、特效）可以隨時熱重載；會影響模擬的資料檔（零件數值、關卡）只在比賽開始時讀取**，否則同一場比賽的重播會因為中途改了數值而對不上。
+- 資料夾位置依序找：`--assets DIR`、原始碼樹裡的 `assets/`（開發時直接改版控裡的檔案）、執行檔旁的 `assets/`（建置時會複製過去；iOS 放在 app bundle 的 `Resources/assets`）。
+
 ## 記憶體規則
 
 全專案共通，面試時可以直接講（來自規格 2.3）：
@@ -61,14 +104,14 @@ graph TD
 5. **模擬程式碼不用 `std::unordered_map` 的遍歷順序，也不用指標位址排序。**
 6. **編譯設定不開 `-ffast-math` 或 `/fp:fast`**，避免浮點結果在不同建置之間不一致。實作上 MSVC 明確使用 `/fp:precise`，Clang/GCC 使用 `-ffp-contract=off`（禁止 FMA 合併，否則同一個運算式在不同硬體／編譯器可能得到不同的位元結果）。
 
-確定性的兩道檢查：`headless_determinism` ctest 以固定種子跑 `po_game --headless-ticks 600` 並比對重複執行的狀態 hash；`po_bench` 在計時之前先驗證三種實作的結果 hash 完全一致。
+確定性的兩道檢查：`headless_determinism` ctest 以固定種子跑 `prosthetic_olympics --headless-ticks 600` 並比對重複執行的狀態 hash；`prosthetic_bench` 在計時之前先驗證三種實作的結果 hash 完全一致。
 
 ## ECS 注意事項
 
 ECS 的設計見規格 2.4（archetype + 16 KiB chunk 的 SoA 儲存，加上 `Storage::Sparse` 的 sparse-set 元件）。使用時必須記得：
 
 - **結構變更會讓元件指標失效。** 加上／拿掉 Table 元件會把整列資料搬到另一個 archetype，建立與刪除 entity 也會移動 chunk 內的資料。因此元件指標、參考或 `std::span` 不能跨過任何一次結構變更（包括 `CommandBuffer` 的套用）；需要長期參照時保存 `Entity` handle，用的時候再查。遍歷期間的結構變更一律寫進 `CommandBuffer`，在 `Scheduler::tick` 全部系統執行完後依寫入順序套用。唯一的例外是 `CommandBuffer::spawn()`：它會**立即**在空 archetype 建立 entity（查詢不會走訪空 archetype，所以遍歷中也安全），只有它的元件 add 是延後的；如果之後 `clear()` 或 flush 中途丟出例外，這個 entity 會留下來、沒有任何元件。
-- **元件的儲存方式用型別內的 trait 宣告。** 在元件型別裡寫 `static constexpr po::ecs::Storage kStorage = po::ecs::Storage::Sparse;`，這個宣告跟著型別走，每個翻譯單元看到的都一樣。舊的方式（特化 `po::ecs::kStorageOf<T>`）仍然支援，但特化必須在每個使用 `T` 的翻譯單元都看得到，否則那些翻譯單元會默默當成 `Storage::Table`（違反 ODR）；`ComponentTypes::id<T>()` 會在執行期以 `PO_ASSERT` 比對註冊時的儲存方式，抓出這種不一致。兩者都有時以型別內的 trait 為準。
+- **元件的儲存方式用型別內的 trait 宣告。** 在元件型別裡寫 `static constexpr prosthetic::ecs::Storage kStorage = prosthetic::ecs::Storage::Sparse;`，這個宣告跟著型別走，每個翻譯單元看到的都一樣。舊的方式（特化 `prosthetic::ecs::kStorageOf<T>`）仍然支援，但特化必須在每個使用 `T` 的翻譯單元都看得到，否則那些翻譯單元會默默當成 `Storage::Table`（違反 ODR）；`ComponentTypes::id<T>()` 會在執行期以 `PROSTHETIC_ASSERT` 比對註冊時的儲存方式，抓出這種不一致。兩者都有時以型別內的 trait 為準。
 - **swap-remove 會改變遍歷順序。** 刪除 entity 時，chunk 內最後一列會補到被刪除的位置。遍歷順序 = archetype 建立順序 → chunk 順序 → chunk 內的列順序，只要操作序列是確定的，順序就是確定的；但規則邏輯不能依賴「第一個遍歷到的實體」，也不能假設實體的順序和建立順序一致。需要穩定順序時，要明確排序（用 entity 的索引等確定性的 key，不用指標位址）。
 
 ## 決策：元件型別 ID 依註冊順序分配
@@ -81,7 +124,7 @@ ECS 的設計見規格 2.4（archetype + 16 KiB chunk 的 SoA 儲存，加上 `S
 - **仍然不使用 RTTI。** 每個型別用 `detail::TypeKey<T>::value` 這個 template static 變數的位址當作 key（刻意不是 `const`，避免連結器的 ICF 把相同內容的唯讀物件合併成同一個位址），查表是對最多 64 個項目的線性搜尋。這張表只用來把型別對應到 ID，不參與遍歷，所以不影響模擬的順序。
 - **上限明確。** `kMaxComponents = 64`，所以 `ComponentMask` 是單一個 `u64`，archetype 比對只要位元運算。
 
-代價：每個 `World` 在使用元件之前都要先註冊，漏掉會在 `id<T>()` 觸發 `PO_ASSERT`。
+代價：每個 `World` 在使用元件之前都要先註冊，漏掉會在 `id<T>()` 觸發 `PROSTHETIC_ASSERT`。
 
 ## 主迴圈與排程
 
@@ -91,6 +134,6 @@ ECS 的設計見規格 2.4（archetype + 16 KiB chunk 的 SoA 儲存，加上 `S
 ## 建置與 CI
 
 - CMake Presets：`windows-msvc-debug/release/bench`、`linux-clang-debug/release/asan`（asan 為 ASan + UBSan）。
-- 第三方套件（Catch2、SDL3、nanobench）一律用 FetchContent 釘版本。SDL3 以 `SYSTEM` 宣告，標頭不會觸發本專案的 `-Werror`。無頭 Linux 環境需傳 `-DSDL_UNIX_CONSOLE_BUILD=ON`，否則 SDL 會要求 X11/Wayland 開發套件。
-- `.github/workflows/ci.yml`：`windows`（MSVC Debug）、`linux-clang`、`linux-asan`、`format`（`clang-format --dry-run --Werror`）。警告視為錯誤（`PO_WARNINGS_AS_ERRORS=ON`）。
+- 第三方套件（Catch2、SDL3、nanobench、nlohmann/json）一律用 FetchContent 釘版本。SDL3 以 `SYSTEM` 宣告，標頭不會觸發本專案的 `-Werror`。無頭 Linux 環境需傳 `-DSDL_UNIX_CONSOLE_BUILD=ON`，否則 SDL 會要求 X11/Wayland 開發套件。
+- `.github/workflows/ci.yml`：`windows`（MSVC Debug 與 Release）、`linux-clang`、`linux-asan`、`format`（`clang-format --dry-run --Werror`）、`ios`。警告視為錯誤（`PROSTHETIC_WARNINGS_AS_ERRORS=ON`）。
 - `.clang-tidy` 已提供設定（bugprone、performance、命名規則），M0 不在 CI 中強制執行。

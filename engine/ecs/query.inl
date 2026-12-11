@@ -10,7 +10,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace po::ecs {
+namespace prosthetic::ecs {
 
 namespace detail {
 
@@ -84,7 +84,8 @@ template <class Fn>
 void QueryView<Ts...>::eachChunk(Fn&& fn) {
     static_assert(((kComponentStorage<Ts> == Storage::Table) && ...),
                   "eachChunk: only Table components can be viewed as contiguous spans");
-    PO_ASSERT(excludeSparse_.bits == 0, "eachChunk: Sparse exclusions are filtered per entity; use each");
+    PROSTHETIC_ASSERT(excludeSparse_.bits == 0,
+                      "eachChunk: Sparse exclusions are filtered per entity; use each");
     World::IterationGuard guard(*world_);
     const u32 cache = world_->queryCacheEntry(includeTable_, excludeTable_);
     // Re-read through the index: a nested query in fn may grow queryCache_. The entry itself
@@ -207,4 +208,4 @@ void QueryView<Ts...>::eachInSmallestSparse(Fn& fn) {
     }(std::index_sequence_for<Ts...>{});
 }
 
-} // namespace po::ecs
+} // namespace prosthetic::ecs

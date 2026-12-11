@@ -12,11 +12,11 @@
 
 已完成：`core`（Handle、SlotMap、FixedVector、RingBuffer、FrameArena、PoolAllocator、PCG32、hash、固定步長時脈）、
 archetype + sparse-set 混合儲存的 ECS（World、Query、CommandBuffer、分階段 Scheduler）、SDL3 視窗與無頭確定性檢查、
-Catch2 單元測試、基準測試、CI。遊戲玩法尚未開始（M1 起）。
+鍵盤 / 手把 / 觸控輸入、模擬與畫面分開的兩個 World、可熱重載的 JSON 資料檔、Catch2 單元測試、基準測試、CI。遊戲玩法尚未開始（M1 起）。
 
 ## 建置
 
-需要 CMake 3.28+ 與支援 C++20 的編譯器（Windows 用 MSVC，Linux 用 Clang）。相依套件（Catch2、SDL3、nanobench）由 FetchContent 自動下載。
+需要 CMake 3.28+ 與支援 C++20 的編譯器（Windows 用 MSVC，Linux 用 Clang）。相依套件（Catch2、SDL3、nanobench、nlohmann/json）由 FetchContent 自動下載。
 
 Windows / MSVC：
 
@@ -37,11 +37,18 @@ ctest --preset linux-clang-debug
 執行 demo（256 個實體在場地內移動並環繞邊界，另有 4 個可操控的玩家圓點，`Esc` 關閉）：
 
 ```
-build/windows-msvc-debug/game/Debug/po_game.exe                       # 視窗模式
-build/windows-msvc-debug/game/Debug/po_game.exe --touch               # 顯示觸控介面，滑鼠可當手指測試
-build/windows-msvc-debug/game/Debug/po_game.exe --headless-ticks 600  # 無畫面，印出狀態 hash
-build/windows-msvc-debug/game/Debug/po_game.exe --screenshot out.bmp  # 跑 120 幀後存成 BMP 並結束
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe                       # 視窗模式
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --touch               # 顯示觸控介面，滑鼠可當手指測試
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --headless-ticks 600  # 無畫面，印出狀態 hash
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --screenshot out.bmp  # 跑 120 幀後存成 BMP 並結束
+build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --assets D:/my-assets  # 指定資料檔資料夾（可放在其他模式前面）
 ```
+
+### 調整資料檔
+
+畫面用的顏色與大小在 [assets/demo_theme.json](assets/demo_theme.json)。遊戲開著的時候修改並存檔，約半秒內就會套用（主控台印出 `reloaded`）；
+存了錯誤的內容時會印出哪個欄位有問題，並繼續使用上一次正確的值。開發時遊戲直接讀原始碼樹裡的 `assets/`，所以改的就是版控裡的檔案。
+架構與「哪些資料檔可以熱重載」的規則見 [docs/architecture.md](docs/architecture.md#資料檔asset)。
 
 ### 操作
 
@@ -64,19 +71,20 @@ demo 中按住「跳」會加速，按住動作鍵會在玩家上方顯示標記
 
 ```
 cmake --preset ios
-cmake --build --preset ios-simulator   # 產生 build/ios/game/Release-iphonesimulator/po_game.app
+cmake --build --preset ios-simulator   # 產生 build/ios/game/Release-iphonesimulator/prosthetic_olympics.app
 cmake --build --preset ios-device      # 未簽章的實機版本
 ```
 
-模擬器版本可以直接拖進已開機的 iOS Simulator 執行。實機版本需要用自己的 Apple 開發者帳號簽章：在 Xcode 開啟 `build/ios/ProstheticOlympics.xcodeproj`，於 Signing & Capabilities 選擇 Team，並把 bundle id 換成自己的（configure 時加 `-DPO_IOS_BUNDLE_ID=com.yourname.po`）。
+模擬器版本可以直接拖進已開機的 iOS Simulator 執行。實機版本需要用自己的 Apple 開發者帳號簽章：在 Xcode 開啟 `build/ios/ProstheticOlympics.xcodeproj`，於 Signing & Capabilities 選擇 Team，並把 bundle id 換成自己的（configure 時加 `-DPROSTHETIC_IOS_BUNDLE_ID=com.yourname.prosthetic`）。
 
 其他 preset：`windows-msvc-release`、`windows-msvc-bench`（關閉 assert，量測用）、`linux-clang-release`、`linux-clang-asan`（ASan + UBSan）。
-常用選項：`PO_BUILD_TESTS`、`PO_BUILD_BENCH`、`PO_WARNINGS_AS_ERRORS`、`PO_ENABLE_ASSERTS`、`PO_ENABLE_ASAN`。
+常用選項：`PROSTHETIC_BUILD_TESTS`、`PROSTHETIC_BUILD_BENCH`、`PROSTHETIC_WARNINGS_AS_ERRORS`、`PROSTHETIC_ENABLE_ASSERTS`、`PROSTHETIC_ENABLE_ASAN`。
 
 ## 架構摘要
 
-- `engine/`（靜態函式庫 `po_engine`，不認識任何遊戲概念）：`core/` 基礎型別與容器、`ecs/` 實體元件系統、`platform/` SDL3 包裝。
-- `game/`：執行檔 `po_game`；`po_engine` 不能 include 任何 `game/` 的東西。
+- `engine/`（靜態函式庫 `prosthetic_engine`，不認識任何遊戲概念）：`core/` 基礎型別與容器、`ecs/` 實體元件系統、`input/` 輸入元件與觸控系統、`view/` 畫面 World、`asset/` 資料檔 World、`platform/` SDL3 包裝與繪圖系統。
+- `game/`：函式庫 `prosthetic_game` 與執行檔 `prosthetic_olympics`；`prosthetic_engine` 不能 include 任何 `game/` 的東西。
+- 四個 World：模擬（固定 60 Hz，唯一參與確定性 hash）、輸入、畫面、資料檔。模擬 World 不知道畫面存在，畫面 World 唯讀地看著它並自己內插。
 - 固定步長 60 Hz 模擬，模擬與呈現分離；模擬使用明確種子的 PCG32，不開 fast-math，目標是可重播、可無畫面批次模擬。
 - ECS：預設把元件以 SoA 存在 16 KiB 的 chunk（archetype），常常加上／拿掉的元件可標成 `Storage::Sparse`。結構變更在遍歷期間寫進 `CommandBuffer`，tick 結束時統一套用。
 
@@ -85,7 +93,7 @@ cmake --build --preset ios-device      # 未簽章的實機版本
 
 ## ECS 效能（摘要）
 
-`po_bench` 以同一份工作量比較本引擎的 archetype ECS、純 sparse-set baseline 與 OOP（GameObject + 虛擬元件）。
+`prosthetic_bench` 以同一份工作量比較本引擎的 archetype ECS、純 sparse-set baseline 與 OOP（GameObject + 虛擬元件）。
 以下為 Windows 11 / MSVC 19.44 / Ryzen 7 7700、Release 的結果（3 次執行的中位數，完整條件與變異見 [docs/benchmarks.md](docs/benchmarks.md)）：
 
 - **線性遍歷較快：** 遍歷 2～4 種元件時，比 sparse-set baseline 快約 1.7～2.2 倍，比 OOP 快約 6～9 倍（每個實體約 0.5～0.9 ns）。
@@ -98,4 +106,4 @@ cmake --build --preset ios-device      # 未簽章的實機版本
 ## CI
 
 `.github/workflows/ci.yml`：Windows（MSVC Debug 與 Release）、Linux（Clang Debug）、Linux（Clang ASan + UBSan）建置並執行 ctest（含 `headless_determinism`），另有 clang-format 檢查與 iOS 建置（macOS runner，不跑測試）。
-每次執行會上傳兩個 artifact：`po_game-windows-x64`（Release 版 `po_game.exe`）與 `po_game-ios`（未簽章的實機 `.app` 與模擬器 `.app`，各自壓成 zip），可在 GitHub Actions 該次執行的頁面下載。
+每次執行會上傳兩個 artifact：`prosthetic_olympics-windows-x64`（Release 版 `prosthetic_olympics.exe` 與 `assets/` 資料夾）與 `prosthetic_olympics-ios`（未簽章的實機 `.app` 與模擬器 `.app`，各自壓成 zip），可在 GitHub Actions 該次執行的頁面下載。

@@ -3,7 +3,7 @@
 #include "core/assert.hpp"
 #include "core/types.hpp"
 
-namespace po {
+namespace prosthetic {
 
 // PCG32 (XSH-RR 64/32), following the reference pcg32_srandom_r / pcg32_random_r.
 // Deterministic across platforms; use this instead of std::rand or <random> distributions.
@@ -30,7 +30,7 @@ public:
 
     // Unbiased uniform integer in [0, bound) using rejection sampling. bound must be > 0.
     u32 nextBelow(u32 bound) {
-        PO_ASSERT(bound > 0u, "Pcg32::nextBelow bound must be > 0");
+        PROSTHETIC_ASSERT(bound > 0u, "Pcg32::nextBelow bound must be > 0");
         if (bound == 0u) return 0u;
         const u32 threshold = (0u - bound) % bound;
         for (;;) {
@@ -50,4 +50,4 @@ private:
     u64 inc_;
 };
 
-} // namespace po
+} // namespace prosthetic

@@ -14,9 +14,9 @@ jobs:
     # Pinned: the presets hard-code the "Visual Studio 17 2022" generator.
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configure
-        run: cmake --preset windows-msvc-debug -DPO_WARNINGS_AS_ERRORS=ON -DPO_BUILD_BENCH=OFF
+        run: cmake --preset windows-msvc-debug -DPROSTHETIC_WARNINGS_AS_ERRORS=ON -DPROSTHETIC_BUILD_BENCH=OFF
       - name: Build
         run: cmake --build --preset windows-msvc-debug
       - name: Test
@@ -26,18 +26,21 @@ jobs:
     # Release build of the game; the .exe is uploaded as a downloadable artifact.
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configure
-        run: cmake --preset windows-msvc-release -DPO_WARNINGS_AS_ERRORS=ON -DPO_BUILD_BENCH=OFF
+        run: cmake --preset windows-msvc-release -DPROSTHETIC_WARNINGS_AS_ERRORS=ON -DPROSTHETIC_BUILD_BENCH=OFF
       - name: Build
         run: cmake --build --preset windows-msvc-release
       - name: Test
         run: ctest --preset windows-msvc-release
       - name: Upload game
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: po_game-windows-x64
-          path: build/windows-msvc-release/game/Release/po_game.exe
+          name: prosthetic_olympics-windows-x64
+          # The executable plus its assets/ folder (data files read at startup and on change).
+          path: |
+            build/windows-msvc-release/game/Release/prosthetic_olympics.exe
+            build/windows-msvc-release/game/Release/assets/
           if-no-files-found: error
 
   ios:
@@ -45,9 +48,9 @@ jobs:
     # simulator .app (drag onto a booted iOS Simulator). Tests do not run on iOS.
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Configure
-        run: cmake --preset ios -DPO_WARNINGS_AS_ERRORS=ON
+        run: cmake --preset ios -DPROSTHETIC_WARNINGS_AS_ERRORS=ON
       - name: Build (device)
         run: cmake --build --preset ios-device
       - name: Build (simulator)
@@ -55,19 +58,19 @@ jobs:
       - name: Package
         run: |
           mkdir -p dist
-          ditto -c -k --keepParent build/ios/game/Release-iphoneos/po_game.app dist/po_game-ios-device-unsigned.zip
-          ditto -c -k --keepParent build/ios/game/Release-iphonesimulator/po_game.app dist/po_game-ios-simulator.zip
+          ditto -c -k --keepParent build/ios/game/Release-iphoneos/prosthetic_olympics.app dist/prosthetic_olympics-ios-device-unsigned.zip
+          ditto -c -k --keepParent build/ios/game/Release-iphonesimulator/prosthetic_olympics.app dist/prosthetic_olympics-ios-simulator.zip
       - name: Upload apps
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: po_game-ios
+          name: prosthetic_olympics-ios
           path: dist/*.zip
           if-no-files-found: error
 
   linux-clang:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install toolchain
         run: |
           sudo apt-get update
@@ -77,7 +80,7 @@ jobs:
         run: >
           cmake --preset linux-clang-debug
           -DCMAKE_CXX_COMPILER=clang++-18
-          -DPO_WARNINGS_AS_ERRORS=ON -DPO_BUILD_BENCH=OFF
+          -DPROSTHETIC_WARNINGS_AS_ERRORS=ON -DPROSTHETIC_BUILD_BENCH=OFF
           -DSDL_UNIX_CONSOLE_BUILD=ON
       - name: Build
         run: cmake --build --preset linux-clang-debug
@@ -87,18 +90,18 @@ jobs:
   linux-asan:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install toolchain
         run: |
           sudo apt-get update
           sudo apt-get install -y clang-18 libclang-rt-18-dev ninja-build
       - name: Configure
-        # The preset enables PO_ENABLE_ASAN, which adds -fsanitize=address,undefined
+        # The preset enables PROSTHETIC_ENABLE_ASAN, which adds -fsanitize=address,undefined
         # and -fno-omit-frame-pointer.
         run: >
           cmake --preset linux-clang-asan
           -DCMAKE_CXX_COMPILER=clang++-18
-          -DPO_WARNINGS_AS_ERRORS=ON -DPO_BUILD_BENCH=OFF
+          -DPROSTHETIC_WARNINGS_AS_ERRORS=ON -DPROSTHETIC_BUILD_BENCH=OFF
           -DSDL_UNIX_CONSOLE_BUILD=ON
       - name: Build
         run: cmake --build --preset linux-clang-asan
@@ -108,7 +111,7 @@ jobs:
   format:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install clang-format
         run: |
           sudo apt-get update

@@ -1,0 +1,15 @@
+#pragma once
+
+#include "core/types.hpp"
+
+namespace prosthetic {
+
+// Linear RGBA, each channel in [0, 1].
+struct Color {
+    f32 r;
+    f32 g;
+    f32 b;
+    f32 a;
+};
+
+} // namespace prosthetic

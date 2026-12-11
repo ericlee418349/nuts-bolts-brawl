@@ -5,7 +5,7 @@
 #include "core/fixed_vector.hpp"
 #include "ecs/world.hpp"
 
-namespace po::input {
+namespace prosthetic::input {
 
 using ecs::Entity;
 using ecs::TickContext;
@@ -210,4 +210,4 @@ void collectInputFrames(World& w, std::span<InputFrame> out) {
     });
 }
 
-} // namespace po::input
+} // namespace prosthetic::input

@@ -11,7 +11,7 @@
 #include "ecs/component.hpp"
 #include "ecs/entity.hpp"
 
-namespace po::ecs {
+namespace prosthetic::ecs {
 
 class World;
 
@@ -111,4 +111,4 @@ private:
     u32 skipped_ = 0;
 };
 
-} // namespace po::ecs
+} // namespace prosthetic::ecs

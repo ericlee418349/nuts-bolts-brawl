@@ -10,17 +10,17 @@
 #include "lifetime_tracker.hpp"
 #include "test_components.hpp"
 
-using po::u32;
-using po::ecs::Entity;
-using po::ecs::World;
-using po::test::AllocScope;
-using po::test::AssertFailure;
-using po::test::Big;
-using po::test::LifetimeTracker;
-using po::test::Pos;
-using po::test::ScopedThrowingAsserts;
-using po::test::Stunned;
-using po::test::Vel;
+using prosthetic::u32;
+using prosthetic::ecs::Entity;
+using prosthetic::ecs::World;
+using prosthetic::test::AllocScope;
+using prosthetic::test::AssertFailure;
+using prosthetic::test::Big;
+using prosthetic::test::LifetimeTracker;
+using prosthetic::test::Pos;
+using prosthetic::test::ScopedThrowingAsserts;
+using prosthetic::test::Stunned;
+using prosthetic::test::Vel;
 
 namespace {
 
@@ -33,7 +33,7 @@ struct Named {
 // Sparse component whose move assignment can be made to throw; overwriting an existing
 // value through the buffer then fails in the middle of a flush.
 struct Fragile {
-    static constexpr po::ecs::Storage kStorage = po::ecs::Storage::Sparse;
+    static constexpr prosthetic::ecs::Storage kStorage = prosthetic::ecs::Storage::Sparse;
     static inline bool throwOnAssign = false;
     LifetimeTracker tracker;
     int v = 0;

@@ -12,7 +12,7 @@
 #include "ecs/component.hpp"
 #include "ecs/entity.hpp"
 
-namespace po::ecs {
+namespace prosthetic::ecs {
 
 inline constexpr u32 kNoArchetype = 0xFFFFFFFF;
 
@@ -49,7 +49,7 @@ public:
     u32 capacityPerChunk() const { return capacity_; }
     u32 chunkCount() const { return static_cast<u32>(chunks_.size()); }
     u32 rowsInChunk(u32 chunk) const {
-        PO_ASSERT(chunk < chunks_.size(), "Archetype chunk index out of range");
+        PROSTHETIC_ASSERT(chunk < chunks_.size(), "Archetype chunk index out of range");
         return chunkRows_[chunk];
     }
     u32 size() const { return size_; }
@@ -74,8 +74,8 @@ public:
         if (p == nullptr) {
             return {};
         }
-        PO_ASSERT(sizeof(T) == infos_[static_cast<u32>(columnIndex(id))].size,
-                  "Archetype::span type size mismatch");
+        PROSTHETIC_ASSERT(sizeof(T) == infos_[static_cast<u32>(columnIndex(id))].size,
+                          "Archetype::span type size mismatch");
         return {static_cast<T*>(p), chunkRows_[chunk]};
     }
 
@@ -109,4 +109,4 @@ private:
     std::array<u32, kMaxComponents> removeEdges_;
 };
 
-} // namespace po::ecs
+} // namespace prosthetic::ecs

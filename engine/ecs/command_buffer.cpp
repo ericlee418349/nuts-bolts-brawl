@@ -4,7 +4,7 @@
 
 #include "ecs/world.hpp"
 
-namespace po::ecs {
+namespace prosthetic::ecs {
 
 Entity CommandBuffer::spawn() {
     return owner_.spawnDeferred();
@@ -13,7 +13,7 @@ Entity CommandBuffer::spawn() {
 u32 CommandBuffer::reservePayload(u32 size, u32 align) {
     const std::size_t offset = (payloadSize_ + align - 1) / align * align;
     const std::size_t end = offset + size;
-    PO_ASSERT(end <= 0xFFFFFFFFu, "CommandBuffer: payload too large");
+    PROSTHETIC_ASSERT(end <= 0xFFFFFFFFu, "CommandBuffer: payload too large");
     if (end > payloadCapacity_) {
         growPayload(end);
     }
@@ -60,7 +60,7 @@ void CommandBuffer::clear() {
 }
 
 void CommandBuffer::flush(World& w) {
-    PO_ASSERT(&w == &owner_, "CommandBuffer::flush: buffer belongs to another World");
+    PROSTHETIC_ASSERT(&w == &owner_, "CommandBuffer::flush: buffer belongs to another World");
     w.assertNotIterating();
     std::size_t i = 0;
     try {
@@ -115,4 +115,4 @@ void CommandBuffer::destroyPayload(const Op& op) {
     }
 }
 
-} // namespace po::ecs
+} // namespace prosthetic::ecs

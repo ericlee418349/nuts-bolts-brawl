@@ -1,6 +1,6 @@
 #pragma once
 
-namespace po {
+namespace prosthetic {
 
 // RAII owner of the SDL library: SDL_Init on construction, SDL_Quit on destruction.
 // Move-only. Construction failure is reported through ok(); the error is logged.
@@ -20,4 +20,4 @@ private:
     bool active_ = false;
 };
 
-} // namespace po
+} // namespace prosthetic

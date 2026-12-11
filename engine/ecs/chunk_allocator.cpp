@@ -6,7 +6,7 @@
 
 #include "core/assert.hpp"
 
-namespace po::ecs {
+namespace prosthetic::ecs {
 
 ChunkAllocator::~ChunkAllocator() {
     freeAll();
@@ -53,21 +53,21 @@ std::byte* ChunkAllocator::acquire() {
 }
 
 void ChunkAllocator::release(std::byte* chunk) {
-    PO_ASSERT(chunk != nullptr, "ChunkAllocator::release(nullptr)");
+    PROSTHETIC_ASSERT(chunk != nullptr, "ChunkAllocator::release(nullptr)");
     if (chunk == nullptr) {
         return;
     }
     const bool owned = std::find(all_.begin(), all_.end(), chunk) != all_.end();
-    PO_ASSERT(owned, "ChunkAllocator::release: chunk not owned by this allocator");
+    PROSTHETIC_ASSERT(owned, "ChunkAllocator::release: chunk not owned by this allocator");
     if (!owned) {
         return;
     }
     const bool alreadyPooled = std::find(free_.begin(), free_.end(), chunk) != free_.end();
-    PO_ASSERT(!alreadyPooled, "ChunkAllocator::release: double release");
+    PROSTHETIC_ASSERT(!alreadyPooled, "ChunkAllocator::release: double release");
     if (alreadyPooled) {
         return;
     }
     free_.push_back(chunk);
 }
 
-} // namespace po::ecs
+} // namespace prosthetic::ecs

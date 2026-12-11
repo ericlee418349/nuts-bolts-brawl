@@ -14,20 +14,20 @@
 #include "lifetime_tracker.hpp"
 #include "test_components.hpp"
 
-using po::u32;
-using po::ecs::Entity;
-using po::ecs::SparseSet;
-using po::ecs::World;
-using po::test::AllocScope;
-using po::test::AssertFailure;
-using po::test::FailAllocationsScope;
-using po::test::LifetimeTracker;
-using po::test::Poisoned;
-using po::test::Pos;
-using po::test::ScopedThrowingAsserts;
-using po::test::Stunned;
-using po::test::ThrowOnCopy;
-using po::test::Vel;
+using prosthetic::u32;
+using prosthetic::ecs::Entity;
+using prosthetic::ecs::SparseSet;
+using prosthetic::ecs::World;
+using prosthetic::test::AllocScope;
+using prosthetic::test::AssertFailure;
+using prosthetic::test::FailAllocationsScope;
+using prosthetic::test::LifetimeTracker;
+using prosthetic::test::Poisoned;
+using prosthetic::test::Pos;
+using prosthetic::test::ScopedThrowingAsserts;
+using prosthetic::test::Stunned;
+using prosthetic::test::ThrowOnCopy;
+using prosthetic::test::Vel;
 
 namespace {
 
@@ -39,14 +39,14 @@ struct Named {
 
 // Non-trivial Sparse component (in-type storage trait).
 struct TrackedFlag {
-    static constexpr po::ecs::Storage kStorage = po::ecs::Storage::Sparse;
+    static constexpr prosthetic::ecs::Storage kStorage = prosthetic::ecs::Storage::Sparse;
     LifetimeTracker tracker;
     u32 value = 0;
 };
 
 // Sparse component that tests deliberately never register.
 struct UnregisteredSparse {
-    static constexpr po::ecs::Storage kStorage = po::ecs::Storage::Sparse;
+    static constexpr prosthetic::ecs::Storage kStorage = prosthetic::ecs::Storage::Sparse;
     float v;
 };
 
@@ -86,7 +86,7 @@ TEST_CASE("World keeps records valid after swap-remove", "[ecs][world]") {
     for (u32 i = 0; i < 1000; ++i) {
         order[i] = i;
     }
-    po::Pcg32 rng(7, 7);
+    prosthetic::Pcg32 rng(7, 7);
     for (u32 i = 0; i < 500; ++i) {
         const u32 j = i + rng.nextBelow(1000 - i);
         std::swap(order[i], order[j]);

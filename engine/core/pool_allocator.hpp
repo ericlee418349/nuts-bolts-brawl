@@ -9,7 +9,7 @@
 #include "core/assert.hpp"
 #include "core/types.hpp"
 
-namespace po {
+namespace prosthetic {
 
 // Fixed-capacity object pool with an intrusive free list threaded through unused slots.
 // Objects still alive when the pool is destroyed are not destructed.
@@ -42,14 +42,15 @@ public:
     }
 
     void destroy(T* p) {
-        PO_ASSERT(p != nullptr, "PoolAllocator::destroy(nullptr)");
-        PO_ASSERT(size_ > 0, "PoolAllocator::destroy on empty pool");
+        PROSTHETIC_ASSERT(p != nullptr, "PoolAllocator::destroy(nullptr)");
+        PROSTHETIC_ASSERT(size_ > 0, "PoolAllocator::destroy on empty pool");
         // All validation happens before any mutation (including the destructor call).
         const auto addr = reinterpret_cast<std::uintptr_t>(p);
         const auto base = reinterpret_cast<std::uintptr_t>(slots_.get());
         const bool inRange =
             addr >= base && addr - base < static_cast<std::uintptr_t>(capacity_) * sizeof(Slot);
-        PO_ASSERT(inRange && (addr - base) % sizeof(Slot) == 0, "PoolAllocator::destroy of foreign pointer");
+        PROSTHETIC_ASSERT(inRange && (addr - base) % sizeof(Slot) == 0,
+                          "PoolAllocator::destroy of foreign pointer");
         Slot* slot = reinterpret_cast<Slot*>(p);
         p->~T();
         slot->next = freeHead_;
@@ -67,4 +68,4 @@ private:
     Slot* freeHead_ = nullptr;
 };
 
-} // namespace po
+} // namespace prosthetic

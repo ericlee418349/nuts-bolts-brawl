@@ -2,10 +2,10 @@
 
 #include <atomic>
 
-namespace po::ecs {
+namespace prosthetic::ecs {
 
 const ComponentInfo& ComponentTypes::info(ComponentId id) const {
-    PO_ASSERT(id < infos_.size(), "component id not registered");
+    PROSTHETIC_ASSERT(id < infos_.size(), "component id not registered");
     return infos_[id];
 }
 
@@ -22,4 +22,4 @@ u32 nextTypeIndex() {
 
 } // namespace detail
 
-} // namespace po::ecs
+} // namespace prosthetic::ecs

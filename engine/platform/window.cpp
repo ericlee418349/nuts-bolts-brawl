@@ -2,7 +2,7 @@
 
 #include <SDL3/SDL.h>
 
-namespace po {
+namespace prosthetic {
 
 std::optional<Window> Window::create(const char* title, int w, int h) {
     SDL_Window* window = nullptr;
@@ -65,4 +65,4 @@ bool Window::pumpEvents(EventHandler handler, void* user) {
     return keepRunning;
 }
 
-} // namespace po
+} // namespace prosthetic

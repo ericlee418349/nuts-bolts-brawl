@@ -4,14 +4,14 @@
 
 #include "core/assert.hpp"
 
-namespace po::test {
+namespace prosthetic::test {
 
 struct AssertFailure {
     std::string expr;
     std::string msg;
 };
 
-// RAII: while alive, a failing PO_ASSERT throws AssertFailure instead of aborting.
+// RAII: while alive, a failing PROSTHETIC_ASSERT throws AssertFailure instead of aborting.
 class ScopedThrowingAsserts {
 public:
     ScopedThrowingAsserts() : previous_(setAssertHandler(&handler)) {}
@@ -26,4 +26,4 @@ private:
     AssertHandler previous_;
 };
 
-} // namespace po::test
+} // namespace prosthetic::test

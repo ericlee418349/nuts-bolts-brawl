@@ -1,4 +1,4 @@
-// ECS benchmark: po::ecs (archetype) vs a pure sparse-set registry vs naive OOP GameObjects.
+// ECS benchmark: prosthetic::ecs (archetype) vs a pure sparse-set registry vs naive OOP GameObjects.
 //
 // Every scenario is first run through a correctness gate: the same deterministic workload is
 // applied to all three implementations and their Pos (and Rot) digests must agree: an exact
@@ -27,10 +27,10 @@
 
 namespace {
 
-using po::f32;
-using po::f64;
-using po::u32;
-using po::u64;
+using prosthetic::f32;
+using prosthetic::f64;
+using prosthetic::u32;
+using prosthetic::u64;
 
 // ---- Bench-local component types ----------------------------------------------------------
 
@@ -52,7 +52,7 @@ struct StunnedTable {
     f32 seconds;
 };
 struct StunnedSparse {
-    static constexpr po::ecs::Storage kStorage = po::ecs::Storage::Sparse;
+    static constexpr prosthetic::ecs::Storage kStorage = prosthetic::ecs::Storage::Sparse;
     f32 seconds;
 };
 
@@ -102,7 +102,7 @@ struct InitData {
 };
 
 std::vector<InitData> makeInitData(u32 n) {
-    po::Pcg32 rng(2026, 15);
+    prosthetic::Pcg32 rng(2026, 15);
     std::vector<InitData> out(n);
     for (InitData& d : out) {
         d.pos = {rng.range(-100.0f, 100.0f), rng.range(-100.0f, 100.0f)};
@@ -119,7 +119,7 @@ std::vector<u32> makeToggleSelection(u32 n) {
     for (u32 i = 0; i < n; ++i) {
         idx[i] = i;
     }
-    po::Pcg32 rng(1, 1);
+    prosthetic::Pcg32 rng(1, 1);
     const u32 k = n / 10;
     for (u32 i = 0; i < k; ++i) {
         const u32 j = i + rng.nextBelow(n - i);
@@ -143,7 +143,7 @@ inline void integrate(Rot& r, const AngVel& w, f32 dt) {
 
 class EcsImpl {
 public:
-    static constexpr const char* kName = "po::ecs";
+    static constexpr const char* kName = "prosthetic::ecs";
 
     EcsImpl() {
         world_.registerComponent<Pos>("Pos");
@@ -169,7 +169,7 @@ public:
         }
     }
     void destroyAll() {
-        for (const po::ecs::Entity e : entities_) {
+        for (const prosthetic::ecs::Entity e : entities_) {
             world_.destroy(e);
         }
         entities_.clear();
@@ -177,7 +177,7 @@ public:
 
     void iterate2(f32 dt) {
         world_.query<Pos, Vel>().eachChunk(
-            [dt](std::span<const po::ecs::Entity>, std::span<Pos> p, std::span<Vel> v) {
+            [dt](std::span<const prosthetic::ecs::Entity>, std::span<Pos> p, std::span<Vel> v) {
                 const std::size_t n = p.size();
                 for (std::size_t i = 0; i < n; ++i) {
                     integrate(p[i], v[i], dt);
@@ -185,7 +185,7 @@ public:
             });
     }
     void iterate4(f32 dt) {
-        world_.query<Pos, Vel, Rot, AngVel>().eachChunk([dt](std::span<const po::ecs::Entity>,
+        world_.query<Pos, Vel, Rot, AngVel>().eachChunk([dt](std::span<const prosthetic::ecs::Entity>,
                                                              std::span<Pos> p, std::span<Vel> v,
                                                              std::span<Rot> r, std::span<AngVel> w) {
             const std::size_t n = p.size();
@@ -212,18 +212,19 @@ public:
 
     Digest sumPos() {
         Digest s;
-        world_.query<Pos>().each([&s](po::ecs::Entity, Pos& p) { s.add(p.x, p.y); });
+        world_.query<Pos>().each([&s](prosthetic::ecs::Entity, Pos& p) { s.add(p.x, p.y); });
         return s;
     }
     Digest sumRot() {
         Digest s;
-        world_.query<Rot>().each([&s](po::ecs::Entity, Rot& r) { s.add(r.angle); });
+        world_.query<Rot>().each([&s](prosthetic::ecs::Entity, Rot& r) { s.add(r.angle); });
         return s;
     }
     template <class Stunned>
     Digest sumStunnedPos() {
         Digest s;
-        world_.query<Pos, Stunned>().each([&s](po::ecs::Entity, Pos& p, Stunned&) { s.add(p.x, p.y); });
+        world_.query<Pos, Stunned>().each(
+            [&s](prosthetic::ecs::Entity, Pos& p, Stunned&) { s.add(p.x, p.y); });
         return s;
     }
     template <class Stunned>
@@ -233,15 +234,15 @@ public:
     u32 aliveCount() const { return world_.entityCount(); }
 
 private:
-    po::ecs::World world_;
-    std::vector<po::ecs::Entity> entities_;
+    prosthetic::ecs::World world_;
+    std::vector<prosthetic::ecs::Entity> entities_;
 };
 
 class SparseImpl {
 public:
     static constexpr const char* kName = "baseline_sparse";
-    using Registry = po::bench::sparse::Registry<Pos, Vel, Rot, AngVel, StunnedTable, StunnedSparse>;
-    using Entity = po::bench::sparse::Entity;
+    using Registry = prosthetic::bench::sparse::Registry<Pos, Vel, Rot, AngVel, StunnedTable, StunnedSparse>;
+    using Entity = prosthetic::bench::sparse::Entity;
 
     void spawn2(const std::vector<InitData>& init) {
         entities_.clear();
@@ -330,19 +331,19 @@ public:
     void spawn2(const std::vector<InitData>& init) {
         scene_.reserve(init.size());
         for (const InitData& d : init) {
-            po::bench::oop::GameObject* o = scene_.create();
-            o->addComponent<po::bench::oop::PosComponent>(d.pos.x, d.pos.y);
-            o->addComponent<po::bench::oop::VelComponent>(d.vel.x, d.vel.y);
+            prosthetic::bench::oop::GameObject* o = scene_.create();
+            o->addComponent<prosthetic::bench::oop::PosComponent>(d.pos.x, d.pos.y);
+            o->addComponent<prosthetic::bench::oop::VelComponent>(d.vel.x, d.vel.y);
         }
     }
     void spawn4(const std::vector<InitData>& init) {
         scene_.reserve(init.size());
         for (const InitData& d : init) {
-            po::bench::oop::GameObject* o = scene_.create();
-            o->addComponent<po::bench::oop::PosComponent>(d.pos.x, d.pos.y);
-            o->addComponent<po::bench::oop::VelComponent>(d.vel.x, d.vel.y);
-            o->addComponent<po::bench::oop::RotComponent>(d.rot.angle);
-            o->addComponent<po::bench::oop::AngVelComponent>(d.angVel.omega);
+            prosthetic::bench::oop::GameObject* o = scene_.create();
+            o->addComponent<prosthetic::bench::oop::PosComponent>(d.pos.x, d.pos.y);
+            o->addComponent<prosthetic::bench::oop::VelComponent>(d.vel.x, d.vel.y);
+            o->addComponent<prosthetic::bench::oop::RotComponent>(d.rot.angle);
+            o->addComponent<prosthetic::bench::oop::AngVelComponent>(d.angVel.omega);
         }
     }
     void destroyAll() { scene_.clear(); }
@@ -355,20 +356,20 @@ public:
     template <class Stunned>
     void addStunned(const std::vector<u32>& selection) {
         for (const u32 i : selection) {
-            scene_.at(i).addComponent<po::bench::oop::StunnedComponent>(1.0f);
+            scene_.at(i).addComponent<prosthetic::bench::oop::StunnedComponent>(1.0f);
         }
     }
     template <class Stunned>
     void removeStunned(const std::vector<u32>& selection) {
         for (const u32 i : selection) {
-            scene_.at(i).removeComponent<po::bench::oop::StunnedComponent>();
+            scene_.at(i).removeComponent<prosthetic::bench::oop::StunnedComponent>();
         }
     }
 
     Digest sumPos() {
         Digest s;
         for (std::size_t i = 0; i < scene_.size(); ++i) {
-            if (const auto* p = scene_.at(i).getComponent<po::bench::oop::PosComponent>()) {
+            if (const auto* p = scene_.at(i).getComponent<prosthetic::bench::oop::PosComponent>()) {
                 s.add(p->x, p->y);
             }
         }
@@ -377,7 +378,7 @@ public:
     Digest sumRot() {
         Digest s;
         for (std::size_t i = 0; i < scene_.size(); ++i) {
-            if (const auto* r = scene_.at(i).getComponent<po::bench::oop::RotComponent>()) {
+            if (const auto* r = scene_.at(i).getComponent<prosthetic::bench::oop::RotComponent>()) {
                 s.add(r->angle);
             }
         }
@@ -387,9 +388,9 @@ public:
     Digest sumStunnedPos() {
         Digest s;
         for (std::size_t i = 0; i < scene_.size(); ++i) {
-            po::bench::oop::GameObject& o = scene_.at(i);
-            if (o.getComponent<po::bench::oop::StunnedComponent>() != nullptr) {
-                const auto* p = o.getComponent<po::bench::oop::PosComponent>();
+            prosthetic::bench::oop::GameObject& o = scene_.at(i);
+            if (o.getComponent<prosthetic::bench::oop::StunnedComponent>() != nullptr) {
+                const auto* p = o.getComponent<prosthetic::bench::oop::PosComponent>();
                 s.add(p->x, p->y);
             }
         }
@@ -399,14 +400,14 @@ public:
     u32 stunnedCount() {
         u32 n = 0;
         for (std::size_t i = 0; i < scene_.size(); ++i) {
-            n += scene_.at(i).getComponent<po::bench::oop::StunnedComponent>() != nullptr ? 1u : 0u;
+            n += scene_.at(i).getComponent<prosthetic::bench::oop::StunnedComponent>() != nullptr ? 1u : 0u;
         }
         return n;
     }
     u32 aliveCount() const { return static_cast<u32>(scene_.size()); }
 
 private:
-    po::bench::oop::Scene scene_;
+    prosthetic::bench::oop::Scene scene_;
 };
 
 // ---- Scenarios -----------------------------------------------------------------------------
@@ -600,10 +601,10 @@ struct Row {
 };
 
 const char* buildDescription() {
-#if defined(PO_ENABLE_ASSERTS)
-    return "PO_ENABLE_ASSERTS=ON";
+#if defined(PROSTHETIC_ENABLE_ASSERTS)
+    return "PROSTHETIC_ENABLE_ASSERTS=ON";
 #else
-    return "PO_ENABLE_ASSERTS=OFF";
+    return "PROSTHETIC_ENABLE_ASSERTS=OFF";
 #endif
 }
 
@@ -660,7 +661,7 @@ int main() {
     }
 
     std::printf("\n## Summary (median ns per entity; per toggled entity for toggle)\n\n");
-    std::printf("| scenario | n | po::ecs | baseline_sparse | baseline_oop | oop / ecs |\n");
+    std::printf("| scenario | n | prosthetic::ecs | baseline_sparse | baseline_oop | oop / ecs |\n");
     std::printf("|---|---:|---:|---:|---:|---:|\n");
     for (const Row& r : rows) {
         std::printf("| %s | %u | %.2f | %.2f | %.2f | %.2fx |\n", scenarioName(r.scenario), r.n, r.ecs,

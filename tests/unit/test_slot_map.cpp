@@ -4,16 +4,16 @@
 #include <catch2/catch_test_macros.hpp>
 
 TEST_CASE("Handle packs index and generation", "[core][handle]") {
-    auto h = po::Handle<struct T>::make(5, 7);
+    auto h = prosthetic::Handle<struct T>::make(5, 7);
     REQUIRE(h.index() == 5);
     REQUIRE(h.generation() == 7);
     REQUIRE_FALSE(h.isNull());
-    REQUIRE(po::Handle<struct T>{}.isNull());
-    REQUIRE(po::nextGeneration(4095) == 1);
+    REQUIRE(prosthetic::Handle<struct T>{}.isNull());
+    REQUIRE(prosthetic::nextGeneration(4095) == 1);
 }
 
 TEST_CASE("SlotMap detects stale handles after reuse", "[core][slotmap]") {
-    po::SlotMap<int> m;
+    prosthetic::SlotMap<int> m;
     auto a = m.insert(10);
     m.remove(a);
     auto b = m.insert(20);
@@ -23,7 +23,7 @@ TEST_CASE("SlotMap detects stale handles after reuse", "[core][slotmap]") {
 }
 
 TEST_CASE("SlotMap remove keeps dense array packed", "[core][slotmap]") {
-    po::SlotMap<int> m;
+    prosthetic::SlotMap<int> m;
     auto a = m.insert(1);
     auto b = m.insert(2);
     auto c = m.insert(3);
@@ -38,7 +38,7 @@ TEST_CASE("SlotMap remove keeps dense array packed", "[core][slotmap]") {
 }
 
 TEST_CASE("SlotMap generation wraps without producing null", "[core][slotmap]") {
-    po::SlotMap<int> m;
+    prosthetic::SlotMap<int> m;
     auto first = m.insert(0);
     auto h = first;
     for (int i = 0; i < 5000; ++i) {

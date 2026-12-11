@@ -10,7 +10,7 @@
 #include "core/types.hpp"
 #include "ecs/entity.hpp"
 
-namespace po::ecs {
+namespace prosthetic::ecs {
 
 // Type-erased view of a sparse component storage, so World can remove an entity from
 // every sparse storage without knowing the component types.
@@ -36,10 +36,11 @@ public:
 
     // Inserts value for e, or overwrites the existing value if e already has one.
     T& emplace(Entity e, T value) {
-        PO_ASSERT(!e.isNull(), "SparseSet::emplace: null entity");
+        PROSTHETIC_ASSERT(!e.isNull(), "SparseSet::emplace: null entity");
         u32& slot = slotFor(e.index());
         if (slot != kNone) {
-            PO_ASSERT(entities_[slot] == e, "SparseSet::emplace: index is held by another generation");
+            PROSTHETIC_ASSERT(entities_[slot] == e,
+                              "SparseSet::emplace: index is held by another generation");
             values_[slot] = std::move(value);
             return values_[slot];
         }
@@ -119,4 +120,4 @@ private:
     std::vector<T> values_;
 };
 
-} // namespace po::ecs
+} // namespace prosthetic::ecs

@@ -6,11 +6,11 @@
 
 #include "core/fixed_vector.hpp"
 
-namespace po::ecs {
+namespace prosthetic::ecs {
 
 World::World() {
     [[maybe_unused]] const u32 empty = findOrCreateArchetype(ComponentMask{});
-    PO_ASSERT(empty == kEmptyArchetype, "World: the empty archetype must have id 0");
+    PROSTHETIC_ASSERT(empty == kEmptyArchetype, "World: the empty archetype must have id 0");
 }
 
 World::~World() {
@@ -40,10 +40,10 @@ Entity World::spawnEmpty() {
 
 void World::addErased(Entity e, ComponentId id, void* src) {
     assertNotIterating();
-    PO_ASSERT(alive(e), "World::addErased: entity is not alive");
+    PROSTHETIC_ASSERT(alive(e), "World::addErased: entity is not alive");
     const ComponentInfo& info = types_.info(id);
     if (info.storage == Storage::Sparse) {
-        PO_ASSERT(sparse_[id] != nullptr, "World: sparse storage missing for component");
+        PROSTHETIC_ASSERT(sparse_[id] != nullptr, "World: sparse storage missing for component");
         sparse_[id]->emplaceFrom(e, src);
         return;
     }
@@ -63,9 +63,9 @@ void World::addErased(Entity e, ComponentId id, void* src) {
 
 void World::removeErased(Entity e, ComponentId id) {
     assertNotIterating();
-    PO_ASSERT(alive(e), "World::removeErased: entity is not alive");
+    PROSTHETIC_ASSERT(alive(e), "World::removeErased: entity is not alive");
     if (types_.info(id).storage == Storage::Sparse) {
-        PO_ASSERT(sparse_[id] != nullptr, "World: sparse storage missing for component");
+        PROSTHETIC_ASSERT(sparse_[id] != nullptr, "World: sparse storage missing for component");
         sparse_[id]->remove(e);
         return;
     }
@@ -78,7 +78,7 @@ void World::removeErased(Entity e, ComponentId id) {
 
 void World::destroy(Entity e) {
     assertNotIterating();
-    PO_ASSERT(alive(e), "World::destroy: entity is not alive");
+    PROSTHETIC_ASSERT(alive(e), "World::destroy: entity is not alive");
     if (!alive(e)) {
         return;
     }
@@ -105,7 +105,7 @@ bool World::alive(Entity e) const {
 }
 
 const Archetype& World::archetype(u32 id) const {
-    PO_ASSERT(id < archetypes_.size(), "World::archetype: id out of range");
+    PROSTHETIC_ASSERT(id < archetypes_.size(), "World::archetype: id out of range");
     return *archetypes_[id];
 }
 
@@ -190,7 +190,7 @@ u32 World::queryCacheEntry(ComponentMask includeTable, ComponentMask excludeTabl
 RowSlot World::migrate(Entity e, u32 dst) {
     EntityRecord& rec = records_[e.index()];
     const u32 srcId = rec.archetype;
-    PO_ASSERT(srcId != dst, "World::migrate: source and destination are the same archetype");
+    PROSTHETIC_ASSERT(srcId != dst, "World::migrate: source and destination are the same archetype");
     Archetype& src = *archetypes_[srcId];
     const RowSlot from{rec.chunk, rec.row};
     const RowSlot to = archetypes_[dst]->allocateRow(e);
@@ -232,7 +232,7 @@ Entity World::allocateEntity() {
         }
     } else {
         index = static_cast<u32>(records_.size());
-        PO_ASSERT(index <= Entity::kMaxIndex, "World: entity index space exhausted");
+        PROSTHETIC_ASSERT(index <= Entity::kMaxIndex, "World: entity index space exhausted");
         records_.push_back(EntityRecord{kNoArchetype, kNoFreeIndex, 0, 1});
     }
     return Entity::make(index, records_[index].generation);
@@ -263,8 +263,8 @@ RowSlot World::place(Entity e, u32 arch) {
 
 void* World::componentAt(u32 arch, RowSlot slot, ComponentId id) {
     void* column = archetypes_[arch]->column(slot.chunk, id);
-    PO_ASSERT(column != nullptr, "World: archetype has no column for component");
+    PROSTHETIC_ASSERT(column != nullptr, "World: archetype has no column for component");
     return static_cast<std::byte*>(column) + static_cast<std::size_t>(slot.row) * types_.info(id).size;
 }
 
-} // namespace po::ecs
+} // namespace prosthetic::ecs

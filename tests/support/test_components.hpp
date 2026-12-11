@@ -6,7 +6,7 @@
 
 #include "ecs/component.hpp"
 
-namespace po::test {
+namespace prosthetic::test {
 
 struct Pos {
     float x, y;
@@ -22,11 +22,12 @@ struct Stunned {
     float t;
 };
 struct Poisoned {
-    static constexpr po::ecs::Storage kStorage = po::ecs::Storage::Sparse;
+    static constexpr prosthetic::ecs::Storage kStorage = prosthetic::ecs::Storage::Sparse;
     float dps;
 };
 
-} // namespace po::test
+} // namespace prosthetic::test
 
 template <>
-inline constexpr po::ecs::Storage po::ecs::kStorageOf<po::test::Stunned> = po::ecs::Storage::Sparse;
+inline constexpr prosthetic::ecs::Storage prosthetic::ecs::kStorageOf<prosthetic::test::Stunned> =
+    prosthetic::ecs::Storage::Sparse;

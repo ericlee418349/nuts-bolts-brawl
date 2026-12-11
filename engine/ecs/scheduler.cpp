@@ -6,16 +6,16 @@
 #include "core/assert.hpp"
 #include "ecs/world.hpp"
 
-namespace po::ecs {
+namespace prosthetic::ecs {
 
 namespace {
 constexpr f64 kEmaAlpha = 0.1;
 }
 
-void Scheduler::add(Phase phase, const char* name, SystemFn fn) {
-    PO_ASSERT(phase < Phase::Count, "invalid phase");
-    PO_ASSERT(name != nullptr, "system name must not be null");
-    PO_ASSERT(fn != nullptr, "system function must not be null");
+void Scheduler::addAt(u8 phase, u8 phaseCount, const char* name, SystemFn fn) {
+    PROSTHETIC_ASSERT(phase < phaseCount, "invalid phase");
+    PROSTHETIC_ASSERT(name != nullptr, "system name must not be null");
+    PROSTHETIC_ASSERT(fn != nullptr, "system function must not be null");
 
     // Insert after the last system whose phase is <= phase: ascending by phase, stable.
     size_t pos = stats_.size();
@@ -45,4 +45,4 @@ void Scheduler::tick(World& w, const TickContext& ctx) {
     w.commands().flush(w);
 }
 
-} // namespace po::ecs
+} // namespace prosthetic::ecs

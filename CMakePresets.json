@@ -24,8 +24,8 @@
       "name": "windows-msvc-bench",
       "inherits": "windows-msvc-release",
       "cacheVariables": {
-        "PO_ENABLE_ASSERTS": "OFF",
-        "PO_BUILD_TESTS": "OFF"
+        "PROSTHETIC_ENABLE_ASSERTS": "OFF",
+        "PROSTHETIC_BUILD_TESTS": "OFF"
       }
     },
     {
@@ -53,7 +53,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_CXX_COMPILER": "clang++",
-        "PO_ENABLE_ASAN": "ON"
+        "PROSTHETIC_ENABLE_ASAN": "ON"
       }
     },
     {
@@ -65,8 +65,8 @@
         "CMAKE_SYSTEM_NAME": "iOS",
         "CMAKE_OSX_DEPLOYMENT_TARGET": "15.0",
         "CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED": "NO",
-        "PO_BUILD_TESTS": "OFF",
-        "PO_BUILD_BENCH": "OFF"
+        "PROSTHETIC_BUILD_TESTS": "OFF",
+        "PROSTHETIC_BUILD_BENCH": "OFF"
       },
       "condition": {
         "type": "equals",
@@ -108,7 +108,7 @@
       "configurePreset": "ios",
       "configuration": "Release",
       "targets": [
-        "po_game"
+        "prosthetic_olympics"
       ],
       "nativeToolOptions": [
         "-sdk",
@@ -120,7 +120,7 @@
       "configurePreset": "ios",
       "configuration": "Release",
       "targets": [
-        "po_game"
+        "prosthetic_olympics"
       ],
       "nativeToolOptions": [
         "-sdk",

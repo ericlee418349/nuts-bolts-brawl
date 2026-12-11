@@ -8,14 +8,15 @@
 #include "ecs/world.hpp"
 #include "test_components.hpp"
 
-using po::ecs::Phase;
-using po::ecs::Scheduler;
-using po::ecs::TickContext;
-using po::ecs::World;
-using po::test::AllocScope;
-using po::test::AssertFailure;
-using po::test::Pos;
-using po::test::ScopedThrowingAsserts;
+using prosthetic::u8;
+using prosthetic::ecs::Phase;
+using prosthetic::ecs::Scheduler;
+using prosthetic::ecs::TickContext;
+using prosthetic::ecs::World;
+using prosthetic::test::AllocScope;
+using prosthetic::test::AssertFailure;
+using prosthetic::test::Pos;
+using prosthetic::test::ScopedThrowingAsserts;
 
 namespace {
 
@@ -30,7 +31,7 @@ void sysPreSim(World&, const TickContext&) {
 void sysRules(World& w, const TickContext&) {
     trace.push_back(3);
     // Recorded during the tick; must be applied by the final flush.
-    const po::ecs::Entity e = w.commands().spawn();
+    const prosthetic::ecs::Entity e = w.commands().spawn();
     w.commands().add(e, Pos{4.0f, 5.0f});
 }
 void sysRules2(World&, const TickContext&) {
@@ -56,7 +57,7 @@ TEST_CASE("Scheduler runs phases in order then flushes commands", "[ecs][schedul
 
     REQUIRE(trace == std::vector<int>{1, 2, 3});
     int count = 0;
-    w.query<Pos>().each([&](po::ecs::Entity, Pos& p) {
+    w.query<Pos>().each([&](prosthetic::ecs::Entity, Pos& p) {
         REQUIRE(p.x == 4.0f);
         ++count;
     });
@@ -89,14 +90,40 @@ TEST_CASE("Scheduler records stats per system", "[ecs][scheduler]") {
     }
     // Stats stay in execution order: Input before Physics.
     REQUIRE(std::string(s.stats()[0].name) == "b");
-    REQUIRE(s.stats()[0].phase == Phase::Input);
+    REQUIRE(s.stats()[0].phase == static_cast<u8>(Phase::Input));
     REQUIRE(std::string(s.stats()[1].name) == "a");
+}
+
+namespace {
+enum class OtherPhase : u8 { First, Second, Count };
+int gOrder = 0;
+int gFirstAt = -1;
+int gSecondAt = -1;
+void sysFirst(World&, const TickContext&) {
+    gFirstAt = gOrder++;
+}
+void sysSecond(World&, const TickContext&) {
+    gSecondAt = gOrder++;
+}
+} // namespace
+
+TEST_CASE("Scheduler accepts another World's phase enum", "[ecs][scheduler]") {
+    World w;
+    Scheduler s;
+    s.add(OtherPhase::Second, "second", &sysSecond);
+    s.add(OtherPhase::First, "first", &sysFirst);
+    gOrder = 0;
+    s.tick(w, TickContext{0, 0.0f, {}});
+    REQUIRE(gFirstAt == 0);
+    REQUIRE(gSecondAt == 1);
+    REQUIRE(s.stats()[0].phase == static_cast<u8>(OtherPhase::First));
 }
 
 TEST_CASE("Scheduler add validates arguments", "[ecs][scheduler]") {
     ScopedThrowingAsserts guard;
     Scheduler s;
     REQUIRE_THROWS_AS(s.add(Phase::Count, "x", &sysNoop), AssertFailure);
+    REQUIRE_THROWS_AS(s.add(OtherPhase::Count, "x", &sysNoop), AssertFailure);
     REQUIRE_THROWS_AS(s.add(Phase::Input, nullptr, &sysNoop), AssertFailure);
     REQUIRE_THROWS_AS(s.add(Phase::Input, "x", nullptr), AssertFailure);
 }

@@ -38,7 +38,7 @@
 範例（目前程式碼已經這樣做）：
 
 ```cpp
-struct Vel { po::f32 x, y; };            // 元件：純資料 struct
+struct Vel { prosthetic::f32 x, y; };            // 元件：純資料 struct
 class FixedStepClock { /* private 狀態 + 有不變量 */ };
 ```
 
@@ -96,8 +96,8 @@ class FixedStepClock { /* private 狀態 + 有不變量 */ };
 - **儲存方式用型別內的 trait 宣告**：
   ```cpp
   struct Stunned {
-      static constexpr po::ecs::Storage kStorage = po::ecs::Storage::Sparse;
-      po::f32 remaining;
+      static constexpr prosthetic::ecs::Storage kStorage = prosthetic::ecs::Storage::Sparse;
+      prosthetic::f32 remaining;
   };
   ```
   - **Table**（預設）：數量多、很少新增或移除，每 tick 大量遍歷（位置、速度、碰撞體）。
@@ -106,7 +106,7 @@ class FixedStepClock { /* private 狀態 + 有不變量 */ };
 
 ### 3.2 系統（System）
 
-- **系統是自由函式**，簽章固定為 `void sysName(po::ecs::World&, const po::ecs::TickContext&)`，用 `Scheduler::add(phase, "sysName", &sysName)` 註冊。
+- **系統是自由函式**，簽章固定為 `void sysName(prosthetic::ecs::World&, const prosthetic::ecs::TickContext&)`，用 `Scheduler::add(phase, "sysName", &sysName)` 註冊。
 - **系統不保存狀態。** 需要跨 tick 的資料時，放到元件，或放到單例資源（singleton entity：一個只帶有該資源元件的 entity）。這讓存檔、重播和確定性驗證都只需要看 World。
 - **一個系統只做一件事**，而且只屬於一個 phase：
 
@@ -148,7 +148,7 @@ C++ 沒有 C# 的 extension method，對應的做法是 **namespace 裡的非成
 
 ```cpp
 // engine/core/math.hpp（實際檔案）
-namespace po {
+namespace prosthetic {
 
 struct Vec2 { f32 x = 0.0f; f32 y = 0.0f; };   // 純資料 aggregate
 
@@ -156,10 +156,10 @@ constexpr Vec2 operator+(Vec2 a, Vec2 b) { return {a.x + b.x, a.y + b.y}; }
 constexpr f32 lengthSq(Vec2 v) { return dot(v, v); }
 constexpr f32 wrap(f32 v, f32 lo, f32 hi);     // 讓值落在 [lo, hi)
 
-} // namespace po
+} // namespace prosthetic
 ```
 
-呼叫時寫 `lengthSq(v)`，因為 ADL（引數相依查找）會自動在 `po` 裡找到這個函式，寫起來和 extension method 一樣自然。
+呼叫時寫 `lengthSq(v)`，因為 ADL（引數相依查找）會自動在 `prosthetic` 裡找到這個函式，寫起來和 extension method 一樣自然。
 
 ### 規則
 
@@ -193,7 +193,7 @@ constexpr f32 wrap(f32 v, f32 lo, f32 hi);     // 讓值落在 [lo, hi)
 | private 資料成員 | camelCase 加底線結尾 | `capacity_` |
 | 常數（`constexpr`、列舉值以外） | `k` 開頭 | `kMaxComponents` |
 | 檔案 | snake_case | `fixed_step_clock.hpp` |
-| namespace | 小寫 | `po::ecs` |
+| namespace | 小寫 | `prosthetic::ecs` |
 
 格式交給 `.clang-format`，提交前執行 `clang-format -i`，CI 的 format job 會檢查。
 
@@ -208,7 +208,7 @@ constexpr f32 wrap(f32 v, f32 lo, f32 hi);     // 讓值落在 [lo, hi)
 
 ### 5.3 錯誤處理
 
-- **程式設計錯誤**（違反前置條件、索引越界、handle 已失效）用 `PO_ASSERT`，開發建置會中止並印出訊息。
+- **程式設計錯誤**（違反前置條件、索引越界、handle 已失效）用 `PROSTHETIC_ASSERT`，開發建置會中止並印出訊息。
 - **可預期的執行期失敗**（找不到檔案、SDL 初始化失敗）回傳 `bool`、`std::optional` 或空的 `unique_ptr`，由呼叫端處理。
 - **例外**只用於真正無法繼續的情況（例如記憶體不足）；會丟例外的程式碼要提供基本的例外安全保證（不洩漏、不留下壞掉的狀態），像 `CommandBuffer::flush` 那樣。
 - 模擬熱路徑內不 `throw`。

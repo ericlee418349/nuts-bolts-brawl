@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <utility>
 
-namespace po {
+namespace prosthetic {
 
 FrameArena::FrameArena(std::size_t capacityBytes)
     : buffer_(std::make_unique<std::byte[]>(capacityBytes)), capacity_(capacityBytes) {}
@@ -25,7 +25,7 @@ FrameArena& FrameArena::operator=(FrameArena&& other) noexcept {
 void* FrameArena::allocate(std::size_t size, std::size_t align) {
     // All checks happen before any state is mutated, so a throwing assert handler leaves the arena intact.
     if (align == 0 || (align & (align - 1)) != 0) {
-        PO_ASSERT(false, "FrameArena alignment must be a power of two");
+        PROSTHETIC_ASSERT(false, "FrameArena alignment must be a power of two");
         return nullptr;
     }
     const auto base = reinterpret_cast<std::uintptr_t>(buffer_.get());
@@ -33,7 +33,7 @@ void* FrameArena::allocate(std::size_t size, std::size_t align) {
     const std::size_t padding = misalign == 0 ? 0 : align - misalign;
     const std::size_t remaining = capacity_ - used_;
     if (padding > remaining || size > remaining - padding) {
-        PO_ASSERT(false, "FrameArena out of memory");
+        PROSTHETIC_ASSERT(false, "FrameArena out of memory");
         return nullptr;
     }
     void* p = buffer_.get() + used_ + padding;
@@ -46,4 +46,4 @@ void FrameArena::reset() {
     used_ = 0;
 }
 
-} // namespace po
+} // namespace prosthetic

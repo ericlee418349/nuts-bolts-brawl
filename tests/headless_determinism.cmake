@@ -1,5 +1,5 @@
-# Runs po_game headless twice and checks the output is well formed and identical.
-# Usage: cmake -DEXE=<path to po_game> -P headless_determinism.cmake
+# Runs prosthetic_olympics headless twice and checks the output is well formed and identical.
+# Usage: cmake -DEXE=<path to prosthetic_olympics> -P headless_determinism.cmake
 if(NOT EXE)
     message(FATAL_ERROR "EXE is not set")
 endif()

@@ -10,7 +10,7 @@
 
 namespace {
 
-thread_local po::u64 g_allocCount = 0;
+thread_local prosthetic::u64 g_allocCount = 0;
 thread_local bool g_failAllocations = false;
 
 void* rawAlloc(std::size_t size) noexcept {
@@ -63,7 +63,7 @@ void* alignedAllocOrThrow(std::size_t size, std::align_val_t al) {
 
 } // namespace
 
-namespace po::test {
+namespace prosthetic::test {
 u64 allocationCount() {
     return g_allocCount;
 }
@@ -73,7 +73,7 @@ bool setFailAllocations(bool fail) {
     g_failAllocations = fail;
     return previous;
 }
-} // namespace po::test
+} // namespace prosthetic::test
 
 // ---- Global replacements (only new counts) ----
 void* operator new(std::size_t n) {

@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace po::ecs {
+namespace prosthetic::ecs {
 
 // Pool of fixed-size, cache-line-aligned chunks. Chunks are recycled through a
 // free list and only returned to the OS when the allocator is destroyed.
@@ -35,4 +35,4 @@ private:
     std::vector<std::byte*> free_; // subset of all_ currently pooled
 };
 
-} // namespace po::ecs
+} // namespace prosthetic::ecs

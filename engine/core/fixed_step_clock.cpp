@@ -4,18 +4,18 @@
 
 #include "core/assert.hpp"
 
-namespace po {
+namespace prosthetic {
 
 FixedStepClock::FixedStepClock(f64 tickSeconds, int maxStepsPerFrame)
     : tickSeconds_(tickSeconds), maxSteps_(maxStepsPerFrame) {
-    PO_ASSERT(tickSeconds > 0.0, "tickSeconds must be positive");
-    PO_ASSERT(maxStepsPerFrame >= 1, "maxStepsPerFrame must be at least 1");
+    PROSTHETIC_ASSERT(tickSeconds > 0.0, "tickSeconds must be positive");
+    PROSTHETIC_ASSERT(maxStepsPerFrame >= 1, "maxStepsPerFrame must be at least 1");
 }
 
 int FixedStepClock::advance(f64 frameSeconds) {
     // NaN or infinity would poison the accumulator (and static_cast<int>(NaN) is UB).
     // With asserts disabled such a frame counts as zero time.
-    PO_ASSERT(std::isfinite(frameSeconds), "FixedStepClock::advance: frame time must be finite");
+    PROSTHETIC_ASSERT(std::isfinite(frameSeconds), "FixedStepClock::advance: frame time must be finite");
     if (std::isfinite(frameSeconds) && frameSeconds > 0.0) {
         accumulator_ += frameSeconds;
     }
@@ -37,4 +37,4 @@ int FixedStepClock::advance(f64 frameSeconds) {
     return steps;
 }
 
-} // namespace po
+} // namespace prosthetic

@@ -6,11 +6,11 @@
 #include "assert_capture.hpp"
 #include "core/fixed_step_clock.hpp"
 
-using po::test::AssertFailure;
-using po::test::ScopedThrowingAsserts;
+using prosthetic::test::AssertFailure;
+using prosthetic::test::ScopedThrowingAsserts;
 
 TEST_CASE("FixedStepClock emits whole steps and keeps remainder", "[core][clock]") {
-    po::FixedStepClock c(0.01, 5);
+    prosthetic::FixedStepClock c(0.01, 5);
     REQUIRE(c.advance(0.025) == 2);
     REQUIRE(c.alpha() == Catch::Approx(0.5));
     REQUIRE(c.advance(0.005) == 1);
@@ -18,14 +18,14 @@ TEST_CASE("FixedStepClock emits whole steps and keeps remainder", "[core][clock]
 }
 
 TEST_CASE("FixedStepClock caps catch-up after a long stall", "[core][clock]") {
-    po::FixedStepClock c(1.0 / 60.0, 5);
+    prosthetic::FixedStepClock c(1.0 / 60.0, 5);
     REQUIRE(c.advance(10.0) == 5);
     REQUIRE(c.alpha() < 1.0);
     REQUIRE(c.advance(1.0 / 60.0) == 1); // the dropped time is not caught up later
 }
 
 TEST_CASE("FixedStepClock treats negative frame time as zero", "[core][clock]") {
-    po::FixedStepClock c(0.01, 5);
+    prosthetic::FixedStepClock c(0.01, 5);
     REQUIRE(c.advance(-1.0) == 0);
     REQUIRE(c.alpha() == 0.0);
     REQUIRE(c.tickCount() == 0);
@@ -33,15 +33,15 @@ TEST_CASE("FixedStepClock treats negative frame time as zero", "[core][clock]") 
 
 TEST_CASE("FixedStepClock validates construction", "[core][clock]") {
     ScopedThrowingAsserts guard;
-    REQUIRE_THROWS_AS(po::FixedStepClock(0.0, 5), AssertFailure);
-    REQUIRE_THROWS_AS(po::FixedStepClock(-0.01, 5), AssertFailure);
-    REQUIRE_THROWS_AS(po::FixedStepClock(0.01, 0), AssertFailure);
-    REQUIRE(po::FixedStepClock(0.02, 1).tickSeconds() == 0.02);
+    REQUIRE_THROWS_AS(prosthetic::FixedStepClock(0.0, 5), AssertFailure);
+    REQUIRE_THROWS_AS(prosthetic::FixedStepClock(-0.01, 5), AssertFailure);
+    REQUIRE_THROWS_AS(prosthetic::FixedStepClock(0.01, 0), AssertFailure);
+    REQUIRE(prosthetic::FixedStepClock(0.02, 1).tickSeconds() == 0.02);
 }
 
 TEST_CASE("FixedStepClock rejects non-finite frame time", "[core][clock]") {
     ScopedThrowingAsserts asserts;
-    po::FixedStepClock c(0.01, 5);
+    prosthetic::FixedStepClock c(0.01, 5);
     REQUIRE(c.advance(0.025) == 2);
     const double alpha = c.alpha();
     REQUIRE_THROWS_AS(c.advance(std::numeric_limits<double>::infinity()), AssertFailure);

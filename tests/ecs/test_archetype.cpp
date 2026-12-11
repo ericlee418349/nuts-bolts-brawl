@@ -14,17 +14,17 @@
 #include "lifetime_tracker.hpp"
 #include "test_components.hpp"
 
-using po::u32;
-using po::ecs::Archetype;
-using po::ecs::ChunkAllocator;
-using po::ecs::ComponentId;
-using po::ecs::ComponentTypes;
-using po::ecs::Entity;
-using po::ecs::RowSlot;
-using po::test::Big;
-using po::test::LifetimeTracker;
-using po::test::Pos;
-using po::test::Tag;
+using prosthetic::u32;
+using prosthetic::ecs::Archetype;
+using prosthetic::ecs::ChunkAllocator;
+using prosthetic::ecs::ComponentId;
+using prosthetic::ecs::ComponentTypes;
+using prosthetic::ecs::Entity;
+using prosthetic::ecs::RowSlot;
+using prosthetic::test::Big;
+using prosthetic::test::LifetimeTracker;
+using prosthetic::test::Pos;
+using prosthetic::test::Tag;
 
 namespace {
 
@@ -234,15 +234,15 @@ TEST_CASE("Archetype exposes ids, mask, column lookup and default edges", "[ecs]
     REQUIRE(a.column(0, tagId) != nullptr); // empty components still get a (size 1) column
     REQUIRE(a.span<Pos>(0, posId).size() == 1);
 
-    for (ComponentId c = 0; c < po::ecs::kMaxComponents; ++c) {
-        REQUIRE(a.addEdge(c) == po::ecs::kNoArchetype);
-        REQUIRE(a.removeEdge(c) == po::ecs::kNoArchetype);
+    for (ComponentId c = 0; c < prosthetic::ecs::kMaxComponents; ++c) {
+        REQUIRE(a.addEdge(c) == prosthetic::ecs::kNoArchetype);
+        REQUIRE(a.removeEdge(c) == prosthetic::ecs::kNoArchetype);
     }
     a.setAddEdge(bigId, 3);
     a.setRemoveEdge(posId, 4);
     REQUIRE(a.addEdge(bigId) == 3);
     REQUIRE(a.removeEdge(posId) == 4);
-    REQUIRE(a.addEdge(posId) == po::ecs::kNoArchetype);
+    REQUIRE(a.addEdge(posId) == prosthetic::ecs::kNoArchetype);
 }
 
 TEST_CASE("Archetype with no table components still stores entities", "[ecs][archetype]") {
@@ -257,31 +257,31 @@ TEST_CASE("Archetype with no table components still stores entities", "[ecs][arc
 }
 
 TEST_CASE("Archetype asserts on invalid construction and slots", "[ecs][archetype]") {
-    po::test::ScopedThrowingAsserts g;
+    prosthetic::test::ScopedThrowingAsserts g;
     ComponentTypes types;
     const ComponentId posId = types.registerType<Pos>("Pos");
     const ComponentId hugeId = types.registerType<Huge>("Huge");
-    const ComponentId stunnedId = types.registerType<po::test::Stunned>("Stunned");
+    const ComponentId stunnedId = types.registerType<prosthetic::test::Stunned>("Stunned");
     ChunkAllocator alloc;
 
     SECTION("a row that cannot fit in one chunk") {
         const ComponentId ids[] = {hugeId};
-        REQUIRE_THROWS_AS(Archetype(0, ids, types, alloc), po::test::AssertFailure);
+        REQUIRE_THROWS_AS(Archetype(0, ids, types, alloc), prosthetic::test::AssertFailure);
     }
     SECTION("unsorted ids") {
         const ComponentId ids[] = {hugeId, posId};
-        REQUIRE_THROWS_AS(Archetype(0, ids, types, alloc), po::test::AssertFailure);
+        REQUIRE_THROWS_AS(Archetype(0, ids, types, alloc), prosthetic::test::AssertFailure);
     }
     SECTION("sparse component") {
         const ComponentId ids[] = {posId, stunnedId};
-        REQUIRE_THROWS_AS(Archetype(0, ids, types, alloc), po::test::AssertFailure);
+        REQUIRE_THROWS_AS(Archetype(0, ids, types, alloc), prosthetic::test::AssertFailure);
     }
     SECTION("removing an out-of-range slot") {
         const ComponentId ids[] = {posId};
         Archetype a(0, ids, types, alloc);
         addPosRow(a, posId, 1);
-        REQUIRE_THROWS_AS(a.removeRow(RowSlot{0, 1}, true), po::test::AssertFailure);
-        REQUIRE_THROWS_AS(a.removeRow(RowSlot{1, 0}, true), po::test::AssertFailure);
+        REQUIRE_THROWS_AS(a.removeRow(RowSlot{0, 1}, true), prosthetic::test::AssertFailure);
+        REQUIRE_THROWS_AS(a.removeRow(RowSlot{1, 0}, true), prosthetic::test::AssertFailure);
         REQUIRE(a.size() == 1);
     }
     REQUIRE(alloc.liveChunks() == 0);
