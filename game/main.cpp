@@ -1,20 +1,25 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include <array>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <span>
 #include <string>
 #include <vector>
 
 #include "core/fixed_step_clock.hpp"
 #include "core/hash.hpp"
+#include "core/input_frame.hpp"
 #include "core/math.hpp"
 #include "core/rng.hpp"
 #include "core/types.hpp"
+#include "draw.hpp"
 #include "ecs/scheduler.hpp"
 #include "ecs/world.hpp"
+#include "platform/input_sampler.hpp"
 #include "platform/sdl_context.hpp"
 #include "platform/window.hpp"
 
@@ -26,6 +31,11 @@ struct Pos {
 struct Vel {
     po::Vec2 value;
 };
+// A player-controlled square. buttons mirrors the held buttons for drawing.
+struct Player {
+    po::u8 index;
+    po::u8 buttons;
+};
 
 constexpr po::f64 kTickSeconds = 1.0 / 60.0;
 constexpr int kMaxStepsPerFrame = 5;
@@ -35,11 +45,23 @@ constexpr po::f32 kArenaHalf = 100.0f;
 constexpr int kWindowW = 1280;
 constexpr int kWindowH = 720;
 constexpr int kScreenshotFrame = 120;        // frame captured by --screenshot (2 s at 60 Hz)
+constexpr po::f32 kPlayerSpeed = 60.0f;      // world units per second at full stick deflection
 constexpr const char* kTitle = "義肢奧運會"; // user-facing string; sources are UTF-8
 
 // Demo system: explicit Euler integration, pos += vel * dt.
 void demoIntegrate(po::ecs::World& w, const po::ecs::TickContext& ctx) {
     w.query<Pos, Vel>().each([&](po::ecs::Entity, Pos& p, const Vel& v) { p.value += v.value * ctx.dt; });
+}
+
+// Demo system (Input phase): moves each player by its InputFrame. Holding jump doubles the speed.
+void demoPlayerControl(po::ecs::World& w, const po::ecs::TickContext& ctx) {
+    w.query<Pos, Player>().each([&](po::ecs::Entity, Pos& p, Player& pl) {
+        const po::InputFrame in = ctx.input(pl.index);
+        const po::f32 speed = kPlayerSpeed * (po::held(in, po::kButtonJump) ? 2.0f : 1.0f);
+        const po::Vec2 dir{po::axisToFloat(in.moveX), po::axisToFloat(in.moveY)};
+        p.value += dir * (speed * ctx.dt);
+        pl.buttons = in.buttons;
+    });
 }
 
 // Demo system: keeps every entity inside the arena by wrapping around its edges.
@@ -52,7 +74,8 @@ void demoWrap(po::ecs::World& w, const po::ecs::TickContext&) {
 
 // World and Scheduler for the demo. Entities come from Pcg32(2026, 12), drawing per entity
 // in this order: pos.x, pos.y, vel.x, vel.y. Positions are uniform in [-100, 100) and
-// velocities uniform in [-10, 10) (world units and units per second).
+// velocities uniform in [-10, 10) (world units and units per second). One Player entity per
+// local player starts on a horizontal line through the arena centre.
 struct Demo {
     po::ecs::World world;
     po::ecs::Scheduler scheduler;
@@ -60,6 +83,7 @@ struct Demo {
     Demo() {
         world.registerComponent<Pos>("Pos");
         world.registerComponent<Vel>("Vel");
+        world.registerComponent<Player>("Player");
         po::Pcg32 rng(2026, 12);
         for (int i = 0; i < kDemoEntityCount; ++i) {
             const po::f32 px = rng.nextFloat01() * 200.0f - 100.0f;
@@ -68,12 +92,17 @@ struct Demo {
             const po::f32 vy = rng.nextFloat01() * 20.0f - 10.0f;
             world.spawnWith(Pos{{px, py}}, Vel{{vx, vy}});
         }
+        for (po::u32 i = 0; i < po::kMaxLocalPlayers; ++i) {
+            const po::f32 x = -45.0f + 30.0f * static_cast<po::f32>(i);
+            world.spawnWith(Pos{{x, 0.0f}}, Player{static_cast<po::u8>(i), 0});
+        }
+        scheduler.add(po::ecs::Phase::Input, "demoPlayerControl", &demoPlayerControl);
         scheduler.add(po::ecs::Phase::Physics, "demoIntegrate", &demoIntegrate);
         scheduler.add(po::ecs::Phase::PostSim, "demoWrap", &demoWrap);
     }
 
-    void runTick(po::u64 tick) {
-        scheduler.tick(world, po::ecs::TickContext{tick, static_cast<po::f32>(kTickSeconds)});
+    void runTick(po::u64 tick, std::span<const po::InputFrame> inputs) {
+        scheduler.tick(world, po::ecs::TickContext{tick, static_cast<po::f32>(kTickSeconds), inputs});
     }
 
     // Hashes every Pos in query iteration order.
@@ -87,6 +116,19 @@ struct Demo {
     }
 };
 
+// Scripted input for runs without a human (headless and --screenshot): player 0 steers
+// through the eight directions, changing every 30 ticks, and holds jump in alternate 45-tick
+// windows. A pure function of the tick, so these runs stay reproducible.
+std::array<po::InputFrame, po::kMaxLocalPlayers> scriptedInput(po::u64 tick) {
+    constexpr std::array<std::array<po::i8, 2>, 8> kDirs{
+        {{127, 0}, {90, 90}, {0, 127}, {-90, 90}, {-127, 0}, {-90, -90}, {0, -127}, {90, -90}}};
+    const auto& d = kDirs[static_cast<std::size_t>((tick / 30) % kDirs.size())];
+    std::array<po::InputFrame, po::kMaxLocalPlayers> frames{};
+    frames[0] = po::InputFrame{d[0], d[1],
+                               (tick / 45) % 2 == 1 ? static_cast<po::u8>(po::kButtonJump) : po::u8{0}, 0};
+    return frames;
+}
+
 int runHeadless(po::u64 ticks) {
     Demo demo;
     po::FixedStepClock clock(kTickSeconds, kMaxStepsPerFrame);
@@ -95,7 +137,9 @@ int runHeadless(po::u64 ticks) {
         // Feed exactly one tick of time per frame so every frame runs one step.
         const int steps = clock.advance(kTickSeconds);
         for (int s = 0; s < steps; ++s) {
-            demo.runTick(clock.tickCount() - 1);
+            const po::u64 tick = clock.tickCount() - 1;
+            const auto inputs = scriptedInput(tick);
+            demo.runTick(tick, inputs);
             digest = demo.hashPositions();
         }
     }
@@ -111,31 +155,56 @@ int runHeadless(po::u64 ticks) {
     return 0;
 }
 
-// Draws every entity as a small square. The rect buffer is reserved once by the caller, so
-// steady-state frames do not allocate.
-void renderDemo(SDL_Renderer* r, po::ecs::World& world, std::vector<SDL_FRect>& rects) {
+// World-to-screen mapping: the arena fills 90% of the window height, +y up.
+po::Vec2 toScreen(po::Vec2 world) {
     constexpr po::f32 kScale = (kWindowH * 0.9f) / (2.0f * kArenaHalf); // pixels per world unit
-    constexpr po::f32 kSize = 6.0f;
-    const po::f32 cx = kWindowW * 0.5f;
-    const po::f32 cy = kWindowH * 0.5f;
+    return po::Vec2{kWindowW * 0.5f + world.x * kScale, kWindowH * 0.5f - world.y * kScale};
+}
 
+// Draws the arena, every drifting entity as a small square and each player as a larger one.
+// The rect buffer is reserved once by the caller, so steady-state frames do not allocate.
+void renderDemo(SDL_Renderer* r, po::ecs::World& world, std::vector<SDL_FRect>& rects) {
     SDL_SetRenderDrawColor(r, 0x1b, 0x1f, 0x2a, 0xff);
     SDL_RenderClear(r);
 
-    // Arena outline.
-    const po::f32 half = kArenaHalf * kScale;
-    const SDL_FRect arena{cx - half, cy - half, 2.0f * half, 2.0f * half};
+    const po::Vec2 topLeft = toScreen(po::Vec2{-kArenaHalf, kArenaHalf});
+    const po::Vec2 bottomRight = toScreen(po::Vec2{kArenaHalf, -kArenaHalf});
+    const SDL_FRect arena{topLeft.x, topLeft.y, bottomRight.x - topLeft.x, bottomRight.y - topLeft.y};
     SDL_SetRenderDrawColor(r, 0x4a, 0x55, 0x6b, 0xff);
     SDL_RenderRect(r, &arena);
 
+    constexpr po::f32 kDot = 6.0f;
     rects.clear();
-    world.query<Pos>().each([&](po::ecs::Entity, Pos& p) {
-        // World +y is up, screen +y is down.
-        rects.push_back(SDL_FRect{cx + p.value.x * kScale - kSize * 0.5f,
-                                  cy - p.value.y * kScale - kSize * 0.5f, kSize, kSize});
+    world.query<Pos>(po::ecs::Without<Player>{}).each([&](po::ecs::Entity, Pos& p) {
+        const po::Vec2 s = toScreen(p.value);
+        rects.push_back(SDL_FRect{s.x - kDot * 0.5f, s.y - kDot * 0.5f, kDot, kDot});
     });
     SDL_SetRenderDrawColor(r, 0xff, 0x9f, 0x43, 0xff);
     SDL_RenderFillRects(r, rects.data(), static_cast<int>(rects.size()));
+
+    // Player colours follow the prototype: orange, blue, green, pink.
+    constexpr std::array<SDL_FColor, po::kMaxLocalPlayers> kPlayerColors{{{1.0f, 0.55f, 0.26f, 1.0f},
+                                                                          {0.24f, 0.72f, 1.0f, 1.0f},
+                                                                          {0.36f, 0.86f, 0.45f, 1.0f},
+                                                                          {1.0f, 0.45f, 0.75f, 1.0f}}};
+    world.query<Pos, Player>().each([&](po::ecs::Entity, Pos& p, Player& pl) {
+        const po::Vec2 s = toScreen(p.value);
+        const SDL_FColor c = kPlayerColors[pl.index % po::kMaxLocalPlayers];
+        const po::f32 radius = (pl.buttons & po::kButtonJump) != 0 ? 16.0f : 12.0f;
+        po::game::fillCircle(r, s, radius, c);
+        // One small marker per held action button, in a row above the player.
+        for (int i = 0; i < po::kActionButtonCount; ++i) {
+            if ((pl.buttons & po::actionButton(i)) != 0) {
+                const SDL_FRect mark{s.x - 15.0f + 8.0f * static_cast<po::f32>(i), s.y - radius - 10.0f, 6.0f,
+                                     6.0f};
+                SDL_SetRenderDrawColor(r, 0xff, 0xff, 0xff, 0xff);
+                SDL_RenderFillRect(r, &mark);
+            }
+        }
+        if ((pl.buttons & po::kButtonPick) != 0) {
+            po::game::drawCircle(r, s, radius + 6.0f, SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
+        }
+    });
 }
 
 // Saves the current render target as a BMP. Must be called before SDL_RenderPresent.
@@ -153,9 +222,48 @@ bool saveScreenshot(SDL_Renderer* r, const char* path) {
     return ok;
 }
 
-// Runs the windowed demo. With screenshotPath set, captures frame kScreenshotFrame to that
+struct WindowedOptions {
+    // Capture frame kScreenshotFrame to this file and exit; also drives scripted input.
+    const char* screenshotPath = nullptr;
+    // Always draw the touch overlay and let the mouse act as a finger (desktop testing).
+    bool touchOverlay = false;
+};
+
+void forwardToInput(void* user, const SDL_Event& ev) {
+    static_cast<po::InputSampler*>(user)->handleEvent(ev);
+}
+
+// Pushes finger events the way a real touch screen would (normalized window coordinates),
+// so a screenshot run exercises SDL's coordinate conversion, TouchControls and the overlay.
+void pushScriptedTouches(const po::input::TouchLayout& layout) {
+    auto push = [](SDL_EventType type, SDL_FingerID id, po::Vec2 pos) {
+        SDL_Event ev{};
+        ev.type = type;
+        ev.tfinger.touchID = 1;
+        ev.tfinger.fingerID = id;
+        ev.tfinger.x = pos.x / static_cast<po::f32>(kWindowW);
+        ev.tfinger.y = pos.y / static_cast<po::f32>(kWindowH);
+        ev.tfinger.pressure = 1.0f;
+        SDL_PushEvent(&ev);
+    };
+    const po::Vec2 stickStart{220.0f, 520.0f};
+    push(SDL_EVENT_FINGER_DOWN, 1, stickStart);
+    push(SDL_EVENT_FINGER_MOTION, 1, stickStart + po::Vec2{60.0f, -40.0f}); // up and to the right
+    push(SDL_EVENT_FINGER_DOWN, 2, layout.buttons[0].center);               // hold jump
+    push(SDL_EVENT_FINGER_DOWN, 3, layout.buttons[3].center);               // hold action 2
+}
+
+// Runs the windowed demo. With a screenshot path, captures frame kScreenshotFrame to that
 // file and exits (returns 1 if saving failed).
-int runWindowed(const char* screenshotPath) {
+int runWindowed(const WindowedOptions& opt) {
+#ifdef SDL_PLATFORM_IOS
+    constexpr bool kTouchDevice = true;
+#else
+    constexpr bool kTouchDevice = false;
+#endif
+    if (opt.touchOverlay) {
+        SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "1");
+    }
     po::SdlContext sdl;
     if (!sdl.ok()) {
         return 1;
@@ -167,6 +275,10 @@ int runWindowed(const char* screenshotPath) {
     SDL_SetRenderVSync(window->renderer(), 1);
 
     Demo demo;
+    const po::input::TouchLayout layout =
+        po::input::TouchLayout::standard(static_cast<po::f32>(kWindowW), static_cast<po::f32>(kWindowH));
+    po::InputSampler input(layout);
+    std::array<po::InputFrame, po::kMaxLocalPlayers> frames{};
     std::vector<SDL_FRect> rects;
     rects.reserve(kDemoEntityCount);
     po::FixedStepClock clock(kTickSeconds, kMaxStepsPerFrame);
@@ -174,17 +286,26 @@ int runWindowed(const char* screenshotPath) {
     po::u64 titleTimer = 0;
     int frame = 0;
     constexpr po::u64 kSecondNs = 1'000'000'000ULL;
+    const bool scripted = opt.screenshotPath != nullptr;
+    if (scripted) {
+        pushScriptedTouches(layout);
+    }
 
-    while (window->pumpEvents()) {
+    while (window->pumpEvents(&forwardToInput, &input)) {
         const po::u64 now = SDL_GetTicksNS();
         const po::u64 frameNs = now - last;
         last = now;
 
+        // Sample once per rendered frame; every tick of this frame sees the same input.
+        for (po::u32 p = 0; p < po::kMaxLocalPlayers; ++p) {
+            frames[p] = input.sample(p);
+        }
+
         // A screenshot run steps exactly one tick per frame so the image is reproducible.
-        const int steps = screenshotPath != nullptr ? clock.advance(kTickSeconds)
-                                                    : clock.advance(static_cast<po::f64>(frameNs) * 1e-9);
+        const int steps =
+            scripted ? clock.advance(kTickSeconds) : clock.advance(static_cast<po::f64>(frameNs) * 1e-9);
         for (int s = 0; s < steps; ++s) {
-            demo.runTick(clock.tickCount() - static_cast<po::u64>(steps - s));
+            demo.runTick(clock.tickCount() - static_cast<po::u64>(steps - s), frames);
         }
 
         titleTimer += frameNs;
@@ -195,8 +316,11 @@ int runWindowed(const char* screenshotPath) {
         }
 
         renderDemo(window->renderer(), demo.world, rects);
-        if (screenshotPath != nullptr && ++frame == kScreenshotFrame) {
-            return saveScreenshot(window->renderer(), screenshotPath) ? 0 : 1;
+        if (kTouchDevice || opt.touchOverlay || input.touchSeen()) {
+            po::game::drawTouchOverlay(window->renderer(), input.touch());
+        }
+        if (scripted && ++frame == kScreenshotFrame) {
+            return saveScreenshot(window->renderer(), opt.screenshotPath) ? 0 : 1;
         }
         SDL_RenderPresent(window->renderer());
     }
@@ -204,8 +328,8 @@ int runWindowed(const char* screenshotPath) {
 }
 
 int usage() {
-    std::fprintf(stderr,
-                 "usage: po_game [--headless-ticks N | --screenshot FILE.bmp]   (N is a positive integer)\n");
+    std::fprintf(stderr, "usage: po_game [--touch | --headless-ticks N | --screenshot FILE.bmp]   (N is a "
+                         "positive integer)\n");
     return 2;
 }
 
@@ -227,10 +351,13 @@ bool parsePositive(const char* s, po::u64& out) {
 
 int main(int argc, char** argv) {
     if (argc == 1) {
-        return runWindowed(nullptr);
+        return runWindowed(WindowedOptions{});
+    }
+    if (argc == 2 && std::strcmp(argv[1], "--touch") == 0) {
+        return runWindowed(WindowedOptions{nullptr, true});
     }
     if (argc == 3 && std::strcmp(argv[1], "--screenshot") == 0) {
-        return runWindowed(argv[2]);
+        return runWindowed(WindowedOptions{argv[2], false});
     }
     if (argc == 3 && std::strcmp(argv[1], "--headless-ticks") == 0) {
         po::u64 ticks = 0;
