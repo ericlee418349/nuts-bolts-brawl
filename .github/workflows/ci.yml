@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main, cpp-remake]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    # Pinned: the presets hard-code the "Visual Studio 17 2022" generator.
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake --preset windows-msvc-debug -DPO_WARNINGS_AS_ERRORS=ON -DPO_BUILD_BENCH=OFF
+      - name: Build
+        run: cmake --build --preset windows-msvc-debug
+      - name: Test
+        run: ctest --preset windows-msvc-debug
+
+  linux-clang:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 libclang-rt-18-dev ninja-build
+      - name: Configure
+        # SDL_UNIX_CONSOLE_BUILD avoids needing X11/Wayland dev packages on a headless runner.
+        run: >
+          cmake --preset linux-clang-debug
+          -DCMAKE_CXX_COMPILER=clang++-18
+          -DPO_WARNINGS_AS_ERRORS=ON -DPO_BUILD_BENCH=OFF
+          -DSDL_UNIX_CONSOLE_BUILD=ON
+      - name: Build
+        run: cmake --build --preset linux-clang-debug
+      - name: Test
+        run: ctest --preset linux-clang-debug
+
+  linux-asan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 libclang-rt-18-dev ninja-build
+      - name: Configure
+        # The preset enables PO_ENABLE_ASAN, which adds -fsanitize=address,undefined
+        # and -fno-omit-frame-pointer.
+        run: >
+          cmake --preset linux-clang-asan
+          -DCMAKE_CXX_COMPILER=clang++-18
+          -DPO_WARNINGS_AS_ERRORS=ON -DPO_BUILD_BENCH=OFF
+          -DSDL_UNIX_CONSOLE_BUILD=ON
+      - name: Build
+        run: cmake --build --preset linux-clang-asan
+      - name: Test
+        run: ctest --preset linux-clang-asan
+
+  format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang-format
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-format-18
+      - name: Check formatting
+        run: |
+          find engine game tests bench -type f \( -name '*.hpp' -o -name '*.cpp' \) -print0 \
+            | xargs -0 clang-format-18 --dry-run --Werror

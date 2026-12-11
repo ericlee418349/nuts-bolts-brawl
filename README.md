@@ -1,106 +1,64 @@
-# 《義肢奧運會》玩法驗證原型（Web / 2D 側視）
+# 義肢奧運會 (Prosthetic Olympics)
 
-目的：用最少的成本驗證「自由拼裝義肢 × 一鍵多零件巨集 × 物理斷肢撿零件 × 人氣投票」好不好玩。
-不是正式版架構，3D、美術、網路連線都刻意不做。
+2D 物理派對遊戲。本分支 (`cpp-remake`) 是以 C++20 重製的作品集專案。
 
-## 怎麼開
+- 網頁玩法驗證原型：見 [prototype/README.md](prototype/README.md)
+- 設計文件：[docs/superpowers/specs/2026-12-11-cpp-remake-design.md](docs/superpowers/specs/2026-12-11-cpp-remake-design.md)
+- 實作計畫：[docs/superpowers/plans/](docs/superpowers/plans/)
+- 架構說明：[docs/architecture.md](docs/architecture.md)
+- ECS 效能基準：[docs/benchmarks.md](docs/benchmarks.md)
 
-1. 用 Chrome 或 Edge **直接雙擊 `index.html`**。不需要安裝、不需要網路（物理引擎 Planck.js 已放在 `lib/`）。
-2. 建議按 F11 全螢幕。
-3. 大廳裡每位玩家按自己的「跳」鍵加入，按 Enter 開始。一個人也能玩，用來熟悉組裝。
+## 目前進度（M0：引擎骨架）
 
-## 操作
+已完成：`core`（Handle、SlotMap、FixedVector、RingBuffer、FrameArena、PoolAllocator、PCG32、hash、固定步長時脈）、
+archetype + sparse-set 混合儲存的 ECS（World、Query、CommandBuffer、分階段 Scheduler）、SDL3 視窗與無頭確定性檢查、
+Catch2 單元測試、基準測試、CI。遊戲玩法尚未開始（M1 起）。
 
-| 裝置 | 移動 | 跳 | 撿零件 / 切換試駕 | 4 個動作鍵 |
-| --- | --- | --- | --- | --- |
-| 鍵盤左 | A / D | W | S | Q E R F |
-| 鍵盤中 | J / L | I | K | U O P ; |
-| 鍵盤右 | ← / → | ↑ | ↓ | 數字鍵盤 1 2 3 0 |
-| 手把（最多 4 支） | 左搖桿 / 十字鍵 | RB / LB / RT / ↑ | ↓ / LT | A B X Y |
+## 建置
 
-全域：`Enter` 提前結束目前階段、`Esc` 暫停、`F2` 即時調整零件耐打度與馬達強度。
+需要 CMake 3.28+ 與支援 C++20 的編譯器（Windows 用 MSVC，Linux 用 Clang）。相依套件（Catch2、SDL3、nanobench）由 FetchContent 自動下載。
 
-**組裝模式**：←→ 在插槽間移動（黃色箭頭），↑ 輪換零件預覽，按某個動作鍵就放上去並綁定那顆鍵。
-選到已裝好的零件時，按動作鍵會「綁定 → 反向 → 取消」輪換，同一顆鍵可以綁很多零件（一對多），
-同一個零件也可以綁多顆鍵（多對一，推力會疊加後限制上限）。↓ 切到試駕，用藍圖副本實際跑跑看。
-
-## 一場比賽的流程（規格第 2 節）
-
-初始組裝 60 秒 → [比賽 60 秒 → 精彩重播＆投票 20 秒 → 重組 25 秒] × 3 項 → 總結算
-總分 = 競技名次分（3/2/1/0）＋ 人氣票。各階段秒數、點數都能在大廳調整。
-
-## 規格對照
-
-| 規格項目 | 原型狀態 |
-| --- | --- |
-| 核心保底：移動、1.5 秒冷卻小跳、出界回檢查點 | ✅ 跳躍會整台一起跳，嚴重翻倒時順便轉正 |
-| 樹狀拼裝、16 零件上限、8 種零件 | ✅ 全部 8 種；配重塊兼分岔接頭（3 個插槽） |
-| 4 鍵巨集、一對多、多對一、Key Badge、按下發光 | ✅ 零件上的色塊標示按鍵，`+`/`−` 表示方向 |
-| BreakForce/BreakTorque 斷肢、殘骸留在場上、長按 1 秒撿起並自動給鍵 | ✅ 斷肢判定改用「衝量」（見下方說明） |
-| 窄橋衝刺／旋轉擂台／皇冠搶奪 | ✅ 改為 2D 側視版本；搶奪採「最後碰球者得分」，任何人數都能玩 |
-| 20Hz 環狀緩衝重播、撞擊/角速度峰值 ±1.5 秒、0.5x | ✅ 投票時 4 格同時播放 |
-| 鄰接零件不互撞、子節點質量 ≤ 父節點 1.5 倍、解算迭代 12–16、動力上限 | ✅ 迭代 14；**同一台機體所有零件都不互撞**（穩定性優先） |
-| 組裝 2x2 分割畫面、比賽動態群組鏡頭、精簡 HUD | ✅ |
-| 音效（吸附、金屬斷裂）、斷肢 Hitstop 0.04 秒、粒子 | ✅ 全部用程式合成，沒有音檔 |
-| 3D、Steam Remote Play、正式美術 | ❌ 不在驗證範圍 |
-
-### 斷肢判定（和規格不同的地方）
-
-規格寫的是力（BreakForce / BreakTorque），但剛體解算器的瞬間力會隨步長暴衝，所以改用**衝量換算的速度變化**，兩條路任一超過就斷：
-
-- 關節衝量 ÷ 較重一側質量 > `breakDv`：重摔、被機關夾住。
-- 被對手或機關直接打中的衝量 × 攻擊零件的 `damage` 倍率 ÷ 零件自身質量 > `hitDv`：互打的主要來源。碰地板不算，所以跳躍落地不會斷。
-
-每台機體每次最多斷一個零件（0.25 秒冷卻），避免一撞就整台散掉。實測：自己驅動、跳躍落地、5 公尺掉落都不會斷；
-旋轉刀、重型槳、活塞正面攻擊 6 秒內平均能打斷對手 1～1.4 個零件；擺錘、滑牆平均打斷 1.8 個。
-
-## 試玩時建議觀察
-
-1. **組裝**：60 秒內大家做得出「有想法」的機體嗎？還是都只裝輪子？用手把或鍵盤操作組裝會不會太卡？
-2. **巨集**：有沒有人主動把很多零件綁同一顆鍵，做出意料之外的動作？還是大家都一鍵一零件？
-3. **斷肢**：斷的頻率讓人覺得好笑，還是挫折？（F2 可以即時調整耐打度）有沒有人真的去撿別人的零件？
-4. **投票**：重播片段夠好笑嗎？投票有沒有人在乎？
-5. **重組**：殘缺機體進下一局是有趣的變數，還是單純的懲罰？
-
-## 調整數值
-
-- 大廳設定、比賽中 `F2`：秒數、點數、零件耐打度、馬達強度。
-- `js/config.js`：重力、移動、跳躍、重播長度、名次分數等。
-- `js/parts.js`：每種零件的形狀、密度、馬達力道、`breakDv` / `hitDv` / `damage`。
-
-## 檔案結構
+Windows / MSVC：
 
 ```
-index.html          入口（直接雙擊）
-css/style.css       大廳與結算介面
-lib/planck.min.js   Planck.js 1.4.2（MIT，2D 物理引擎；已核對 npm 官方 SHA-512）
-js/config.js        全域參數、按鍵配置
-js/parts.js         8 種零件定義
-js/blueprint.js     樹狀藍圖（JSON 可序列化）
-js/sim.js           物理世界、碰撞事件、殘骸管理
-js/rig.js           藍圖 → 剛體與關節、巨集驅動、斷肢、撿零件
-js/levels.js        沙盒與 3 個比賽場地
-js/replay.js        環狀緩衝重播與精彩片段
-js/build.js         組裝工作台
-js/game.js          遊戲流程狀態機
-js/ui.js / render.js  Canvas 畫面
-js/input.js         鍵盤分區 + 手把
-js/audio.js / effects.js  合成音效、粒子
-tools/smoke-test.js 無畫面自動測試
+cmake --preset windows-msvc-debug
+cmake --build --preset windows-msvc-debug
+ctest --preset windows-msvc-debug
 ```
 
-## 自動測試
+Linux / Clang（無頭環境需加 `-DSDL_UNIX_CONSOLE_BUILD=ON`）：
 
 ```
-node tools/smoke-test.js
+cmake --preset linux-clang-debug -DSDL_UNIX_CONSOLE_BUILD=ON
+cmake --build --preset linux-clang-debug
+ctest --preset linux-clang-debug
 ```
 
-會檢查各零件靜置與觸發的穩定度、保底移動與跳躍、輸送帶方向、落地不斷肢、擺錘會打斷零件、斷肢與撿零件、
-質量比限制，以及用亂按模擬 2 位玩家走完整場比賽。
+其他 preset：`windows-msvc-release`、`windows-msvc-bench`（關閉 assert，量測用）、`linux-clang-release`、`linux-clang-asan`（ASan + UBSan）。
+常用選項：`PO_BUILD_TESTS`、`PO_BUILD_BENCH`、`PO_WARNINGS_AS_ERRORS`、`PO_ENABLE_ASSERTS`、`PO_ENABLE_ASAN`。
 
-## 已知限制
+## 架構摘要
 
-- 一般鍵盤同時按太多鍵會有「鬼鍵」（部分按鍵沒反應），3–4 人建議接手把。
-- 鍵盤右的動作鍵需要數字鍵盤；筆電請改用手把。
-- 手把支援依照瀏覽器標準配置撰寫，尚未用實體手把測試。
-- 原始規格貼上時是亂碼（Big5 編碼問題），部分數值是從殘留文字推測的。
+- `engine/`（靜態函式庫 `po_engine`，不認識任何遊戲概念）：`core/` 基礎型別與容器、`ecs/` 實體元件系統、`platform/` SDL3 包裝。
+- `game/`：執行檔 `po_game`；`po_engine` 不能 include 任何 `game/` 的東西。
+- 固定步長 60 Hz 模擬，模擬與呈現分離；模擬使用明確種子的 PCG32，不開 fast-math，目標是可重播、可無畫面批次模擬。
+- ECS：預設把元件以 SoA 存在 16 KiB 的 chunk（archetype），常常加上／拿掉的元件可標成 `Storage::Sparse`。結構變更在遍歷期間寫進 `CommandBuffer`，tick 結束時統一套用。
+
+細節（記憶體規則、ECS 注意事項、ID 分配決策、模組相依圖）見 [docs/architecture.md](docs/architecture.md)。
+
+## ECS 效能（摘要）
+
+`po_bench` 以同一份工作量比較本引擎的 archetype ECS、純 sparse-set baseline 與 OOP（GameObject + 虛擬元件）。
+以下為 Windows 11 / MSVC 19.44 / Ryzen 7 7700、Release 的結果（3 次執行的中位數，完整條件與變異見 [docs/benchmarks.md](docs/benchmarks.md)）：
+
+- **線性遍歷較快：** 遍歷 2～4 種元件時，比 sparse-set baseline 快約 1.8～2.2 倍，比 OOP 快約 6～9 倍（每個實體約 0.5～0.9 ns）。
+- **結構變更較慢（這是 archetype 的代價）：** 加上／拿掉 Table 元件（需搬移 archetype）比 sparse-set baseline 慢約 13～19 倍，在 10k 實體時甚至比 OOP 慢；
+  大量建立／刪除實體（churn）比 sparse-set baseline 慢約 5 倍。把常切換的元件標成 `Storage::Sparse` 可降到約 13～23 ns，但仍比純 sparse-set 慢約 3～4 倍。
+- 本遊戲比賽中的實體只有數百個，三種實作的差異在遊戲內都不會成為瓶頸；採用 archetype ECS 是刻意的作品集展示。
+
+重現方式見 [docs/benchmarks.md](docs/benchmarks.md#重現方式)。
+
+## CI
+
+`.github/workflows/ci.yml`：Windows（MSVC Debug）、Linux（Clang Debug）、Linux（Clang ASan + UBSan）建置並執行 ctest（含 `headless_determinism`），另有 clang-format 檢查。
+目前尚未推送到遠端，CI 還沒有實際執行過；以上設定僅經過審查與本機（Windows/MSVC）驗證，Linux 工作要等第一次推送後才會跑。

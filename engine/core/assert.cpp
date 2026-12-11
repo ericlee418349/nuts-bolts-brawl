@@ -1,0 +1,32 @@
+#include "core/assert.hpp"
+
+#include <cstdio>
+#include <cstdlib>
+
+namespace po {
+namespace {
+
+void defaultHandler(const char* file, int line, const char* expr, const char* msg) {
+    std::fprintf(stderr, "PO_ASSERT failed: %s (%s) at %s:%d\n", expr, msg, file, line);
+    std::abort();
+}
+
+AssertHandler g_handler = &defaultHandler;
+
+} // namespace
+
+AssertHandler setAssertHandler(AssertHandler handler) {
+    AssertHandler old = g_handler;
+    g_handler = handler ? handler : &defaultHandler;
+    return old;
+}
+
+namespace detail {
+void assertFail(const char* file, int line, const char* expr, const char* msg) {
+    g_handler(file, line, expr, msg);
+    // A handler that returns would continue past a failed invariant; never allow that.
+    std::abort();
+}
+} // namespace detail
+
+} // namespace po
