@@ -8,6 +8,8 @@ add_library(po_engine STATIC
     ecs/component.cpp
     ecs/scheduler.cpp
     ecs/world.cpp
+    input/touch_controls.cpp
+    platform/input_sampler.cpp
     platform/sdl_context.cpp
     platform/window.cpp)
 target_include_directories(po_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

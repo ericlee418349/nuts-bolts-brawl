@@ -12,6 +12,8 @@ add_executable(po_tests
     ecs/test_query.cpp
     ecs/test_scheduler.cpp
     ecs/test_world.cpp
+    input/test_input.cpp
+    input/test_touch_controls.cpp
     unit/test_allocators.cpp
     unit/test_assert.cpp
     unit/test_fixed_step_clock.cpp

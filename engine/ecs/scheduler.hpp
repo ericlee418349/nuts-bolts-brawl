@@ -4,6 +4,7 @@
 #include <span>
 #include <vector>
 
+#include "core/input_frame.hpp"
 #include "core/types.hpp"
 
 namespace po::ecs {
@@ -15,6 +16,14 @@ enum class Phase : u8 { Input, PreSim, Physics, PostSim, Rules, Record, Count };
 struct TickContext {
     u64 tick;
     f32 dt;
+    // This tick's input, one frame per player (spec 2.2: the simulation reads only these).
+    // Empty for runs without players, e.g. benchmarks.
+    std::span<const InputFrame> inputs;
+
+    // Player p's input, or a neutral frame if there is no such player.
+    [[nodiscard]] InputFrame input(u32 player) const {
+        return player < inputs.size() ? inputs[player] : InputFrame{};
+    }
 };
 
 // Plain function pointers: no captures, no type erasure, no allocation.

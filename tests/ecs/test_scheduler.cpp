@@ -52,7 +52,7 @@ TEST_CASE("Scheduler runs phases in order then flushes commands", "[ecs][schedul
     s.add(Phase::Input, "input", &sysInput);
     s.add(Phase::PreSim, "presim", &sysPreSim);
 
-    s.tick(w, TickContext{0, 1.0f / 60.0f});
+    s.tick(w, TickContext{0, 1.0f / 60.0f, {}});
 
     REQUIRE(trace == std::vector<int>{1, 2, 3});
     int count = 0;
@@ -71,7 +71,7 @@ TEST_CASE("Scheduler keeps insertion order within a phase", "[ecs][scheduler]") 
     s.add(Phase::Input, "input", &sysInput);
     s.add(Phase::Rules, "rules-ctx", &sysCtx);
     s.add(Phase::Rules, "noop", &sysNoop);
-    s.tick(w, TickContext{7, 0.5f});
+    s.tick(w, TickContext{7, 0.5f, {}});
     REQUIRE(trace == std::vector<int>{1, 4, 7});
 }
 
@@ -81,8 +81,8 @@ TEST_CASE("Scheduler records stats per system", "[ecs][scheduler]") {
     s.add(Phase::Physics, "a", &sysNoop);
     s.add(Phase::Input, "b", &sysNoop);
     REQUIRE(s.stats().size() == 2);
-    s.tick(w, TickContext{0, 0.1f});
-    s.tick(w, TickContext{1, 0.1f});
+    s.tick(w, TickContext{0, 0.1f, {}});
+    s.tick(w, TickContext{1, 0.1f, {}});
     for (const auto& st : s.stats()) {
         REQUIRE(st.lastMs >= 0.0);
         REQUIRE(st.avgMs >= 0.0);
@@ -106,9 +106,9 @@ TEST_CASE("Scheduler tick does not allocate after warm-up", "[ecs][scheduler]") 
     Scheduler s;
     s.add(Phase::Input, "noop", &sysNoop);
     s.add(Phase::Rules, "noop2", &sysNoop);
-    s.tick(w, TickContext{0, 0.1f});
+    s.tick(w, TickContext{0, 0.1f, {}});
     AllocScope scope;
-    s.tick(w, TickContext{1, 0.1f});
-    s.tick(w, TickContext{2, 0.1f});
+    s.tick(w, TickContext{1, 0.1f, {}});
+    s.tick(w, TickContext{2, 0.1f, {}});
     REQUIRE(scope.count() == 0);
 }

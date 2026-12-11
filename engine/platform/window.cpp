@@ -11,6 +11,9 @@ std::optional<Window> Window::create(const char* title, int w, int h) {
         SDL_Log("SDL_CreateWindowAndRenderer failed: %s", SDL_GetError());
         return std::nullopt;
     }
+    if (!SDL_SetRenderLogicalPresentation(renderer, w, h, SDL_LOGICAL_PRESENTATION_LETTERBOX)) {
+        SDL_Log("SDL_SetRenderLogicalPresentation failed: %s", SDL_GetError());
+    }
     return Window(window, renderer);
 }
 
@@ -45,10 +48,14 @@ Window& Window::operator=(Window&& other) noexcept {
     return *this;
 }
 
-bool Window::pumpEvents() {
+bool Window::pumpEvents(EventHandler handler, void* user) {
     bool keepRunning = true;
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) {
+        SDL_ConvertEventToRenderCoordinates(renderer_, &ev);
+        if (handler != nullptr) {
+            handler(user, ev);
+        }
         if (ev.type == SDL_EVENT_QUIT || ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
             keepRunning = false;
         } else if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) {
