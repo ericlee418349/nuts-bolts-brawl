@@ -67,24 +67,22 @@ void fillCircle(SDL_Renderer* r, Vec2 center, f32 radius, SDL_FColor color) {
                        static_cast<int>(indices.size()));
 }
 
-void drawTouchOverlay(SDL_Renderer* r, const input::TouchControls& touch) {
-    const input::TouchLayout& l = touch.layout();
+void drawTouchOverlay(SDL_Renderer* r, ecs::World& inputWorld) {
     const SDL_FColor outline{1.0f, 1.0f, 1.0f, 0.55f};
     const SDL_FColor pressedFill{1.0f, 0.62f, 0.26f, 0.75f};
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
 
-    if (touch.stickActive()) {
-        drawCircle(r, touch.stickBase(), l.stickRadius, outline);
-        fillCircle(r, touch.stickKnob(), l.stickRadius * 0.45f, pressedFill);
-    } else {
-        // Hint where the stick zone is: a faint ghost stick in its middle.
-        const Vec2 ghost{l.stickZoneRight * 0.4f, l.height * 0.72f};
-        drawCircle(r, ghost, l.stickRadius, SDL_FColor{1.0f, 1.0f, 1.0f, 0.2f});
-    }
+    inputWorld.query<input::TouchStick>().each([&](ecs::Entity, input::TouchStick& s) {
+        if (s.active) {
+            drawCircle(r, s.base, s.radius, outline);
+            fillCircle(r, s.knob, s.radius * 0.45f, pressedFill);
+        } else {
+            drawCircle(r, s.rest, s.radius, SDL_FColor{1.0f, 1.0f, 1.0f, 0.2f}); // idle hint
+        }
+    });
 
-    for (u32 i = 0; i < input::kTouchButtonCount; ++i) {
-        const input::TouchButton& b = l.buttons[i];
-        if (touch.buttonHeld(i)) {
+    inputWorld.query<input::TouchButton>().each([&](ecs::Entity, input::TouchButton& b) {
+        if (b.held) {
             fillCircle(r, b.center, b.radius, pressedFill);
         }
         drawCircle(r, b.center, b.radius, outline);
@@ -93,7 +91,7 @@ void drawTouchOverlay(SDL_Renderer* r, const input::TouchControls& touch) {
         const f32 textW = 8.0f * static_cast<f32>(SDL_strlen(label));
         SDL_SetRenderDrawColor(r, 0xff, 0xff, 0xff, 0xff);
         SDL_RenderDebugText(r, b.center.x - textW * 0.5f, b.center.y - 4.0f, label);
-    }
+    });
 }
 
 } // namespace po::game

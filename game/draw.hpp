@@ -3,7 +3,8 @@
 #include <SDL3/SDL.h>
 
 #include "core/math.hpp"
-#include "input/touch_controls.hpp"
+#include "ecs/world.hpp"
+#include "input/input_components.hpp"
 
 namespace po::game {
 
@@ -13,7 +14,7 @@ namespace po::game {
 void drawCircle(SDL_Renderer* r, Vec2 center, f32 radius, SDL_FColor color);
 void fillCircle(SDL_Renderer* r, Vec2 center, f32 radius, SDL_FColor color);
 
-// Draws the virtual stick and buttons; pressed buttons are filled.
-void drawTouchOverlay(SDL_Renderer* r, const input::TouchControls& touch);
+// Draws the TouchStick and TouchButton entities of the input World; held buttons are filled.
+void drawTouchOverlay(SDL_Renderer* r, ecs::World& inputWorld);
 
 } // namespace po::game

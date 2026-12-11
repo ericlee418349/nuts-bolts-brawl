@@ -5,10 +5,10 @@
 #include <array>
 
 #include "core/input_frame.hpp"
-#include "platform/input_sampler.hpp"
+#include "platform/input_devices.hpp"
 
-using po::GamepadSnapshot;
 using po::InputFrame;
+using po::platform::GamepadSnapshot;
 
 TEST_CASE("InputFrame stays 4 bytes and compares by value", "[input]") {
     STATIC_REQUIRE(sizeof(InputFrame) == 4);
@@ -53,40 +53,40 @@ TEST_CASE("keyboard schemes map their own keys", "[input]") {
     keys[SDL_SCANCODE_LEFT] = true;
     keys[SDL_SCANCODE_KP_0] = true;
 
-    const InputFrame p0 = po::keyboardFrame(keys.data(), static_cast<int>(keys.size()), 0);
+    const InputFrame p0 = po::platform::keyboardFrame(keys.data(), static_cast<int>(keys.size()), 0);
     REQUIRE(p0.moveX == 127);
     REQUIRE(p0.moveY == 127); // W is both up and jump
     REQUIRE(p0.buttons == (po::kButtonJump | po::kButtonAction3));
 
-    const InputFrame p1 = po::keyboardFrame(keys.data(), static_cast<int>(keys.size()), 1);
+    const InputFrame p1 = po::platform::keyboardFrame(keys.data(), static_cast<int>(keys.size()), 1);
     REQUIRE(p1 == InputFrame{});
 
-    const InputFrame p2 = po::keyboardFrame(keys.data(), static_cast<int>(keys.size()), 2);
+    const InputFrame p2 = po::platform::keyboardFrame(keys.data(), static_cast<int>(keys.size()), 2);
     REQUIRE(p2.moveX == -127);
     REQUIRE(p2.buttons == po::kButtonAction4);
 }
 
 TEST_CASE("keyboardFrame tolerates missing state and bad schemes", "[input]") {
     std::array<bool, 4> tiny{true, true, true, true}; // shorter than any scheme's scancodes
-    REQUIRE(po::keyboardFrame(nullptr, 0, 0) == InputFrame{});
-    REQUIRE(po::keyboardFrame(tiny.data(), static_cast<int>(tiny.size()), 0) == InputFrame{});
-    REQUIRE(po::keyboardFrame(tiny.data(), static_cast<int>(tiny.size()), po::kKeyboardSchemeCount) ==
-            InputFrame{});
+    REQUIRE(po::platform::keyboardFrame(nullptr, 0, 0) == InputFrame{});
+    REQUIRE(po::platform::keyboardFrame(tiny.data(), static_cast<int>(tiny.size()), 0) == InputFrame{});
+    REQUIRE(po::platform::keyboardFrame(tiny.data(), static_cast<int>(tiny.size()),
+                                        po::platform::kKeyboardSchemeCount) == InputFrame{});
 }
 
 TEST_CASE("gamepad stick has a dead zone and inverts y", "[input]") {
     GamepadSnapshot pad;
     pad.leftX = 0.15f; // inside the 0.2 dead zone
-    REQUIRE(po::gamepadFrame(pad).moveX == 0);
+    REQUIRE(po::platform::gamepadFrame(pad).moveX == 0);
 
     pad.leftX = 0.0f;
     pad.leftY = -1.0f; // SDL: pushed up
-    const InputFrame up = po::gamepadFrame(pad);
+    const InputFrame up = po::platform::gamepadFrame(pad);
     REQUIRE(up.moveX == 0);
     REQUIRE(up.moveY == 127);
 
     pad.leftY = 0.6f; // halfway between the dead zone and full deflection, pushed down
-    REQUIRE(po::gamepadFrame(pad).moveY == -64);
+    REQUIRE(po::platform::gamepadFrame(pad).moveY == -64);
 }
 
 TEST_CASE("gamepad buttons, triggers and d-pad", "[input]") {
@@ -96,12 +96,12 @@ TEST_CASE("gamepad buttons, triggers and d-pad", "[input]") {
     pad.rightTrigger = 0.9f;
     pad.leftTrigger = 0.3f; // below the threshold
     pad.dpadLeft = true;
-    const InputFrame f = po::gamepadFrame(pad);
+    const InputFrame f = po::platform::gamepadFrame(pad);
     REQUIRE(f.buttons == (po::kButtonAction1 | po::kButtonAction4 | po::kButtonJump));
     REQUIRE(f.moveX == -127);
 
     pad = GamepadSnapshot{};
     pad.leftTrigger = 0.8f;
     pad.leftShoulder = true;
-    REQUIRE(po::gamepadFrame(pad).buttons == (po::kButtonPick | po::kButtonJump));
+    REQUIRE(po::platform::gamepadFrame(pad).buttons == (po::kButtonPick | po::kButtonJump));
 }

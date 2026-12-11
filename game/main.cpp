@@ -19,7 +19,10 @@
 #include "draw.hpp"
 #include "ecs/scheduler.hpp"
 #include "ecs/world.hpp"
-#include "platform/input_sampler.hpp"
+#include "input/input_components.hpp"
+#include "input/player_input.hpp"
+#include "input/touch_systems.hpp"
+#include "platform/input_devices.hpp"
 #include "platform/sdl_context.hpp"
 #include "platform/window.hpp"
 
@@ -31,11 +34,9 @@ struct Pos {
 struct Vel {
     po::Vec2 value;
 };
-// A player-controlled square. buttons mirrors the held buttons for drawing.
-struct Player {
-    po::u8 index;
-    po::u8 buttons;
-};
+// Player-controlled entities carry po::input::PlayerInput (filled by readPlayerInputSystem).
+using po::input::PlayerInput;
+constexpr po::u32 kPlayers = po::input::kMaxLocalPlayers;
 
 constexpr po::f64 kTickSeconds = 1.0 / 60.0;
 constexpr int kMaxStepsPerFrame = 5;
@@ -53,14 +54,13 @@ void demoIntegrate(po::ecs::World& w, const po::ecs::TickContext& ctx) {
     w.query<Pos, Vel>().each([&](po::ecs::Entity, Pos& p, const Vel& v) { p.value += v.value * ctx.dt; });
 }
 
-// Demo system (Input phase): moves each player by its InputFrame. Holding jump doubles the speed.
-void demoPlayerControl(po::ecs::World& w, const po::ecs::TickContext& ctx) {
-    w.query<Pos, Player>().each([&](po::ecs::Entity, Pos& p, Player& pl) {
-        const po::InputFrame in = ctx.input(pl.index);
-        const po::f32 speed = kPlayerSpeed * (po::held(in, po::kButtonJump) ? 2.0f : 1.0f);
-        const po::Vec2 dir{po::axisToFloat(in.moveX), po::axisToFloat(in.moveY)};
+// Demo system (PreSim): moves each player by its PlayerInput component. Holding jump
+// doubles the speed. Reads input like any other component; never touches the tick's inputs.
+void demoPlayerMove(po::ecs::World& w, const po::ecs::TickContext& ctx) {
+    w.query<Pos, PlayerInput>().each([&](po::ecs::Entity, Pos& p, const PlayerInput& in) {
+        const po::f32 speed = kPlayerSpeed * (po::held(in.now, po::kButtonJump) ? 2.0f : 1.0f);
+        const po::Vec2 dir{po::axisToFloat(in.now.moveX), po::axisToFloat(in.now.moveY)};
         p.value += dir * (speed * ctx.dt);
-        pl.buttons = in.buttons;
     });
 }
 
@@ -74,7 +74,7 @@ void demoWrap(po::ecs::World& w, const po::ecs::TickContext&) {
 
 // World and Scheduler for the demo. Entities come from Pcg32(2026, 12), drawing per entity
 // in this order: pos.x, pos.y, vel.x, vel.y. Positions are uniform in [-100, 100) and
-// velocities uniform in [-10, 10) (world units and units per second). One Player entity per
+// velocities uniform in [-10, 10) (world units and units per second). One PlayerInput entity per
 // local player starts on a horizontal line through the arena centre.
 struct Demo {
     po::ecs::World world;
@@ -83,7 +83,7 @@ struct Demo {
     Demo() {
         world.registerComponent<Pos>("Pos");
         world.registerComponent<Vel>("Vel");
-        world.registerComponent<Player>("Player");
+        world.registerComponent<PlayerInput>("PlayerInput");
         po::Pcg32 rng(2026, 12);
         for (int i = 0; i < kDemoEntityCount; ++i) {
             const po::f32 px = rng.nextFloat01() * 200.0f - 100.0f;
@@ -92,11 +92,12 @@ struct Demo {
             const po::f32 vy = rng.nextFloat01() * 20.0f - 10.0f;
             world.spawnWith(Pos{{px, py}}, Vel{{vx, vy}});
         }
-        for (po::u32 i = 0; i < po::kMaxLocalPlayers; ++i) {
+        for (po::u32 i = 0; i < kPlayers; ++i) {
             const po::f32 x = -45.0f + 30.0f * static_cast<po::f32>(i);
-            world.spawnWith(Pos{{x, 0.0f}}, Player{static_cast<po::u8>(i), 0});
+            world.spawnWith(Pos{{x, 0.0f}}, PlayerInput{static_cast<po::u8>(i), {}, {}});
         }
-        scheduler.add(po::ecs::Phase::Input, "demoPlayerControl", &demoPlayerControl);
+        scheduler.add(po::ecs::Phase::Input, "readPlayerInput", &po::input::readPlayerInputSystem);
+        scheduler.add(po::ecs::Phase::PreSim, "demoPlayerMove", &demoPlayerMove);
         scheduler.add(po::ecs::Phase::Physics, "demoIntegrate", &demoIntegrate);
         scheduler.add(po::ecs::Phase::PostSim, "demoWrap", &demoWrap);
     }
@@ -119,11 +120,11 @@ struct Demo {
 // Scripted input for runs without a human (headless and --screenshot): player 0 steers
 // through the eight directions, changing every 30 ticks, and holds jump in alternate 45-tick
 // windows. A pure function of the tick, so these runs stay reproducible.
-std::array<po::InputFrame, po::kMaxLocalPlayers> scriptedInput(po::u64 tick) {
+std::array<po::InputFrame, kPlayers> scriptedInput(po::u64 tick) {
     constexpr std::array<std::array<po::i8, 2>, 8> kDirs{
         {{127, 0}, {90, 90}, {0, 127}, {-90, 90}, {-127, 0}, {-90, -90}, {0, -127}, {90, -90}}};
     const auto& d = kDirs[static_cast<std::size_t>((tick / 30) % kDirs.size())];
-    std::array<po::InputFrame, po::kMaxLocalPlayers> frames{};
+    std::array<po::InputFrame, kPlayers> frames{};
     frames[0] = po::InputFrame{d[0], d[1],
                                (tick / 45) % 2 == 1 ? static_cast<po::u8>(po::kButtonJump) : po::u8{0}, 0};
     return frames;
@@ -175,7 +176,7 @@ void renderDemo(SDL_Renderer* r, po::ecs::World& world, std::vector<SDL_FRect>& 
 
     constexpr po::f32 kDot = 6.0f;
     rects.clear();
-    world.query<Pos>(po::ecs::Without<Player>{}).each([&](po::ecs::Entity, Pos& p) {
+    world.query<Pos>(po::ecs::Without<PlayerInput>{}).each([&](po::ecs::Entity, Pos& p) {
         const po::Vec2 s = toScreen(p.value);
         rects.push_back(SDL_FRect{s.x - kDot * 0.5f, s.y - kDot * 0.5f, kDot, kDot});
     });
@@ -183,25 +184,26 @@ void renderDemo(SDL_Renderer* r, po::ecs::World& world, std::vector<SDL_FRect>& 
     SDL_RenderFillRects(r, rects.data(), static_cast<int>(rects.size()));
 
     // Player colours follow the prototype: orange, blue, green, pink.
-    constexpr std::array<SDL_FColor, po::kMaxLocalPlayers> kPlayerColors{{{1.0f, 0.55f, 0.26f, 1.0f},
-                                                                          {0.24f, 0.72f, 1.0f, 1.0f},
-                                                                          {0.36f, 0.86f, 0.45f, 1.0f},
-                                                                          {1.0f, 0.45f, 0.75f, 1.0f}}};
-    world.query<Pos, Player>().each([&](po::ecs::Entity, Pos& p, Player& pl) {
+    constexpr std::array<SDL_FColor, kPlayers> kPlayerColors{{{1.0f, 0.55f, 0.26f, 1.0f},
+                                                              {0.24f, 0.72f, 1.0f, 1.0f},
+                                                              {0.36f, 0.86f, 0.45f, 1.0f},
+                                                              {1.0f, 0.45f, 0.75f, 1.0f}}};
+    world.query<Pos, PlayerInput>().each([&](po::ecs::Entity, Pos& p, PlayerInput& pl) {
         const po::Vec2 s = toScreen(p.value);
-        const SDL_FColor c = kPlayerColors[pl.index % po::kMaxLocalPlayers];
-        const po::f32 radius = (pl.buttons & po::kButtonJump) != 0 ? 16.0f : 12.0f;
+        const SDL_FColor c = kPlayerColors[pl.player % kPlayers];
+        const po::u8 buttons = pl.now.buttons;
+        const po::f32 radius = (buttons & po::kButtonJump) != 0 ? 16.0f : 12.0f;
         po::game::fillCircle(r, s, radius, c);
         // One small marker per held action button, in a row above the player.
         for (int i = 0; i < po::kActionButtonCount; ++i) {
-            if ((pl.buttons & po::actionButton(i)) != 0) {
+            if ((buttons & po::actionButton(i)) != 0) {
                 const SDL_FRect mark{s.x - 15.0f + 8.0f * static_cast<po::f32>(i), s.y - radius - 10.0f, 6.0f,
                                      6.0f};
                 SDL_SetRenderDrawColor(r, 0xff, 0xff, 0xff, 0xff);
                 SDL_RenderFillRect(r, &mark);
             }
         }
-        if ((pl.buttons & po::kButtonPick) != 0) {
+        if ((buttons & po::kButtonPick) != 0) {
             po::game::drawCircle(r, s, radius + 6.0f, SDL_FColor{1.0f, 1.0f, 1.0f, 1.0f});
         }
     });
@@ -229,12 +231,39 @@ struct WindowedOptions {
     bool touchOverlay = false;
 };
 
+// The input World: local players, their device bindings, connected gamepads, fingers and
+// the on-screen controls are entities; device and touch systems turn them into one InputFrame
+// per player each rendered frame. Separate from the simulation World, which only receives
+// the resulting frames, so recordings and replays never depend on devices.
+struct InputContext {
+    po::ecs::World world;
+    po::ecs::Scheduler scheduler;
+    po::u64 frame = 0;
+
+    explicit InputContext(const po::input::TouchLayout& layout) {
+        po::input::registerInputComponents(world);
+        po::input::spawnTouchControls(world, layout);
+        po::input::spawnLocalPlayers(world, kPlayers, po::platform::kKeyboardSchemeCount);
+        po::platform::addInputSystems(scheduler);
+    }
+    ~InputContext() { po::platform::closeGamepads(world); }
+    InputContext(const InputContext&) = delete;
+    InputContext& operator=(const InputContext&) = delete;
+
+    std::array<po::InputFrame, kPlayers> sample() {
+        scheduler.tick(world, po::ecs::TickContext{frame++, 0.0f, {}});
+        std::array<po::InputFrame, kPlayers> frames{};
+        po::input::collectInputFrames(world, frames);
+        return frames;
+    }
+};
+
 void forwardToInput(void* user, const SDL_Event& ev) {
-    static_cast<po::InputSampler*>(user)->handleEvent(ev);
+    po::platform::handleInputEvent(static_cast<InputContext*>(user)->world, ev);
 }
 
 // Pushes finger events the way a real touch screen would (normalized window coordinates),
-// so a screenshot run exercises SDL's coordinate conversion, TouchControls and the overlay.
+// so a screenshot run exercises SDL's coordinate conversion, the touch systems and the overlay.
 void pushScriptedTouches(const po::input::TouchLayout& layout) {
     auto push = [](SDL_EventType type, SDL_FingerID id, po::Vec2 pos) {
         SDL_Event ev{};
@@ -277,8 +306,7 @@ int runWindowed(const WindowedOptions& opt) {
     Demo demo;
     const po::input::TouchLayout layout =
         po::input::TouchLayout::standard(static_cast<po::f32>(kWindowW), static_cast<po::f32>(kWindowH));
-    po::InputSampler input(layout);
-    std::array<po::InputFrame, po::kMaxLocalPlayers> frames{};
+    InputContext input(layout);
     std::vector<SDL_FRect> rects;
     rects.reserve(kDemoEntityCount);
     po::FixedStepClock clock(kTickSeconds, kMaxStepsPerFrame);
@@ -297,9 +325,7 @@ int runWindowed(const WindowedOptions& opt) {
         last = now;
 
         // Sample once per rendered frame; every tick of this frame sees the same input.
-        for (po::u32 p = 0; p < po::kMaxLocalPlayers; ++p) {
-            frames[p] = input.sample(p);
-        }
+        const auto frames = input.sample();
 
         // A screenshot run steps exactly one tick per frame so the image is reproducible.
         const int steps =
@@ -316,8 +342,8 @@ int runWindowed(const WindowedOptions& opt) {
         }
 
         renderDemo(window->renderer(), demo.world, rects);
-        if (kTouchDevice || opt.touchOverlay || input.touchSeen()) {
-            po::game::drawTouchOverlay(window->renderer(), input.touch());
+        if (kTouchDevice || opt.touchOverlay || po::input::touchSeen(input.world)) {
+            po::game::drawTouchOverlay(window->renderer(), input.world);
         }
         if (scripted && ++frame == kScreenshotFrame) {
             return saveScreenshot(window->renderer(), opt.screenshotPath) ? 0 : 1;
