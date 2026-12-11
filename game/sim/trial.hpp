@@ -19,7 +19,8 @@ namespace prosthetic::game {
 enum class TrialSuite : u8 { Archetypes, Floor, Random, Skill, Count };
 inline constexpr std::array<const char*, static_cast<u32>(TrialSuite::Count)> kSuiteNames{
     "archetypes", "floor", "random", "skill"};
-inline constexpr std::array<const char*, kEventCount> kEventKeys{"bridge", "ring", "heist"};
+inline constexpr std::array<const char*, kEventCount> kEventKeys{"bridge", "ring", "heist", "sumo"};
+inline constexpr std::array<const char*, kMutatorCount> kMutatorKeys{"none", "lowgrav"};
 
 // designIds: an archetype index, or one of these.
 inline constexpr i16 kRandomWild = -1;
@@ -33,6 +34,7 @@ struct TrialSpec {
     std::array<i16, kMaxContestants> designIds{};
     std::array<BotKind, kMaxContestants> bots{};
     u64 seed = 1;
+    Mutator mutator = Mutator::None;
     f32 seconds = 60.0f; // play time limit (the bridge also ends finishRush after the first finish)
 };
 

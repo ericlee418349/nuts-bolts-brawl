@@ -31,6 +31,7 @@ TrialResult runTrial(const Tuning& tuning, const TrialSpec& spec, InputLog* log)
     setup.players = players;
     setup.designs = spec.designs;
     setup.seed = spec.seed;
+    setup.mutator = spec.mutator;
     const std::unique_ptr<Arena> arena = createEventArena(tuning, setup);
     attachHighlights(*arena);
     if (log != nullptr) {
@@ -135,6 +136,7 @@ std::string trialJson(const TrialSpec& spec, const TrialResult& r, std::span<con
     j["suite"] = kSuiteNames[static_cast<u32>(spec.suite)];
     j["event"] = kEventKeys[static_cast<u32>(spec.event)];
     j["seed"] = spec.seed;
+    j["mutator"] = kMutatorKeys[static_cast<u32>(spec.mutator)];
     j["ticks"] = r.ticks;
     j["seconds"] = r.seconds;
     char hash[17];

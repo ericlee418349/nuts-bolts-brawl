@@ -114,9 +114,32 @@ TEST_CASE("replay: damaged input log files are rejected", "[game][replay]") {
     std::vector<char> headerOnly(bytes.begin(), bytes.begin() + 12);
     REQUIRE_FALSE(writeAndLoad(headerOnly));
     REQUIRE(writeAndLoad(bytes));
+    std::vector<char> oldVersion = bytes;
+    oldVersion[5] = 1; // the u16 version right after "POREC"
+    oldVersion[6] = 0;
+    REQUIRE_FALSE(writeAndLoad(oldVersion));
+    {
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out.write(oldVersion.data(), static_cast<std::streamsize>(oldVersion.size()));
+    }
+    InputLog old;
+    REQUIRE_FALSE(loadInputLog(path.c_str(), old, error));
+    REQUIRE(error.find("version 1") != std::string::npos);
     std::filesystem::remove(path);
     InputLog none;
     REQUIRE_FALSE(loadInputLog(tempPath("po_test_missing.porec").c_str(), none, error));
+}
+
+TEST_CASE("replay: the event's mutator is saved with the log", "[game][replay]") {
+    InputLog log = recordedEvent();
+    log.setup.mutator = Mutator::LowGravity;
+    const std::string path = tempPath("po_test_mutator.porec");
+    std::string error;
+    REQUIRE(saveInputLog(path.c_str(), log, error));
+    InputLog loaded;
+    REQUIRE(loadInputLog(path.c_str(), loaded, error));
+    REQUIRE(loaded.setup.mutator == Mutator::LowGravity);
+    std::filesystem::remove(path);
 }
 
 // Archetypes, chunks, entity slots and query-cache catch-up scans: grows only when the World

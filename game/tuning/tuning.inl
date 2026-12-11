@@ -151,6 +151,12 @@ void visitTuning(Tuning& t, V&& v) {
     v("levels.heist.goalResetSeconds", t.levels.heist.goalResetSeconds);
     v("levels.heist.ballResetKick", t.levels.heist.ballResetKick);
     v("votePoints", t.votePoints);
+    v("sumo.halfWidth", t.sumo.halfWidth);
+    v("sumo.lipHeight", t.sumo.lipHeight);
+    v("sumo.lives", t.sumo.lives);
+    v("sumo.friction", t.sumo.friction);
+    v("mutators.chance", t.mutators.chance);
+    v("mutators.lowGravity", t.mutators.lowGravity);
 }
 
 } // namespace prosthetic::game

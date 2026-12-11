@@ -1,7 +1,8 @@
 // po_sim: runs many bot-only events in parallel and writes one JSON line per trial (spec 3.2).
 //
 //   po_sim --out results/today [--suites archetypes,floor,random,skill,match]
-//          [--events bridge,ring,heist] [--seeds 1..20] [--random-blueprints 400]
+//          [--events bridge,ring,heist,sumo] [--mutators none,lowgrav] [--seeds 1..20]
+//          [--random-blueprints 400]
 //          [--threads 8] [--assets assets]
 //
 // Every trial owns its World, so threads share nothing but read-only data. Lines are written
@@ -43,7 +44,8 @@ struct Options {
     std::filesystem::path out;
     std::filesystem::path assets = PROSTHETIC_DEFAULT_ASSET_DIR;
     std::vector<std::string> suites{"archetypes", "floor", "random", "skill", "match"};
-    std::vector<EventId> events{EventId::Bridge, EventId::Ring, EventId::Heist};
+    std::vector<EventId> events{EventId::Bridge, EventId::Ring, EventId::Heist, EventId::Sumo};
+    std::vector<Mutator> mutators{Mutator::None};
     u64 seedFirst = 1, seedLast = 20;
     u32 randomBlueprints = 400;
     u32 threads = std::max(1u, std::thread::hardware_concurrency());
@@ -84,6 +86,19 @@ bool parseArgs(int argc, char** argv, Options& o) {
                     return false;
                 }
                 o.events.push_back(static_cast<EventId>(it - kEventKeys.begin()));
+            }
+        } else if (a == "--mutators") {
+            o.mutators.clear();
+            for (const std::string& m : split(v)) {
+                const auto it = std::find(kMutatorKeys.begin(), kMutatorKeys.end(), m);
+                if (it == kMutatorKeys.end()) {
+                    std::fprintf(stderr, "unknown mutator '%s'\n", m.c_str());
+                    return false;
+                }
+                o.mutators.push_back(static_cast<Mutator>(it - kMutatorKeys.begin()));
+            }
+            if (o.mutators.empty()) {
+                return false;
             }
         } else if (a == "--seeds") {
             const std::size_t dots = v.find("..");
@@ -148,36 +163,40 @@ std::vector<Job> buildJobs(const Options& o, const Tuning& t, const std::vector<
     }();
     for (u64 seed = o.seedFirst; seed <= o.seedLast; ++seed) {
         for (const EventId e : o.events) {
-            Pcg32 rng(seed, 0x51u + static_cast<u64>(e));
-            if (wants(o, "archetypes") && n >= kMaxContestants) {
-                Job j;
-                j.spec.suite = TrialSuite::Archetypes;
-                j.spec.event = e;
-                j.spec.seed = seed;
-                j.spec.seconds = t.durations.event;
-                const auto pick = drawFour(rng, n);
-                for (u32 p = 0; p < kMaxContestants; ++p) {
-                    j.spec.designs[p] = lib[pick[p]].blueprint;
-                    j.spec.designIds[p] = static_cast<i16>(pick[p]);
-                    j.spec.bots[p] = BotKind::Utility;
+            for (const Mutator mut : o.mutators) {
+                Pcg32 rng(seed, 0x51u + static_cast<u64>(e) + 0x100u * static_cast<u64>(mut));
+                if (wants(o, "archetypes") && n >= kMaxContestants) {
+                    Job j;
+                    j.spec.suite = TrialSuite::Archetypes;
+                    j.spec.event = e;
+                    j.spec.mutator = mut;
+                    j.spec.seed = seed;
+                    j.spec.seconds = t.durations.event;
+                    const auto pick = drawFour(rng, n);
+                    for (u32 p = 0; p < kMaxContestants; ++p) {
+                        j.spec.designs[p] = lib[pick[p]].blueprint;
+                        j.spec.designIds[p] = static_cast<i16>(pick[p]);
+                        j.spec.bots[p] = BotKind::Utility;
+                    }
+                    jobs.push_back(j);
                 }
-                jobs.push_back(j);
-            }
-            if (wants(o, "skill") && n >= 2) {
-                // Mirror match: two designs, each driven once by Utility and once by Masher.
-                Job j;
-                j.spec.suite = TrialSuite::Skill;
-                j.spec.event = e;
-                j.spec.seed = seed;
-                j.spec.seconds = t.durations.event;
-                const auto pick = drawFour(rng, n);
-                for (u32 p = 0; p < kMaxContestants; ++p) {
-                    const u32 id = pick[p % 2];
-                    j.spec.designs[p] = lib[id].blueprint;
-                    j.spec.designIds[p] = static_cast<i16>(id);
-                    j.spec.bots[p] = p < 2 ? BotKind::Utility : BotKind::Masher;
+                if (wants(o, "skill") && n >= 2) {
+                    // Mirror match: two designs, each driven once by Utility and once by Masher.
+                    Job j;
+                    j.spec.suite = TrialSuite::Skill;
+                    j.spec.event = e;
+                    j.spec.mutator = mut;
+                    j.spec.seed = seed;
+                    j.spec.seconds = t.durations.event;
+                    const auto pick = drawFour(rng, n);
+                    for (u32 p = 0; p < kMaxContestants; ++p) {
+                        const u32 id = pick[p % 2];
+                        j.spec.designs[p] = lib[id].blueprint;
+                        j.spec.designIds[p] = static_cast<i16>(id);
+                        j.spec.bots[p] = p < 2 ? BotKind::Utility : BotKind::Masher;
+                    }
+                    jobs.push_back(j);
                 }
-                jobs.push_back(j);
             }
         }
         if (wants(o, "floor") && coreOnly >= 0) {
@@ -248,9 +267,11 @@ std::string matchJson(u64 seed, const MatchSummary& m) {
 int main(int argc, char** argv) {
     Options o;
     if (!parseArgs(argc, argv, o)) {
-        std::fprintf(stderr, "usage: po_sim --out DIR [--suites archetypes,floor,random,skill,match]\n"
-                             "              [--events bridge,ring,heist] [--seeds A..B]\n"
-                             "              [--random-blueprints N] [--threads N] [--assets DIR]\n");
+        std::fprintf(
+            stderr,
+            "usage: po_sim --out DIR [--suites archetypes,floor,random,skill,match]\n"
+            "              [--events bridge,ring,heist,sumo] [--mutators none,lowgrav] [--seeds A..B]\n"
+            "              [--random-blueprints N] [--threads N] [--assets DIR]\n");
         return 2;
     }
 

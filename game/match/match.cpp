@@ -59,7 +59,7 @@ void lobbyEnter(ecs::World& w) {
     s.results = {};
     // A fresh event order every match.
     Pcg32 rng(s.seed, 0x6f72646572ull);
-    std::array<EventId, kEventCount> pool{EventId::Bridge, EventId::Ring, EventId::Heist};
+    std::array<EventId, kEventCount> pool{EventId::Bridge, EventId::Ring, EventId::Heist, EventId::Sumo};
     for (u32 i = kEventCount - 1; i > 0; --i) {
         std::swap(pool[i], pool[rng.nextBelow(i + 1)]);
     }
@@ -180,6 +180,8 @@ void countdownEnter(ecs::World& w) {
     setup.id = s.order[s.round];
     setup.players = ecs::singleton<MatchSettings>(w).players;
     setup.seed = s.seed * 1000u + s.round;
+    Pcg32 roll(setup.seed, 0x6d7574ull);
+    setup.mutator = roll.nextFloat01() < tuningOf(w).mutators.chance ? Mutator::LowGravity : Mutator::None;
     forSeats(w, [&](MatchPlayer& mp) { setup.designs[mp.player] = mp.design; });
     stageOf(w).arena = createEventArena(tuningOf(w), setup);
     attachInputLog(*stageOf(w).arena, setup, tuningOf(w), eventTickBudget(tuningOf(w)));

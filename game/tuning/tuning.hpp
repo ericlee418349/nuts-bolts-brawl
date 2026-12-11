@@ -74,6 +74,14 @@ struct RingTuning {
     f32 lives = 0, maxHalf = 0, minHalf = 0, shrinkDelay = 0, shrinkRate = 0, hubY = 0;
     f32 sweeperHalfLength = 0, sweeperHalfThickness = 0, sweepBaseSpeed = 0, sweepSpeedGain = 0;
 };
+// Sumo (M5): a flat ring over a pit with a low lip at each edge; one life each.
+struct SumoTuning {
+    f32 halfWidth = 0, lipHeight = 0, lives = 0, friction = 0;
+};
+// Rule mutators (spec 1.6): chance per event, and how much low gravity keeps.
+struct MutatorTuning {
+    f32 chance = 0, lowGravity = 0;
+};
 struct HeistTuning {
     f32 gravity = 0, goalLine = 0, goalTop = 0, ballSpawnY = 0, ballRadius = 0, ballDensity = 0;
     f32 ballFriction = 0, ballRestitution = 0, ballLinearDamping = 0, ballAngularDamping = 0;
@@ -101,6 +109,8 @@ struct Tuning {
     std::array<PartStats, kPartTypeCount> parts{};
     LevelTuning levels;
     f32 votePoints = 0; // points per highlight vote received
+    SumoTuning sumo;
+    MutatorTuning mutators;
 };
 
 // JSON key of each part type, in PartType order.

@@ -32,6 +32,7 @@ namespace prosthetic::game {
 enum class MatchPhase : u8 { Lobby, Build, Countdown, Play, Outro, Highlights, Results, Final, Count };
 
 inline constexpr u32 kMaxRounds = kEventCount;
+inline constexpr u32 kDefaultRounds = 3; // events per match; the order draws them from all kEventCount
 inline constexpr f32 kResultsSeconds = 6.0f;
 inline constexpr f32 kFinalSeconds = 12.0f;
 
@@ -120,7 +121,7 @@ struct MatchOptions {
     u64 seed = 1;
     bool botsOnly = false; // no lobby, every seat a bot
     bool loop = false;     // with botsOnly: play match after match
-    u32 rounds = kMaxRounds;
+    u32 rounds = kDefaultRounds;
     BotKind bots = BotKind::Utility;
 };
 

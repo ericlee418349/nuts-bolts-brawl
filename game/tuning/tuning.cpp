@@ -109,6 +109,8 @@ Tuning defaultTuning() {
     t.placementPoints[2] = 1.0f;
     t.placementPoints[3] = 0.0f;
     t.votePoints = 1.0f;
+    t.sumo = SumoTuning{6.5f, 0.25f, 1.0f, 0.9f};
+    t.mutators = MutatorTuning{0.3f, 0.45f};
     t.physics.tickHz = 60.0f;
     t.physics.subSteps = 4.0f;
     t.physics.hitEventThreshold = 1.0f;

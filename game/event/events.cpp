@@ -314,6 +314,34 @@ void ringDescribe(const Contestant& c, char* out, std::size_t size) {
     }
 }
 
+// ---- sumo ----
+
+void buildSumo(Arena& arena, const Tuning& t, u64) {
+    const SumoTuning& s = t.sumo;
+    levelBox(arena, Vec2{0.0f, -0.5f}, Vec2{s.halfWidth, 0.5f}, s.friction);
+    // The lip (tawara) at each edge: a rig has to be pushed over it, not just nudged.
+    for (const f32 side : {-1.0f, 1.0f}) {
+        levelBox(arena, Vec2{side * (s.halfWidth - 0.2f), s.lipHeight * 0.5f}, Vec2{0.2f, s.lipHeight * 0.5f},
+                 s.friction);
+    }
+    eventClock(arena.world).killY = -8.0f;
+}
+
+SpawnPoint sumoSpawn(ecs::World&, u8 player) {
+    constexpr std::array<f32, 4> xs{-4.2f, 4.2f, -1.6f, 1.6f};
+    return SpawnPoint{xs[player % xs.size()], 0.0f};
+}
+
+SpawnPoint sumoRespawn(ecs::World& w, const Contestant& c) {
+    return sumoSpawn(w, c.player); // only during the countdown: once it starts, a fall is out
+}
+
+void noTick(ecs::World&, const ecs::TickContext&) {}
+
+void sumoDescribe(const Contestant& c, char* out, std::size_t size) {
+    std::snprintf(out, size, "%s  KO %u", c.eliminated != 0 ? "OUT" : "IN", static_cast<unsigned>(c.kos));
+}
+
 // ---- heist ----
 
 void resetBall(ecs::World& w, HeistState& h) {
@@ -438,6 +466,8 @@ constexpr std::array<EventRules, kEventCount> kRules{{
      &ringRespawn, &ringTick, &ringFall, &ringOver, &ringBefore, &ringDescribe},
     {"CROWN HEIST", "Low-gravity football: the last rig to touch the crown scores.", &buildHeist, &heistSpawn,
      &heistRespawn, &heistTick, &alwaysRespawn, &neverOver, &heistBefore, &heistDescribe},
+    {"SUMO", "Push the others out of the ring. One life each!", &buildSumo, &sumoSpawn, &sumoRespawn, &noTick,
+     &ringFall, &ringOver, &ringBefore, &sumoDescribe},
 }};
 
 const EventRules& rulesOf(ecs::World& w) {
@@ -465,10 +495,13 @@ Contestant* findContestant(ecs::World& w, u8 player) {
 }
 
 std::unique_ptr<Arena> createEventArena(const Tuning& tuning, const EventSetup& setup) {
-    const f32 gravity = setup.id == EventId::Heist ? tuning.levels.heist.gravity : tuning.gravity;
+    f32 gravity = setup.id == EventId::Heist ? tuning.levels.heist.gravity : tuning.gravity;
+    if (setup.mutator == Mutator::LowGravity) {
+        gravity *= tuning.mutators.lowGravity;
+    }
     auto arena = std::make_unique<Arena>(tuning, ArenaOptions{gravity});
     ecs::World& w = arena->world;
-    w.spawnWith(EventClock{setup.id, 0, 0, 0, 0.0f, -1.0f, -10.0f});
+    w.spawnWith(EventClock{setup.id, 0, 0, 0, 0.0f, -1.0f, -10.0f, setup.mutator});
 
     const EventRules& rules = eventRules(setup.id);
     rules.build(*arena, tuning, setup.seed);
@@ -479,7 +512,7 @@ std::unique_ptr<Arena> createEventArena(const Tuning& tuning, const EventSetup& 
         Contestant c{};
         c.design = setup.designs[p];
         c.player = static_cast<u8>(p);
-        c.lives = static_cast<u8>(tuning.levels.ring.lives);
+        c.lives = static_cast<u8>(setup.id == EventId::Sumo ? tuning.sumo.lives : tuning.levels.ring.lives);
         const SpawnPoint at = rules.spawnPoint(w, c.player);
         const ecs::Entity rig = spawnRig(w, c.design, c.player, Vec2{at.x, at.groundY}, at.groundY);
         c.rig = rig;

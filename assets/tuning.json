@@ -255,5 +255,15 @@
       "ballResetKick": 4
     }
   },
-  "votePoints": 1
+  "votePoints": 1,
+  "sumo": {
+    "halfWidth": 6.5,
+    "lipHeight": 0.25,
+    "lives": 1,
+    "friction": 0.9
+  },
+  "mutators": {
+    "chance": 0.3,
+    "lowGravity": 0.45
+  }
 }

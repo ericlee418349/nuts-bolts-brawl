@@ -38,18 +38,20 @@ void startWithOnePerson(MatchFlow& m) {
 TEST_CASE("match: a bots-only match plays every event and scores every placing and vote", "[game][match]") {
     const Tuning t = defaultTuning();
     const MatchSummary s = runHeadlessMatch(t, 5);
-    REQUIRE(s.rounds == kMaxRounds);
+    REQUIRE(s.rounds == kDefaultRounds);
     const u32 perRound = static_cast<u32>(t.placementPoints[0] + t.placementPoints[1] + t.placementPoints[2] +
                                           t.placementPoints[3]);
     REQUIRE(s.votes > 0);
     REQUIRE(static_cast<u32>(s.scores[0] + s.scores[1] + s.scores[2] + s.scores[3]) ==
-            perRound * kMaxRounds + s.votes * static_cast<u32>(t.votePoints));
-    // Every event once.
+            perRound * kDefaultRounds + s.votes * static_cast<u32>(t.votePoints));
+    // Three different events drawn from all of them.
     std::array<int, kEventCount> seen{};
-    for (const EventId id : s.order) {
-        ++seen[static_cast<u32>(id)];
+    for (u32 r = 0; r < s.rounds; ++r) {
+        ++seen[static_cast<u32>(s.order[r])];
     }
-    REQUIRE(seen == std::array<int, kEventCount>{1, 1, 1});
+    for (const int n : seen) {
+        REQUIRE(n <= 1);
+    }
 }
 
 TEST_CASE("match: the same seed plays the same match", "[game][match][determinism]") {
@@ -179,11 +181,19 @@ TEST_CASE("match: the final standings order seats by score", "[game][match]") {
 }
 
 TEST_CASE("match: goals and knockouts reach the announcement feed", "[game][match]") {
+    // The first seed whose match opens with the heist.
     MatchOptions o;
     o.botsOnly = true;
-    MatchFlow m(defaultTuning(), o);
-    REQUIRE(runUntil(m, MatchPhase::Play));
-    REQUIRE(eventClock(m.stage().arena->world).id == EventId::Heist); // seed 1 opens with the heist
+    std::unique_ptr<MatchFlow> flow;
+    for (o.seed = 1; o.seed < 40; ++o.seed) {
+        flow = std::make_unique<MatchFlow>(defaultTuning(), o);
+        REQUIRE(runUntil(*flow, MatchPhase::Play));
+        if (eventClock(flow->stage().arena->world).id == EventId::Heist) {
+            break;
+        }
+    }
+    MatchFlow& m = *flow;
+    REQUIRE(eventClock(m.stage().arena->world).id == EventId::Heist);
     HeistState& h = ecs::singleton<HeistState>(m.stage().arena->world);
     h.lastTouch = 3;
     b2Body_SetTransform(m.stage().arena->world.get<physics::RigidBody>(h.ball)->id, b2Vec2{18.0f, 1.5f},

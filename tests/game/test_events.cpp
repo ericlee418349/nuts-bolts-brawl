@@ -249,3 +249,61 @@ TEST_CASE("events: the same inputs replay to the same state", "[game][event][det
         REQUIRE(hashes[0] == hashes[1]);
     }
 }
+
+TEST_CASE("events: sumo is one fall and out, last rig in the ring wins", "[game][event]") {
+    const Tuning t = defaultTuning();
+    auto arena = createEventArena(t, setupFor(EventId::Sumo, 3, false));
+    startEvent(*arena);
+    run(*arena, 10);
+    REQUIRE_FALSE(eventOver(*arena));
+    Rig* rig = arena->world.get<Rig>(findContestant(arena->world, 0)->rig);
+    rig->lastHitBy = 2;
+    rig->lastHitTick = arena->tick;
+    teleport(*arena, 0, Vec2{0.0f, -20.0f});
+    run(*arena, static_cast<u32>(t.respawnDelay * 60.0f) + 10);
+    REQUIRE(findContestant(arena->world, 0)->eliminated == 1);
+    REQUIRE_FALSE(arena->world.alive(findContestant(arena->world, 0)->rig));
+    REQUIRE(findContestant(arena->world, 2)->kos == 1);
+    REQUIRE_FALSE(eventOver(*arena));
+    teleport(*arena, 1, Vec2{t.sumo.halfWidth + 3.0f, -20.0f});
+    run(*arena, 5);
+    REQUIRE(eventOver(*arena));
+    const Ranking r = rankEvent(*arena);
+    REQUIRE(r.order[0] == 2);
+    REQUIRE(r.order[1] == 1);
+    REQUIRE(r.order[2] == 0);
+}
+
+TEST_CASE("events: a rig standing on the sumo ring stays in", "[game][event]") {
+    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Sumo, 4, true));
+    startEvent(*arena);
+    run(*arena, 300);
+    arena->world.query<Contestant>().each(
+        [](ecs::Entity, const Contestant& c) { REQUIRE(c.eliminated == 0); });
+}
+
+TEST_CASE("events: low gravity lets the same jump go higher", "[game][event]") {
+    const Tuning t = defaultTuning();
+    auto peak = [&](Mutator m) {
+        EventSetup s = setupFor(EventId::Sumo, 1, false);
+        s.mutator = m;
+        auto arena = createEventArena(t, s);
+        startEvent(*arena);
+        run(*arena, 60);
+        REQUIRE(eventClock(arena->world).mutator == m);
+        const f32 ground = corePos(*arena, 0).y;
+        f32 top = ground;
+        std::array<InputFrame, 4> frames{};
+        frames[0].buttons = kButtonJump;
+        for (int i = 0; i < 90; ++i) {
+            arena->step(frames);
+            frames[0].buttons = 0;
+            top = std::max(top, corePos(*arena, 0).y);
+        }
+        return top - ground;
+    };
+    const f32 normal = peak(Mutator::None);
+    const f32 low = peak(Mutator::LowGravity);
+    REQUIRE(normal > 0.3f);
+    REQUIRE(low > normal * 1.5f);
+}

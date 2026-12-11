@@ -74,8 +74,8 @@ void thinkBridge(BotBrain& bot, const BotView& me, InputFrame& f) {
     }
 }
 
-void thinkRing(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f) {
-    const f32 half = ecs::singleton<RingState>(w).half;
+// Ring and sumo: push the nearest rival, back off the edge of a platform half wide.
+void thinkPush(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f, f32 half) {
     // Nearest standing rival.
     f32 best = 1e9f;
     Vec2 target = Vec2{0.0f, 0.0f};
@@ -164,7 +164,10 @@ InputFrame botThink(ecs::World& w, BotBrain& bot, f32 dt) {
         thinkBridge(bot, me, f);
         break;
     case EventId::Ring:
-        thinkRing(w, bot, me, f);
+        thinkPush(w, bot, me, f, ecs::singleton<RingState>(w).half);
+        break;
+    case EventId::Sumo:
+        thinkPush(w, bot, me, f, ecs::singleton<ActiveTuning>(w).value.sumo.halfWidth);
         break;
     case EventId::Heist:
         thinkHeist(w, bot, me, f);

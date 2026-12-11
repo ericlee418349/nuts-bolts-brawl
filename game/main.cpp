@@ -129,7 +129,7 @@ struct WindowedOptions {
     // No lobby: bots fill every seat and play match after match.
     bool botsOnly = false;
     prosthetic::u64 seed = 1;
-    prosthetic::u32 rounds = prosthetic::game::kMaxRounds;
+    prosthetic::u32 rounds = prosthetic::game::kDefaultRounds;
     // Always draw the touch overlay and let the mouse act as a finger (desktop testing).
     bool touchOverlay = false;
     // Save kRecordFrames frames as DIR/frame_NNNN.bmp and exit, driven by animated touches.

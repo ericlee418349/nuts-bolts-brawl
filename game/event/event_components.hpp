@@ -13,8 +13,13 @@ namespace prosthetic::game {
 // Components of the events (see event/events.hpp). Every arena registers them (with the rest of
 // the simulation components) so component ids never depend on which arena was made first.
 
-enum class EventId : u8 { Bridge, Ring, Heist, Count };
+enum class EventId : u8 { Bridge, Ring, Heist, Sumo, Count };
 inline constexpr u32 kEventCount = static_cast<u32>(EventId::Count);
+
+// A rule twist rolled per event (spec 1.6; M5 has one). Part of EventSetup, so replays keep it.
+enum class Mutator : u8 { None, LowGravity, Count };
+inline constexpr u32 kMutatorCount = static_cast<u32>(Mutator::Count);
+inline constexpr std::array<const char*, kMutatorCount> kMutatorNames{"", "LOW GRAVITY"};
 inline constexpr u32 kMaxContestants = 4;
 
 // One per player for the whole event; outlives the rig through falls and respawns.
@@ -45,6 +50,7 @@ struct EventClock {
     f32 time;
     f32 firstFinishTime; // < 0 until someone finishes
     f32 killY;
+    Mutator mutator;
 };
 
 // A kinematic hazard and how it moves (driven every tick by hazardMotionSystem).
@@ -89,6 +95,7 @@ struct EventSetup {
     u32 players = 4;
     std::array<Blueprint, kMaxContestants> designs{};
     u64 seed = 1;
+    Mutator mutator = Mutator::None;
 };
 
 } // namespace prosthetic::game

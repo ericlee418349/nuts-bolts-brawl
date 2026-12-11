@@ -139,6 +139,15 @@ void drawEventDecor(SDL_Renderer* r, ArenaView& view, ecs::World& arena, const T
         fillDisc(r, view.toScreen(Vec2{0.0f, hubY}), 0.35f * view.camera().pixelsPerUnit, theme.text);
         break;
     }
+    case EventId::Sumo: {
+        // The starting lines (shikiri-sen) in the middle of the ring.
+        for (const f32 x : {-0.6f, 0.6f}) {
+            const Vec2 a = view.toScreen(Vec2{x - 0.08f, 0.02f});
+            const Vec2 b = view.toScreen(Vec2{x + 0.08f, -0.1f});
+            fillRect(r, SDL_FRect{a.x, a.y, b.x - a.x, b.y - a.y}, theme.text);
+        }
+        break;
+    }
     case EventId::Count:
         break;
     }
@@ -148,6 +157,10 @@ void frameEvent(ArenaView& view, ecs::World& arena, bool snap) {
     const EventId id = eventClock(arena).id;
     if (id == EventId::Ring) {
         view.frame(Vec2{-12.5f, -3.0f}, Vec2{12.5f, 9.5f}, 10.0f, 60.0f, snap);
+        return;
+    }
+    if (id == EventId::Sumo) {
+        view.frame(Vec2{-10.0f, -3.0f}, Vec2{10.0f, 8.0f}, 10.0f, 60.0f, snap);
         return;
     }
     if (id == EventId::Heist) {
@@ -344,6 +357,11 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
     // Top bar: event name and clock.
     fillRect(r, SDL_FRect{screen.x, screen.y, screen.w, 44.0f}, Color{0.0f, 0.0f, 0.0f, 0.55f});
     drawText(r, Vec2{screen.x + 14.0f, screen.y + 12.0f}, 2.0f, theme.cursor, rules.name);
+    const Mutator mutator = eventClock(arena->world).mutator;
+    if (mutator != Mutator::None) {
+        drawText(r, Vec2{screen.x + 14.0f + textWidth(rules.name, 2.0f) + 24.0f, screen.y + 12.0f}, 2.0f,
+                 theme.hazard, kMutatorNames[static_cast<u32>(mutator)]);
+    }
     std::snprintf(line, sizeof line, "ROUND %u/%u", s.round + 1u, static_cast<unsigned>(s.rounds));
     drawText(r, Vec2{screen.x + screen.w - textWidth(line, 2.0f) - 14.0f, screen.y + 12.0f}, 2.0f, theme.text,
              line);
@@ -371,6 +389,10 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
         std::snprintf(line, sizeof line, "%d", static_cast<int>(std::ceil(s.timer)));
         centeredText(r, cx, screen.y + screen.h * 0.5f - 60.0f, 14.0f, theme.cursor, line);
         centeredText(r, cx, screen.y + screen.h * 0.5f + 70.0f, 2.0f, theme.text, rules.intro);
+        if (mutator != Mutator::None) {
+            centeredText(r, cx, screen.y + screen.h * 0.5f + 100.0f, 3.0f, theme.hazard,
+                         kMutatorNames[static_cast<u32>(mutator)]);
+        }
     } else if (s.phase == MatchPhase::Play && eventClock(arena->world).time < 1.0f) {
         centeredText(r, cx, screen.y + screen.h * 0.5f - 60.0f, 14.0f, theme.cursor, "GO!");
     } else if (s.phase == MatchPhase::Outro) {

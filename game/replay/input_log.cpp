@@ -129,6 +129,7 @@ bool saveInputLog(const char* path, const InputLog& log, std::string& error) {
     w.put(static_cast<u8>(log.setup.id));
     w.put(static_cast<u8>(log.setup.players));
     w.put(log.setup.seed);
+    w.put(static_cast<u8>(log.setup.mutator));
     for (const Blueprint& bp : log.setup.designs) {
         w.put(bp.count);
         for (const PartNode& n : bp.nodes) {
@@ -185,12 +186,14 @@ bool loadInputLog(const char* path, InputLog& out, std::string& error) {
     const u8 id = r.get<u8>();
     const u8 players = r.get<u8>();
     log.setup.seed = r.get<u64>();
-    if (!r.ok || id >= kEventCount || players == 0 || players > kMaxContestants) {
+    const u8 mutator = r.get<u8>();
+    if (!r.ok || id >= kEventCount || players == 0 || players > kMaxContestants || mutator >= kMutatorCount) {
         error = "bad event header";
         return false;
     }
     log.setup.id = static_cast<EventId>(id);
     log.setup.players = players;
+    log.setup.mutator = static_cast<Mutator>(mutator);
     for (Blueprint& bp : log.setup.designs) {
         bp.count = r.get<u8>();
         for (PartNode& node : bp.nodes) {
