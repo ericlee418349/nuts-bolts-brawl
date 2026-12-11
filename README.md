@@ -94,6 +94,7 @@ build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --screenshot out.bmp
 build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --assets D:/my-assets   # 指定資料檔資料夾
 build/windows-msvc-release/game/Release/prosthetic_olympics.exe --profile-match 1   # 無畫面打一場，逐 tick 計時並依系統分攤（用 Release 版）
 build/windows-msvc-release/game/Release/prosthetic_olympics.exe --bots-only --seed 3 --record out --frame 2200 --frames 420  # 錄下第 2200 幀起的 7 秒（BMP）
+build/windows-msvc-release/game/Release/prosthetic_olympics.exe --demo   # 遊戲自己玩你的座位：看項目卡、改組裝台、試走、比賽、逛市集
 ```
 
 批次模擬與平衡報告（說明見 [docs/balance/README.md](docs/balance/README.md)）：
@@ -104,6 +105,8 @@ build/windows-msvc-debug/tools/Debug/balance_report.exe --in results/results.jso
 ```
 
 其他選項：`--seed N`（項目順序與機器人的亂數種子）、`--rounds 1-3`（比賽輪數）。`--screenshot` 搭配 `--bench` 時拍組裝台（預設第 120 幀），搭配 `--brief` 時拍第一回合的項目卡，否則拍機器人比賽（預設第 600 幀）。CI 的 linux-clang 工作每次都會拍這三張，放在 `screenshots` 產物裡。
+
+`--demo` 讓遊戲自己玩你的座位一整場（`match/autopilot.hpp`：每個畫面停一下讓人看清楚，第一回合在組裝台加一個零件、翻一下「更多零件」再試走）。加上 `--video FILE` 會把每兩個 tick 的畫面以 1280×720、30 fps 的原始 RGB24 寫進 FILE，打完就結束，給 ffmpeg 轉成 MP4。CI 只在分支名稱含 `record` 或手動 Run workflow 時錄，放在 `demo-video` 產物裡。
 
 ### 調整資料檔
 
