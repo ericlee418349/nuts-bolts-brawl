@@ -157,6 +157,24 @@ TEST_CASE("reset puts the test rig back at the start", "[game][bench]") {
     REQUIRE(std::abs(sb->arena->world.get<physics::Pose>(sb->rig)->position.x - kSandboxSpawn.x) < 0.5f);
 }
 
+TEST_CASE("bench: the tray shows the common parts first, the rest on a second tab", "[game][bench]") {
+    u32 common = 0;
+    for (u32 i = 0; i < kPartTypeCount; ++i) {
+        common += isCommonPart(static_cast<PartType>(i)) ? 1u : 0u;
+    }
+    REQUIRE(common == kCommonParts.size()); // listed once each
+    REQUIRE(isCommonPart(PartType::Wheel));
+    REQUIRE_FALSE(isCommonPart(PartType::Horn));
+    BenchPlayer bp{};
+    bp.design = starterBlueprint(0);
+    const Tuning t = defaultTuning();
+    applyBenchCommand(bp, BenchCommand{BenchCommandKind::ShowTray, 1}, t);
+    REQUIRE(bp.trayPage == 1);
+    applyBenchCommand(bp, BenchCommand{BenchCommandKind::ShowTray, 0}, t);
+    REQUIRE(bp.trayPage == 0);
+    REQUIRE(bp.design.count == starterBlueprint(0).count); // switching tabs edits nothing
+}
+
 TEST_CASE("bench: every starter design fits the starting budget and part limit", "[game][bench]") {
     const Tuning t = defaultTuning();
     for (u32 v = 0; v < 4; ++v) {

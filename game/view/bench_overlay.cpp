@@ -265,9 +265,27 @@ void drawTrackPanel(SDL_Renderer* r, ArenaView& drive, SDL_FRect panel, const Be
 void drawTray(SDL_Renderer* r, SDL_FRect tray, const BenchPlayer& bp, const Tuning& tuning, Color mine,
               const Theme& theme, ClickZones& zones) {
     drawCard(r, centreOf(tray), Vec2{tray.w, tray.h}, 0.0f, theme.terrain, theme, 4.0f);
-    tapeTitle(r, Vec2{tray.x + 18.0f, tray.y + 4.0f}, "零件（點一下，貼到選好的位置）", theme);
+    // Two tabs: the common parts first, the rest a click away.
+    constexpr u32 kCommonCount = static_cast<u32>(kCommonParts.size());
+    const bool more = bp.trayPage != 0;
+    drawButton(r, zones, SDL_FRect{tray.x + 14.0f, tray.y - 8.0f, 150.0f, 34.0f}, "常用零件", 18.0f, theme,
+               theme.button, !more, benchCommand(BenchCommandKind::ShowTray, 0));
+    char moreLabel[32];
+    std::snprintf(moreLabel, sizeof moreLabel, "更多零件（%u）", kPartTypeCount - kCommonCount);
+    drawButton(r, zones, SDL_FRect{tray.x + 172.0f, tray.y - 8.0f, 150.0f, 34.0f}, moreLabel, 18.0f, theme,
+               theme.button, more, benchCommand(BenchCommandKind::ShowTray, 1));
+    drawText(r, Vec2{tray.x + 340.0f, tray.y + 2.0f}, kBodyPx, theme.textSoft, "點一下，貼到選好的位置");
+    std::array<PartType, kPartTypeCount> shown{};
+    u32 shownCount = 0;
+    for (u32 i = 0; i < kPartTypeCount; ++i) {
+        const PartType type =
+            more ? static_cast<PartType>(i) : (i < kCommonCount ? kCommonParts[i] : PartType::Count);
+        if (type != PartType::Count && isCommonPart(type) != more) {
+            shown[shownCount++] = type;
+        }
+    }
     const f32 w =
-        (tray.w - 24.0f - kPartGap * static_cast<f32>(kPartTypeCount - 1)) / static_cast<f32>(kPartTypeCount);
+        (tray.w - 24.0f - kPartGap * static_cast<f32>(kCommonCount - 1)) / static_cast<f32>(kCommonCount);
     const f32 spent = totalCost(bp.design, tuning) - couponDiscount(bp.design, tuning, bp.coupon);
     const SlotList slots = listSlots(bp.design);
     PartType here = PartType::Count; // the part in the chosen socket, marked in the tray
@@ -279,9 +297,10 @@ void drawTray(SDL_Renderer* r, SDL_FRect tray, const BenchPlayer& bp, const Tuni
     }
     std::optional<u32> tooltip;
     SDL_FRect tooltipCard{};
-    for (u32 i = 0; i < kPartTypeCount; ++i) {
-        const PartType type = static_cast<PartType>(i);
-        const SDL_FRect card{tray.x + 12.0f + static_cast<f32>(i) * (w + kPartGap), tray.y + 34.0f, w,
+    for (u32 n = 0; n < shownCount; ++n) {
+        const PartType type = shown[n];
+        const u32 i = static_cast<u32>(type);
+        const SDL_FRect card{tray.x + 12.0f + static_cast<f32>(n) * (w + kPartGap), tray.y + 34.0f, w,
                              tray.h - 44.0f};
         const f32 cost = partStats(tuning, type).cost;
         const bool affordable = spent + cost <= bp.budget + 1e-4f;

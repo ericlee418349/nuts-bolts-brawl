@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <memory>
 #include <vector>
 
@@ -34,7 +35,14 @@ struct BenchPlayer {
     BenchMessage message;
     u8 dirty;      // design changed or reset asked: rebuild the test rig
     Coupon coupon; // market pick: the first one bought costs less (couponDiscount)
+    u8 trayPage;   // the part tray's tab: 0 the common parts, 1 the rest
 };
+
+// The part tray's first tab: parts a new player makes sense of at once. The rest wait on the
+// second tab, so the first build does not start with eleven choices.
+inline constexpr std::array<PartType, 6> kCommonParts{PartType::Wheel,    PartType::Arm,    PartType::Piston,
+                                                      PartType::Thruster, PartType::Paddle, PartType::Anchor};
+bool isCommonPart(PartType type);
 
 // Which of the three steps the player is on: 1 choose a socket, 2 put a part in it, 3 drive
 // the test rig (the chosen socket holds a part).
@@ -61,6 +69,7 @@ enum class BenchCommandKind : u8 {
     CycleKey,     // arg: action key 0-3 of the selected part: off -> on -> reversed -> off
     Remove,       // arg: socket index; its part and everything on it go (refunded)
     Reset,        // put the test rig back at the start
+    ShowTray,     // arg: the part tray's tab, 0 common parts or 1 the rest
 };
 struct BenchCommand {
     BenchCommandKind kind;

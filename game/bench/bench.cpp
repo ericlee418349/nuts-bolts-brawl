@@ -73,9 +73,17 @@ u32 suggestKey(const Blueprint& bp, PartType type) {
     return 1;
 }
 
+bool isCommonPart(PartType type) {
+    return std::find(kCommonParts.begin(), kCommonParts.end(), type) != kCommonParts.end();
+}
+
 void applyBenchCommand(BenchPlayer& bp, BenchCommand command, const Tuning& t) {
     if (command.kind == BenchCommandKind::Reset) {
         bp.dirty = 1;
+        return;
+    }
+    if (command.kind == BenchCommandKind::ShowTray) {
+        bp.trayPage = command.arg != 0 ? 1 : 0;
         return;
     }
     const SlotList slots = listSlots(bp.design);
@@ -154,6 +162,7 @@ void applyBenchCommand(BenchPlayer& bp, BenchCommand command, const Tuning& t) {
         return;
     }
     case BenchCommandKind::Reset:
+    case BenchCommandKind::ShowTray:
         return;
     }
 }
