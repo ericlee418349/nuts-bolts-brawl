@@ -236,10 +236,10 @@ TEST_CASE("balance: metrics match a hand count", "[game][sim]") {
         // skill: Utility wins once, Masher once
         R"({"suite":"skill","event":"ring","seconds":60,"seats":[{"bot":"utility","place":1},{"bot":"utility","place":2},{"bot":"masher","place":3},{"bot":"masher","place":4}]})",
         R"({"suite":"skill","event":"ring","seconds":60,"seats":[{"bot":"utility","place":3},{"bot":"utility","place":2},{"bot":"masher","place":1},{"bot":"masher","place":4}]})",
-        // archetypes, bridge, two trials of 60 s with 3 highlights each; a wins both
-        R"({"suite":"archetypes","event":"bridge","seconds":60,"highlights":3,"seats":[{"design":"a","place":1,"stuck":0.1,"breaksPerMinute":2,"parts":[2,0,0,0,0,0,0,0]},{"design":"b","place":2,"stuck":0.2,"breaksPerMinute":2},{"design":"c","place":3,"stuck":0.3,"breaksPerMinute":2},{"design":"d","place":4,"stuck":0.4,"breaksPerMinute":2}]})",
-        R"({"suite":"archetypes","event":"bridge","seconds":60,"highlights":3,"seats":[{"design":"a","place":1,"stuck":0.1,"breaksPerMinute":4,"parts":[0,2,0,0,0,0,0,0]},{"design":"b","place":2,"stuck":0.2,"breaksPerMinute":4},{"design":"c","place":3,"stuck":0.3,"breaksPerMinute":4},{"design":"core-only","place":4,"stuck":0.4,"breaksPerMinute":4}]})",
-        // match: the round-1 leader (p0) loses; spread 6 of 3 rounds x (3 + 3*3*1) = 36
+        // archetypes, bridge, two trials of 60 s; a wins both
+        R"({"suite":"archetypes","event":"bridge","seconds":60,"seats":[{"design":"a","place":1,"stuck":0.1,"breaksPerMinute":2,"parts":[2,0,0,0,0,0,0,0]},{"design":"b","place":2,"stuck":0.2,"breaksPerMinute":2},{"design":"c","place":3,"stuck":0.3,"breaksPerMinute":2},{"design":"d","place":4,"stuck":0.4,"breaksPerMinute":2}]})",
+        R"({"suite":"archetypes","event":"bridge","seconds":60,"seats":[{"design":"a","place":1,"stuck":0.1,"breaksPerMinute":4,"parts":[0,2,0,0,0,0,0,0]},{"design":"b","place":2,"stuck":0.2,"breaksPerMinute":4},{"design":"c","place":3,"stuck":0.3,"breaksPerMinute":4},{"design":"core-only","place":4,"stuck":0.4,"breaksPerMinute":4}]})",
+        // match: the round-1 leader (p0) loses; spread 6 of 3 rounds x 3 placement points = 9
         R"({"suite":"match","scoreAfter":[[3,2,1,0],[4,5,3,2],[5,8,6,2]],"scores":[5,8,6,2]})",
         // the same rounds, but the awards carry p0 back to the top: no comeback
         R"({"suite":"match","scoreAfter":[[3,2,1,0],[4,5,3,2],[5,8,6,2]],"scores":[10,8,6,2]})", "not json",
@@ -255,7 +255,6 @@ TEST_CASE("balance: metrics match a hand count", "[game][sim]") {
     REQUIRE(m.skillGap.samples == 2);
     REQUIRE(m.stuckMedian.value == Catch::Approx(0.25));
     REQUIRE(m.breaksPerMinute.value == Catch::Approx(3.0));
-    REQUIRE(m.highlightDensity.value == Catch::Approx(3.0));
     const EventBalance& bridge = m.events[static_cast<u32>(EventId::Bridge)];
     REQUIRE(bridge.topArchetype == "a");
     REQUIRE(bridge.topArchetypeShare.value == 1.0);
@@ -267,7 +266,7 @@ TEST_CASE("balance: metrics match a hand count", "[game][sim]") {
     REQUIRE(m.neverTop3 == std::vector<std::string>{"b", "c", "d"});
     REQUIRE(m.comebackRate.value == 0.5);
     REQUIRE(m.comebackRate.samples == 2);
-    REQUIRE(m.scoreSpread.value == Catch::Approx(6.0 / 36.0));
+    REQUIRE(m.scoreSpread.value == Catch::Approx(6.0 / 9.0));
     REQUIRE(m.events[static_cast<u32>(EventId::Ring)].topArchetypeShare.samples == 0);
 }
 
@@ -279,7 +278,7 @@ TEST_CASE("balance: empty runs report no data", "[game][sim]") {
     std::stringstream text;
     text << in.rdbuf();
     REQUIRE(parseBalanceTargets(text.str(), targets, error));
-    REQUIRE(targets.size() == 13);
+    REQUIRE(targets.size() == 12);
     REQUIRE(checkTarget(m.floorFinishRate, targets, "floorFinishRate") == TargetStatus::NoData);
     REQUIRE(checkTarget(Metric{0.65, 10}, targets, "floorFinishRate") == TargetStatus::InRange);
     REQUIRE(checkTarget(Metric{0.5, 10}, targets, "floorFinishRate") == TargetStatus::OutOfRange);

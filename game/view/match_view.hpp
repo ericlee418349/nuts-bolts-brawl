@@ -9,6 +9,7 @@
 #include "match/match.hpp"
 #include "theme.hpp"
 #include "view/arena_view.hpp"
+#include "view/click_zones.hpp"
 
 namespace prosthetic::game {
 
@@ -18,18 +19,20 @@ void drawEventDecor(SDL_Renderer* r, ArenaView& view, ecs::World& arena, const T
 // Where the camera looks: the whole field for the ring and heist, the pack on the bridge.
 void frameEvent(ArenaView& view, ecs::World& arena, bool snap);
 
-// The build bench as a 2x2 split screen: one ArenaView per player following its test rig,
-// with the bench HUD on top. Re-targets itself when a new bench is opened.
-struct BenchPanes {
-    std::array<std::unique_ptr<ArenaView>, kMaxContestants> views;
-    std::array<u64, kMaxContestants> boundSerial{}; // Arena::serial each view shows
+// One player's build bench filling area: an ArenaView following the test rig, with the bench
+// HUD and its controls on top. Re-targets itself when a new bench is opened.
+struct BenchPane {
+    std::unique_ptr<ArenaView> view;
+    u64 boundSerial = 0; // Arena::serial the view shows
 
-    void render(SDL_Renderer* r, BuildBench& bench, u32 players, SDL_FRect area, f32 alpha,
-                const Theme& theme);
+    void render(SDL_Renderer* r, BuildBench& bench, u32 player, SDL_FRect area, f32 alpha, const Theme& theme,
+                ClickZones& zones);
 };
 
-// Draws whatever the match is doing: lobby, build panes, the event with its HUD and
-// announcements, round results and final standings. Reads the match, never writes it.
+// Draws whatever the match is doing: the person's bench, the event with its HUD and
+// announcements, round results, the market, the awards and the final standings. Reads the
+// match, never writes it; what can be clicked goes into zones, which the caller turns into
+// MatchFlow::command calls.
 struct MatchView {
     struct Banner {
         char text[48];
@@ -39,7 +42,8 @@ struct MatchView {
 
     SDL_Renderer* renderer;
     SDL_FRect screen;
-    BenchPanes bench;
+    BenchPane bench;
+    ClickZones zones;
     std::unique_ptr<ArenaView> event;
     u64 eventSerial = 0; // Arena::serial the event view shows
     u32 seenSerial = 0;
@@ -47,7 +51,7 @@ struct MatchView {
     u32 bannerCount = 0;
 
     MatchView(SDL_Renderer* r, f32 width, f32 height);
-    void render(MatchFlow& match, const Theme& theme, const Captions& captions, f32 alpha, f32 frameSeconds);
+    void render(MatchFlow& match, const Theme& theme, f32 alpha, f32 frameSeconds);
 
 private:
     void renderEvent(MatchFlow& match, const Theme& theme, f32 alpha, f32 frameSeconds);

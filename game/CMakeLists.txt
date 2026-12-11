@@ -10,9 +10,7 @@ add_library(prosthetic_game STATIC
     rig/rig_spawn.cpp
     rig/rig_systems.cpp
     sandbox/arena.cpp
-    replay/highlights.cpp
     replay/input_log.cpp
-    replay/snapshot.cpp
     sim/archetypes.cpp
     sim/balance.cpp
     sim/random_blueprint.cpp
@@ -21,8 +19,9 @@ add_library(prosthetic_game STATIC
     tuning/tuning.cpp
     view/arena_view.cpp
     view/bench_overlay.cpp
+    view/body_visual.cpp
+    view/click_zones.cpp
     view/draw2d.cpp
-    view/highlight_view.cpp
     view/match_view.cpp
     view/replay_screen.cpp
     draw.cpp

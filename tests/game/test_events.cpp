@@ -154,6 +154,7 @@ TEST_CASE("events: ring falls cost lives, credit the attacker and end with one s
     REQUIRE(out.eliminatedOrder == 1);
     REQUIRE_FALSE(arena->world.alive(out.rig));
     REQUIRE(findContestant(arena->world, 1)->kos == 3);
+    REQUIRE(findContestant(arena->world, 1)->knockouts == 3); // the awards' count, kept in every event
     REQUIRE(eventOver(*arena));
     const Ranking r = rankEvent(*arena);
     REQUIRE(r.order[0] == 1);
@@ -225,6 +226,7 @@ TEST_CASE("events: an old hit earns no knockout", "[game][event]") {
     teleport(*arena, 0, Vec2{0.0f, -20.0f});
     run(*arena, 2);
     REQUIRE(findContestant(arena->world, 1)->kos == 0);
+    REQUIRE(findContestant(arena->world, 1)->knockouts == 0);
     REQUIRE(findContestant(arena->world, 0)->lives == 2);
 }
 

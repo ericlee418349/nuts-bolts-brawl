@@ -9,7 +9,6 @@
   "viableArchetypes": { "min": 3 },
   "rotation": { "min": 1.0 },
   "partEntropy": { "min": 0.6 },
-  "highlightDensity": { "min": 2.0 },
   "comebackRate": { "min": 0.3, "max": 0.5 },
   "scoreSpread": { "max": 0.5 }
 }

@@ -6,7 +6,6 @@
 #include "ecs/singleton.hpp"
 #include "event/event_components.hpp"
 #include "input/player_input.hpp"
-#include "replay/highlights.hpp"
 #include "replay/replay_components.hpp"
 #include "rig/rig_components.hpp"
 #include "rig/rig_systems.hpp"
@@ -78,8 +77,6 @@ void registerSimulationComponents(ecs::World& w) {
     w.registerComponent<Ghost>("Ghost");
     w.registerComponent<GhostHazard>("GhostHazard");
     w.registerComponent<InputLog>("InputLog");
-    w.registerComponent<SnapshotRing>("SnapshotRing");
-    w.registerComponent<HighlightLog>("HighlightLog");
 }
 
 Arena::Arena(const Tuning& tuning, const ArenaOptions& options)

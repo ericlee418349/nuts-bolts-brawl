@@ -1,0 +1,43 @@
+#pragma once
+
+#include <SDL3/SDL.h>
+
+#include <optional>
+#include <vector>
+
+#include "core/color.hpp"
+#include "core/math.hpp"
+#include "core/types.hpp"
+#include "match/match.hpp"
+#include "theme.hpp"
+
+namespace prosthetic::game {
+
+// The clickable parts of the screen drawn this frame. Views add a zone wherever they draw a
+// control; a click then finds the command under the pointer. Rebuilt every frame, so what can
+// be clicked is always what is on screen.
+struct ClickZone {
+    SDL_FRect rect;
+    MatchCommand left;
+    std::optional<MatchCommand> right; // a right click (none: a right click does nothing)
+};
+
+struct ClickZones {
+    std::vector<ClickZone> items;
+    Vec2 pointer{-1.0f, -1.0f}; // the mouse in screen pixels (off screen: none)
+
+    ClickZones();
+    void clear() { items.clear(); }
+    void add(SDL_FRect rect, MatchCommand left, std::optional<MatchCommand> right = std::nullopt);
+    bool hovered(SDL_FRect rect) const;
+    // The command a click at p means: the zone added last wins where zones overlap.
+    std::optional<MatchCommand> click(Vec2 p, bool rightButton) const;
+};
+
+bool contains(SDL_FRect rect, Vec2 p);
+
+// A button: a box (brighter under the pointer, filled when on), a centred label and its zone.
+void drawButton(SDL_Renderer* r, ClickZones& zones, SDL_FRect rect, const char* label, f32 scale,
+                const Theme& theme, Color accent, bool on, MatchCommand command);
+
+} // namespace prosthetic::game

@@ -120,22 +120,13 @@ Tuning defaultTuning() {
     t.durations.event = 60.0f;
     t.durations.countdown = 3.0f;
     t.durations.outro = 2.5f;
-    t.durations.vote = 20.0f;
-    t.durations.voteReveal = 3.0f;
     t.durations.finishRush = 10.0f;
     t.budget.initial = 12.0f;
     t.budget.perRound = 6.0f;
-    t.replay.hz = 20.0f;
-    t.replay.bufferSeconds = 75.0f;
-    t.replay.clipHalfSeconds = 1.5f;
-    t.replay.slowmo = 0.5f;
-    t.replay.angularWeight = 0.6f;
-    t.replay.breakWeight = 8.0f;
     t.placementPoints[0] = 3.0f;
     t.placementPoints[1] = 2.0f;
     t.placementPoints[2] = 1.0f;
     t.placementPoints[3] = 0.0f;
-    t.votePoints = 1.0f;
     t.sumo = SumoTuning{6.5f, 0.25f, 1.0f, 0.9f};
     t.mutators = MutatorTuning{0.3f, 0.45f, 0.02f, 6.0f, 6.0f};
     t.market = MarketTuning{6.0f, 0.5f};
@@ -347,24 +338,18 @@ bool validateTuning(const Tuning& t, std::string& error) {
     }
     constexpr f32 kLongest = 3600.0f; // seconds: an hour is longer than any phase should be
     const DurationTuning& d = t.durations;
-    const std::array<Range, 19> ranges{{
+    const std::array<Range, 13> ranges{{
         {"physics.tickHz", t.physics.tickHz, 10.0f, 480.0f},
         {"physics.subSteps", t.physics.subSteps, 1.0f, 16.0f},
         {"maxParts", t.maxParts, 0.0f, 255.0f},
         {"maxDebrisClusters", t.maxDebrisClusters, 0.0f, 4096.0f},
         {"lastHitMemorySeconds", t.lastHitMemorySeconds, 0.0f, kLongest},
-        {"replay.hz", t.replay.hz, 1.0f, 480.0f},
-        {"replay.bufferSeconds", t.replay.bufferSeconds, 0.0f, 600.0f},
-        {"replay.clipHalfSeconds", t.replay.clipHalfSeconds, 0.0f, 60.0f},
         {"durations.build", d.build, 0.0f, kLongest},
         {"durations.rebuild", d.rebuild, 0.0f, kLongest},
         {"durations.event", d.event, 1.0f, kLongest},
         {"durations.countdown", d.countdown, 0.0f, kLongest},
         {"durations.outro", d.outro, 0.0f, kLongest},
-        {"durations.vote", d.vote, 0.0f, kLongest},
-        {"durations.voteReveal", d.voteReveal, 0.0f, kLongest},
         {"durations.finishRush", d.finishRush, 0.0f, kLongest},
-        {"votePoints", t.votePoints, 0.0f, 1000.0f},
         {"awardPoints", t.awardPoints, 0.0f, 1000.0f},
         {"mutators.chance", t.mutators.chance, 0.0f, 1.0f},
     }};

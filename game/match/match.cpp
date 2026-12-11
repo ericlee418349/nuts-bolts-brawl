@@ -5,7 +5,6 @@
 #include "core/hash.hpp"
 #include "ecs/singleton.hpp"
 #include "parts/part_catalog.hpp"
-#include "replay/highlights.hpp"
 #include "replay/input_log.hpp"
 #include "rig/rig_components.hpp"
 #include "sandbox/sandbox_level.hpp"
@@ -36,6 +35,28 @@ void forSeats(ecs::World& w, Fn&& fn) {
     w.query<MatchPlayer>().each([&](ecs::Entity, MatchPlayer& mp) { fn(mp); });
 }
 
+MatchPlayer* seat(ecs::World& w, u8 player) {
+    MatchPlayer* found = nullptr;
+    forSeats(w, [&](MatchPlayer& mp) {
+        if (mp.player == player) {
+            found = &mp;
+        }
+    });
+    return found;
+}
+
+// The commands queued for this tick, from the person's screen.
+std::span<const MatchCommand> commandsOf(ecs::World& w) {
+    const MatchCommands& c = ecs::singleton<MatchCommands>(w);
+    return std::span<const MatchCommand>(c.items.data(), c.count);
+}
+
+// The person's seat, or nullptr in a bots-only match.
+MatchPlayer* humanSeat(ecs::World& w) {
+    MatchPlayer* mp = seat(w, kHumanSeat);
+    return mp != nullptr && mp->human != 0 ? mp : nullptr;
+}
+
 std::array<InputFrame, kMaxContestants> neutralFrames() {
     return {};
 }
@@ -50,7 +71,7 @@ std::span<const InputFrame> seatsOf(ecs::World& w, const std::array<InputFrame, 
     return std::span<const InputFrame>(frames.data(), ecs::singleton<MatchSettings>(w).players);
 }
 
-// ---- Lobby: press jump to join, action 1 to start; empty seats become bots ----
+// ---- Lobby: resets the match; the player takes seat 0 and bots the others ----
 
 void lobbyEnter(ecs::World& w) {
     MatchState& s = stateOf(w);
@@ -73,39 +94,21 @@ void lobbyEnter(ecs::World& w) {
         mp.coupon = PartType::Count;
         mp.breaks = 0;
         mp.falls = 0;
+        mp.kos = 0;
         mp.ghostDrops = 0;
         mp.longestAir = 0.0f;
-        if (s.botsOnly != 0) {
-            mp.joined = 0;
-        }
+        mp.human = s.botsOnly == 0 && mp.player == kHumanSeat ? 1 : 0;
     });
-    if (s.botsOnly != 0) {
-        s.next = MatchPhase::Build;
-    }
+    s.next = MatchPhase::Build; // nothing to wait for: the lobby only resets
 }
 
-void lobbyTick(ecs::World& w, const ecs::TickContext& ctx) {
-    bool start = false;
-    forSeats(w, [&](MatchPlayer& mp) {
-        const InputFrame now = ctx.input(mp.player);
-        if (pressed(now, mp.last, kButtonJump)) {
-            mp.joined = mp.joined != 0 ? 0 : 1;
-        }
-        start = start || (mp.joined != 0 && pressed(now, mp.last, actionButton(0)));
-    });
-    if (start) {
-        stateOf(w).next = MatchPhase::Build;
-    }
-}
+void lobbyTick(ecs::World&, const ecs::TickContext&) {}
 
 void lobbyExit(ecs::World& w) {
     const MatchState& s = stateOf(w);
     std::array<ecs::Entity, kMaxContestants> seats{};
     u32 n = 0;
-    w.query<MatchPlayer>().each([&](ecs::Entity e, MatchPlayer& mp) {
-        mp.human = mp.joined;
-        seats[n++] = e;
-    });
+    w.query<MatchPlayer>().each([&](ecs::Entity e, MatchPlayer&) { seats[n++] = e; });
     for (u32 i = 0; i < n; ++i) {
         const MatchPlayer& mp = *w.get<MatchPlayer>(seats[i]);
         const bool bot = mp.human == 0;
@@ -152,20 +155,24 @@ void buildEnter(ecs::World& w) {
 void buildTick(ecs::World& w, const ecs::TickContext& ctx) {
     MatchState& s = stateOf(w);
     BuildBench& bench = *stageOf(w).bench;
+    for (const MatchCommand& c : commandsOf(w)) {
+        MatchPlayer* person = humanSeat(w);
+        if (person == nullptr) {
+            break;
+        }
+        if (c.kind == MatchCommandKind::Bench) {
+            bench.command(person->player, c.bench);
+        } else if (c.kind == MatchCommandKind::Ready) {
+            person->ready = person->ready != 0 ? 0 : 1;
+        }
+    }
     std::array<InputFrame, kMaxContestants> frames{};
     bool allReady = true;
     forSeats(w, [&](MatchPlayer& mp) {
         if (mp.human == 0) {
             return;
         }
-        const InputFrame now = ctx.input(mp.player);
-        frames[mp.player] = now;
-        const BenchPlayer& bp = *bench.world.get<BenchPlayer>(bench.playerEntity(mp.player));
-        // Up while test-driving: ready (or not). Up in edit mode picks the part type instead.
-        const bool up = now.moveY >= 64 && mp.last.moveY < 64;
-        if (up && bp.mode == BenchMode::Drive) {
-            mp.ready = mp.ready != 0 ? 0 : 1;
-        }
+        frames[mp.player] = ctx.input(mp.player);
         allReady = allReady && mp.ready != 0;
     });
     bench.step(seatsOf(w, frames));
@@ -203,8 +210,6 @@ void countdownEnter(ecs::World& w) {
     forSeats(w, [&](MatchPlayer& mp) { setup.designs[mp.player] = mp.design; });
     stageOf(w).arena = createEventArena(tuningOf(w), setup);
     attachInputLog(*stageOf(w).arena, setup, tuningOf(w), eventTickBudget(tuningOf(w)));
-    attachSnapshots(*stageOf(w).arena, tuningOf(w));
-    attachHighlights(*stageOf(w).arena);
     s.timer = tuningOf(w).durations.countdown;
 }
 
@@ -281,130 +286,8 @@ void outroTick(ecs::World& w, const ecs::TickContext& ctx) {
     stageOf(w).arena->step(seatsOf(w, neutralFrames()));
     s.timer -= ctx.dt;
     if (s.timer <= 0.0f) {
-        s.next = MatchPhase::Highlights;
+        s.next = MatchPhase::Results;
     }
-}
-
-// ---- Highlights: four clips from the snapshot ring, three rounds of votes ----
-
-bool canVoteFor(const VoteState& v, u8 voter, u8 clip) {
-    return clip < v.pick.count && v.pick.clips[clip].player != voter;
-}
-
-// Next clip index in direction dir (+1/-1) the voter may vote for, starting after from.
-u8 stepCursor(const VoteState& v, u8 voter, u8 from, int dir) {
-    for (u32 i = 1; i <= v.pick.count; ++i) {
-        const u8 c = static_cast<u8>(
-            (static_cast<int>(from) + dir * static_cast<int>(i) + static_cast<int>(v.pick.count) * 2) %
-            static_cast<int>(v.pick.count));
-        if (canVoteFor(v, voter, c)) {
-            return c;
-        }
-    }
-    return kAbstain;
-}
-
-void startCategory(ecs::World& w, VoteState& v, u8 category) {
-    const f32 perCategory = tuningOf(w).durations.vote / static_cast<f32>(kVoteCategories);
-    v.category = category;
-    v.categoryTime = 0.0f;
-    if (category == kVoteCategories) {
-        v.timer = tuningOf(w).durations.voteReveal;
-        return;
-    }
-    v.timer = perCategory;
-    forSeats(w, [&](MatchPlayer& mp) {
-        const u8 p = mp.player;
-        v.cursor[p] = stepCursor(v, p, static_cast<u8>(v.pick.count - 1), +1);
-        v.cast[p][category] = v.cursor[p] == kAbstain ? kAbstain : kNoVote;
-        v.botDelay[p] = perCategory * (0.25f + 0.5f * v.rng.nextFloat01());
-    });
-}
-
-void highlightsEnter(ecs::World& w) {
-    MatchState& s = stateOf(w);
-    Arena& arena = *stageOf(w).arena;
-    VoteState& v = ecs::singleton<VoteState>(w);
-    v = VoteState{};
-    v.rng = Pcg32(s.seed * 1000u + s.round, 11);
-    v.pick = pickClips(ecs::singleton<HighlightLog>(arena.world), ecs::singleton<SnapshotRing>(arena.world),
-                       tuningOf(w));
-    if (v.pick.count < 2) {
-        s.next = MatchPhase::Results; // nothing to compare: no vote
-        return;
-    }
-    startCategory(w, v, 0);
-}
-
-void highlightsTick(ecs::World& w, const ecs::TickContext& ctx) {
-    MatchState& s = stateOf(w);
-    VoteState& v = ecs::singleton<VoteState>(w);
-    v.time += ctx.dt;
-    v.timer -= ctx.dt;
-    v.categoryTime += ctx.dt;
-    if (v.category == kVoteCategories) {
-        if (v.timer <= 0.0f) {
-            s.next = MatchPhase::Results;
-        }
-        return;
-    }
-    bool allCast = true;
-    forSeats(w, [&](MatchPlayer& mp) {
-        const u8 p = mp.player;
-        u8& vote = v.cast[p][v.category];
-        const InputFrame now = mp.human != 0 ? ctx.input(p) : InputFrame{};
-        if (vote == kNoVote) {
-            if (mp.human != 0) {
-                const bool right = now.moveX >= 64 && mp.last.moveX < 64;
-                const bool left = now.moveX <= -64 && mp.last.moveX > -64;
-                if (right || left) {
-                    v.cursor[p] = stepCursor(v, p, v.cursor[p], right ? +1 : -1);
-                }
-                if (pressed(now, mp.last, actionButton(0))) {
-                    vote = v.cursor[p];
-                }
-            } else if (v.categoryTime >= v.botDelay[p]) {
-                const u8 pickAt = static_cast<u8>(v.rng.nextBelow(v.pick.count));
-                v.cursor[p] = canVoteFor(v, p, pickAt) ? pickAt : stepCursor(v, p, pickAt, +1);
-                vote = v.cursor[p];
-            }
-        }
-        allCast = allCast && vote != kNoVote;
-    });
-    if (!allCast && v.timer > 0.0f) {
-        return;
-    }
-    forSeats(w, [&](MatchPlayer& mp) {
-        u8& vote = v.cast[mp.player][v.category];
-        if (vote == kNoVote) {
-            vote = kAbstain; // time is up
-        }
-        if (vote < kMaxClips) {
-            ++v.tally[vote][v.category];
-        }
-    });
-    startCategory(w, v, static_cast<u8>(v.category + 1));
-}
-
-void highlightsExit(ecs::World& w) {
-    MatchState& s = stateOf(w);
-    const VoteState& v = ecs::singleton<VoteState>(w);
-    RoundResult& r = s.results[s.round];
-    r.votes = {};
-    if (v.pick.count < 2) {
-        return;
-    }
-    for (u32 c = 0; c < v.pick.count; ++c) {
-        for (u32 k = 0; k < kVoteCategories; ++k) {
-            r.votes[v.pick.clips[c].player] =
-                static_cast<u16>(r.votes[v.pick.clips[c].player] + v.tally[c][k]);
-        }
-    }
-    const f32 points = tuningOf(w).votePoints;
-    forSeats(w, [&](MatchPlayer& mp) {
-        mp.score =
-            static_cast<u16>(mp.score + static_cast<u16>(static_cast<f32>(r.votes[mp.player]) * points));
-    });
 }
 
 // ---- Results: rank, score, carry damage over ----
@@ -427,19 +310,12 @@ void resultsEnter(ecs::World& w) {
         mp.score = static_cast<u16>(mp.score + r.gains[mp.player]);
         if (const Contestant* c = findContestant(arena.world, mp.player)) {
             mp.falls = static_cast<u16>(mp.falls + c->falls);
+            mp.kos = static_cast<u16>(mp.kos + c->knockouts);
+            mp.longestAir = std::max(mp.longestAir, c->longestAir);
             mp.design = c->design; // what is left of the rig is what the next build starts from
             rules.describe(*c, r.detail[mp.player].data(), r.detail[mp.player].size());
         }
     });
-    for (const HighlightCandidate& c : ecs::singleton<HighlightLog>(arena.world).items) {
-        if (c.kind == HighlightKind::Airtime) {
-            forSeats(w, [&](MatchPlayer& mp) {
-                if (mp.player == c.player) {
-                    mp.longestAir = std::max(mp.longestAir, c.value);
-                }
-            });
-        }
-    }
     Fnv1a64 h;
     h.value(s.hash);
     h.value(arena.stateHash());
@@ -465,16 +341,6 @@ void resultsExit(ecs::World& w) {
 
 MarketState& marketOf(ecs::World& w) {
     return ecs::singleton<MarketState>(w);
-}
-
-MatchPlayer* seat(ecs::World& w, u8 player) {
-    MatchPlayer* found = nullptr;
-    forSeats(w, [&](MatchPlayer& mp) {
-        if (mp.player == player) {
-            found = &mp;
-        }
-    });
-    return found;
 }
 
 u8 firstOpenOffer(const MarketState& m, u8 from, int dir) {
@@ -553,6 +419,20 @@ void marketTick(ecs::World& w, const ecs::TickContext& ctx) {
         const InputFrame now = ctx.input(mp.player);
         if (!took && mp.player == picker) {
             if (mp.human != 0) {
+                // Clicks first, in order: the first that means something counts.
+                for (const MatchCommand& c : commandsOf(w)) {
+                    if (c.kind == MatchCommandKind::Buy && c.arg < kMarketOffers &&
+                        m.takenBy[c.arg] == kNoPlayer) {
+                        m.cursor = c.arg;
+                        took = true;
+                        return;
+                    }
+                    if (c.kind == MatchCommandKind::Pass) {
+                        ++m.turn;
+                        startPick(w, m, rng);
+                        return;
+                    }
+                }
                 if (now.moveX >= 64 && mp.last.moveX < 64) {
                     m.cursor = firstOpenOffer(m, static_cast<u8>(m.cursor + 1), 1);
                 } else if (now.moveX <= -64 && mp.last.moveX > -64) {
@@ -596,6 +476,7 @@ void awardsEnter(ecs::World& w) {
         AwardStats& a = stats[mp.player];
         a.breaks = mp.breaks;
         a.falls = mp.falls;
+        a.kos = mp.kos;
         a.ghostDrops = mp.ghostDrops;
         a.longestAir = mp.longestAir;
         scores[mp.player] = mp.score;
@@ -604,9 +485,6 @@ void awardsEnter(ecs::World& w) {
     // stays on the last one).
     for (u32 r = 0; r < s.rounds && r < kMaxRounds; ++r) {
         const RoundResult& res = s.results[r];
-        for (u32 p = 0; p < kMaxContestants; ++p) {
-            stats[p].votes = static_cast<u16>(stats[p].votes + res.votes[p]);
-        }
         for (u32 i = 0; i < res.ranking.count && res.ranking.count > 1; ++i) {
             if (res.ranking.place[i] == 0) { // a shared first place is a win for each
                 ++stats[res.ranking.order[i]].wins;
@@ -653,6 +531,9 @@ void finalTick(ecs::World& w, const ecs::TickContext& ctx) {
         const InputFrame now = ctx.input(mp.player);
         leave = leave || (mp.human != 0 && pressed(now, mp.last, actionButton(0)));
     });
+    for (const MatchCommand& c : commandsOf(w)) {
+        leave = leave || (c.kind == MatchCommandKind::Continue && humanSeat(w) != nullptr);
+    }
     s.timer -= ctx.dt;
     const bool anyHuman = s.botsOnly == 0;
     if (leave || (s.timer <= 0.0f && (anyHuman || s.loop != 0))) {
@@ -678,7 +559,6 @@ constexpr std::array<PhaseRow, static_cast<u32>(MatchPhase::Count)> kPhases{{
     {"COUNTDOWN", &countdownEnter, &countdownTick, &noExit},
     {"PLAY", &playEnter, &playTick, &noExit},
     {"OUTRO", &outroEnter, &outroTick, &noExit},
-    {"HIGHLIGHTS", &highlightsEnter, &highlightsTick, &highlightsExit},
     {"RESULTS", &resultsEnter, &resultsTick, &resultsExit},
     {"MARKET", &marketEnter, &marketTick, &noExit},
     {"AWARDS", &awardsEnter, &awardsTick, &awardsExit},
@@ -717,7 +597,7 @@ AwardState computeAwards(const std::array<AwardStats, kMaxContestants>& stats,
                 v = a.longestAir;
                 break;
             case AwardKind::BestSupporting:
-                v = a.wins == 0 ? a.votes : 0.0f;
+                v = a.wins == 0 ? a.kos : 0.0f;
                 break;
             case AwardKind::Poltergeist:
                 v = a.ghostDrops;
@@ -761,7 +641,7 @@ void botFramesSystem(ecs::World& w, const ecs::TickContext& ctx) {
 void matchFlowSystem(ecs::World& w, const ecs::TickContext& ctx) {
     MatchState& s = stateOf(w);
     rowOf(s.phase).tick(w, ctx);
-    // Enter may ask for another change at once (the bots-only lobby goes straight to Build).
+    // Enter may ask for another change at once (the lobby goes straight to Build).
     for (u32 guard = 0; s.next != s.phase && guard < static_cast<u32>(MatchPhase::Count); ++guard) {
         rowOf(s.phase).exit(w);
         s.phase = s.next;
@@ -770,6 +650,7 @@ void matchFlowSystem(ecs::World& w, const ecs::TickContext& ctx) {
     // Edges (a press, a stick flick) are against the input of the tick before, whatever the
     // phase: a button held through a phase change is not a press in the next phase.
     forSeats(w, [&](MatchPlayer& mp) { mp.last = ctx.input(mp.player); });
+    ecs::singleton<MatchCommands>(w).count = 0; // a command is for one tick, whatever the phase
 }
 
 MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
@@ -781,13 +662,13 @@ MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
     world.registerComponent<MatchSettings>("MatchSettings");
     world.registerComponent<MatchFrames>("MatchFrames");
     world.registerComponent<MatchFeed>("MatchFeed");
-    world.registerComponent<VoteState>("VoteState");
+    world.registerComponent<MatchCommands>("MatchCommands");
     world.registerComponent<MarketState>("MarketState");
     world.registerComponent<AwardState>("AwardState");
     world.spawnWith(MarketState{});
     world.spawnWith(AwardState{});
     world.spawnWith(MatchFeed{});
-    world.spawnWith(VoteState{});
+    world.spawnWith(MatchCommands{});
     world.spawnWith(MatchSettings{tuning, players_, std::nullopt});
     world.spawnWith(MatchFrames{});
     world.spawnWith(MatchStage{});
@@ -808,7 +689,7 @@ MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
     scheduler.add(MatchFlowPhase::Think, "botFrames", &botFramesSystem);
     scheduler.add(MatchFlowPhase::Flow, "matchFlow", &matchFlowSystem);
     lobbyEnter(world);
-    if (stateOf(world).next != MatchPhase::Lobby) { // bots only: straight to the first build
+    if (stateOf(world).next != MatchPhase::Lobby) { // the lobby only resets: on to the first build
         lobbyExit(world);
         stateOf(world).phase = stateOf(world).next;
         rowOf(stateOf(world).phase).enter(world);
@@ -822,6 +703,13 @@ void MatchFlow::step(std::span<const InputFrame> inputs) {
 
 void MatchFlow::retune(const Tuning& tuning) {
     ecs::singleton<MatchSettings>(world).pending = tuning;
+}
+
+void MatchFlow::command(const MatchCommand& c) {
+    MatchCommands& queue = ecs::singleton<MatchCommands>(world);
+    if (queue.count < queue.items.size()) {
+        queue.items[queue.count++] = c;
+    }
 }
 
 MatchState& MatchFlow::state() {
@@ -867,11 +755,8 @@ MatchSummary runHeadlessMatch(const Tuning& tuning, u64 seed, BotKind bots) {
     for (u32 r = 0; r < out.rounds; ++r) {
         const RoundResult& res = match.state().results[r];
         for (u32 p = 0; p < kMaxContestants; ++p) {
-            out.votes += res.votes[p];
             out.placed += res.gains[p];
-            running[p] =
-                static_cast<u16>(running[p] + res.gains[p] +
-                                 static_cast<u16>(static_cast<f32>(res.votes[p]) * tuning.votePoints));
+            running[p] = static_cast<u16>(running[p] + res.gains[p]);
         }
         out.scoreAfter[r] = running;
     }

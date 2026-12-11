@@ -42,6 +42,9 @@ struct Contestant {
     u8 finishPlace;     // bridge, 1-based
     u8 eliminated;      // ring
     u8 eliminatedOrder; // ring, 1 = first out
+    f32 airborne;       // seconds since the rig last touched anything
+    f32 longestAir;     // longest flight that ended in a landing (for the awards)
+    u16 knockouts;      // any event: rivals that fell soon after this rig hit them (for the awards)
 };
 
 // Singleton: the event's clock. time counts from the end of the countdown and keeps running
@@ -59,7 +62,7 @@ struct EventClock {
     Mutator mutator;
 };
 
-// Scores, falls, eliminations, ghosts and highlights only count while the event is live: not
+// Scores, falls, eliminations, ghosts and flights only count while the event is live: not
 // during the countdown, and not during the outro after it ended.
 constexpr bool eventLive(const EventClock& c) {
     return c.started != 0 && c.ended == 0;

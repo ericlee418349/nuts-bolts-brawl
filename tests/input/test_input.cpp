@@ -46,25 +46,31 @@ TEST_CASE("merge ORs buttons and keeps the stronger axis", "[input]") {
     REQUIRE(prosthetic::merge(InputFrame{}, touch) == InputFrame{-40, -90, prosthetic::kButtonPick, 0});
 }
 
-TEST_CASE("keyboard schemes map their own keys", "[input]") {
+TEST_CASE("the keyboard scheme gives one player two keys for most controls", "[input]") {
     std::array<bool, SDL_SCANCODE_COUNT> keys{};
     keys[SDL_SCANCODE_D] = true;
-    keys[SDL_SCANCODE_W] = true;
-    keys[SDL_SCANCODE_R] = true;
+    keys[SDL_SCANCODE_UP] = true;
+    keys[SDL_SCANCODE_SPACE] = true;
+    keys[SDL_SCANCODE_K] = true;
+    keys[SDL_SCANCODE_4] = true;
+    const InputFrame f = prosthetic::platform::keyboardFrame(keys.data(), static_cast<int>(keys.size()), 0);
+    REQUIRE(f.moveX == 127);
+    REQUIRE(f.moveY == 127); // up is not jump
+    REQUIRE(f.buttons == (prosthetic::kButtonJump | prosthetic::kButtonAction2 | prosthetic::kButtonAction4));
+
+    keys = {};
     keys[SDL_SCANCODE_LEFT] = true;
-    keys[SDL_SCANCODE_KP_0] = true;
+    keys[SDL_SCANCODE_RSHIFT] = true;
+    keys[SDL_SCANCODE_1] = true;
+    const InputFrame g = prosthetic::platform::keyboardFrame(keys.data(), static_cast<int>(keys.size()), 0);
+    REQUIRE(g.moveX == -127);
+    REQUIRE(g.moveY == 0);
+    REQUIRE(g.buttons == (prosthetic::kButtonPick | prosthetic::kButtonAction1));
 
-    const InputFrame p0 = prosthetic::platform::keyboardFrame(keys.data(), static_cast<int>(keys.size()), 0);
-    REQUIRE(p0.moveX == 127);
-    REQUIRE(p0.moveY == 127); // W is both up and jump
-    REQUIRE(p0.buttons == (prosthetic::kButtonJump | prosthetic::kButtonAction3));
-
-    const InputFrame p1 = prosthetic::platform::keyboardFrame(keys.data(), static_cast<int>(keys.size()), 1);
-    REQUIRE(p1 == InputFrame{});
-
-    const InputFrame p2 = prosthetic::platform::keyboardFrame(keys.data(), static_cast<int>(keys.size()), 2);
-    REQUIRE(p2.moveX == -127);
-    REQUIRE(p2.buttons == prosthetic::kButtonAction4);
+    keys = {};
+    keys[SDL_SCANCODE_A] = true; // both ways at once cancel
+    keys[SDL_SCANCODE_RIGHT] = true;
+    REQUIRE(prosthetic::platform::keyboardFrame(keys.data(), static_cast<int>(keys.size()), 0).moveX == 0);
 }
 
 TEST_CASE("keyboardFrame tolerates missing state and bad schemes", "[input]") {

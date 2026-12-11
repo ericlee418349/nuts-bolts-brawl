@@ -24,43 +24,37 @@ using input::PlayerInputState;
 
 namespace {
 
+// Every control has up to two keys (SDL_SCANCODE_UNKNOWN: none).
+using Keys = std::array<SDL_Scancode, 2>;
+
 struct KeyScheme {
-    SDL_Scancode left, right, up, down;
-    SDL_Scancode jump, pick;
-    std::array<SDL_Scancode, kActionButtonCount> actions;
+    Keys left, right, up, down;
+    Keys jump, pick;
+    std::array<Keys, kActionButtonCount> actions;
 };
 
 constexpr std::array<KeyScheme, kKeyboardSchemeCount> kSchemes{{
-    {SDL_SCANCODE_A,
-     SDL_SCANCODE_D,
-     SDL_SCANCODE_W,
-     SDL_SCANCODE_S,
-     SDL_SCANCODE_W,
-     SDL_SCANCODE_S,
-     {SDL_SCANCODE_Q, SDL_SCANCODE_E, SDL_SCANCODE_R, SDL_SCANCODE_F}},
-    {SDL_SCANCODE_J,
-     SDL_SCANCODE_L,
-     SDL_SCANCODE_I,
-     SDL_SCANCODE_K,
-     SDL_SCANCODE_I,
-     SDL_SCANCODE_K,
-     {SDL_SCANCODE_U, SDL_SCANCODE_O, SDL_SCANCODE_P, SDL_SCANCODE_SEMICOLON}},
-    {SDL_SCANCODE_LEFT,
-     SDL_SCANCODE_RIGHT,
-     SDL_SCANCODE_UP,
-     SDL_SCANCODE_DOWN,
-     SDL_SCANCODE_UP,
-     SDL_SCANCODE_DOWN,
-     {SDL_SCANCODE_KP_1, SDL_SCANCODE_KP_2, SDL_SCANCODE_KP_3, SDL_SCANCODE_KP_0}},
+    {{SDL_SCANCODE_A, SDL_SCANCODE_LEFT},
+     {SDL_SCANCODE_D, SDL_SCANCODE_RIGHT},
+     {SDL_SCANCODE_W, SDL_SCANCODE_UP},
+     {SDL_SCANCODE_S, SDL_SCANCODE_DOWN},
+     {SDL_SCANCODE_SPACE, SDL_SCANCODE_UNKNOWN},
+     {SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT},
+     {{{SDL_SCANCODE_J, SDL_SCANCODE_1},
+       {SDL_SCANCODE_K, SDL_SCANCODE_2},
+       {SDL_SCANCODE_L, SDL_SCANCODE_3},
+       {SDL_SCANCODE_SEMICOLON, SDL_SCANCODE_4}}}},
 }};
 
 constexpr f32 kStickDeadZone = 0.2f;
 constexpr f32 kTriggerThreshold = 0.5f;
 constexpr u32 kMaxGamepads = input::kMaxLocalPlayers;
 
-bool keyDown(const bool* keys, int keyCount, SDL_Scancode sc) {
-    const int i = static_cast<int>(sc);
-    return i < keyCount && keys[i];
+bool keyDown(const bool* keys, int keyCount, const Keys& any) {
+    return std::any_of(any.begin(), any.end(), [&](SDL_Scancode sc) {
+        const int i = static_cast<int>(sc);
+        return sc != SDL_SCANCODE_UNKNOWN && i < keyCount && keys[i];
+    });
 }
 
 void setIf(u8& bits, bool on, u8 mask) {

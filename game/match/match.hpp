@@ -13,7 +13,6 @@
 #include "ecs/scheduler.hpp"
 #include "ecs/world.hpp"
 #include "event/events.hpp"
-#include "replay/highlights.hpp"
 #include "replay/replay_components.hpp"
 #include "rig/rig_components.hpp"
 #include "tuning/tuning.hpp"
@@ -24,31 +23,21 @@ namespace prosthetic::game {
 // {enter, tick, exit} function pointers. All match state is components of the match World:
 // one MatchPlayer (+ BotBrain for bots) per seat and the MatchState / MatchStage singletons.
 //
-//   Lobby -> Build -> [Countdown -> Play -> Outro -> Highlights -> Results -> Market -> Build]
+//   Lobby -> Build -> [Countdown -> Play -> Outro -> Results -> Market -> Build]
 //         x rounds (the last Results goes to Awards) -> Awards -> Final
 //
-// Build phases hold a BuildBench, event phases an event Arena (MatchStage). After each event
-// the best moments play back four at once and everyone votes (Highlights); between events the
-// market sells three parts at a discount, trailing players first; titles are handed out last.
+// One person plays seat kHumanSeat against bots in the others (every seat is a bot in a
+// bots-only match). Build phases hold a BuildBench, event phases an event Arena (MatchStage).
+// Between events the market sells three parts at a discount, trailing players first; titles
+// are handed out last.
 
-enum class MatchPhase : u8 {
-    Lobby,
-    Build,
-    Countdown,
-    Play,
-    Outro,
-    Highlights,
-    Results,
-    Market,
-    Awards,
-    Final,
-    Count
-};
+enum class MatchPhase : u8 { Lobby, Build, Countdown, Play, Outro, Results, Market, Awards, Final, Count };
 
 inline constexpr u32 kMaxRounds = kEventCount;
 inline constexpr u32 kDefaultRounds = 3; // events per match; the order draws them from all kEventCount
 inline constexpr f32 kResultsSeconds = 6.0f;
 inline constexpr f32 kFinalSeconds = 12.0f;
+inline constexpr u8 kHumanSeat = 0; // the seat the person plays (the keyboard and mouse drive it)
 
 struct MatchPlayer {
     Blueprint design; // carries damage and pick-ups between events (spec 1.7)
@@ -57,12 +46,12 @@ struct MatchPlayer {
     u16 score;
     u8 player;
     u8 human;                          // a person plays this seat; otherwise it has a BotBrain
-    u8 joined;                         // lobby
     u8 ready;                          // build: done building
     PartType coupon = PartType::Count; // market pick for the next build (couponDiscount)
     // Running counts for the awards.
     u16 breaks = 0;
     u16 falls = 0;
+    u16 kos = 0;
     u16 ghostDrops = 0;
     f32 longestAir = 0.0f;
 };
@@ -91,13 +80,13 @@ inline constexpr std::array<const char*, kAwardKinds> kAwardNames{
 inline constexpr f32 kAwardRevealSeconds = 1.8f; // per title
 inline constexpr f32 kAwardHoldSeconds = 3.0f;   // after the last one
 struct AwardStats {
-    u16 breaks = 0, falls = 0, ghostDrops = 0, votes = 0, wins = 0;
+    u16 breaks = 0, falls = 0, ghostDrops = 0, kos = 0, wins = 0;
     f32 longestAir = 0.0f;
 };
 struct Award {
     AwardKind kind;
     u8 player;
-    f32 value; // what won it: parts, seconds, votes, drops or falls
+    f32 value; // what won it: parts, seconds, knockouts, drops or falls
 };
 struct AwardState {
     std::array<Award, kAwardKinds> awards{};
@@ -105,8 +94,8 @@ struct AwardState {
     f32 time = 0.0f;
     f32 timer = 0.0f;
 };
-// One award per kind whose best value is above 0 (best supporting: only players who never
-// won an event). Ties go to the lower total score, then the lower seat.
+// One award per kind whose best value is above 0 (best supporting: the most knockouts among
+// players who never won an event). Ties go to the lower total score, then the lower seat.
 AwardState computeAwards(const std::array<AwardStats, kMaxContestants>& stats,
                          const std::array<u16, kMaxContestants>& scores, u32 players);
 
@@ -115,27 +104,6 @@ struct RoundResult {
     Ranking ranking;
     std::array<u16, kMaxContestants> gains{};                   // points by player
     std::array<std::array<char, 24>, kMaxContestants> detail{}; // HUD line by player
-    std::array<u16, kMaxContestants> votes{};                   // highlight votes received, by player
-};
-
-// Spec 1.4: three categories, one vote each, never for your own moment.
-enum class VoteCategory : u8 { Funniest, Coolest, Saddest, Count };
-inline constexpr u32 kVoteCategories = static_cast<u32>(VoteCategory::Count);
-inline constexpr u8 kNoVote = 0xFF;  // not cast yet
-inline constexpr u8 kAbstain = 0xFE; // nothing to vote for, or the time ran out
-
-// Singleton: the highlight clips of the event just played and the votes on them.
-struct VoteState {
-    ClipPick pick;
-    u8 category; // the one being voted on (kVoteCategories: revealing the results)
-    f32 timer;   // seconds left in this category or in the reveal
-    f32 time;    // seconds since the clips started (drives playback)
-    f32 categoryTime;
-    std::array<u8, kMaxContestants> cursor{}; // clip each voter is pointing at
-    std::array<std::array<u8, kVoteCategories>, kMaxContestants> cast{};
-    std::array<f32, kMaxContestants> botDelay{}; // when each bot makes up its mind
-    std::array<std::array<u8, kVoteCategories>, kMaxClips> tally{};
-    Pcg32 rng{1, 7};
 };
 
 struct MatchState {
@@ -144,7 +112,7 @@ struct MatchState {
     u8 round;        // index of the current (or last finished) event
     u8 rounds;
     u8 loop;     // bots-only attract mode: start over after the final standings
-    u8 botsOnly; // skip the lobby: every seat is a bot
+    u8 botsOnly; // every seat is a bot
     BotKind botKind;
     f32 timer;
     u64 seed;
@@ -184,10 +152,30 @@ struct MatchSettings {
 struct MatchOptions {
     u32 players = 4;
     u64 seed = 1;
-    bool botsOnly = false; // no lobby, every seat a bot
+    bool botsOnly = false; // every seat a bot (else the person plays kHumanSeat)
     bool loop = false;     // with botsOnly: play match after match
     u32 rounds = kDefaultRounds;
     BotKind bots = BotKind::Utility;
+};
+
+// A click (or a shortcut key) on the person's screen. MatchFlow::command queues it and the
+// phase handles it on the next tick, between ticks like the device input.
+enum class MatchCommandKind : u8 {
+    Bench,    // an edit on the person's bench (Build)
+    Ready,    // done building, or not after all (Build)
+    Buy,      // arg: the market offer to take (Market, on the person's turn)
+    Pass,     // let the market turn go (Market, on the person's turn)
+    Continue, // leave the final standings (Final)
+};
+struct MatchCommand {
+    MatchCommandKind kind;
+    u8 arg = 0;
+    BenchCommand bench{};
+};
+// Singleton: the commands for this tick.
+struct MatchCommands {
+    std::array<MatchCommand, 8> items{};
+    u32 count = 0;
 };
 
 enum class MatchFlowPhase : u8 { Think, Flow, Count };
@@ -211,10 +199,12 @@ struct MatchFlow {
     MatchFlow(const MatchFlow&) = delete;
     MatchFlow& operator=(const MatchFlow&) = delete;
 
-    // One 60 Hz tick with the devices' frames (seats without a person ignore theirs).
+    // One tick with the devices' frames (seats without a person ignore theirs).
     void step(std::span<const InputFrame> inputs);
     // New numbers from a saved tuning.json, used from the next round's build on.
     void retune(const Tuning& tuning);
+    // Queues a command from the person's screen for the next step (dropped when 8 are waiting).
+    void command(const MatchCommand& command);
 
     MatchState& state();
     MatchStage& stage();
@@ -234,10 +224,9 @@ struct MatchSummary {
     u32 rounds = 0;
     u64 hash = 0;
     u64 ticks = 0;
-    std::array<std::unique_ptr<InputLog>, kMaxRounds> logs; // one per event played
-    u32 votes = 0;                                          // highlight votes cast in the whole match
-    u32 placed = 0;                                         // placement points handed out
-    u32 awards = 0;                                         // titles handed out
+    std::array<std::unique_ptr<InputLog>, kMaxRounds> logs;                // one per event played
+    u32 placed = 0;                                                        // placement points handed out
+    u32 awards = 0;                                                        // titles handed out
     std::array<std::array<u16, kMaxContestants>, kMaxRounds> scoreAfter{}; // standings after each round
 };
 

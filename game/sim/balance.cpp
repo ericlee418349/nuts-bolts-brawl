@@ -106,8 +106,6 @@ bool isBaseline(const std::string& name) {
 BalanceMetrics computeMetrics(std::span<const std::string> lines, const Tuning& tuning) {
     BalanceMetrics m;
     std::vector<f64> stuck;
-    f64 highlightMinutes = 0.0;
-    u32 highlights = 0;
     std::array<EventWork, kEventCount> work{};
     std::set<std::string> archetypeNames;
 
@@ -147,9 +145,7 @@ BalanceMetrics computeMetrics(std::span<const std::string> lines, const Tuning& 
             const f64 best = *std::max_element(last.begin(), last.end());
             addSample(m.comebackRate, leaderWon ? 0.0 : 1.0);
             const f64 rounds = static_cast<f64>(after->size());
-            const f64 players = static_cast<f64>(first.size());
-            const f64 maxPerRound = static_cast<f64>(tuning.placementPoints[0] - tuning.placementPoints[3]) +
-                                    static_cast<f64>(kVoteCategories) * (players - 1.0) * tuning.votePoints;
+            const f64 maxPerRound = static_cast<f64>(tuning.placementPoints[0] - tuning.placementPoints[3]);
             const f64 worst = *std::min_element(last.begin(), last.end());
             if (maxPerRound > 0.0) {
                 addSample(m.scoreSpread, (best - worst) / (rounds * maxPerRound));
@@ -165,7 +161,6 @@ BalanceMetrics computeMetrics(std::span<const std::string> lines, const Tuning& 
         ++m.trials;
         m.suspicious += j.value("suspicious", false) ? 1u : 0u;
         const i32 ev = eventIndex(j.value("event", std::string()));
-        const f64 seconds = j.value("seconds", 0.0);
 
         if (suite == "floor") {
             for (const nlohmann::json& s : *seats) {
@@ -187,8 +182,6 @@ BalanceMetrics computeMetrics(std::span<const std::string> lines, const Tuning& 
             EventBalance& e = m.events[static_cast<u32>(ev)];
             EventWork& w = work[static_cast<u32>(ev)];
             ++w.trials;
-            highlights += j.value("highlights", 0u);
-            highlightMinutes += seconds / 60.0;
             for (const nlohmann::json& s : *seats) {
                 const std::string name = s.value("design", std::string("unknown"));
                 if (!isBaseline(name)) {
@@ -220,10 +213,6 @@ BalanceMetrics computeMetrics(std::span<const std::string> lines, const Tuning& 
     finishMean(m.scoreSpread);
     if (!stuck.empty()) {
         m.stuckMedian = {median(stuck), static_cast<u32>(stuck.size())};
-    }
-    if (highlightMinutes > 0.0) {
-        m.highlightDensity = {highlights / highlightMinutes,
-                              static_cast<u32>(std::lround(highlightMinutes * 60.0))};
     }
     std::set<std::string> inTop;
     u32 eventsWithData = 0;
@@ -421,8 +410,7 @@ std::string renderReport(const BalanceMetrics& m, const BalanceTargets& targets,
         out += "\n";
     }
 
-    out += "\n## 派對與搞笑\n\n| 指標 | 數值 | 樣本 | 目標 | 狀態 |\n|---|---|---|---|---|\n";
-    row(out, "精彩密度（每分鐘）", m.highlightDensity, targets, "highlightDensity", false);
+    out += "\n## 派對\n\n| 指標 | 數值 | 樣本 | 目標 | 狀態 |\n|---|---|---|---|---|\n";
     row(out, "翻盤率", m.comebackRate, targets, "comebackRate", true);
     row(out, "分差（÷ 理論最大分差）", m.scoreSpread, targets, "scoreSpread", true);
 

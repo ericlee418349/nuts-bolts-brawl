@@ -44,15 +44,11 @@ struct PartStats {
 };
 
 struct DurationTuning {
-    f32 build = 0, rebuild = 0, event = 0, countdown = 0, outro = 0, vote = 0, voteReveal = 0, finishRush = 0;
+    f32 build = 0, rebuild = 0, event = 0, countdown = 0, outro = 0, finishRush = 0;
 };
 
 struct BudgetTuning {
     f32 initial = 0, perRound = 0;
-};
-
-struct ReplayTuning {
-    f32 hz = 0, bufferSeconds = 0, clipHalfSeconds = 0, slowmo = 0, angularWeight = 0, breakWeight = 0;
 };
 
 struct PhysicsTuning {
@@ -115,12 +111,10 @@ struct Tuning {
     CoreTuning core;
     DurationTuning durations;
     BudgetTuning budget;
-    ReplayTuning replay;
     std::array<f32, 4> placementPoints{};
     PhysicsTuning physics;
     std::array<PartStats, kPartTypeCount> parts{};
     LevelTuning levels;
-    f32 votePoints = 0; // points per highlight vote received
     SumoTuning sumo;
     MutatorTuning mutators;
     MarketTuning market;

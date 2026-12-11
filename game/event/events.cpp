@@ -20,6 +20,7 @@ using physics::RigidBody;
 
 constexpr f32 kTwoPi = 6.28318530718f;
 constexpr f32 kPlatformHalfThickness = 0.35f;
+constexpr f32 kMinFlightSeconds = 1.2f; // shorter hops are not flights
 
 const Tuning& tuningOf(ecs::World& w) {
     return ecs::singleton<ActiveTuning>(w).value;
@@ -616,6 +617,22 @@ void eventRulesSystem(ecs::World& w, const ecs::TickContext& ctx) {
     });
 }
 
+namespace {
+
+// A flight counts when the rig lands: falling out of the world is not flying.
+void trackFlight(Contestant& c, const Rig& rig, f32 dt) {
+    if (rig.grounded == 0) {
+        c.airborne += dt;
+        return;
+    }
+    if (c.airborne >= kMinFlightSeconds) {
+        c.longestAir = std::max(c.longestAir, c.airborne);
+    }
+    c.airborne = 0.0f;
+}
+
+} // namespace
+
 void eventLifeSystem(ecs::World& w, const ecs::TickContext& ctx) {
     const Tuning& t = tuningOf(w);
     const EventRules& rules = rulesOf(w);
@@ -636,6 +653,9 @@ void eventLifeSystem(ecs::World& w, const ecs::TickContext& ctx) {
         if (w.alive(c.rig)) {
             const Rig& rig = *w.get<Rig>(c.rig);
             if (rig.needsRespawn == 0) {
+                if (live) {
+                    trackFlight(c, rig, ctx.dt);
+                }
                 continue;
             }
             const u8 attacker = rig.lastHitBy != kNoPlayer && rig.lastHitBy != c.player &&
@@ -646,8 +666,12 @@ void eventLifeSystem(ecs::World& w, const ecs::TickContext& ctx) {
             destroyAssembly(w, c.rig);
             Contestant& fallen = *w.get<Contestant>(list[i]); // re-fetch after the structural change
             fallen.rig = ecs::Entity{};
+            fallen.airborne = 0.0f;
             if (live) { // a tumble in the countdown or the outro costs nothing
                 ++fallen.falls;
+                if (Contestant* by = attacker != kNoPlayer ? findContestant(w, attacker) : nullptr) {
+                    ++by->knockouts;
+                }
                 pushEvent(w, GameEventType::Fall, fallen.player, at, attacker);
             }
             const bool respawn = !live || rules.onFall(w, fallen, attacker);

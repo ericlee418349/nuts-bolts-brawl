@@ -107,7 +107,7 @@ struct HitSource {
     f32 scale;
 };
 
-// Gameplay events of the latest tick, for effects, audio, highlights and scoring.
+// Gameplay events of the latest tick, for effects, audio and scoring.
 // Rig events come from the rig systems; Fall .. OwnGoal from the event rules.
 enum class GameEventType : u8 {
     Jump,

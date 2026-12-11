@@ -6,7 +6,6 @@
 #include "core/input_frame.hpp"
 #include "core/types.hpp"
 #include "event/event_components.hpp"
-#include "replay/snapshot.hpp"
 #include "tuning/tuning.hpp"
 
 namespace prosthetic::game {
