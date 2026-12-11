@@ -196,6 +196,9 @@ struct WindowedOptions {
     bool benchOnly = false;
     // No lobby: bots fill every seat and play match after match.
     bool botsOnly = false;
+    // With a screenshot: the person's match instead of a bots-only one, which waits on the
+    // first event card because nobody presses anything.
+    bool briefShot = false;
     prosthetic::u64 seed = 1;
     prosthetic::u32 rounds = prosthetic::game::kDefaultRounds;
     // Always draw the touch overlay and let the mouse act as a finger (desktop testing).
@@ -505,8 +508,8 @@ struct RunningMean {
 };
 
 // Runs the game (or the bench alone). With a screenshot path the run is scripted: a bots-only
-// match, or the bench with a starter rig on the build screen; one frame is saved to that file
-// and the program exits (returns 1 if saving failed).
+// match, the person's match waiting on its first event card (--brief), or the bench with a
+// starter rig; one frame is saved to that file and the program exits (returns 1 if saving failed).
 int runWindowed(const WindowedOptions& opt) {
 #ifdef SDL_PLATFORM_IOS
     constexpr bool kTouchDevice = true;
@@ -556,6 +559,7 @@ int runWindowed(const WindowedOptions& opt) {
     const bool recording = opt.recordDir != nullptr;
     const bool scripted = opt.screenshotPath != nullptr || recording;
     const bool benchShot = opt.screenshotPath != nullptr && screen.bench != nullptr;
+    const bool briefShot = opt.screenshotPath != nullptr && opt.briefShot;
     const int shotFrame =
         opt.screenshotFrame > 0 ? opt.screenshotFrame : (benchShot ? kBenchShotFrame : kMatchShotFrame);
     if (benchShot) {
@@ -575,8 +579,8 @@ int runWindowed(const WindowedOptions& opt) {
         }
         // Sample once per rendered frame; every tick of this frame sees the same input.
         auto frames = input.sample();
-        if (benchShot) {
-            frames[0] = prosthetic::InputFrame{};
+        if (benchShot || briefShot) {
+            frames[0] = prosthetic::InputFrame{}; // the same picture whatever the machine has plugged in
         }
         screen.handle(sink.screen);
         sink.screen.reset();
@@ -640,7 +644,7 @@ int usage() {
         stderr,
         "usage: prosthetic_olympics [--assets DIR] [--bots-only | --bench] [--seed N] [--rounds 1-3] "
         "[--touch]\n"
-        "                           [--screenshot FILE.bmp [--frame N] | --record DIR]\n"
+        "                           [--screenshot FILE.bmp [--frame N] [--brief] | --record DIR]\n"
         "       prosthetic_olympics --headless-ticks N     sandbox script, prints the state hash\n"
         "       prosthetic_olympics --replay FILE.porec     watch a saved input log re-simulate\n"
         "       prosthetic_olympics --headless-match SEED [--save-records DIR]\n"
@@ -701,6 +705,8 @@ int main(int argc, char** argv) {
             opt.botsOnly = true;
         } else if (std::strcmp(a, "--bench") == 0) {
             opt.benchOnly = true;
+        } else if (std::strcmp(a, "--brief") == 0) {
+            opt.briefShot = true;
         } else if (std::strcmp(a, "--seed") == 0 && hasValue && parsePositive(argv[i + 1], n)) {
             opt.seed = n;
             ++i;
@@ -732,8 +738,11 @@ int main(int argc, char** argv) {
     if (opt.recordDir != nullptr && !opt.botsOnly) {
         opt.benchOnly = true; // touches drive player 1 on the bench
     }
-    if (opt.screenshotPath != nullptr && !opt.benchOnly && opt.replayPath == nullptr) {
-        opt.botsOnly = true; // a scripted match: nobody to press join
+    if (opt.briefShot && (opt.screenshotPath == nullptr || opt.benchOnly || opt.botsOnly)) {
+        return usage(); // the event card is only on screen while the person's match waits
+    }
+    if (opt.screenshotPath != nullptr && !opt.benchOnly && !opt.briefShot && opt.replayPath == nullptr) {
+        opt.botsOnly = true; // a scripted match: nobody to press anything
     }
     return runWindowed(opt);
 }
