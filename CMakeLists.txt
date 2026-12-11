@@ -10,6 +10,7 @@ option(PO_BUILD_BENCH "Build benchmarks" ON)
 option(PO_ENABLE_ASSERTS "Enable PO_ASSERT in all configurations" ON)
 option(PO_ENABLE_ASAN "Enable AddressSanitizer and UndefinedBehaviorSanitizer (non-MSVC)" OFF)
 option(PO_WARNINGS_AS_ERRORS "Treat warnings as errors" OFF)
+set(PO_IOS_BUNDLE_ID "com.example.prostheticolympics" CACHE STRING "iOS bundle identifier (change to your own for signed device builds)")
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 include(CompilerWarnings)

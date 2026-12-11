@@ -22,6 +22,48 @@ jobs:
       - name: Test
         run: ctest --preset windows-msvc-debug
 
+  windows-release:
+    # Release build of the game; the .exe is uploaded as a downloadable artifact.
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake --preset windows-msvc-release -DPO_WARNINGS_AS_ERRORS=ON -DPO_BUILD_BENCH=OFF
+      - name: Build
+        run: cmake --build --preset windows-msvc-release
+      - name: Test
+        run: ctest --preset windows-msvc-release
+      - name: Upload game
+        uses: actions/upload-artifact@v4
+        with:
+          name: po_game-windows-x64
+          path: build/windows-msvc-release/game/Release/po_game.exe
+          if-no-files-found: error
+
+  ios:
+    # Unsigned builds: a device .app (needs re-signing with your own team to install) and a
+    # simulator .app (drag onto a booted iOS Simulator). Tests do not run on iOS.
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake --preset ios -DPO_WARNINGS_AS_ERRORS=ON
+      - name: Build (device)
+        run: cmake --build --preset ios-device
+      - name: Build (simulator)
+        run: cmake --build --preset ios-simulator
+      - name: Package
+        run: |
+          mkdir -p dist
+          ditto -c -k --keepParent build/ios/game/Release-iphoneos/po_game.app dist/po_game-ios-device-unsigned.zip
+          ditto -c -k --keepParent build/ios/game/Release-iphonesimulator/po_game.app dist/po_game-ios-simulator.zip
+      - name: Upload apps
+        uses: actions/upload-artifact@v4
+        with:
+          name: po_game-ios
+          path: dist/*.zip
+          if-no-files-found: error
+
   linux-clang:
     runs-on: ubuntu-24.04
     steps:

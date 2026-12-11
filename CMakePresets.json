@@ -55,6 +55,24 @@
         "CMAKE_CXX_COMPILER": "clang++",
         "PO_ENABLE_ASAN": "ON"
       }
+    },
+    {
+      "name": "ios",
+      "displayName": "iOS (Xcode, device + simulator)",
+      "generator": "Xcode",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_SYSTEM_NAME": "iOS",
+        "CMAKE_OSX_DEPLOYMENT_TARGET": "15.0",
+        "CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED": "NO",
+        "PO_BUILD_TESTS": "OFF",
+        "PO_BUILD_BENCH": "OFF"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      }
     }
   ],
   "buildPresets": [
@@ -84,6 +102,30 @@
     {
       "name": "linux-clang-asan",
       "configurePreset": "linux-clang-asan"
+    },
+    {
+      "name": "ios-device",
+      "configurePreset": "ios",
+      "configuration": "Release",
+      "targets": [
+        "po_game"
+      ],
+      "nativeToolOptions": [
+        "-sdk",
+        "iphoneos"
+      ]
+    },
+    {
+      "name": "ios-simulator",
+      "configurePreset": "ios",
+      "configuration": "Release",
+      "targets": [
+        "po_game"
+      ],
+      "nativeToolOptions": [
+        "-sdk",
+        "iphonesimulator"
+      ]
     }
   ],
   "testPresets": [
