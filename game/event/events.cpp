@@ -1,6 +1,7 @@
 #include "event/events.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdio>
 
@@ -153,13 +154,13 @@ void buildBridge(Arena& arena, const Tuning& t, u64) {
 }
 
 // Wider apart than the prototype's 2.4 m: rigs spawned overlapping break each other's parts.
-SpawnPoint bridgeSpawn(ecs::World&, u8 player) {
-    return SpawnPoint{-7.0f + static_cast<f32>(player) * 3.4f, 0.0f};
+SpawnPoint bridgeSpawn(ecs::World&, u8 slot) {
+    return SpawnPoint{-7.0f + static_cast<f32>(slot) * 3.4f, 0.0f};
 }
 
 SpawnPoint bridgeRespawn(ecs::World&, const Contestant& c) {
     const Vec2 cp = kBridgeCheckpoints[c.checkpoint];
-    return SpawnPoint{cp.x + (static_cast<f32>(c.player) - 1.5f) * 0.9f, cp.y};
+    return SpawnPoint{cp.x + (static_cast<f32>(c.slot) - 1.5f) * 0.9f, cp.y};
 }
 
 void bridgeTick(ecs::World& w, const ecs::TickContext&) {
@@ -246,13 +247,13 @@ void buildRing(Arena& arena, const Tuning& t, u64) {
     eventClock(arena.world).killY = -8.0f;
 }
 
-SpawnPoint ringSpawn(ecs::World&, u8 player) {
+SpawnPoint ringSpawn(ecs::World&, u8 slot) {
     constexpr std::array<f32, 4> xs{-8.0f, 8.0f, -5.5f, 5.5f};
-    return SpawnPoint{xs[player % xs.size()], 0.0f};
+    return SpawnPoint{xs[slot % xs.size()], 0.0f};
 }
 
 SpawnPoint ringRespawn(ecs::World& w, const Contestant& c) {
-    const f32 side = c.player % 2 == 0 ? -1.0f : 1.0f;
+    const f32 side = c.slot % 2 == 0 ? -1.0f : 1.0f;
     return SpawnPoint{side * std::max(2.5f, ecs::singleton<RingState>(w).half - 2.0f), 3.0f};
 }
 
@@ -335,13 +336,13 @@ void buildSumo(Arena& arena, const Tuning& t, u64) {
     eventClock(arena.world).killY = -8.0f;
 }
 
-SpawnPoint sumoSpawn(ecs::World&, u8 player) {
+SpawnPoint sumoSpawn(ecs::World&, u8 slot) {
     constexpr std::array<f32, 4> xs{-4.2f, 4.2f, -1.6f, 1.6f};
-    return SpawnPoint{xs[player % xs.size()], 0.0f};
+    return SpawnPoint{xs[slot % xs.size()], 0.0f};
 }
 
 SpawnPoint sumoRespawn(ecs::World& w, const Contestant& c) {
-    return sumoSpawn(w, c.player); // only during the countdown: once it starts, a fall is out
+    return sumoSpawn(w, c.slot); // only during the countdown: once it starts, a fall is out
 }
 
 void noTick(ecs::World&, const ecs::TickContext&) {}
@@ -393,20 +394,20 @@ void buildHeist(Arena& arena, const Tuning& t, u64 seed) {
     eventClock(w).killY = -10.0f;
 }
 
-SpawnPoint heistSpawn(ecs::World&, u8 player) {
+SpawnPoint heistSpawn(ecs::World&, u8 slot) {
     constexpr std::array<f32, 4> xs{-10.0f, 10.0f, -5.0f, 5.0f};
-    return SpawnPoint{xs[player % xs.size()], 0.0f};
+    return SpawnPoint{xs[slot % xs.size()], 0.0f};
 }
 
 SpawnPoint heistRespawn(ecs::World& w, const Contestant& c) {
-    return heistSpawn(w, c.player);
+    return heistSpawn(w, c.slot);
 }
 
-// The rig player touching the ball this step, if any.
-u8 ballToucher(ecs::World& w, b2BodyId ball) {
+// The players touching the ball this step, as a bit mask.
+u32 ballTouchers(ecs::World& w, b2BodyId ball) {
     std::array<b2ContactData, 16> contacts{};
     const int n = b2Body_GetContactData(ball, contacts.data(), static_cast<int>(contacts.size()));
-    u8 who = kNoPlayer;
+    u32 mask = 0;
     for (int i = 0; i < n; ++i) {
         const b2ContactData& c = contacts[static_cast<std::size_t>(i)];
         if (c.manifold.pointCount == 0) {
@@ -416,12 +417,12 @@ u8 ballToucher(ecs::World& w, b2BodyId ball) {
             const ecs::Entity e = physics::entityOf(shape);
             const RigPart* part = w.alive(e) ? w.get<RigPart>(e) : nullptr;
             const Rig* rig = part != nullptr ? w.get<Rig>(part->owner) : nullptr;
-            if (rig != nullptr && (who == kNoPlayer || rig->player < who)) {
-                who = rig->player; // lowest index on ties keeps it deterministic
+            if (rig != nullptr && rig->player < kMaxContestants) {
+                mask |= 1u << rig->player;
             }
         }
     }
-    return who;
+    return mask;
 }
 
 void heistTick(ecs::World& w, const ecs::TickContext& ctx) {
@@ -436,7 +437,7 @@ void heistTick(ecs::World& w, const ecs::TickContext& ctx) {
         }
         return;
     }
-    const u8 toucher = ballToucher(w, ball);
+    const u8 toucher = pickToucher(ballTouchers(w, ball), h.lastTouch, h.rng);
     if (toucher != kNoPlayer) {
         h.lastTouch = toucher;
     }
@@ -492,6 +493,32 @@ EventClock& eventClock(ecs::World& w) {
     return ecs::singleton<EventClock>(w);
 }
 
+std::array<u8, kMaxContestants> startSlots(u64 seed) {
+    std::array<u8, kMaxContestants> slots{0, 1, 2, 3};
+    Pcg32 rng(seed, 0x736c6f74ull); // "slot"
+    for (u32 i = kMaxContestants - 1; i > 0; --i) {
+        std::swap(slots[i], slots[rng.nextBelow(i + 1)]);
+    }
+    return slots;
+}
+
+u8 pickToucher(u32 touchMask, u8 holder, Pcg32& rng) {
+    if (touchMask == 0) {
+        return kNoPlayer;
+    }
+    if (holder < kMaxContestants && (touchMask & (1u << holder)) != 0) {
+        return holder;
+    }
+    const u32 count = static_cast<u32>(std::popcount(touchMask));
+    u32 pick = count == 1 ? 0 : rng.nextBelow(count);
+    for (u8 p = 0; p < kMaxContestants; ++p) {
+        if ((touchMask & (1u << p)) != 0 && pick-- == 0) {
+            return p;
+        }
+    }
+    return kNoPlayer;
+}
+
 Contestant* findContestant(ecs::World& w, u8 player) {
     Contestant* found = nullptr;
     w.query<Contestant>().each([&](ecs::Entity, Contestant& c) {
@@ -516,12 +543,14 @@ std::unique_ptr<Arena> createEventArena(const Tuning& tuning, const EventSetup& 
     ecs::singleton<ArenaState>(w).killY = eventClock(w).killY;
 
     const u32 players = std::min(setup.players, kMaxContestants);
+    const std::array<u8, kMaxContestants> slots = startSlots(setup.seed);
     for (u32 p = 0; p < players; ++p) {
         Contestant c{};
         c.design = setup.designs[p];
         c.player = static_cast<u8>(p);
         c.lives = static_cast<u8>(setup.id == EventId::Sumo ? tuning.sumo.lives : tuning.levels.ring.lives);
-        const SpawnPoint at = rules.spawnPoint(w, c.player);
+        c.slot = slots[p];
+        const SpawnPoint at = rules.spawnPoint(w, c.slot);
         const ecs::Entity rig = spawnRig(w, c.design, c.player, Vec2{at.x, at.groundY}, at.groundY);
         c.rig = rig;
         w.spawnWith(std::move(c));

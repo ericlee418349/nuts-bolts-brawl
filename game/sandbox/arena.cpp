@@ -29,6 +29,7 @@ void hashEventState(ecs::World& w, Fnv1a64& h) {
     });
     w.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
         h.value(c.player);
+        h.value(c.slot);
         h.value(c.design.count);
         h.value(c.respawnTimer);
         h.value(c.progress);

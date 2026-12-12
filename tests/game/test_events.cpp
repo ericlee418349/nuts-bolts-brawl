@@ -412,3 +412,55 @@ TEST_CASE("events: strong wind blows an idle rig along", "[game][event]") {
     REQUIRE(std::fabs(drift(Mutator::None)) < 0.2f);
     REQUIRE(drift(Mutator::Wind) > 0.5f); // the first gust blows towards +x, into the ring
 }
+
+TEST_CASE("events: start slots are a seeded shuffle, not the seat order", "[game][event][fairness]") {
+    const Tuning t = defaultTuning();
+    std::array<std::array<u32, kMaxContestants>, kMaxContestants> slotCount{}; // [seat][slot]
+    for (u64 seed = 1; seed <= 64; ++seed) {
+        EventSetup s = setupFor(EventId::Bridge, 4, false);
+        s.seed = seed;
+        auto arena = createEventArena(t, s);
+        std::array<u8, kMaxContestants> seen{};
+        for (u8 p = 0; p < 4; ++p) {
+            const Contestant* c = findContestant(arena->world, p);
+            REQUIRE(c->slot < kMaxContestants);
+            ++seen[c->slot];
+            ++slotCount[p][c->slot];
+            // The rig stands on its slot's spawn point.
+            REQUIRE(std::fabs(corePos(*arena, p).x - eventRules(EventId::Bridge).spawnPoint(arena->world, c->slot).x) <
+                    0.5f);
+        }
+        REQUIRE(seen == std::array<u8, kMaxContestants>{1, 1, 1, 1}); // a permutation
+    }
+    // Every seat starts from every slot some of the time.
+    for (u32 p = 0; p < kMaxContestants; ++p) {
+        for (u32 slot = 0; slot < kMaxContestants; ++slot) {
+            REQUIRE(slotCount[p][slot] >= 6);
+        }
+    }
+}
+
+TEST_CASE("events: the same seed gives the same start slots", "[game][event][fairness]") {
+    const Tuning t = defaultTuning();
+    auto a = createEventArena(t, setupFor(EventId::Sumo, 4, false));
+    auto b = createEventArena(t, setupFor(EventId::Sumo, 4, false));
+    for (u8 p = 0; p < 4; ++p) {
+        REQUIRE(findContestant(a->world, p)->slot == findContestant(b->world, p)->slot);
+    }
+}
+
+TEST_CASE("events: a contested crown stays with its holder, else goes to a random toucher",
+          "[game][event][fairness]") {
+    Pcg32 rng(5, 9);
+    REQUIRE(pickToucher(0u, 2, rng) == kNoPlayer);
+    REQUIRE(pickToucher(1u << 3, kNoPlayer, rng) == 3);
+    REQUIRE(pickToucher((1u << 0) | (1u << 2), 2, rng) == 2); // the holder keeps it
+    std::array<u32, kMaxContestants> wins{};
+    for (u32 i = 0; i < 400; ++i) {
+        ++wins[pickToucher((1u << 0) | (1u << 1) | (1u << 3), kNoPlayer, rng)];
+    }
+    REQUIRE(wins[2] == 0);
+    for (const u32 p : {0u, 1u, 3u}) {
+        REQUIRE(wins[p] > 80); // about a third each, never the lowest seat by rule
+    }
+}

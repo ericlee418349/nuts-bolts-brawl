@@ -36,6 +36,7 @@ struct Contestant {
     u16 goals;      // heist
     u16 falls;
     u8 player;
+    u8 slot;            // start position, a seeded shuffle of the seats (never the seat itself)
     u8 lives;           // ring
     u8 checkpoint;      // bridge
     u8 finished;        // bridge
