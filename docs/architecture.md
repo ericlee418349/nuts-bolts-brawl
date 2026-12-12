@@ -59,7 +59,7 @@ stateDiagram-v2
 ## 模組相依圖
 
 相依方向只能往下：`game/` 可以用 `prosthetic_engine`，`prosthetic_engine` 不能 include 任何 `game/` 的東西（由 CMake target 邊界強制）。
-`game/` 分成靜態函式庫 `prosthetic_game`（模擬、畫面、資料檔，測試也連結它）與只有 `main.cpp` 的執行檔 `prosthetic_olympics`。
+`game/` 分成靜態函式庫 `prosthetic_game`（模擬、畫面、資料檔，測試也連結它）與執行檔 `prosthetic_olympics`：`main.cpp` 只解析命令列，`game/app/` 放無畫面的命令列模式、視窗迴圈、畫面輸入與截圖／錄影。
 `engine/` 內部：`ecs` 只依賴 `core`；`input` 與 `asset` 建在 `ecs` 之上、互不依賴；只有 `platform` 碰 SDL。遊戲畫面（畫面 World、攝影機、紙張風格的繪製）在 `game/view/`，因為它要讀遊戲的元件。
 
 命名：專案前綴一律用全名 `prosthetic`（namespace `prosthetic::`、巨集 `PROSTHETIC_*`、CMake target `prosthetic_*`），不用縮寫，讓第一次看程式碼的人不需要對照表。`u8`、`f32` 這類基本型別別名維持簡寫。
