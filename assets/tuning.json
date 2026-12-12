@@ -272,7 +272,7 @@
   },
   "market": {
     "pickSeconds": 6,
-    "discount": 0.5
+    "discount": 1.0
   },
   "awardPoints": 1,
   "ghosts": {

@@ -14,6 +14,8 @@ namespace prosthetic::game {
 
 namespace {
 
+constexpr f32 kBotPickSeconds = 0.3f; // a bot picks after this long, up to twice it
+
 const Tuning& tuningOf(ecs::World& w) {
     return ecs::singleton<MatchSettings>(w).tuning;
 }
@@ -403,7 +405,7 @@ void resultsExit(ecs::World& w) {
     ++stateOf(w).round;
 }
 
-// ---- Market: three discounted parts, trailing players pick first ----
+// ---- Market: four discounted parts, trailing players pick first ----
 
 MarketState& marketOf(ecs::World& w) {
     return ecs::singleton<MarketState>(w);
@@ -433,7 +435,7 @@ void startPick(ecs::World& w, MarketState& m, Pcg32& rng) {
     }
     m.cursor = firstOpenOffer(m, 0, 1);
     m.timer = tuningOf(w).market.pickSeconds;
-    m.botDelay = 0.6f + rng.nextFloat01();
+    m.botDelay = kBotPickSeconds + kBotPickSeconds * rng.nextFloat01();
 }
 
 void takeOffer(ecs::World& w, MarketState& m, u8 offer, Pcg32& rng) {
@@ -569,6 +571,19 @@ void awardsTick(ecs::World& w, const ecs::TickContext& ctx) {
     AwardState& a = ecs::singleton<AwardState>(w);
     a.time += ctx.dt;
     a.timer -= ctx.dt;
+    // Continue shows every title at once; again, once they are all up, moves on.
+    for (const MatchCommand& c : commandsOf(w)) {
+        if (c.kind != MatchCommandKind::Continue || humanSeat(w) == nullptr) {
+            continue;
+        }
+        const f32 allShown = static_cast<f32>(a.count) * kAwardRevealSeconds;
+        if (a.time < allShown) {
+            a.time = allShown;
+            a.timer = std::min(a.timer, kAwardHoldSeconds);
+        } else {
+            a.timer = 0.0f;
+        }
+    }
     if (a.timer <= 0.0f) {
         stateOf(w).next = MatchPhase::Final;
     }

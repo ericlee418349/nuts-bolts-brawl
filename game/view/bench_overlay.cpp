@@ -352,8 +352,12 @@ void drawBudget(SDL_Renderer* r, SDL_FRect side, const BenchPlayer& bp, const Tu
                   static_cast<double>(tuning.maxParts));
     drawText(r, Vec2{note.x + 14.0f, note.y + 42.0f}, 18.0f, theme.textSoft, line, TextAlign::Left, angle);
     if (bp.coupon.type < PartType::Count) {
-        std::snprintf(line, sizeof line, "市集優惠：新的%s便宜 %.0f%%", partName(bp.coupon.type),
-                      static_cast<double>(tuning.market.discount * 100.0f));
+        if (tuning.market.discount >= 1.0f) {
+            std::snprintf(line, sizeof line, "市集優惠：送你一個%s", partName(bp.coupon.type));
+        } else {
+            std::snprintf(line, sizeof line, "市集優惠：新的%s便宜 %.0f%%", partName(bp.coupon.type),
+                          static_cast<double>(tuning.market.discount * 100.0f));
+        }
         drawText(r, Vec2{note.x + 14.0f, note.y + 66.0f}, 15.0f, theme.text, line, TextAlign::Left, angle);
     }
     if (header.match) {

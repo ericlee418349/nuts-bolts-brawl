@@ -1,5 +1,6 @@
 #include "view/craft.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 #include <vector>
@@ -161,6 +162,45 @@ void drawStar(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, Color fill, c
             fillConvex(r, kite, color);
         }
     }
+}
+
+PointerSpot pointerSpot(SDL_FRect area, Vec2 target, f32 margin) {
+    const f32 x0 = area.x + margin;
+    const f32 x1 = area.x + area.w - margin;
+    const f32 y0 = area.y + margin;
+    const f32 y1 = area.y + area.h - margin;
+    const Vec2 at{std::clamp(target.x, x0, std::max(x0, x1)), std::clamp(target.y, y0, std::max(y0, y1))};
+    const Vec2 d = target - at;
+    const f32 len = std::sqrt(lengthSq(d));
+    if (len < 0.5f) {
+        return PointerSpot{target, Vec2{0.0f, 1.0f}, true};
+    }
+    return PointerSpot{at, d * (1.0f / len), false};
+}
+
+void drawPlayerPointer(SDL_Renderer* r, const PointerSpot& spot, Color color, const Theme& theme) {
+    constexpr f32 kArrow = 14.0f;
+    if (spot.inside) {
+        // A tag floating over the rig: "你" above a small arrow pointing down at it.
+        const Vec2 tip = spot.at;
+        const std::array<Vec2, 3> arrow{tip, tip + Vec2{-kArrow * 0.7f, -kArrow}, tip + Vec2{kArrow * 0.7f, -kArrow}};
+        const std::array<Vec2, 3> edge{tip + Vec2{0.0f, 3.0f}, tip + Vec2{-kArrow * 0.7f - 4.0f, -kArrow - 2.0f},
+                                       tip + Vec2{kArrow * 0.7f + 4.0f, -kArrow - 2.0f}};
+        fillConvex(r, edge, theme.outline);
+        fillConvex(r, arrow, color);
+        drawOutlinedText(r, tip + Vec2{0.0f, -kArrow - 30.0f}, 24.0f, color, theme.outline, "你",
+                         TextAlign::Center);
+        return;
+    }
+    // Off screen: a disc on the edge with an arrow out towards the rig.
+    const Vec2 side{-spot.dir.y, spot.dir.x};
+    const Vec2 tip = spot.at + spot.dir * 26.0f;
+    const std::array<Vec2, 3> arrow{tip, spot.at + spot.dir * 10.0f + side * 10.0f,
+                                    spot.at + spot.dir * 10.0f - side * 10.0f};
+    fillConvex(r, arrow, color);
+    fillDisc(r, spot.at, 18.0f, theme.outline);
+    fillDisc(r, spot.at, 15.0f, color);
+    drawText(r, spot.at + Vec2{0.0f, -11.0f}, 18.0f, theme.paper, "你", TextAlign::Center);
 }
 
 } // namespace prosthetic::game

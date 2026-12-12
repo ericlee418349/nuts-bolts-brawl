@@ -46,4 +46,15 @@ void drawPin(SDL_Renderer* r, Vec2 at, const Theme& theme);
 // A five-pointed star sticker with a white edge.
 void drawStar(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, Color fill, const Theme& theme);
 
+// Where to point at a screen point from inside area (shrunk by margin on every side): the point
+// itself when it is in there, else the nearest spot on that edge with the way to the point.
+struct PointerSpot {
+    Vec2 at;
+    Vec2 dir; // unit vector from at towards the target; straight down when inside
+    bool inside;
+};
+PointerSpot pointerSpot(SDL_FRect area, Vec2 target, f32 margin);
+// "你" on a tag over a downward arrow in the player's colour; off screen, an arrow at the edge.
+void drawPlayerPointer(SDL_Renderer* r, const PointerSpot& spot, Color color, const Theme& theme);
+
 } // namespace prosthetic::game

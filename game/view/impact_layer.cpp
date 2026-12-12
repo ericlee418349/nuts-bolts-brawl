@@ -11,6 +11,8 @@ namespace prosthetic::game {
 namespace {
 
 constexpr f32 kSparkSeconds = 0.6f;
+constexpr f32 kMergeSeconds = 0.4f; // a star this young takes in nearby hits...
+constexpr f32 kMergeRadius = 1.6f;  // ...within this many metres
 constexpr f32 kPopSeconds = 0.12f;
 constexpr f32 kFadeSeconds = 0.2f;
 constexpr f32 kHitRadius = 14.0f; // star size in pixels
@@ -41,6 +43,25 @@ void ImpactLayer::take(const EffectFeed& feed) {
         const Impact& i = feed.items[seen % feed.items.size()];
         if (i.serial != seen) {
             continue; // overwritten before we saw it
+        }
+        // A scrum makes a hit every few ticks: one star per spot, so the words do not bury
+        // the rigs. A hit joins a young star nearby; a break turns a nearby hit star into a
+        // break star. Every break still gets a star of its own.
+        Spark* nearStar = nullptr; // any young star close by
+        Spark* nearHit = nullptr;  // a young hit star close by
+        for (u32 n = 0; n < count; ++n) {
+            Spark& s = sparks[n];
+            if (s.age < kMergeSeconds && lengthSq(s.at - i.at) < kMergeRadius * kMergeRadius) {
+                nearStar = nearStar != nullptr ? nearStar : &s;
+                nearHit = nearHit != nullptr || s.broke ? nearHit : &s;
+            }
+        }
+        if (!i.broke && nearStar != nullptr) {
+            continue;
+        }
+        if (i.broke && nearHit != nullptr) {
+            *nearHit = Spark{i.at, 0.0f, nearHit->seed, i.player, true};
+            continue;
         }
         if (count == sparks.size()) {
             std::move(sparks.begin() + 1, sparks.end(), sparks.begin()); // drop the oldest

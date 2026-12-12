@@ -31,7 +31,7 @@ namespace prosthetic::game {
 //
 // One person plays seat kHumanSeat against bots in the others (every seat is a bot in a
 // bots-only match). Build phases hold a BuildBench, event phases an event Arena (MatchStage).
-// Between events the market sells three parts at a discount, trailing players first; titles
+// Between events the market sells four parts at a discount, trailing players first; titles
 // are handed out last.
 
 enum class MatchPhase : u8 {
@@ -72,9 +72,9 @@ struct MatchPlayer {
     f32 longestAir = 0.0f;
 };
 
-// Market (spec 1.6): three part types on offer at a discount; players pick one each, lowest
+// Market (spec 1.6): one part type on offer per seat, at a discount; players pick one each, lowest
 // total score first, until the offers run out.
-inline constexpr u32 kMarketOffers = 3;
+inline constexpr u32 kMarketOffers = 4; // one per seat: the leader still gets a pick
 inline constexpr f32 kMarketCloseSeconds = 2.0f; // the picks stay on screen this long
 struct MarketState {
     std::array<PartType, kMarketOffers> offers{};
@@ -219,7 +219,7 @@ enum class MatchCommandKind : u8 {
     Ready,    // start from the chosen option (Brief); done building, or not after all (Build)
     Buy,      // arg: the market offer to take (Market, on the person's turn)
     Pass,     // let the market turn go (Market, on the person's turn)
-    Continue, // leave the final standings (Final)
+    Continue, // show every award at once, then move on (Awards); leave the final standings (Final)
 };
 struct MatchCommand {
     MatchCommandKind kind;

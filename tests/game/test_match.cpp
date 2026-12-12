@@ -414,7 +414,7 @@ TEST_CASE("market: a pass gives the turn away without a coupon", "[game][match]"
     m.step(std::array<InputFrame, 4>{});
     REQUIRE(mk.turn == 1);
     REQUIRE(m.player(picker).coupon == PartType::Count);
-    REQUIRE(mk.takenBy == std::array<u8, kMarketOffers>{kNoPlayer, kNoPlayer, kNoPlayer});
+    REQUIRE(mk.takenBy == std::array<u8, kMarketOffers>{kNoPlayer, kNoPlayer, kNoPlayer, kNoPlayer});
 }
 
 TEST_CASE("match: play again from the final standings starts a new build", "[game][match]") {
@@ -512,8 +512,8 @@ TEST_CASE("market: bots buy between events and spend the discount", "[game][matc
     for (u32 p = 0; p < 4; ++p) {
         coupons += m.player(p).coupon != PartType::Count ? 1u : 0u;
     }
-    REQUIRE(coupons == kMarketOffers); // three offers, four players: the leader goes without
-    REQUIRE(m.player(mk.order[3]).coupon == PartType::Count);
+    REQUIRE(coupons == kMarketOffers); // one offer per seat: the leader picks too
+    REQUIRE(m.player(mk.order[3]).coupon != PartType::Count);
 }
 
 TEST_CASE("awards: an event winner is never the best supporting player", "[game][match]") {
@@ -532,4 +532,23 @@ TEST_CASE("awards: an event winner is never the best supporting player", "[game]
             }
         }
     }
+}
+
+TEST_CASE("awards: Continue shows every title, then moves on", "[game][match]") {
+    MatchOptions o;
+    o.botsOnly = true;
+    o.seed = 3;
+    MatchFlow m(defaultTuning(), o);
+    REQUIRE(runUntil(m, MatchPhase::Awards));
+    m.player(kHumanSeat).human = 1;
+    const AwardState& a = ecs::singleton<AwardState>(m.world);
+    REQUIRE(a.count > 0);
+    m.command(MatchCommand{MatchCommandKind::Continue});
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(m.state().phase == MatchPhase::Awards);
+    REQUIRE(a.time >= static_cast<f32>(a.count) * kAwardRevealSeconds);
+    m.command(MatchCommand{MatchCommandKind::Continue});
+    m.step(std::array<InputFrame, 4>{});
+    m.step(std::array<InputFrame, 4>{});
+    REQUIRE(m.state().phase == MatchPhase::Final);
 }

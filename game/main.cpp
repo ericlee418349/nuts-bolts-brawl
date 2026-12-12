@@ -501,7 +501,7 @@ struct GameScreen {
             const MatchPhase phase = match->state().phase;
             if (phase == MatchPhase::Brief || phase == MatchPhase::Build) {
                 send(MatchCommand{MatchCommandKind::Ready});
-            } else if (phase == MatchPhase::Final) {
+            } else if (phase == MatchPhase::Final || phase == MatchPhase::Awards) {
                 send(MatchCommand{MatchCommandKind::Continue});
             }
         }
