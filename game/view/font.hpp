@@ -34,6 +34,14 @@ public:
     void draw(SDL_Renderer* r, Vec2 anchor, f32 px, Color color, std::string_view text, TextAlign align,
               f32 angle);
 
+    // Running totals, for the window loop's slow-frame log: a new glyph is rasterized and
+    // uploaded to the atlas texture; a reset throws the whole atlas away.
+    struct Stats {
+        u64 glyphsMade = 0;
+        u64 atlasResets = 0;
+    };
+    const Stats& stats() const { return stats_; }
+
 private:
     struct Glyph {
         f32 u0, v0, u1, v1;  // atlas texture coordinates
@@ -48,6 +56,7 @@ private:
 
     std::unique_ptr<Impl> impl_;
     std::unordered_map<u64, Glyph> glyphs_;
+    Stats stats_;
     std::vector<SDL_Vertex> vertices_;
     std::vector<int> indices_;
 };

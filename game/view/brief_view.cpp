@@ -64,6 +64,18 @@ void BriefView::render(SDL_Renderer* r, MatchFlow& m, SDL_FRect screen, const Th
              "先看看比賽，再挑一台機體開始改", TextAlign::Right);
 
     drawEventCard(r, Vec2{screen.x + 24.0f + kEventW * 0.5f, screen.y + 72.0f + kEventH * 0.5f}, id, theme);
+    // This round's twist, known before building so the rig can be made for it.
+    const Mutator twist = s.round < kMaxRounds ? roundMutator(s.seed, s.round, tuning) : Mutator::None;
+    if (twist != Mutator::None) {
+        const Vec2 c{screen.x + 24.0f + kEventW * 0.5f, screen.y + 72.0f + kEventH + 52.0f};
+        const f32 angle = tilt(static_cast<u32>(twist) + 3u, 1.5f);
+        drawCard(r, c, Vec2{kEventW - 20.0f, 84.0f}, angle, theme.sticky, theme, 3.0f);
+        std::snprintf(line, sizeof line, "這一輪：%s", mutatorName(twist));
+        drawText(r, onCard(c, angle, Vec2{-kEventW * 0.5f + 28.0f, -32.0f}), 22.0f, theme.hazard, line,
+                 TextAlign::Left, angle);
+        drawText(r, onCard(c, angle, Vec2{-kEventW * 0.5f + 28.0f, 2.0f}), 17.0f, theme.text, mutatorBlurb(twist),
+                 TextAlign::Left, angle);
+    }
 
     const f32 left = screen.x + 24.0f + kEventW + 40.0f;
     const f32 width = screen.x + screen.w - 24.0f - left;

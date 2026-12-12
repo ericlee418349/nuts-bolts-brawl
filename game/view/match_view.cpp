@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <optional>
 #include <string>
 
 #include "ecs/singleton.hpp"
@@ -18,9 +19,9 @@ namespace prosthetic::game {
 namespace {
 
 constexpr f32 kBannerSeconds = 2.6f;
-constexpr f32 kHudPx = 20.0f;     // HUD text
-constexpr f32 kStatusH = 46.0f;   // a seat's status card along the bottom
-constexpr f32 kTopStripH = 50.0f; // the tape strip along the top of an event
+constexpr f32 kHudPx = 20.0f;      // HUD text
+constexpr f32 kStatusH = 46.0f;    // a seat's status card along the bottom
+constexpr f32 kTopStripH = 50.0f;  // the tape strip along the top of an event
 constexpr f32 kKeyHintPx = 16.0f;  // the key line shown during play
 constexpr f32 kPointerLift = 1.7f; // metres above the player's core where the "你" tag points
 constexpr f32 kBigNumberPx = 150.0f;
@@ -188,10 +189,12 @@ void frameEvent(ArenaView& view, ecs::World& arena, bool snap) {
     }
     Vec2 lo{1e9f, 1e9f};
     Vec2 hi{-1e9f, -1e9f};
+    // Where the rigs are drawn this frame, not where the last tick left them: framing on tick
+    // positions moves the camera in steps whenever a frame runs zero or two ticks.
     arena.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
-        if (const physics::Pose* p = arena.alive(c.rig) ? arena.get<physics::Pose>(c.rig) : nullptr) {
-            lo = Vec2{std::min(lo.x, p->position.x), std::min(lo.y, p->position.y)};
-            hi = Vec2{std::max(hi.x, p->position.x), std::max(hi.y, p->position.y)};
+        if (const std::optional<Vec2> p = arena.alive(c.rig) ? view.smoothPosition(c.rig) : std::nullopt) {
+            lo = Vec2{std::min(lo.x, p->x), std::min(lo.y, p->y)};
+            hi = Vec2{std::max(hi.x, p->x), std::max(hi.y, p->y)};
         }
     });
     if (lo.x > hi.x) {
@@ -296,7 +299,8 @@ void renderMarket(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& 
         if (price <= 0.0f) {
             std::snprintf(line, sizeof line, "省 %g 預算（免費）", static_cast<double>(cost));
         } else {
-            std::snprintf(line, sizeof line, "原價 %g → %g", static_cast<double>(cost), static_cast<double>(price));
+            std::snprintf(line, sizeof line, "原價 %g → %g", static_cast<double>(cost),
+                          static_cast<double>(price));
         }
         drawText(r, onCard(c, angle, Vec2{0.0f, 58.0f}), 20.0f, theme.textSoft, line, TextAlign::Center,
                  angle);
@@ -337,8 +341,8 @@ void renderMarket(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& 
 
 void renderAwards(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& theme) {
     drawKraft(r, screen, theme);
-    topStrip(r, screen, "頒獎時間", m.player(kHumanSeat).human != 0 ? "最會出糗的也有獎　Enter 快轉" : "最會出糗的也有獎",
-             theme);
+    topStrip(r, screen, "頒獎時間",
+             m.player(kHumanSeat).human != 0 ? "最會出糗的也有獎　Enter 快轉" : "最會出糗的也有獎", theme);
     const AwardState& a = ecs::singleton<AwardState>(m.world);
     const f32 points = ecs::singleton<MatchSettings>(m.world).tuning.awardPoints;
     const f32 cx = screen.x + screen.w * 0.5f;
@@ -518,6 +522,7 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
         seenSerial = ecs::singleton<MatchFeed>(m.world).serial;
         impacts.reset(ecs::singleton<EffectFeed>(m.world));
     }
+    event->sync(alpha, frameSeconds);
     frameEvent(*event, arena->world, fresh);
     event->render(alpha, theme);
     drawEventDecor(r, *event, arena->world, theme);
@@ -526,13 +531,17 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
 
     const MatchState& s = m.state();
     // Which rig is yours: a tag over it, or an arrow at the edge when it is off screen.
-    const bool live = s.phase == MatchPhase::Countdown || s.phase == MatchPhase::Play || s.phase == MatchPhase::Outro;
+    const bool live =
+        s.phase == MatchPhase::Countdown || s.phase == MatchPhase::Play || s.phase == MatchPhase::Outro;
     const Contestant* mine = findContestant(arena->world, kHumanSeat);
     if (live && m.player(kHumanSeat).human != 0 && mine != nullptr && arena->world.alive(mine->rig)) {
         const ArenaCamera& cam = event->camera();
-        const Vec2 core = cameraToScreen(cam, arena->world.get<physics::Pose>(mine->rig)->position);
-        const SDL_FRect field{screen.x, screen.y + kTopStripH, screen.w, screen.h - kTopStripH - kStatusH - 10.0f};
-        const PointerSpot spot = pointerSpot(field, core - Vec2{0.0f, kPointerLift * cam.pixelsPerUnit}, 30.0f);
+        const Vec2 core = cameraToScreen(cam, event->smoothPosition(mine->rig).value_or(
+                                                  arena->world.get<physics::Pose>(mine->rig)->position));
+        const SDL_FRect field{screen.x, screen.y + kTopStripH, screen.w,
+                              screen.h - kTopStripH - kStatusH - 10.0f};
+        const PointerSpot spot =
+            pointerSpot(field, core - Vec2{0.0f, kPointerLift * cam.pixelsPerUnit}, 30.0f);
         drawPlayerPointer(r, spot, playerColor(theme, kHumanSeat), theme);
     }
     const EventId id = eventClock(arena->world).id;

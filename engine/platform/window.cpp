@@ -14,6 +14,11 @@ std::optional<Window> Window::create(const char* title, int w, int h) {
     if (!SDL_SetRenderLogicalPresentation(renderer, w, h, SDL_LOGICAL_PRESENTATION_LETTERBOX)) {
         SDL_Log("SDL_SetRenderLogicalPresentation failed: %s", SDL_GetError());
     }
+    // Which backend and display the frames go to: the first thing to know about a hitch report.
+    const SDL_DisplayID display = SDL_GetDisplayForWindow(window);
+    const SDL_DisplayMode* mode = SDL_GetCurrentDisplayMode(display);
+    SDL_Log("renderer %s on display \"%s\" at %.0f Hz", SDL_GetRendererName(renderer),
+            SDL_GetDisplayName(display), mode != nullptr ? static_cast<double>(mode->refresh_rate) : 0.0);
     return Window(window, renderer);
 }
 

@@ -1,6 +1,7 @@
 #include "app/window_loop.hpp"
 
 #include <SDL3/SDL.h>
+#include <algorithm>
 
 #include <cstdio>
 #include <fstream>
@@ -25,6 +26,9 @@
 namespace prosthetic::app {
 
 namespace {
+
+// 60 Hz is 16.7 ms a frame; past this a frame missed a vsync.
+constexpr u64 kSlowFrameNs = 25'000'000ULL;
 
 // Smoothed per-frame timings for the window title (spec 3.7: measure the view side too).
 struct RunningMean {
@@ -112,8 +116,12 @@ int runWindowed(const WindowedOptions& opt) {
         screen.bench->command(0, game::BenchCommand{game::BenchCommandKind::SelectSocket, 1});
     }
 
+    u64 presented = SDL_GetTicksNS(); // when the last frame's present returned
+    u64 glyphsBefore = font != nullptr ? font->stats().glyphsMade : 0;
+    u64 resetsBefore = font != nullptr ? font->stats().atlasResets : 0;
     while (window->pumpEvents(&handleEvent, &sink)) {
         const u64 now = SDL_GetTicksNS();
+        const u64 pumpNs = now - presented;
         const u64 frameNs = now - last;
         last = now;
 
@@ -152,6 +160,7 @@ int runWindowed(const WindowedOptions& opt) {
 
         assets.update(); // picks up edited data files
         screen.retune(assets.currentTuning(), assets.tuningVersion());
+        const u64 assetsDone = SDL_GetTicksNS();
         // View Worlds read the arenas, interpolate between the last two ticks and draw.
         screen.render(window->renderer(), static_cast<f32>(clock.alpha()),
                       scripted ? static_cast<f32>(scriptedStep)
@@ -188,6 +197,26 @@ int runWindowed(const WindowedOptions& opt) {
             return saveScreenshot(window->renderer(), opt.screenshotPath) ? 0 : 1;
         }
         SDL_RenderPresent(window->renderer());
+        const u64 presentedNow = SDL_GetTicksNS();
+        // A frame that missed more than one vsync, broken down so a hitch can be traced. Only
+        // in live play: scripted runs are not paced by the display.
+        const u64 glyphs = font != nullptr ? font->stats().glyphsMade : 0;
+        const u64 resets = font != nullptr ? font->stats().atlasResets : 0;
+        if (!scripted && presentedNow - presented > kSlowFrameNs) {
+            SDL_Log(
+                "slow frame: %.1f ms = events %.1f + sim %.1f (%d ticks) + assets %.1f + draw %.1f + present "
+                "%.1f; %llu new glyphs%s; phase %d",
+                static_cast<f64>(presentedNow - presented) * 1e-6, static_cast<f64>(pumpNs) * 1e-6,
+                static_cast<f64>(simulated - now) * 1e-6, steps,
+                static_cast<f64>(assetsDone - simulated) * 1e-6, static_cast<f64>(drawn - assetsDone) * 1e-6,
+                static_cast<f64>(presentedNow - drawn) * 1e-6,
+                static_cast<unsigned long long>(glyphs - glyphsBefore),
+                resets != resetsBefore ? ", atlas reset" : "",
+                screen.match != nullptr ? static_cast<int>(screen.match->state().phase) : -1);
+        }
+        glyphsBefore = glyphs;
+        resetsBefore = resets;
+        presented = presentedNow;
     }
     return 0;
 }

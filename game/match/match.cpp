@@ -265,10 +265,7 @@ void countdownEnter(ecs::World& w) {
     setup.id = s.order[s.round];
     setup.players = ecs::singleton<MatchSettings>(w).players;
     setup.seed = s.seed * 1000u + s.round;
-    Pcg32 roll(setup.seed, 0x6d7574ull);
-    if (s.round >= kFirstMutatorRound && roll.nextFloat01() < tuningOf(w).mutators.chance) {
-        setup.mutator = static_cast<Mutator>(1u + roll.nextBelow(kMutatorCount - 1u)); // any but None
-    }
+    setup.mutator = roundMutator(s.seed, s.round, tuningOf(w));
     forSeats(w, [&](MatchPlayer& mp) { setup.designs[mp.player] = mp.design; });
     stageOf(w).arena = createEventArena(tuningOf(w), setup);
     attachInputLog(*stageOf(w).arena, setup, tuningOf(w), eventTickBudget(tuningOf(w)));
@@ -675,6 +672,14 @@ std::array<u8, kMaxContestants> marketOrder(const std::array<u16, kMaxContestant
     std::sort(order.begin(), order.begin() + n,
               [&](u8 a, u8 b) { return scores[a] != scores[b] ? scores[a] < scores[b] : turn(a) < turn(b); });
     return order;
+}
+
+Mutator roundMutator(u64 matchSeed, u32 round, const Tuning& t) {
+    Pcg32 roll(matchSeed * 1000u + round, 0x6d7574ull);
+    if (round >= kFirstMutatorRound && roll.nextFloat01() < t.mutators.chance) {
+        return static_cast<Mutator>(1u + roll.nextBelow(kMutatorCount - 1u)); // any but None
+    }
+    return Mutator::None;
 }
 
 Ranking finalRanking(const std::array<u16, kMaxContestants>& scores,

@@ -278,6 +278,10 @@ void ArenaView::follow(ecs::Entity simulationEntity, Vec2 offset) {
     camera().followOffset = offset;
 }
 
+f32 easeShare(f32 perFrameAt60, f32 seconds) {
+    return 1.0f - std::pow(1.0f - perFrameAt60, std::max(seconds, 0.0f) * 60.0f);
+}
+
 void ArenaView::frame(Vec2 lo, Vec2 hi, f32 minPpu, f32 maxPpu, bool snap) {
     ArenaCamera& cam = camera();
     cam.follow = ecs::Entity{};
@@ -285,7 +289,7 @@ void ArenaView::frame(Vec2 lo, Vec2 hi, f32 minPpu, f32 maxPpu, bool snap) {
     const f32 h = std::max(hi.y - lo.y, 1.0f);
     const f32 ppu = std::clamp(std::min(cam.pane.w / w, cam.pane.h / h), minPpu, maxPpu);
     const Vec2 center = (lo + hi) * 0.5f;
-    const f32 k = snap ? 1.0f : 0.08f;
+    const f32 k = snap ? 1.0f : easeShare(0.08f, cam.frameSeconds);
     cam.center = cam.center + (center - cam.center) * k;
     cam.pixelsPerUnit += (ppu - cam.pixelsPerUnit) * k;
 }
@@ -298,10 +302,30 @@ Vec2 ArenaView::toScreen(Vec2 p) {
     return cameraToScreen(camera(), p);
 }
 
-void ArenaView::render(f32 alpha, const Theme& theme) {
+void ArenaView::sync(f32 alpha, f32 frameSeconds) {
     scheduler.tick(world, ecs::TickContext{0, 0.0f, {}});
     ArenaCamera& cam = camera();
     cam.alpha = alpha;
+    cam.frameSeconds = frameSeconds;
+}
+
+std::optional<Vec2> ArenaView::smoothPosition(ecs::Entity simulationEntity) {
+    const ArenaViewSource& src = ecs::singleton<ArenaViewSource>(world);
+    if (simulationEntity.isNull() || simulationEntity.index() >= src.byIndex.size()) {
+        return std::nullopt;
+    }
+    const ecs::Entity v = src.byIndex[simulationEntity.index()];
+    const MirrorOf* mirror = world.alive(v) ? world.get<MirrorOf>(v) : nullptr;
+    if (mirror == nullptr || mirror->id != simulationEntity) {
+        return std::nullopt;
+    }
+    const PoseSnapshot& snap = *world.get<PoseSnapshot>(v);
+    return lerpPose(snap.previous, snap.current, camera().alpha).position;
+}
+
+void ArenaView::render(f32 alpha, const Theme& theme) {
+    sync(alpha, camera().frameSeconds);
+    ArenaCamera& cam = camera();
     ArenaViewSource& src = ecs::singleton<ArenaViewSource>(world);
     ecs::World& sim = src.arena->world;
 
@@ -310,7 +334,7 @@ void ArenaView::render(f32 alpha, const Theme& theme) {
         const ecs::Entity v = src.byIndex[cam.follow.index()];
         if (const PoseSnapshot* snap = world.alive(v) ? world.get<PoseSnapshot>(v) : nullptr) {
             const Vec2 target = lerpPose(snap->previous, snap->current, alpha).position + cam.followOffset;
-            cam.center = cam.center + (target - cam.center) * 0.15f;
+            cam.center = cam.center + (target - cam.center) * easeShare(0.15f, cam.frameSeconds);
         }
     }
 
