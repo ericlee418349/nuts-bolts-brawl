@@ -36,7 +36,8 @@
     "jumpSpeed": 8,
     "jumpCooldown": 1.5,
     "selfRightAngle": 1.2,
-    "selfRightSpeed": 4
+    "selfRightSpeed": 4,
+    "thrustTopSpeed": 1
   },
   "durations": {
     "build": 0,
@@ -105,7 +106,7 @@
       "cost": 2,
       "density": 3,
       "friction": 0.5,
-      "accel": 22,
+      "accel": 18,
       "thrustMax": 700,
       "fuel": 1.6,
       "regen": 0.7,

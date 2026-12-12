@@ -120,6 +120,7 @@ Tuning defaultTuning() {
     t.core.jumpCooldown = 1.5f;
     t.core.selfRightAngle = 1.2f;
     t.core.selfRightSpeed = 4.0f;
+    t.core.thrustTopSpeed = 1.0f;
     t.durations.build = 0.0f; // 0: no limit, the build waits for ready
     t.durations.rebuild = 0.0f;
     t.durations.event = 60.0f;
@@ -183,7 +184,7 @@ Tuning defaultTuning() {
     t.parts[3].cost = 2.0f;               // thruster
     t.parts[3].density = 3.0f;            // thruster
     t.parts[3].friction = 0.5f;           // thruster
-    t.parts[3].accel = 22.0f;             // thruster
+    t.parts[3].accel = 18.0f;             // thruster
     t.parts[3].thrustMax = 700.0f;        // thruster
     t.parts[3].fuel = 1.6f;               // thruster
     t.parts[3].regen = 0.7f;              // thruster
@@ -345,7 +346,7 @@ bool validateTuning(const Tuning& t, std::string& error) {
     }
     constexpr f32 kLongest = 3600.0f; // seconds: an hour is longer than any phase should be
     const DurationTuning& d = t.durations;
-    const std::array<Range, 16> ranges{{
+    const std::array<Range, 17> ranges{{
         {"physics.tickHz", t.physics.tickHz, 10.0f, 480.0f},
         {"physics.subSteps", t.physics.subSteps, 1.0f, 16.0f},
         {"maxParts", t.maxParts, 0.0f, 255.0f},
@@ -362,6 +363,7 @@ bool validateTuning(const Tuning& t, std::string& error) {
         {"market.discount", t.market.discount, 0.0f, 1.0f},
         {"autoPickupDelay", t.autoPickupDelay, 0.0f, kLongest},
         {"autoPickupRadius", t.autoPickupRadius, 0.0f, 20.0f},
+        {"core.thrustTopSpeed", t.core.thrustTopSpeed, 0.0f, 100.0f},
     }};
     for (const Range& r : ranges) {
         if (r.value < r.min || r.value > r.max) {

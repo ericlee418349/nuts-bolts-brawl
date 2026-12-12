@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <vector>
 
+#include "blueprint/blueprint.hpp"
 #include "bot/bot.hpp"
 #include "event/events.hpp"
 #include "sandbox/sandbox_level.hpp"
@@ -109,6 +110,40 @@ TEST_CASE("bots: nothing is pressed before the event starts", "[game][bot]") {
         REQUIRE(a.buttons == 0);
         REQUIRE(b.buttons == 0);
     }
+}
+
+TEST_CASE("bots: wheel keys are held the way the bot steers, never against it", "[game][bot]") {
+    // Two wheels: key 1 rolls them right, key 2 rolls them left.
+    Blueprint bp;
+    for (const u32 socket : {5u, 7u}) {
+        i32 node = kNoNode;
+        REQUIRE(addPart(bp, kCoreParent, socket, PartType::Wheel, &node) == EditResult::Ok);
+        bp.nodes[static_cast<u32>(node)].bind[0] = 1;
+        bp.nodes[static_cast<u32>(node)].bind[1] = -1;
+    }
+    EventSetup s;
+    s.id = EventId::Bridge;
+    s.players = 1;
+    s.designs[0] = bp;
+    s.seed = 3;
+    auto arena = createEventArena(defaultTuning(), s);
+    startEvent(*arena);
+    BotBrain bot = makeBot(BotKind::Utility, 0, 3);
+    u32 rightward = 0;
+    u32 withSteer = 0;
+    u32 againstSteer = 0;
+    for (int i = 0; i < 240; ++i) {
+        const InputFrame f = botThink(arena->world, bot, 1.0f / 60.0f);
+        if (f.moveX > 0) {
+            ++rightward;
+            withSteer += (f.buttons & actionButton(0)) != 0 ? 1u : 0u;
+            againstSteer += (f.buttons & actionButton(1)) != 0 ? 1u : 0u;
+        }
+        arena->step(std::span<const InputFrame>(&f, 1));
+    }
+    REQUIRE(rightward > 200);
+    CHECK(withSteer == rightward);
+    CHECK(againstSteer == 0);
 }
 
 TEST_CASE("bots: the same seed makes the same match", "[game][bot][determinism]") {

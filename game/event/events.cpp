@@ -257,10 +257,6 @@ SpawnPoint ringRespawn(ecs::World& w, const Contestant& c) {
     return SpawnPoint{side * std::max(2.5f, ecs::singleton<RingState>(w).half - 2.0f), 3.0f};
 }
 
-f32 sweepSpeed(const RingTuning& r, f32 time) {
-    return r.sweepBaseSpeed + r.sweepSpeedGain * time;
-}
-
 void ringTick(ecs::World& w, const ecs::TickContext& ctx) {
     const EventClock& clock = eventClock(w);
     const RingTuning& r = tuningOf(w).levels.ring;
@@ -515,6 +511,10 @@ const EventRules& eventRules(EventId id) {
 
 EventClock& eventClock(ecs::World& w) {
     return ecs::singleton<EventClock>(w);
+}
+
+f32 sweepSpeed(const RingTuning& r, f32 time) {
+    return r.sweepBaseSpeed + r.sweepSpeedGain * time;
 }
 
 std::array<u8, kMaxContestants> startSlots(u64 seed) {
