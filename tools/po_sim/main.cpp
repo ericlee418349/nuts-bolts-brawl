@@ -12,6 +12,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -171,7 +172,7 @@ std::vector<Job> buildJobs(const Options& o, const Tuning& t, const std::vector<
                 // One stream per suite: running a suite alone draws what it draws in a full run.
                 const u64 stream = static_cast<u64>(e) + 0x100u * static_cast<u64>(mut);
                 Pcg32 rng(seed, 0x51u + stream);
-                Pcg32 skillRng(seed, 0x5c11u * 0x10000u + stream);
+                Pcg32 skillRng(seed, 0x5c110000ull + stream);
                 if (wants(o, "archetypes") && n >= kMaxContestants) {
                     Job j;
                     j.spec.suite = TrialSuite::Archetypes;
@@ -273,9 +274,7 @@ std::string matchJson(u64 seed, const MatchSummary& m) {
     return j.dump();
 }
 
-} // namespace
-
-int main(int argc, char** argv) {
+int run(int argc, char** argv) {
     Options o;
     if (!parseArgs(argc, argv, o)) {
         std::fprintf(stderr,
@@ -302,6 +301,7 @@ int main(int argc, char** argv) {
         }
     }
     std::vector<std::string> names;
+    names.reserve(lib.size());
     for (const Archetype& a : lib) {
         names.push_back(a.name);
     }
@@ -330,6 +330,7 @@ int main(int argc, char** argv) {
     };
     std::vector<std::thread> pool;
     const u32 threads = std::min<u32>(o.threads, static_cast<u32>(std::max<std::size_t>(jobs.size(), 1)));
+    pool.reserve(threads);
     for (u32 i = 0; i < threads; ++i) {
         pool.emplace_back(worker);
     }
@@ -387,4 +388,17 @@ int main(int argc, char** argv) {
     std::printf("po_sim: %zu trials on %u threads in %.1f s, %u suspicious saved -> %s\n", jobs.size(),
                 threads, seconds, saved, (o.out / "results.jsonl").string().c_str());
     return 0;
+}
+
+} // namespace
+
+// Exceptions (a full disk, a bad allocation, a JSON library error) end the run with a message
+// instead of std::terminate.
+int main(int argc, char** argv) {
+    try {
+        return run(argc, argv);
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "error: %s\n", e.what());
+        return 1;
+    }
 }

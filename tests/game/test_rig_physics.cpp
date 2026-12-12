@@ -20,8 +20,8 @@ using physics::RigidBody;
 namespace {
 
 struct PartSpec {
-    u32 socket;
-    PartType type;
+    u32 socket = 0;
+    PartType type{};
     i8 key0 = 0; // binding of action key 1
     i8 key1 = 0;
 };
@@ -47,14 +47,14 @@ struct Sandbox {
         return spawnRig(arena.world, bp, player, Vec2{x, 0.0f}, groundY);
     }
     void run(f32 seconds) {
-        const int ticks = static_cast<int>(seconds * 60.0f + 0.5f);
+        const int ticks = static_cast<int>(std::lround(seconds * 60.0f));
         for (int i = 0; i < ticks; ++i) {
             arena.step(input);
         }
     }
     template <class Fn>
     void run(f32 seconds, Fn&& each) {
-        const int ticks = static_cast<int>(seconds * 60.0f + 0.5f);
+        const int ticks = static_cast<int>(std::lround(seconds * 60.0f));
         for (int i = 0; i < ticks; ++i) {
             arena.step(input);
             each();

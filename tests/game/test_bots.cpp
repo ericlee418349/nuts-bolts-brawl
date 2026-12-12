@@ -38,6 +38,7 @@ Result play(EventId id, std::array<int, 4> kinds, u32 players, u32 seconds, bool
     auto arena = createEventArena(tuning, s);
     startEvent(*arena);
     std::vector<BotBrain> bots;
+    bots.reserve(players);
     for (u32 p = 0; p < players; ++p) {
         bots.push_back(makeBot(kinds[p] == 1 ? BotKind::Utility : BotKind::Masher, static_cast<u8>(p), seed));
     }

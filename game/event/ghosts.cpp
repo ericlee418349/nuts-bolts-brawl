@@ -20,8 +20,8 @@ constexpr f32 kDropBelow = 0.6f; // hazards appear this far under the ghost
 
 struct Drop {
     Vec2 at;
-    u8 player;
-    HazardKind kind;
+    u8 player = 0;
+    HazardKind kind{};
 };
 
 void spawnHazard(ecs::World& w, const GhostTuning& g, const Drop& d) {

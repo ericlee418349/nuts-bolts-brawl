@@ -18,7 +18,8 @@ using namespace prosthetic::game;
 namespace {
 
 // Steps with the given frames until the phase is reached (or the tick budget runs out).
-bool runUntil(MatchFlow& m, MatchPhase phase, std::array<InputFrame, 4> frames = {}, u64 limit = 60 * 300) {
+bool runUntil(MatchFlow& m, MatchPhase phase, std::array<InputFrame, 4> frames = {},
+              u64 limit = u64{60} * 300) {
     for (u64 i = 0; i < limit && m.state().phase != phase; ++i) {
         m.step(frames);
     }
@@ -255,7 +256,7 @@ TEST_CASE("match: the autopilot plays the person's match through", "[game][match
     bool played = false;
     bool shopped = false;
     u8 tray = 0;
-    for (u64 i = 0; i < 60u * 60u * 10u && pilot.finished == 0; ++i) {
+    for (u64 i = 0; i < u64{60} * 60 * 10 && pilot.finished == 0; ++i) {
         frames[kHumanSeat] = autopilotThink(pilot, m, dt);
         m.step(frames);
         played = played || m.state().phase == MatchPhase::Play;
@@ -523,7 +524,7 @@ TEST_CASE("awards: an event winner is never the best supporting player", "[game]
         o.seed = seed;
         o.rounds = 1;
         MatchFlow m(defaultTuning(), o);
-        REQUIRE(runUntil(m, MatchPhase::Final, {}, 60 * 200));
+        REQUIRE(runUntil(m, MatchPhase::Final, {}, u64{60} * 200));
         const u8 winner = m.state().results[0].ranking.order[0];
         const AwardState& a = ecs::singleton<AwardState>(m.world);
         for (u32 i = 0; i < a.count; ++i) {

@@ -134,8 +134,8 @@ constexpr std::array<std::array<const char*, kBriefOptions>, kEventCount> kEvent
 }};
 
 const std::vector<Archetype>& templates() {
-    static const std::vector<Archetype> all = builtinArchetypes();
-    return all;
+    static const std::vector<Archetype> kAll = builtinArchetypes();
+    return kAll;
 }
 
 void briefEnter(ecs::World& w) {
@@ -672,9 +672,8 @@ std::array<u8, kMaxContestants> marketOrder(const std::array<u16, kMaxContestant
         return order;
     }
     const auto turn = [&](u8 p) { return (p + n - firstSeat % n) % n; };
-    std::sort(order.begin(), order.begin() + n, [&](u8 a, u8 b) {
-        return scores[a] != scores[b] ? scores[a] < scores[b] : turn(a) < turn(b);
-    });
+    std::sort(order.begin(), order.begin() + n,
+              [&](u8 a, u8 b) { return scores[a] != scores[b] ? scores[a] < scores[b] : turn(a) < turn(b); });
     return order;
 }
 
@@ -714,7 +713,7 @@ AwardState computeAwards(const std::array<AwardStats, kMaxContestants>& stats,
                 v = a.longestAir;
                 break;
             case AwardKind::BestSupporting:
-                v = a.wins == 0 ? a.kos : 0.0f;
+                v = a.wins == 0 ? static_cast<f32>(a.kos) : 0.0f;
                 break;
             case AwardKind::Poltergeist:
                 v = a.ghostDrops;
@@ -727,9 +726,9 @@ AwardState computeAwards(const std::array<AwardStats, kMaxContestants>& stats,
             }
             // Fewer titles first, so one colourful rig cannot sweep them all; then the value,
             // then the lower total.
-            const bool better =
-                best == kNoPlayer || titles[p] < titles[best] ||
-                (titles[p] == titles[best] && (v > bestValue || (v == bestValue && scores[p] < scores[best])));
+            const bool better = best == kNoPlayer || titles[p] < titles[best] ||
+                                (titles[p] == titles[best] &&
+                                 (v > bestValue || (v == bestValue && scores[p] < scores[best])));
             if (v > 0.0f && better) {
                 best = static_cast<u8>(p);
                 bestValue = v;
@@ -832,11 +831,11 @@ MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
     s.botsOnly = options.botsOnly ? 1 : 0;
     s.botKind = options.bots;
     s.seed = options.seed;
-    world.spawnWith(std::move(s));
+    world.spawnWith(s);
     for (u32 p = 0; p < players_; ++p) {
         MatchPlayer mp{};
         mp.player = static_cast<u8>(p);
-        seats_[p] = world.spawnWith(std::move(mp));
+        seats_[p] = world.spawnWith(mp);
     }
     scheduler.add(MatchFlowPhase::Think, "botFrames", &botFramesSystem);
     scheduler.add(MatchFlowPhase::Flow, "matchFlow", &matchFlowSystem);

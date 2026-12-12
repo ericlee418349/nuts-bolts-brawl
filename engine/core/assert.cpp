@@ -11,19 +11,19 @@ void defaultHandler(const char* file, int line, const char* expr, const char* ms
     std::abort();
 }
 
-AssertHandler g_handler = &defaultHandler;
+AssertHandler currentHandler = &defaultHandler;
 
 } // namespace
 
 AssertHandler setAssertHandler(AssertHandler handler) {
-    AssertHandler old = g_handler;
-    g_handler = handler ? handler : &defaultHandler;
+    AssertHandler old = currentHandler;
+    currentHandler = handler ? handler : &defaultHandler;
     return old;
 }
 
 namespace detail {
 void assertFail(const char* file, int line, const char* expr, const char* msg) {
-    g_handler(file, line, expr, msg);
+    currentHandler(file, line, expr, msg);
     // A handler that returns would continue past a failed invariant; never allow that.
     std::abort();
 }

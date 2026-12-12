@@ -28,7 +28,7 @@ void fillConvex(SDL_Renderer* r, std::span<const Vec2> points, Color color) {
         return;
     }
     std::array<SDL_Vertex, kMaxPoints> verts{};
-    std::array<int, (kMaxPoints - 2) * 3> indices{};
+    std::array<int, static_cast<std::size_t>(kMaxPoints - 2) * 3> indices{};
     for (std::size_t i = 0; i < points.size(); ++i) {
         verts[i] = SDL_Vertex{SDL_FPoint{points[i].x, points[i].y}, toSdl(color), SDL_FPoint{0.0f, 0.0f}};
     }

@@ -70,7 +70,7 @@ int runProfileMatch(prosthetic::u64 seed) {
     prosthetic::game::MatchFlow m(prosthetic::game::defaultTuning(), o);
     const std::array<prosthetic::InputFrame, 4> none{};
     std::vector<double> playMs;
-    playMs.reserve(60 * 60 * 6);
+    playMs.reserve(std::size_t{60} * 60 * 6);
     struct Share {
         const char* name;
         double ms;

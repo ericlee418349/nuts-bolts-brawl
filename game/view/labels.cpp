@@ -222,12 +222,6 @@ void statusLine(EventId id, const Contestant& c, char* out, std::size_t size) {
         return;
     }
     case EventId::Ring:
-        if (c.eliminated != 0) {
-            std::snprintf(out, size, "出局　撞下 %u", kos);
-        } else {
-            std::snprintf(out, size, "%u 條命　撞下 %u", static_cast<unsigned>(c.lives), kos);
-        }
-        return;
     case EventId::Sumo:
         if (c.eliminated != 0) {
             std::snprintf(out, size, "出局　撞下 %u", kos);

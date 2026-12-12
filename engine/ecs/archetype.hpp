@@ -99,14 +99,14 @@ private:
 
     FixedVector<ComponentId, kMaxComponents> ids_;
     FixedVector<ComponentInfo, kMaxComponents> infos_;
-    FixedVector<u32, kMaxComponents> offsets_; // byte offset of each column within a chunk
-    std::array<i8, kMaxComponents> columnOf_;  // ComponentId -> column index, -1 if absent
+    FixedVector<u32, kMaxComponents> offsets_;  // byte offset of each column within a chunk
+    std::array<i8, kMaxComponents> columnOf_{}; // ComponentId -> column index, -1 if absent
 
     std::vector<std::byte*> chunks_;
     std::vector<u32> chunkRows_;
 
-    std::array<u32, kMaxComponents> addEdges_;
-    std::array<u32, kMaxComponents> removeEdges_;
+    std::array<u32, kMaxComponents> addEdges_{};
+    std::array<u32, kMaxComponents> removeEdges_{};
 };
 
 } // namespace prosthetic::ecs

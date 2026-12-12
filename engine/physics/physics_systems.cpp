@@ -19,7 +19,8 @@ void registerPhysicsComponents(ecs::World& w) {
 
 void* toUserData(ecs::Entity e) {
     // Entity bits are never 0 for a live entity, so nullptr keeps meaning "no entity".
-    return reinterpret_cast<void*>(static_cast<std::uintptr_t>(e.bits));
+    // Box2D user data is a pointer; the entity bits ride in it and are never dereferenced.
+    return reinterpret_cast<void*>(static_cast<std::uintptr_t>(e.bits)); // NOLINT(performance-no-int-to-ptr)
 }
 
 ecs::Entity entityFromUserData(void* data) {

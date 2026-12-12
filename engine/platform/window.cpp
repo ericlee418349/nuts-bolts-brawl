@@ -56,9 +56,8 @@ bool Window::pumpEvents(EventHandler handler, void* user) {
         if (handler != nullptr) {
             handler(user, ev);
         }
-        if (ev.type == SDL_EVENT_QUIT || ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
-            keepRunning = false;
-        } else if (ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE) {
+        const bool escape = ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE;
+        if (ev.type == SDL_EVENT_QUIT || ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || escape) {
             keepRunning = false;
         }
     }

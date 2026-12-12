@@ -1,8 +1,15 @@
-# Not enforced in CI during M0; run manually, e.g.:
+# Enforced in CI (the tidy job fails on any warning). Run locally, e.g.:
 #   clang-tidy -p build/linux-clang-debug engine/ecs/world.cpp
+# Turned off on purpose:
+# - bugprone-signed-char-misuse: i8 here is a small number (node index, binding, stick axis),
+#   never a character read from text, so widening it is the intent.
+# - bugprone-easily-swappable-parameters: geometry helpers take several f32s by design; the
+#   check flags nearly every drawing function.
 Checks: >
   -*,
   bugprone-*,
+  -bugprone-signed-char-misuse,
+  -bugprone-easily-swappable-parameters,
   performance-*,
   modernize-use-override,
   cppcoreguidelines-pro-type-member-init,

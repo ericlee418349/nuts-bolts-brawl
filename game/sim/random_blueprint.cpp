@@ -63,7 +63,7 @@ i32 placeRandomly(Blueprint& bp, Pcg32& rng, PartType type) {
 void bindWild(Blueprint& bp, Pcg32& rng, i32 node) {
     for (u32 k = 0; k < kActionButtonCount; ++k) {
         const u32 roll = rng.nextBelow(10);
-        bp.nodes[static_cast<u32>(node)].bind[k] = roll < 6 ? 0 : (roll < 8 ? 1 : -1);
+        bp.nodes[static_cast<u32>(node)].bind[k] = static_cast<i8>(roll < 6 ? 0 : (roll < 8 ? 1 : -1));
     }
 }
 

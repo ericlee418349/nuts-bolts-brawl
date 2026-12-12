@@ -64,7 +64,8 @@ void pushEvent(ecs::World& w, GameEventType type, u8 player, Vec2 at) {
 // Calls fn(otherShape, contactPoint, manifold) for every touching contact of body.
 template <class Fn>
 void forEachTouching(b2BodyId body, Fn&& fn) {
-    std::array<b2ContactData, kContactCapacity> contacts; // filled by Box2D up to n
+    // Filled by Box2D up to n; zeroing the whole array every call would be wasted work.
+    std::array<b2ContactData, kContactCapacity> contacts; // NOLINT(cppcoreguidelines-pro-type-member-init)
     const int n = b2Body_GetContactData(body, contacts.data(), kContactCapacity);
     for (int i = 0; i < n; ++i) {
         const b2ContactData& c = contacts[static_cast<u32>(i)];
@@ -538,7 +539,7 @@ void breakSystem(ecs::World& w, const ecs::TickContext& ctx) {
     struct Candidate {
         ecs::Entity rig;
         ecs::Entity part;
-        f32 stress;
+        f32 stress = 0.0f;
     };
     std::array<Candidate, kMaxRigs> worst{};
     u32 worstCount = 0;
