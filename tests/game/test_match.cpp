@@ -249,14 +249,14 @@ TEST_CASE("match: the autopilot plays the person's match through", "[game][match
     MatchOptions o;
     o.rounds = 2;
     MatchFlow m(defaultTuning(), o);
-    Autopilot pilot(o.seed);
+    Autopilot pilot = makeAutopilot(o.seed);
     const f32 dt = 1.0f / defaultTuning().physics.tickHz;
     std::array<InputFrame, 4> frames{};
     bool played = false;
     bool shopped = false;
     u8 tray = 0;
-    for (u64 i = 0; i < 60u * 60u * 10u && !pilot.finished(); ++i) {
-        frames[kHumanSeat] = pilot.step(m, dt);
+    for (u64 i = 0; i < 60u * 60u * 10u && pilot.finished == 0; ++i) {
+        frames[kHumanSeat] = autopilotThink(pilot, m, dt);
         m.step(frames);
         played = played || m.state().phase == MatchPhase::Play;
         shopped = shopped || m.state().phase == MatchPhase::Market;
@@ -265,7 +265,7 @@ TEST_CASE("match: the autopilot plays the person's match through", "[game][match
             tray = std::max(tray, bench.world.get<BenchPlayer>(bench.playerEntity(kHumanSeat))->trayPage);
         }
     }
-    REQUIRE(pilot.finished()); // it left the final standings by itself
+    REQUIRE(pilot.finished != 0); // it left the final standings by itself
     REQUIRE(played);
     REQUIRE(shopped);
     REQUIRE(tray == 1); // the first bench showed the second tray tab

@@ -76,27 +76,69 @@ PartType cheapestCommonPart(const Tuning& t) {
     return best;
 }
 
-} // namespace
+// The event card: point at another template, back to the first, then start building.
+InputFrame briefClicks(MatchFlow& m, f32 before, f32 now) {
+    if (reached(before, now, kLook)) {
+        m.command(MatchCommand{MatchCommandKind::Choose, 1});
+    } else if (reached(before, now, kLook + kBeat)) {
+        m.command(MatchCommand{MatchCommandKind::Choose, 0});
+    } else if (reached(before, now, kLook + 2.0f * kBeat)) {
+        m.command(MatchCommand{MatchCommandKind::Ready});
+    }
+    return InputFrame{};
+}
 
-InputFrame Autopilot::step(MatchFlow& m, f32 dt) {
-    const MatchPhase phase = m.state().phase;
-    if (phase != phase_) {
-        finished_ = finished_ || phase_ == MatchPhase::Final;
-        phase_ = phase;
-        time_ = 0.0f;
-        if (phase == MatchPhase::Play) {
-            brain_ = makeBot(BotKind::Utility, kHumanSeat, seed_ + m.state().round);
+InputFrame buildClicks(MatchFlow& m, f32 before, f32 now) {
+    const bool first = m.state().round == 0;
+    const f32 driveFrom = first ? kDriveFrom : kLaterDriveFrom;
+    const f32 ready = first ? kFirstReady : kLaterReady;
+    if (first) {
+        u8 slot = 0;
+        if (reached(before, now, kPickSocket) && firstEmptySocket(m, slot)) {
+            m.command(benchCommand(BenchCommandKind::SelectSocket, slot));
+        } else if (reached(before, now, kPickPart)) {
+            const Tuning& t = ecs::singleton<MatchSettings>(m.world).tuning;
+            m.command(benchCommand(BenchCommandKind::ChoosePart, static_cast<u8>(cheapestCommonPart(t))));
+        } else if (reached(before, now, kMoreTab)) {
+            m.command(benchCommand(BenchCommandKind::ShowTray, 1));
+        } else if (reached(before, now, kCommonTab)) {
+            m.command(benchCommand(BenchCommandKind::ShowTray, 0));
         }
     }
-    const f32 before = time_;
-    time_ += dt;
+    if (reached(before, now, ready)) {
+        m.command(MatchCommand{MatchCommandKind::Ready});
+    }
+    return now >= driveFrom && now < ready ? testDrive(now - driveFrom) : InputFrame{};
+}
+
+} // namespace
+
+Autopilot makeAutopilot(u64 seed) {
+    Autopilot pilot;
+    pilot.seed = seed;
+    pilot.brain = makeBot(BotKind::Utility, kHumanSeat, seed);
+    return pilot;
+}
+
+InputFrame autopilotThink(Autopilot& pilot, MatchFlow& m, f32 dt) {
+    const MatchPhase phase = m.state().phase;
+    if (phase != pilot.phase) {
+        pilot.finished = pilot.finished != 0 || pilot.phase == MatchPhase::Final ? 1 : 0;
+        pilot.phase = phase;
+        pilot.time = 0.0f;
+        if (phase == MatchPhase::Play) {
+            pilot.brain = makeBot(BotKind::Utility, kHumanSeat, pilot.seed + m.state().round);
+        }
+    }
+    const f32 before = pilot.time;
+    pilot.time += dt;
     switch (phase) {
     case MatchPhase::Brief:
-        return brief(m, before);
+        return briefClicks(m, before, pilot.time);
     case MatchPhase::Build:
-        return build(m, before);
+        return buildClicks(m, before, pilot.time);
     case MatchPhase::Play:
-        return m.stage().arena != nullptr ? botThink(m.stage().arena->world, brain_, dt) : InputFrame{};
+        return m.stage().arena != nullptr ? botThink(m.stage().arena->world, pilot.brain, dt) : InputFrame{};
     case MatchPhase::Lobby:
     case MatchPhase::Countdown:
     case MatchPhase::Outro:
@@ -108,40 +150,6 @@ InputFrame Autopilot::step(MatchFlow& m, f32 dt) {
         return InputFrame{};
     }
     return InputFrame{};
-}
-
-InputFrame Autopilot::brief(MatchFlow& m, f32 before) const {
-    if (reached(before, time_, kLook)) {
-        m.command(MatchCommand{MatchCommandKind::Choose, 1});
-    } else if (reached(before, time_, kLook + kBeat)) {
-        m.command(MatchCommand{MatchCommandKind::Choose, 0});
-    } else if (reached(before, time_, kLook + 2.0f * kBeat)) {
-        m.command(MatchCommand{MatchCommandKind::Ready});
-    }
-    return InputFrame{};
-}
-
-InputFrame Autopilot::build(MatchFlow& m, f32 before) const {
-    const bool first = m.state().round == 0;
-    const f32 driveFrom = first ? kDriveFrom : kLaterDriveFrom;
-    const f32 ready = first ? kFirstReady : kLaterReady;
-    if (first) {
-        u8 slot = 0;
-        if (reached(before, time_, kPickSocket) && firstEmptySocket(m, slot)) {
-            m.command(benchCommand(BenchCommandKind::SelectSocket, slot));
-        } else if (reached(before, time_, kPickPart)) {
-            const Tuning& t = ecs::singleton<MatchSettings>(m.world).tuning;
-            m.command(benchCommand(BenchCommandKind::ChoosePart, static_cast<u8>(cheapestCommonPart(t))));
-        } else if (reached(before, time_, kMoreTab)) {
-            m.command(benchCommand(BenchCommandKind::ShowTray, 1));
-        } else if (reached(before, time_, kCommonTab)) {
-            m.command(benchCommand(BenchCommandKind::ShowTray, 0));
-        }
-    }
-    if (reached(before, time_, ready)) {
-        m.command(MatchCommand{MatchCommandKind::Ready});
-    }
-    return time_ >= driveFrom && time_ < ready ? testDrive(time_ - driveFrom) : InputFrame{};
 }
 
 } // namespace prosthetic::game

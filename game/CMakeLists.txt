@@ -55,7 +55,15 @@ file(DOWNLOAD ${PROSTHETIC_FONT_URL}/OFL.txt ${PROSTHETIC_FONT_DIR}/OFL.txt
     TLS_VERIFY ON)
 set(PROSTHETIC_FONT_FILES ${PROSTHETIC_FONT_DIR}/Iansui-Regular.ttf ${PROSTHETIC_FONT_DIR}/OFL.txt)
 
-add_executable(prosthetic_olympics main.cpp ${PROSTHETIC_ASSET_FILES} ${PROSTHETIC_FONT_FILES})
+add_executable(prosthetic_olympics
+    main.cpp
+    app/cli_modes.cpp
+    app/frame_capture.cpp
+    app/game_screen.cpp
+    app/screen_input.cpp
+    app/window_loop.cpp
+    ${PROSTHETIC_ASSET_FILES}
+    ${PROSTHETIC_FONT_FILES})
 target_link_libraries(prosthetic_olympics PRIVATE prosthetic_game)
 prosthetic_set_warnings(prosthetic_olympics)
 
