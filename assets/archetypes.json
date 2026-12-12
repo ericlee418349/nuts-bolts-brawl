@@ -36,8 +36,8 @@
       "name": "pogo",
       "kind": "bouncy",
       "parts": [
-        { "type": "piston", "parent": -1, "socket": 5, "bind": [0, 1, 0, 0] },
-        { "type": "piston", "parent": -1, "socket": 7, "bind": [0, 1, 0, 0] },
+        { "type": "piston", "parent": -1, "socket": 5, "bind": [1, 0, 0, 0] },
+        { "type": "piston", "parent": -1, "socket": 7, "bind": [1, 0, 0, 0] },
         { "type": "wheel", "parent": 0, "socket": 0, "bind": [1, 0, 0, 0] },
         { "type": "wheel", "parent": 1, "socket": 0, "bind": [1, 0, 0, 0] }
       ]

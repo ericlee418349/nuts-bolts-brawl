@@ -12,7 +12,7 @@
   "minRestMass": 0.1,
   "attackImpulseMin": 0.3,
   "hitScale": {
-    "rig": 0.35,
+    "rig": 0.3,
     "hazard": 0.12,
     "hazardJoint": 0.6,
     "ball": 0.3,
@@ -52,9 +52,9 @@
     "perRound": 6
   },
   "placementPoints": [
+    5,
     3,
     2,
-    1,
     0
   ],
   "parts": {
@@ -268,7 +268,7 @@
     "chance": 0.3,
     "lowGravity": 0.45,
     "iceFriction": 0.02,
-    "windAccel": 6,
+    "windAccel": 4,
     "windPeriod": 6
   },
   "market": {

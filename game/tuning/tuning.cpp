@@ -97,7 +97,7 @@ Tuning defaultTuning() {
     t.stressDecayPerSec = 2.0f;
     t.minRestMass = 0.1f;
     t.attackImpulseMin = 0.3f;
-    t.hitScale.rig = 0.35f;
+    t.hitScale.rig = 0.3f;
     t.hitScale.hazard = 0.12f;
     t.hitScale.hazardJoint = 0.6f;
     t.hitScale.ball = 0.3f;
@@ -129,12 +129,12 @@ Tuning defaultTuning() {
     t.durations.finishRush = 10.0f;
     t.budget.initial = 12.0f;
     t.budget.perRound = 6.0f;
-    t.placementPoints[0] = 3.0f;
-    t.placementPoints[1] = 2.0f;
-    t.placementPoints[2] = 1.0f;
+    t.placementPoints[0] = 5.0f;
+    t.placementPoints[1] = 3.0f;
+    t.placementPoints[2] = 2.0f;
     t.placementPoints[3] = 0.0f;
     t.sumo = SumoTuning{6.5f, 0.25f, 2.0f, 0.9f};
-    t.mutators = MutatorTuning{0.3f, 0.45f, 0.02f, 6.0f, 6.0f};
+    t.mutators = MutatorTuning{0.3f, 0.45f, 0.02f, 4.0f, 6.0f};
     t.market = MarketTuning{6.0f, 1.0f}; // the first part of the coupon's type is free
     t.awardPoints = 1.0f;
     t.ghosts = GhostTuning{9.0f, 8.0f, 10.0f, 0.02f, 1.1f};

@@ -42,6 +42,8 @@ i32 eventIndex(const std::string& key) {
     return -1;
 }
 
+constexpr f64 kViableShare = 0.8;
+
 struct EventWork {
     u32 trials = 0;
     std::array<f64, kPartTypeCount> winnerParts{};
@@ -62,9 +64,11 @@ void finishEvent(EventBalance& e, const EventWork& work) {
     }
     meanRate /= static_cast<f64>(e.archetypes.size());
     e.topArchetypeShare = {static_cast<f64>(bestWins) / work.trials, work.trials};
+    // Viable: wins at least 80% of a fair share. Measured against the mean, lifting a weak
+    // design pulls the bar up and can drop others below it; a share does not move like that.
     u32 viable = 0;
     for (const auto& [name, s] : e.archetypes) {
-        viable += s.winRate() > meanRate ? 1u : 0u;
+        viable += s.winRate() >= kViableShare * meanRate ? 1u : 0u;
     }
     e.viableArchetypes = {static_cast<f64>(viable), work.trials};
     f64 total = 0.0;
@@ -390,7 +394,8 @@ void row(std::string& out, const char* label, const Metric& m, const BalanceTarg
         m.samples == 0 ? std::string("無資料") : (asPercent ? percent(m.value) : fmt("%.2f", m.value));
     out += "| " + std::string(label) + " | " + value + " | " + std::to_string(m.samples) + " | " +
            rangeText(targets, key, asPercent) + " | " + statusText(checkTarget(m, targets, key)) +
-           (ungated(targets, key) && checkTarget(m, targets, key) == TargetStatus::OutOfRange ? "（不擋）" : "") +
+           (ungated(targets, key) && checkTarget(m, targets, key) == TargetStatus::OutOfRange ? "（不擋）"
+                                                                                              : "") +
            " |\n";
 }
 
@@ -510,12 +515,13 @@ std::string renderMutatorSection(const std::array<BalanceMetrics, kMutatorCount>
         const BalanceMetrics& m = byMutator[k];
         out += "| " + std::string(kLabels[k]) + " | " + std::to_string(m.trials) + " | " +
                cell(m.floorFinishRate, "floorFinishRate", true) + " | " +
-               cell(m.breaksPerMinute, "breaksPerMinute", false) + " | " + cell(m.skillGap, "skillGap", true) +
-               " |";
+               cell(m.breaksPerMinute, "breaksPerMinute", false) + " | " +
+               cell(m.skillGap, "skillGap", true) + " |";
         for (const EventBalance& e : m.events) {
             out += e.topArchetypeShare.samples == 0
                        ? std::string(" — |")
-                       : " " + e.topArchetype + " " + cell(e.topArchetypeShare, "topArchetypeShare", true) + " |";
+                       : " " + e.topArchetype + " " + cell(e.topArchetypeShare, "topArchetypeShare", true) +
+                             " |";
         }
         out += "\n";
     }

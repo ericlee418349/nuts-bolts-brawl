@@ -243,7 +243,7 @@ TEST_CASE("balance: metrics match a hand count", "[game][sim]") {
         // archetypes, bridge, two trials of 60 s; a wins both
         R"({"suite":"archetypes","event":"bridge","seconds":60,"seats":[{"design":"a","place":1,"stuck":0.1,"breaksPerMinute":2,"parts":[2,0,0,0,0,0,0,0]},{"design":"b","place":2,"stuck":0.2,"breaksPerMinute":2},{"design":"c","place":3,"stuck":0.3,"breaksPerMinute":2},{"design":"d","place":4,"stuck":0.4,"breaksPerMinute":2}]})",
         R"({"suite":"archetypes","event":"bridge","seconds":60,"seats":[{"design":"a","place":1,"stuck":0.1,"breaksPerMinute":4,"parts":[0,2,0,0,0,0,0,0]},{"design":"b","place":2,"stuck":0.2,"breaksPerMinute":4},{"design":"c","place":3,"stuck":0.3,"breaksPerMinute":4},{"design":"core-only","place":4,"stuck":0.4,"breaksPerMinute":4}]})",
-        // match: the round-1 leader (p0) loses; spread 6 of 3 rounds x 3 placement points = 9
+        // match: the round-1 leader (p0) loses; spread 6 of 3 rounds x 5 placement points = 15
         R"({"suite":"match","scoreAfter":[[3,2,1,0],[4,5,3,2],[5,8,6,2]],"scores":[5,8,6,2]})",
         // the same rounds, but the awards carry p0 back to the top: no comeback
         R"({"suite":"match","scoreAfter":[[3,2,1,0],[4,5,3,2],[5,8,6,2]],"scores":[10,8,6,2]})", "not json",
@@ -270,7 +270,7 @@ TEST_CASE("balance: metrics match a hand count", "[game][sim]") {
     REQUIRE(m.neverTop3 == std::vector<std::string>{"b", "c", "d"});
     REQUIRE(m.comebackRate.value == 0.5);
     REQUIRE(m.comebackRate.samples == 2);
-    REQUIRE(m.scoreSpread.value == Catch::Approx(6.0 / 9.0));
+    REQUIRE(m.scoreSpread.value == Catch::Approx(6.0 / 15.0));
     REQUIRE(m.events[static_cast<u32>(EventId::Ring)].topArchetypeShare.samples == 0);
 }
 

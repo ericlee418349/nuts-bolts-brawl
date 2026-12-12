@@ -58,12 +58,12 @@ TEST_CASE("every tuning value in the file is a known field", "[tuning]") {
 TEST_CASE("applyOverrides changes named values and rejects typos", "[tuning]") {
     Tuning t = defaultTuning();
     std::string error;
-    REQUIRE(applyOverrides("core.maxMoveSpeed=8, parts.wheel.speed = 20,placementPoints.0=5", t, error));
+    REQUIRE(applyOverrides("core.maxMoveSpeed=8, parts.wheel.speed = 20,placementPoints.0=7", t, error));
     CHECK(t.core.maxMoveSpeed == 8.0f);
     CHECK(partStats(t, PartType::Wheel).speed == 20.0f);
-    CHECK(t.placementPoints[0] == 5.0f);
+    CHECK(t.placementPoints[0] == 7.0f);
     CHECK(describeChanges(t, defaultTuning()) ==
-          "core.maxMoveSpeed=8,placementPoints.0=5,parts.wheel.speed=20");
+          "core.maxMoveSpeed=8,placementPoints.0=7,parts.wheel.speed=20");
 
     const Tuning before = t;
     CHECK_FALSE(applyOverrides("core.maxMoveSped=8", t, error));
