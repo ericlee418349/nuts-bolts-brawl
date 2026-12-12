@@ -698,6 +698,7 @@ AwardState computeAwards(const std::array<AwardStats, kMaxContestants>& stats,
                          const std::array<u16, kMaxContestants>& scores, u32 players) {
     AwardState out;
     const u32 n = std::min(players, kMaxContestants);
+    std::array<u32, kMaxContestants> titles{};
     for (u32 k = 0; k < kAwardKinds; ++k) {
         const AwardKind kind = static_cast<AwardKind>(k);
         u8 best = kNoPlayer;
@@ -724,8 +725,11 @@ AwardState computeAwards(const std::array<AwardStats, kMaxContestants>& stats,
             case AwardKind::Count:
                 break;
             }
-            const bool better = v > bestValue ||
-                                (v == bestValue && v > 0.0f && best != kNoPlayer && scores[p] < scores[best]);
+            // Fewer titles first, so one colourful rig cannot sweep them all; then the value,
+            // then the lower total.
+            const bool better =
+                best == kNoPlayer || titles[p] < titles[best] ||
+                (titles[p] == titles[best] && (v > bestValue || (v == bestValue && scores[p] < scores[best])));
             if (v > 0.0f && better) {
                 best = static_cast<u8>(p);
                 bestValue = v;
@@ -733,6 +737,7 @@ AwardState computeAwards(const std::array<AwardStats, kMaxContestants>& stats,
         }
         if (best != kNoPlayer) {
             out.awards[out.count++] = Award{kind, best, bestValue};
+            ++titles[best];
         }
     }
     return out;

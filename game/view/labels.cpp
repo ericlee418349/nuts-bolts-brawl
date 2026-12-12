@@ -33,8 +33,9 @@ constexpr std::array<EventText, kEventCount> kEvents{{
      "輪子、噴射、氣球"},
     {"旋轉擂台", "把別人撞下擂台，留到最後的贏", "中間的旋臂越轉越快，擂台會越縮越小；每個人有幾條命",
      "秤砣、旋刀、槳板"},
-    {"搶皇冠", "把皇冠推進球門，最後碰到皇冠的人得分", "重力很低，跳起來會飄很久", "夾子、噴射、輪子"},
-    {"相撲", "把別人推出圈外", "每個人只有一條命，掉出去就出局", "秤砣、手臂、推桿"},
+    {"搶皇冠", "把皇冠推進球門，最後碰到皇冠的人得分；同分時拿著皇冠比較久的贏", "重力很低，跳起來會飄很久",
+     "夾子、噴射、輪子"},
+    {"相撲", "把別人推出圈外", "每個人兩條命，用完就出局；時間到時離圈邊越遠越前面", "秤砣、手臂、推桿"},
 }};
 
 constexpr std::array<const char*, kMutatorCount> kMutators{"", "低重力", "冰面", "強風"};
@@ -228,7 +229,11 @@ void statusLine(EventId id, const Contestant& c, char* out, std::size_t size) {
         }
         return;
     case EventId::Sumo:
-        std::snprintf(out, size, "%s　撞下 %u", c.eliminated != 0 ? "出局" : "還在場上", kos);
+        if (c.eliminated != 0) {
+            std::snprintf(out, size, "出局　撞下 %u", kos);
+        } else {
+            std::snprintf(out, size, "%u 條命　撞下 %u", static_cast<unsigned>(c.lives), kos);
+        }
         return;
     case EventId::Heist:
         std::snprintf(out, size, "進球 %u", static_cast<unsigned>(c.goals));

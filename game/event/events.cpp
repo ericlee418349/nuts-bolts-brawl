@@ -342,13 +342,29 @@ SpawnPoint sumoSpawn(ecs::World&, u8 slot) {
 }
 
 SpawnPoint sumoRespawn(ecs::World& w, const Contestant& c) {
-    return sumoSpawn(w, c.slot); // only during the countdown: once it starts, a fall is out
+    return sumoSpawn(w, c.slot);
 }
 
 void noTick(ecs::World&, const ecs::TickContext&) {}
 
+void sumoTick(ecs::World& w, const ecs::TickContext&) {
+    const f32 half = tuningOf(w).sumo.halfWidth;
+    w.query<Contestant>().each([&](ecs::Entity, Contestant& c) {
+        const physics::Pose* pose = w.alive(c.rig) ? w.get<physics::Pose>(c.rig) : nullptr;
+        c.edgeRoom = pose != nullptr ? std::max(0.0f, half - std::fabs(pose->position.x)) : 0.0f;
+    });
+}
+
+// Ring order, then whoever stands further from the edge: a time-up result is rarely a tie.
+bool sumoBefore(const Contestant& a, const Contestant& b) {
+    if (ringBefore(a, b) || ringBefore(b, a)) {
+        return ringBefore(a, b);
+    }
+    return a.eliminated == 0 && a.edgeRoom > b.edgeRoom;
+}
+
 void sumoDescribe(const Contestant& c, char* out, std::size_t size) {
-    std::snprintf(out, size, "%s  KO %u", c.eliminated != 0 ? "OUT" : "IN", static_cast<unsigned>(c.kos));
+    ringDescribe(c, out, size);
 }
 
 // ---- heist ----
@@ -441,6 +457,11 @@ void heistTick(ecs::World& w, const ecs::TickContext& ctx) {
     if (toucher != kNoPlayer) {
         h.lastTouch = toucher;
     }
+    if (eventLive(clock)) {
+        if (Contestant* holder = findContestant(w, h.lastTouch)) {
+            holder->holdTime += ctx.dt;
+        }
+    }
     const Vec2 p = physics::toVec2(b2Body_GetPosition(ball));
     if (std::fabs(p.x) > ht.goalLine && p.y < ht.goalTop) {
         h.resetTimer = ht.goalResetSeconds;
@@ -461,7 +482,10 @@ bool neverOver(ecs::World&) {
 }
 
 bool heistBefore(const Contestant& a, const Contestant& b) {
-    return a.goals > b.goals;
+    if (a.goals != b.goals) {
+        return a.goals > b.goals;
+    }
+    return a.holdTime > b.holdTime;
 }
 
 void heistDescribe(const Contestant& c, char* out, std::size_t size) {
@@ -475,8 +499,8 @@ constexpr std::array<EventRules, kEventCount> kRules{{
      &ringRespawn, &ringTick, &ringFall, &ringOver, &ringBefore, &ringDescribe},
     {"CROWN HEIST", "Low-gravity football: the last rig to touch the crown scores.", &buildHeist, &heistSpawn,
      &heistRespawn, &heistTick, &alwaysRespawn, &neverOver, &heistBefore, &heistDescribe},
-    {"SUMO", "Push the others out of the ring. One life each!", &buildSumo, &sumoSpawn, &sumoRespawn, &noTick,
-     &ringFall, &ringOver, &ringBefore, &sumoDescribe},
+    {"SUMO", "Push the others out of the ring. Out of lives, out of the match!", &buildSumo, &sumoSpawn,
+     &sumoRespawn, &sumoTick, &ringFall, &ringOver, &sumoBefore, &sumoDescribe},
 }};
 
 const EventRules& rulesOf(ecs::World& w) {
