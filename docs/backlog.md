@@ -41,7 +41,6 @@
 
 - 線上對戰：輸入紀錄與確定性是 rollback 的前提，但還沒有網路層。
 - `.clang-tidy` 的 CI 工作目前只報告不擋（`continue-on-error`）；清掉既有的警告後改成必過。
-- 引擎層 `engine/view`、`engine/render` 的通用繪製管線沒有被遊戲使用（遊戲直接用 SDL 繪製），考慮刪除或改用。
 
 ## 已完成（M6 之後）
 

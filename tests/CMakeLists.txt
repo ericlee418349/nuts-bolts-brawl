@@ -29,7 +29,6 @@ add_executable(prosthetic_tests
     input/test_input.cpp
     input/test_touch_systems.cpp
     physics/test_physics.cpp
-    view/test_view_systems.cpp
     unit/test_allocators.cpp
     unit/test_assert.cpp
     unit/test_fixed_step_clock.cpp

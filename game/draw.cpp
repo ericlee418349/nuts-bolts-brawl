@@ -1,20 +1,18 @@
 #include "draw.hpp"
 
-#include "platform/render_systems.hpp"
+#include "view/craft.hpp"
+#include "view/draw2d.hpp"
 
 namespace prosthetic::game {
-
-using platform::drawCircle;
-using platform::fillCircle;
 
 namespace {
 
 const char* buttonLabel(u8 mask) {
     switch (mask) {
     case kButtonJump:
-        return "JUMP";
+        return "跳";
     case kButtonPick:
-        return "PICK";
+        return "撿";
     case kButtonAction1:
         return "1";
     case kButtonAction2:
@@ -28,32 +26,33 @@ const char* buttonLabel(u8 mask) {
     }
 }
 
+constexpr Color kOutline{1.0f, 1.0f, 1.0f, 0.55f};
+constexpr Color kIdle{1.0f, 1.0f, 1.0f, 0.2f};
+constexpr Color kPressed{1.0f, 0.62f, 0.26f, 0.75f};
+constexpr f32 kRingWidth = 2.0f;
+
 } // namespace
 
 void drawTouchOverlay(SDL_Renderer* r, ecs::World& inputWorld) {
-    const SDL_FColor outline{1.0f, 1.0f, 1.0f, 0.55f};
-    const SDL_FColor pressedFill{1.0f, 0.62f, 0.26f, 0.75f};
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
 
     inputWorld.query<input::TouchStick>().each([&](ecs::Entity, input::TouchStick& s) {
         if (s.active) {
-            drawCircle(r, s.base, s.radius, outline);
-            fillCircle(r, s.knob, s.radius * 0.45f, pressedFill);
+            drawRing(r, s.base, s.radius, kRingWidth, kOutline, false);
+            fillDisc(r, s.knob, s.radius * 0.45f, kPressed);
         } else {
-            drawCircle(r, s.rest, s.radius, SDL_FColor{1.0f, 1.0f, 1.0f, 0.2f}); // idle hint
+            drawRing(r, s.rest, s.radius, kRingWidth, kIdle, false); // idle hint
         }
     });
 
     inputWorld.query<input::TouchButton>().each([&](ecs::Entity, input::TouchButton& b) {
         if (b.held) {
-            fillCircle(r, b.center, b.radius, pressedFill);
+            fillDisc(r, b.center, b.radius, kPressed);
         }
-        drawCircle(r, b.center, b.radius, outline);
-        const char* label = buttonLabel(b.mask);
-        // SDL's debug font is 8x8 pixels per character.
-        const f32 textW = 8.0f * static_cast<f32>(SDL_strlen(label));
-        SDL_SetRenderDrawColor(r, 0xff, 0xff, 0xff, 0xff);
-        SDL_RenderDebugText(r, b.center.x - textW * 0.5f, b.center.y - 4.0f, label);
+        drawRing(r, b.center, b.radius, kRingWidth, kOutline, false);
+        constexpr f32 kLabelPx = 22.0f;
+        drawText(r, b.center - Vec2{0.0f, kLabelPx * 0.6f}, kLabelPx, Color{1.0f, 1.0f, 1.0f, 1.0f},
+                 buttonLabel(b.mask), TextAlign::Center);
     });
 }
 
