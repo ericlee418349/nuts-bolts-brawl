@@ -462,7 +462,7 @@ void marketEnter(ecs::World& w) {
     m.takenBy.fill(kNoPlayer);
     std::array<u16, kMaxContestants> scores{};
     forSeats(w, [&](MatchPlayer& mp) { scores[mp.player] = mp.score; });
-    m.order = marketOrder(scores, ecs::singleton<MatchSettings>(w).players);
+    m.order = marketOrder(scores, ecs::singleton<MatchSettings>(w).players, stateOf(w).round);
     startPick(w, m, rng);
 }
 
@@ -649,11 +649,34 @@ void changePhases(ecs::World& w) {
 
 } // namespace
 
-std::array<u8, kMaxContestants> marketOrder(const std::array<u16, kMaxContestants>& scores, u32 players) {
+std::array<u8, kMaxContestants> marketOrder(const std::array<u16, kMaxContestants>& scores, u32 players,
+                                            u32 firstSeat) {
     std::array<u8, kMaxContestants> order{0, 1, 2, 3};
     const u32 n = std::min(players, kMaxContestants);
-    std::stable_sort(order.begin(), order.begin() + n, [&](u8 a, u8 b) { return scores[a] < scores[b]; });
+    if (n == 0) {
+        return order;
+    }
+    const auto turn = [&](u8 p) { return (p + n - firstSeat % n) % n; };
+    std::sort(order.begin(), order.begin() + n, [&](u8 a, u8 b) {
+        return scores[a] != scores[b] ? scores[a] < scores[b] : turn(a) < turn(b);
+    });
     return order;
+}
+
+Ranking finalRanking(const std::array<u16, kMaxContestants>& scores,
+                     const std::array<u16, kMaxContestants>& eventPoints, u32 players) {
+    Ranking r;
+    r.count = std::min(players, kMaxContestants);
+    r.order = {0, 1, 2, 3};
+    const auto ahead = [&](u8 a, u8 b) {
+        return scores[a] != scores[b] ? scores[a] > scores[b] : eventPoints[a] > eventPoints[b];
+    };
+    std::stable_sort(r.order.begin(), r.order.begin() + r.count, ahead);
+    for (u32 i = 0; i < r.count; ++i) {
+        const bool level = i > 0 && !ahead(r.order[i - 1], r.order[i]);
+        r.place[i] = level ? r.place[i - 1] : static_cast<u8>(i);
+    }
+    return r;
 }
 
 AwardState computeAwards(const std::array<AwardStats, kMaxContestants>& stats,
@@ -829,11 +852,20 @@ MatchPlayer& MatchFlow::player(u32 seat) {
     return *world.get<MatchPlayer>(seats_[seat % kMaxContestants]);
 }
 
-std::array<u8, kMaxContestants> MatchFlow::standings() {
-    std::array<u8, kMaxContestants> order{0, 1, 2, 3};
-    std::stable_sort(order.begin(), order.begin() + players_,
-                     [&](u8 a, u8 b) { return player(a).score > player(b).score; });
-    return order;
+Ranking MatchFlow::standings() {
+    const MatchState& s = state();
+    std::array<u16, kMaxContestants> scores{};
+    std::array<u16, kMaxContestants> eventPoints{};
+    for (u32 p = 0; p < players_; ++p) {
+        scores[p] = player(p).score;
+    }
+    const u32 played = std::min<u32>(s.round + 1u, s.rounds);
+    for (u32 round = 0; round < played; ++round) {
+        for (u32 p = 0; p < players_; ++p) {
+            eventPoints[p] = static_cast<u16>(eventPoints[p] + s.results[round].gains[p]);
+        }
+    }
+    return finalRanking(scores, eventPoints, players_);
 }
 
 MatchSummary runHeadlessMatch(const Tuning& tuning, u64 seed, BotKind bots) {

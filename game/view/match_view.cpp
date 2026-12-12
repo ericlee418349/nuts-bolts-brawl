@@ -356,14 +356,33 @@ void renderFinal(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& t
     drawKraft(r, screen, theme);
     const MatchState& s = m.state();
     const f32 cx = screen.x + screen.w * 0.5f;
-    const auto order = m.standings();
+    const Ranking standing = m.standings();
+    const auto& order = standing.order;
+    u32 winners = 0;
+    bool humanWon = false;
+    for (u32 i = 0; i < standing.count && standing.place[i] == 0; ++i) {
+        ++winners;
+        humanWon = humanWon || m.player(order[i]).human != 0;
+    }
     char line[96];
-    if (m.player(order[0]).human != 0) {
+    if (winners > 1 && humanWon) {
+        std::snprintf(line, sizeof line, "你並列第一！");
+    } else if (winners > 1) {
+        std::snprintf(line, sizeof line, "%u 人並列第一！", winners);
+    } else if (humanWon) {
         std::snprintf(line, sizeof line, "你贏了！");
     } else {
         std::snprintf(line, sizeof line, "%s 贏了！", seatName(m, order[0]));
     }
-    stickerText(r, Vec2{cx, screen.y + 30.0f}, 72.0f, playerColor(theme, order[0]), line, theme,
+    const u8 headline = [&] {
+        for (u32 i = 0; i < winners; ++i) {
+            if (m.player(order[i]).human != 0) {
+                return order[i];
+            }
+        }
+        return order[0];
+    }();
+    stickerText(r, Vec2{cx, screen.y + 30.0f}, 72.0f, playerColor(theme, headline), line, theme,
                 tilt(5u, 2.0f));
     const Vec2 c{cx, screen.y + 390.0f};
     constexpr f32 kW = 900.0f;
@@ -383,7 +402,7 @@ void renderFinal(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& t
     for (u32 place = 0; place < m.players(); ++place) {
         const u8 p = order[place];
         const f32 y = top + 94.0f + static_cast<f32>(place) * 70.0f;
-        drawText(r, Vec2{x, y}, 28.0f, theme.hazard, placeLine(place));
+        drawText(r, Vec2{x, y}, 28.0f, theme.hazard, placeLine(standing.place[place]));
         drawText(r, Vec2{x + 120.0f, y}, 28.0f, playerColor(theme, p), seatName(m, p));
         for (u32 round = 0; round < s.rounds; ++round) {
             std::snprintf(line, sizeof line, "+%u", static_cast<unsigned>(s.results[round].gains[p]));

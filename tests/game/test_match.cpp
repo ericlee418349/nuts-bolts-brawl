@@ -330,9 +330,11 @@ TEST_CASE("match: the final standings order seats by score", "[game][match]") {
     o.botsOnly = true;
     MatchFlow m(defaultTuning(), o);
     REQUIRE(runUntil(m, MatchPhase::Final, {}, 60ull * 60ull * 20ull));
-    const auto order = m.standings();
-    for (u32 i = 0; i + 1 < m.players(); ++i) {
-        REQUIRE(m.player(order[i]).score >= m.player(order[i + 1]).score);
+    const Ranking r = m.standings();
+    REQUIRE(r.count == m.players());
+    for (u32 i = 0; i + 1 < r.count; ++i) {
+        REQUIRE(m.player(r.order[i]).score >= m.player(r.order[i + 1]).score);
+        REQUIRE(r.place[i] <= r.place[i + 1]);
     }
 }
 
@@ -430,9 +432,29 @@ TEST_CASE("match: play again from the final standings starts a new build", "[gam
     REQUIRE(m.state().round == 0);
 }
 
-TEST_CASE("market: the lowest score picks first, ties by seat", "[game][match]") {
-    REQUIRE(marketOrder({9, 3, 5, 3}, 4) == std::array<u8, kMaxContestants>{1, 3, 2, 0});
-    REQUIRE(marketOrder({2, 1, 0, 0}, 2) == std::array<u8, kMaxContestants>{1, 0, 2, 3});
+TEST_CASE("market: the lowest score picks first, ties from a rotating seat", "[game][match][fairness]") {
+    REQUIRE(marketOrder({9, 3, 5, 3}, 4, 0) == std::array<u8, kMaxContestants>{1, 3, 2, 0});
+    REQUIRE(marketOrder({2, 1, 0, 0}, 2, 0) == std::array<u8, kMaxContestants>{1, 0, 2, 3});
+    // The tie between seats 1 and 3 starts from seat 2 in round 2: seat 3 goes first.
+    REQUIRE(marketOrder({9, 3, 5, 3}, 4, 2) == std::array<u8, kMaxContestants>{3, 1, 2, 0});
+    REQUIRE(marketOrder({0, 0, 0, 0}, 4, 1) == std::array<u8, kMaxContestants>{1, 2, 3, 0});
+}
+
+TEST_CASE("final: ties break on event points, then share the place", "[game][match][fairness]") {
+    // Seats 0 and 2 have 6 each, but seat 2 won its 6 in events and seat 0 leaned on awards.
+    Ranking r = finalRanking({6, 5, 6, 2}, {3, 5, 6, 2}, 4);
+    REQUIRE(r.count == 4);
+    REQUIRE(r.order == std::array<u8, kMaxContestants>{2, 0, 1, 3});
+    REQUIRE(r.place == std::array<u8, kMaxContestants>{0, 1, 2, 3});
+    // A full tie shares first place; the seat number never decides it.
+    r = finalRanking({6, 6, 6, 6}, {5, 5, 5, 5}, 4);
+    REQUIRE(r.place == std::array<u8, kMaxContestants>{0, 0, 0, 0});
+    r = finalRanking({4, 7, 7, 1}, {4, 6, 6, 1}, 4);
+    REQUIRE(r.order == std::array<u8, kMaxContestants>{1, 2, 0, 3});
+    REQUIRE(r.place == std::array<u8, kMaxContestants>{0, 0, 2, 3});
+    r = finalRanking({1, 3, 0, 0}, {1, 3, 0, 0}, 2);
+    REQUIRE(r.count == 2);
+    REQUIRE(r.order[0] == 1);
 }
 
 TEST_CASE("market: a coupon takes the discount off the first bought part of its type", "[game][match]") {
@@ -484,7 +506,7 @@ TEST_CASE("market: bots buy between events and spend the discount", "[game][matc
     for (u32 p = 0; p < 4; ++p) {
         scores[p] = m.player(p).score;
     }
-    REQUIRE(mk.order == marketOrder(scores, 4));
+    REQUIRE(mk.order == marketOrder(scores, 4, m.state().round));
     REQUIRE(runUntil(m, MatchPhase::Build));
     u32 coupons = 0;
     for (u32 p = 0; p < 4; ++p) {
