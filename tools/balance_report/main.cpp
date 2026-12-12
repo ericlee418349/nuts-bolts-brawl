@@ -1,10 +1,12 @@
 // balance_report: reads po_sim's results.jsonl and writes the Markdown balance report
-// (spec 3.4). Reports only: the exit code says whether it could write the report, never
-// whether the numbers are in range (spec 3.7, until M5 calibrates the targets).
+// (spec 3.4), with the main metrics split by mutator. Exit codes: 0 written, 1 cannot read or
+// write, 2 usage; with --strict, 3 when a gated metric is out of range (the report is still
+// written, and the failing keys are printed).
 //
 //   balance_report --in results/today/results.jsonl --out docs/balance/today.md
-//                  [--title 2026-12-11] [--assets assets]
+//                  [--title 2026-12-11] [--assets assets] [--strict]
 
+#include <array>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -42,24 +44,28 @@ bool readFile(const std::filesystem::path& p, std::string& out) {
 int main(int argc, char** argv) {
     std::filesystem::path in, out, assets = PROSTHETIC_DEFAULT_ASSET_DIR;
     std::string title = "（未命名）";
-    for (int i = 1; i + 1 < argc; i += 2) {
+    bool strict = false;
+    bool usage = false;
+    for (int i = 1; i < argc && !usage; ++i) {
         const std::string a = argv[i];
-        if (a == "--in") {
-            in = argv[i + 1];
-        } else if (a == "--out") {
-            out = argv[i + 1];
-        } else if (a == "--title") {
-            title = argv[i + 1];
-        } else if (a == "--assets") {
-            assets = argv[i + 1];
+        const bool hasValue = i + 1 < argc;
+        if (a == "--strict") {
+            strict = true;
+        } else if (a == "--in" && hasValue) {
+            in = argv[++i];
+        } else if (a == "--out" && hasValue) {
+            out = argv[++i];
+        } else if (a == "--title" && hasValue) {
+            title = argv[++i];
+        } else if (a == "--assets" && hasValue) {
+            assets = argv[++i];
         } else {
-            in.clear();
-            break;
+            usage = true;
         }
     }
-    if (in.empty() || out.empty() || argc % 2 == 0) {
-        std::fprintf(stderr,
-                     "usage: balance_report --in results.jsonl --out report.md [--title T] [--assets DIR]\n");
+    if (usage || in.empty() || out.empty()) {
+        std::fprintf(stderr, "usage: balance_report --in results.jsonl --out report.md [--title T] [--assets DIR] "
+                             "[--strict]\n");
         return 2;
     }
 
@@ -91,15 +97,23 @@ int main(int argc, char** argv) {
     }
 
     const BalanceMetrics m = computeMetrics(lines, tuning);
+    std::array<BalanceMetrics, kMutatorCount> byMutator;
+    for (u32 k = 0; k < kMutatorCount; ++k) {
+        byMutator[k] = computeMetrics(linesWithMutator(lines, static_cast<Mutator>(k)), tuning);
+    }
     if (out.has_parent_path()) {
         std::filesystem::create_directories(out.parent_path());
     }
     std::ofstream file(out, std::ios::binary);
-    file << renderReport(m, targets, title);
+    file << renderReport(m, targets, title) << renderMutatorSection(byMutator, targets);
     if (!file) {
         std::fprintf(stderr, "cannot write %s\n", out.string().c_str());
         return 1;
     }
     std::printf("balance_report: %u trials -> %s\n", m.trials, out.string().c_str());
-    return 0;
+    const std::vector<std::string> failures = gatedFailures(m, targets);
+    for (const std::string& key : failures) {
+        std::fprintf(stderr, "out of range: %s\n", key.c_str());
+    }
+    return strict && !failures.empty() ? 3 : 0;
 }

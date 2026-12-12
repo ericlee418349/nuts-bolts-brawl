@@ -265,6 +265,13 @@ bool parseBalanceTargets(const std::string& text, BalanceTargets& out, std::stri
             }
             r.max = value["max"].get<f64>();
         }
+        if (value.contains("gate")) {
+            if (!value["gate"].is_boolean()) {
+                error = key + ".gate must be true or false";
+                return false;
+            }
+            r.gate = value["gate"].get<bool>();
+        }
         parsed[key] = r;
     }
     out = std::move(parsed);
@@ -282,6 +289,54 @@ TargetStatus checkTarget(const Metric& m, const BalanceTargets& targets, const s
     constexpr f64 kEps = 1e-9;
     return m.value >= it->second.min - kEps && m.value <= it->second.max + kEps ? TargetStatus::InRange
                                                                                 : TargetStatus::OutOfRange;
+}
+
+std::vector<std::string> gatedFailures(const BalanceMetrics& m, const BalanceTargets& targets) {
+    std::vector<std::string> out;
+    const auto check = [&](const Metric& metric, const std::string& key, const std::string& name) {
+        const auto it = targets.find(key);
+        if (it != targets.end() && it->second.gate &&
+            checkTarget(metric, targets, key) == TargetStatus::OutOfRange) {
+            out.push_back(name);
+        }
+    };
+    const std::array<std::pair<const Metric*, const char*>, 6> difficulty{{
+        {&m.floorFinishRate, "floorFinishRate"},
+        {&m.playableWild, "playableWild"},
+        {&m.playableSensible, "playableSensible"},
+        {&m.stuckMedian, "stuckMedian"},
+        {&m.breaksPerMinute, "breaksPerMinute"},
+        {&m.skillGap, "skillGap"},
+    }};
+    for (const auto& [metric, key] : difficulty) {
+        check(*metric, key, key);
+    }
+    for (u32 i = 0; i < kEventCount; ++i) {
+        const EventBalance& e = m.events[i];
+        const std::string prefix = std::string(kEventKeys[i]) + ".";
+        check(e.topArchetypeShare, "topArchetypeShare", prefix + "topArchetypeShare");
+        check(e.viableArchetypes, "viableArchetypes", prefix + "viableArchetypes");
+        check(e.partEntropy, "partEntropy", prefix + "partEntropy");
+    }
+    check(m.rotation, "rotation", "rotation");
+    check(m.comebackRate, "comebackRate", "comebackRate");
+    check(m.scoreSpread, "scoreSpread", "scoreSpread");
+    return out;
+}
+
+std::vector<std::string> linesWithMutator(std::span<const std::string> lines, Mutator mutator) {
+    std::vector<std::string> out;
+    const std::string want = kMutatorKeys[static_cast<u32>(mutator)];
+    for (const std::string& line : lines) {
+        const nlohmann::json j = nlohmann::json::parse(line, nullptr, false);
+        if (j.is_discarded() || !j.is_object() || j.value("suite", std::string()) == "match") {
+            continue;
+        }
+        if (j.value("mutator", std::string("none")) == want) {
+            out.push_back(line);
+        }
+    }
+    return out;
 }
 
 namespace {
@@ -324,12 +379,19 @@ const char* statusText(TargetStatus s) {
     return "— 無資料";
 }
 
+bool ungated(const BalanceTargets& targets, const std::string& key) {
+    const auto it = targets.find(key);
+    return it != targets.end() && !it->second.gate;
+}
+
 void row(std::string& out, const char* label, const Metric& m, const BalanceTargets& targets,
          const std::string& key, bool asPercent) {
     const std::string value =
         m.samples == 0 ? std::string("無資料") : (asPercent ? percent(m.value) : fmt("%.2f", m.value));
     out += "| " + std::string(label) + " | " + value + " | " + std::to_string(m.samples) + " | " +
-           rangeText(targets, key, asPercent) + " | " + statusText(checkTarget(m, targets, key)) + " |\n";
+           rangeText(targets, key, asPercent) + " | " + statusText(checkTarget(m, targets, key)) +
+           (ungated(targets, key) && checkTarget(m, targets, key) == TargetStatus::OutOfRange ? "（不擋）" : "") +
+           " |\n";
 }
 
 } // namespace
@@ -341,7 +403,8 @@ std::string renderReport(const BalanceMetrics& m, const BalanceTargets& targets,
     if (m.skipped > 0) {
         out += "，略過 " + std::to_string(m.skipped) + " 行無法解析的資料";
     }
-    out += "。目標範圍在 `assets/balance_targets.json`；M4–M5 期間只報告，不會讓 CI 失敗。\n\n";
+    out += "。目標範圍在 `assets/balance_targets.json`；每晚 CI 用 `balance_report --strict` 產生，"
+           "超出範圍就失敗，只有標成 `\"gate\": false` 的指標只報告（狀態欄寫「不擋」）。\n\n";
 
     out += "## 難易度\n\n| 指標 | 數值 | 樣本 | 目標 | 狀態 |\n|---|---|---|---|---|\n";
     row(out, "保底完成率（只有核心，窄橋）", m.floorFinishRate, targets, "floorFinishRate", true);
@@ -419,6 +482,43 @@ std::string renderReport(const BalanceMetrics& m, const BalanceTargets& targets,
            "所以「機器人可信度」一欄暫缺，結論要用真人試玩校正（規格 3.7）。\n"
            "- 可疑場次（Utility 機器人大部分時間卡住）存在 `suspicious/*.porec`，"
            "可以用 `prosthetic_olympics --replay` 在遊戲內重播。\n";
+    return out;
+}
+
+std::string renderMutatorSection(const std::array<BalanceMetrics, kMutatorCount>& byMutator,
+                                 const BalanceTargets& targets) {
+    static constexpr std::array<const char*, kMutatorCount> kLabels{"沒有變異", "低重力", "冰面", "強風"};
+    std::string out = "\n## 依變異分開\n\n同樣的指標，只算某一種變異的場次（不含整場比賽）。"
+                      "⚠️ 是超出範圍；混在一起時被其他變異拉平的問題會在這裡看到。\n\n"
+                      "| 變異 | 場數 | 保底完成率 | 斷肢率 | 技巧差距 |";
+    for (u32 i = 0; i < kEventCount; ++i) {
+        out += " " + std::string(kEventKeys[i]) + " 最強原型 |";
+    }
+    out += "\n|---|---|---|---|---|";
+    for (u32 i = 0; i < kEventCount; ++i) {
+        out += "---|";
+    }
+    out += "\n";
+    const auto cell = [&](const Metric& v, const char* key, bool asPercent) {
+        if (v.samples == 0) {
+            return std::string("—");
+        }
+        const char* mark = checkTarget(v, targets, key) == TargetStatus::OutOfRange ? " ⚠️" : "";
+        return (asPercent ? percent(v.value) : fmt("%.2f", v.value)) + mark;
+    };
+    for (u32 k = 0; k < kMutatorCount; ++k) {
+        const BalanceMetrics& m = byMutator[k];
+        out += "| " + std::string(kLabels[k]) + " | " + std::to_string(m.trials) + " | " +
+               cell(m.floorFinishRate, "floorFinishRate", true) + " | " +
+               cell(m.breaksPerMinute, "breaksPerMinute", false) + " | " + cell(m.skillGap, "skillGap", true) +
+               " |";
+        for (const EventBalance& e : m.events) {
+            out += e.topArchetypeShare.samples == 0
+                       ? std::string(" — |")
+                       : " " + e.topArchetype + " " + cell(e.topArchetypeShare, "topArchetypeShare", true) + " |";
+        }
+        out += "\n";
+    }
     return out;
 }
 

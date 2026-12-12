@@ -67,6 +67,7 @@ BalanceMetrics computeMetrics(std::span<const std::string> lines, const Tuning& 
 struct TargetRange {
     f64 min = -1e300;
     f64 max = 1e300;
+    bool gate = true; // "gate": false reports the metric but never fails a strict run
 };
 using BalanceTargets = std::map<std::string, TargetRange>;
 inline constexpr const char* kBalanceTargetsFile = "balance_targets.json";
@@ -75,7 +76,20 @@ bool parseBalanceTargets(const std::string& text, BalanceTargets& out, std::stri
 enum class TargetStatus : u8 { NoData, InRange, OutOfRange, NoTarget };
 TargetStatus checkTarget(const Metric& m, const BalanceTargets& targets, const std::string& key);
 
+// Keys of the gated metrics that are out of range, in report order; per-event metrics are
+// named "<event>.<key>", e.g. "bridge.viableArchetypes". balance_report --strict fails on any.
+std::vector<std::string> gatedFailures(const BalanceMetrics& m, const BalanceTargets& targets);
+
+// The event trials run under one mutator (lines without a mutator count as none). Match lines
+// and lines that are not JSON are left out.
+std::vector<std::string> linesWithMutator(std::span<const std::string> lines, Mutator mutator);
+
 // Markdown, in Chinese like the other docs. title: e.g. the run date.
 std::string renderReport(const BalanceMetrics& m, const BalanceTargets& targets, const std::string& title);
+
+// Markdown section: the main metrics again for each mutator's trials alone (byMutator from
+// computeMetrics over linesWithMutator), so one mutator cannot hide in the mixed numbers.
+std::string renderMutatorSection(const std::array<BalanceMetrics, kMutatorCount>& byMutator,
+                                 const BalanceTargets& targets);
 
 } // namespace prosthetic::game

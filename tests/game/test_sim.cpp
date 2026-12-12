@@ -294,3 +294,42 @@ TEST_CASE("balance: empty runs report no data", "[game][sim]") {
     REQUIRE_FALSE(parseBalanceTargets(R"({"x":{"min":"low"}})", targets, error));
     REQUIRE(error.find("x.min") != std::string::npos);
 }
+
+TEST_CASE("balance: lines split by mutator, matches stay out of the split", "[game][sim]") {
+    const std::vector<std::string> lines{
+        R"({"suite":"floor","event":"bridge","mutator":"wind","seconds":30,"seats":[{"finished":false}]})",
+        R"({"suite":"floor","event":"bridge","mutator":"none","seconds":30,"seats":[{"finished":true}]})",
+        R"({"suite":"floor","event":"bridge","seconds":30,"seats":[{"finished":true}]})", // older runs: none
+        R"({"suite":"match","scoreAfter":[[3,2,1,0]],"scores":[3,2,1,0]})", "not json"};
+    const auto none = linesWithMutator(lines, Mutator::None);
+    const auto wind = linesWithMutator(lines, Mutator::Wind);
+    REQUIRE(none.size() == 2);
+    REQUIRE(wind.size() == 1);
+    REQUIRE(computeMetrics(wind, defaultTuning()).floorFinishRate.value == 0.0);
+    REQUIRE(computeMetrics(none, defaultTuning()).floorFinishRate.value == 1.0);
+    REQUIRE(linesWithMutator(lines, Mutator::Ice).empty());
+}
+
+TEST_CASE("balance: strict runs fail on gated metrics out of range only", "[game][sim]") {
+    BalanceTargets targets;
+    std::string error;
+    REQUIRE(parseBalanceTargets(
+        R"({"floorFinishRate":{"min":0.6},"skillGap":{"min":0.6,"max":0.8,"gate":false},"viableArchetypes":{"min":3}})",
+        targets, error));
+    REQUIRE(targets.at("floorFinishRate").gate);
+    REQUIRE_FALSE(targets.at("skillGap").gate);
+    REQUIRE_FALSE(parseBalanceTargets(R"({"x":{"min":1,"gate":"no"}})", targets, error));
+    REQUIRE(error.find("x.gate") != std::string::npos);
+    REQUIRE(parseBalanceTargets(
+        R"({"floorFinishRate":{"min":0.6},"skillGap":{"min":0.6,"max":0.8,"gate":false},"viableArchetypes":{"min":3}})",
+        targets, error));
+
+    BalanceMetrics m;
+    m.floorFinishRate = {0.9, 10};
+    m.skillGap = {0.95, 10}; // out of range, but not gated
+    m.events[static_cast<u32>(EventId::Bridge)].viableArchetypes = {2.0, 40};
+    m.events[static_cast<u32>(EventId::Ring)].viableArchetypes = {4.0, 40};
+    REQUIRE(gatedFailures(m, targets) == std::vector<std::string>{"bridge.viableArchetypes"});
+    m.floorFinishRate = {0.4, 10};
+    REQUIRE(gatedFailures(m, targets) == std::vector<std::string>{"floorFinishRate", "bridge.viableArchetypes"});
+}
