@@ -494,6 +494,11 @@ void hitAccumulateSystem(ecs::World& w, const ecs::TickContext& ctx) {
                     } else if (const HitSource* hs = w.alive(oe) ? w.get<HitSource>(oe) : nullptr) {
                         scale = hs->scale;
                     }
+                    if (const DroppedBy* by = w.alive(oe) ? w.get<DroppedBy>(oe) : nullptr;
+                        by != nullptr && by->player != rig->player) {
+                        rig->lastHitBy = by->player;
+                        rig->lastHitTick = ctx.tick;
+                    }
                 }
                 stress.hitImpulse += impulse * scale;
             });
@@ -864,6 +869,7 @@ void registerRigComponents(ecs::World& w) {
     w.registerComponent<Debris>("Debris");
     w.registerComponent<DebrisCluster>("DebrisCluster");
     w.registerComponent<HitSource>("HitSource");
+    w.registerComponent<DroppedBy>("DroppedBy");
     w.registerComponent<GameEvents>("GameEvents");
     w.registerComponent<ActiveTuning>("ActiveTuning");
     w.registerComponent<ArenaState>("ArenaState");

@@ -16,7 +16,8 @@ namespace {
 using physics::Pose;
 using physics::RigidBody;
 
-constexpr f32 kDropBelow = 0.6f; // hazards appear this far under the ghost
+constexpr f32 kDropBelow = 0.6f;    // hazards appear this far under the ghost
+constexpr f32 kOutDropShare = 0.5f; // an eliminated player's ghost waits this share of the cooldown
 
 struct Drop {
     Vec2 at;
@@ -41,6 +42,7 @@ void spawnHazard(ecs::World& w, const GhostTuning& g, const Drop& d) {
     w.add<RigidBody>(e, RigidBody{body});
     w.add<Pose>(e, physics::readPose(body));
     w.add<GhostHazard>(e, GhostHazard{g.hazardLife, d.player, d.kind});
+    w.add<DroppedBy>(e, DroppedBy{d.player});
 }
 
 } // namespace
@@ -80,10 +82,12 @@ void ghostSystem(ecs::World& w, const ecs::TickContext& ctx) {
 
     // Who haunts: every contestant without a rig. Collected first, the changes come after.
     std::array<u8, kMaxContestants> haunting{};
+    std::array<u8, kMaxContestants> out{};
     std::array<f32, kMaxContestants> startX{};
     w.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
         if (c.player < kMaxContestants) {
             haunting[c.player] = w.alive(c.rig) ? 0 : 1;
+            out[c.player] = c.eliminated;
             startX[c.player] = clock.id == EventId::Bridge ? c.progress : 0.0f;
         }
     });
@@ -109,7 +113,8 @@ void ghostSystem(ecs::World& w, const ecs::TickContext& ctx) {
         gh.pos.y = std::clamp(gh.pos.y + axisToFloat(in.moveY) * g.speed * ctx.dt, area.lo.y, area.hi.y);
         gh.cooldown -= ctx.dt;
         if (gh.cooldown <= 0.0f && (in.buttons & actionButton(0)) != 0 && dropCount < drops.size()) {
-            gh.cooldown = g.dropCooldown;
+            // Out for good: haunting is all that is left to do, so traps come twice as often.
+            gh.cooldown = g.dropCooldown * (out[gh.player % kMaxContestants] != 0 ? kOutDropShare : 1.0f);
             ++gh.drops;
             drops[dropCount++] = Drop{gh.pos - Vec2{0.0f, kDropBelow}, gh.player, gh.next};
             gh.next = static_cast<HazardKind>((static_cast<u32>(gh.next) + 1) %

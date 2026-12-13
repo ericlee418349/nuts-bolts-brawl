@@ -195,12 +195,15 @@ const char* quipLine(Persona persona, Quip quip, u32 variant) {
     return kQuips[p - 1][static_cast<u32>(quip)][variant % kQuipVariants];
 }
 
-std::string highlightCaption(GameEventType type, const char* player, const char* other) {
+std::string highlightCaption(GameEventType type, const char* player, const char* other, bool trap) {
     const std::string p = player;
     const std::string o = other;
     switch (type) {
     case GameEventType::Fall:
-        return o.empty() ? p + " 自己掉下去了！" : o + " 把 " + p + " 撞飛了！";
+        if (o.empty()) {
+            return p + " 自己掉下去了！";
+        }
+        return trap ? o + " 的陷阱讓 " + p + " 摔下去了！" : o + " 把 " + p + " 撞飛了！";
     case GameEventType::Eliminated:
         return p + " 出局！";
     case GameEventType::Goal:
@@ -329,13 +332,15 @@ void statusLine(EventId id, const Contestant& c, char* out, std::size_t size) {
 }
 
 void announcementLine(GameEventType type, const char* who, const char* other, u32 place, char* out,
-                      std::size_t size) {
+                      std::size_t size, bool trap) {
     switch (type) {
     case GameEventType::Finish:
         std::snprintf(out, size, "%s 第 %u 個到終點！", who, place);
         break;
     case GameEventType::Fall:
-        if (other[0] != '\0') {
+        if (other[0] != '\0' && trap) {
+            std::snprintf(out, size, "%s 的陷阱讓 %s 摔下去了！", other, who);
+        } else if (other[0] != '\0') {
             std::snprintf(out, size, "%s 把 %s 撞下去了！", other, who);
         } else {
             std::snprintf(out, size, "%s 掉下去了", who);

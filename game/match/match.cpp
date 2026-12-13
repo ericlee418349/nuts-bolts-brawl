@@ -352,7 +352,7 @@ void announce(ecs::World& w, ecs::World& arena) {
         if (keep) {
             ++feed.serial;
             feed.items[feed.serial % feed.items.size()] =
-                Announcement{e.type, e.player, e.other, feed.serial};
+                Announcement{e.type, e.player, e.other, feed.serial, e.part == kTrapFall ? u8{1} : u8{0}};
         }
         if (e.type == GameEventType::Hit || e.type == GameEventType::Break) {
             EffectFeed& fx = ecs::singleton<EffectFeed>(w);
@@ -727,7 +727,9 @@ void noteMoment(HighlightReel& reel, const GameEvent& e, u32 tick) {
     if (score == 0) {
         return;
     }
-    const HighlightMoment m{tick, score, e.type, e.player, e.other};
+    const HighlightMoment m{tick,    score,
+                            e.type,  e.player,
+                            e.other, e.type == GameEventType::Fall && e.part == kTrapFall ? u8{1} : u8{0}};
     if (reel.count < reel.moments.size()) {
         reel.moments[reel.count++] = m;
         return;

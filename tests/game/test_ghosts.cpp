@@ -84,9 +84,10 @@ TEST_CASE("ghosts: drops wait for the cooldown and hazards expire", "[game][ghos
     REQUIRE(hazards(*arena) == 0);
     run(*arena, 0.6f, drop);
     REQUIRE(hazards(*arena) == 1);
-    run(*arena, t.ghosts.dropCooldown - 1.0f, drop);
+    // Out for good: the next trap comes after half the cooldown.
+    run(*arena, t.ghosts.dropCooldown * 0.5f - 0.5f, drop);
     REQUIRE(hazards(*arena) == 1);
-    run(*arena, 1.1f, drop);
+    run(*arena, 0.6f, drop);
     REQUIRE(hazards(*arena) == 2);
     REQUIRE(findGhost(arena->world, 0)->drops == 2);
     run(*arena, t.ghosts.hazardLife + 0.5f);
@@ -158,4 +159,43 @@ TEST_CASE("ghosts: bot ghosts spread over the rivals instead of all chasing the 
         return best;
     };
     CHECK(hovered(0) != hovered(1));
+}
+
+TEST_CASE("ghosts: a fall soon after touching a ghost's trap credits the ghost", "[game][ghost]") {
+    const Tuning t = oneLifeSumo();
+    auto arena = eventWith(EventId::Sumo, 4, t);
+    run(*arena, 0.2f);
+    knockOut(*arena, 1);
+    run(*arena, 0.2f); // seat 1 is out for good and haunts
+    const Ghost* ghost = findGhost(arena->world, 1);
+    REQUIRE(ghost != nullptr);
+    // Seat 0 stands right under the ghost; the ghost drops its trap on it.
+    Contestant* me = findContestant(arena->world, 0);
+    const b2BodyId body = arena->world.get<physics::RigidBody>(me->rig)->id;
+    b2Body_SetTransform(body, b2Vec2{ghost->pos.x, 0.8f}, b2Rot_identity);
+    b2Body_SetLinearVelocity(body, b2Vec2{0.0f, 0.0f});
+    std::array<InputFrame, 4> frames{};
+    frames[1].buttons = actionButton(0);
+    bool touched = false;
+    for (u32 i = 0; i < 8 * 60 && !touched; ++i) {
+        arena->step(frames);
+        const Rig* rig = arena->world.get<Rig>(findContestant(arena->world, 0)->rig);
+        touched = rig != nullptr && rig->lastHitBy == 1;
+    }
+    REQUIRE(touched);
+    knockOut(*arena, 0);
+    frames[1] = InputFrame{};
+    bool credited = false;
+    for (u32 i = 0; i < 60 && !credited; ++i) {
+        arena->step(frames);
+        for (const GameEvent& e : ecs::singleton<GameEvents>(arena->world).events) {
+            if (e.type == GameEventType::Fall && e.player == 0) {
+                REQUIRE(e.other == 1);
+                REQUIRE(e.part == kTrapFall); // the ghost's trap, not its rig
+                credited = true;
+            }
+        }
+    }
+    REQUIRE(credited);
+    REQUIRE(findContestant(arena->world, 1)->knockouts == 1);
 }
