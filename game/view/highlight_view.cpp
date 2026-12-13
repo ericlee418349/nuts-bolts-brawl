@@ -7,6 +7,7 @@
 #include "ecs/singleton.hpp"
 #include "event/events.hpp"
 #include "replay/input_log.hpp"
+#include "rig/rig_components.hpp"
 #include "view/craft.hpp"
 #include "view/draw2d.hpp"
 #include "view/labels.hpp"
@@ -88,6 +89,10 @@ void HighlightView::render(SDL_Renderer* r, MatchFlow& m, SDL_FRect screen, cons
     while (ticksOwed >= 1.0f && next < end) {
         replayTick(*arena, log, next++);
         ticksOwed -= 1.0f;
+        for (const GameEvent& e : ecs::singleton<GameEvents>(arena->world).events) {
+            ++sounds.serial;
+            sounds.items[sounds.serial % sounds.items.size()] = SoundEvent{e, sounds.serial};
+        }
     }
     const f32 alpha = next < end ? std::clamp(ticksOwed, 0.0f, 1.0f) : 1.0f;
     view->sync(alpha, frameSeconds);

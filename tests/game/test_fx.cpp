@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "ecs/singleton.hpp"
+#include "fx/banter.hpp"
 #include "fx/fx.hpp"
 #include "fx/synth.hpp"
 #include "tuning/tuning.hpp"
@@ -168,4 +169,33 @@ TEST_CASE("fx: a match sounds out its countdown and events without changing it",
         REQUIRE(heard.player(s).score == quiet.player(s).score);
         REQUIRE(heard.player(s).breaks == quiet.player(s).breaks);
     }
+}
+
+TEST_CASE("fx: a highlight's events sound in slow motion, without trash talk or a freeze", "[game][fx]") {
+    FxContext fx;
+    SoundFeed feed;
+    const auto push = [&](GameEvent e) {
+        ++feed.serial;
+        feed.items[feed.serial % feed.items.size()] = SoundEvent{e, feed.serial};
+    };
+    push(GameEvent{GameEventType::Fall, 0, Vec2{}, 1}); // left over from an earlier highlight
+    listenReplay(fx.world, feed);                       // a highlight starts: stale events skipped
+    u32 cues = 0;
+    fx.world.query<SoundCue>().each([&](ecs::Entity, const SoundCue&) { ++cues; });
+    REQUIRE(cues == 0);
+
+    push(GameEvent{GameEventType::Fall, 0, Vec2{}, 1}); // 大鐵牛 knocks the person off, replayed
+    listenReplay(fx.world, feed);
+    f32 pitch = 0.0f;
+    fx.world.query<SoundCue>().each([&](ecs::Entity, const SoundCue& c) {
+        if (c.sound == Sound::Whistle) {
+            pitch = c.pitch;
+        }
+    });
+    REQUIRE(pitch > 0.0f);
+    REQUIRE(pitch < 1.0f); // the person's whistle is at 1.0 live
+    u32 lines = 0;
+    fx.world.query<Chatter>().each([&](ecs::Entity, const Chatter&) { ++lines; });
+    REQUIRE(lines == 0);
+    REQUIRE_FALSE(fx.frozen());
 }

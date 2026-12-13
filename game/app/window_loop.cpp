@@ -191,7 +191,10 @@ int runWindowed(const WindowedOptions& opt) {
         const u32 audioFrames = soundTrack.has_value() ? videoAudioFrames
                                 : speaker.has_value()  ? speaker->framesWanted()
                                                        : 0u;
-        const std::span<const f32> sound = fx.update(screen.match.get(), frameSeconds, audioFrames);
+        const bool replaying =
+            screen.match != nullptr && screen.match->state().phase == game::MatchPhase::Highlight;
+        const std::span<const f32> sound = fx.update(screen.match.get(), frameSeconds, audioFrames,
+                                                     replaying ? &screen.view.highlight.sounds : nullptr);
         if (soundTrack.has_value()) {
             soundTrack->write(sound);
         } else if (speaker.has_value()) {

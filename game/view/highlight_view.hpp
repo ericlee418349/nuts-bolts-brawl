@@ -23,6 +23,9 @@ struct HighlightView {
     f32 ticksOwed = 0.0f;
     f32 time = 0.0f; // seconds since the window started playing
     bool framed = false;
+    // What the replayed ticks did, for the sound (fx/listenReplay). Only playback ticks go in,
+    // never the catch-up, and the serial keeps counting across highlights.
+    SoundFeed sounds;
 
     void render(SDL_Renderer* r, MatchFlow& match, SDL_FRect screen, const Theme& theme, f32 frameSeconds);
 };
