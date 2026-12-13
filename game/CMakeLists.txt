@@ -3,6 +3,7 @@ add_library(prosthetic_game STATIC
     blueprint/blueprint.cpp
     bench/bench.cpp
     bot/bot.cpp
+    bot/bot_design.cpp
     event/events.cpp
     event/ghosts.cpp
     fx/banter.cpp

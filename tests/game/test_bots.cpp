@@ -5,6 +5,7 @@
 
 #include "blueprint/blueprint.hpp"
 #include "bot/bot.hpp"
+#include "bot/bot_design.hpp"
 #include "event/events.hpp"
 #include "physics/physics_components.hpp"
 #include "rig/rig_components.hpp"
@@ -260,4 +261,43 @@ TEST_CASE("bots: a grabber grabs rivals in the sumo ring and never stays shut on
     // limit (a toggle takes a release and a fresh press).
     REQUIRE(longestEmpty <= 30);
     REQUIRE(longestOther <= 30);
+}
+
+TEST_CASE("bots: a bot builds its pool's best design for the event that fits the budget", "[game][bot]") {
+    const Tuning t = defaultTuning();
+    const Coupon none{};
+    // Pool 0 is rocket + crawler: rocket for the bridge when it can pay for it (it costs 7).
+    const BotDesign rich = botDesign(0, 0, EventId::Bridge, 12.0f, none, t);
+    REQUIRE_FALSE(rich.trimmed);
+    REQUIRE(rich.design.count == archetype("rocket").count);
+    REQUIRE(totalCost(rich.design, t) == totalCost(archetype("rocket"), t));
+    // On 6 it settles for something it can afford, whole.
+    const BotDesign poor = botDesign(0, 0, EventId::Bridge, 6.0f, none, t);
+    REQUIRE_FALSE(poor.trimmed);
+    REQUIRE(costWithCoupon(poor.design, t, none) <= 6.0f);
+    REQUIRE(poor.winRate < rich.winRate);
+    // A thruster coupon takes 2 off the rocket's first thruster, which brings it within 6.
+    const BotDesign coupon = botDesign(0, 0, EventId::Bridge, 6.0f, Coupon{PartType::Thruster, 0}, t);
+    REQUIRE(coupon.winRate == rich.winRate);
+    REQUIRE(costWithCoupon(coupon.design, t, Coupon{PartType::Thruster, 0}) <= 6.0f);
+    // On 2 nothing fits: the best design is cut down to the budget.
+    const BotDesign broke = botDesign(0, 0, EventId::Bridge, 2.0f, none, t);
+    REQUIRE(broke.trimmed);
+    REQUIRE(costWithCoupon(broke.design, t, none) <= 2.0f);
+    REQUIRE(validate(broke.design, kMaxParts));
+}
+
+TEST_CASE("bots: trimming a design drops the dearest leaves and keeps the wheels", "[game][bot]") {
+    const Tuning t = defaultTuning();
+    const Blueprint rocket = archetype("rocket"); // 2 wheels, 2 thrusters, a balloon: 7
+    const Blueprint trimmed = trimToBudget(rocket, 3.0f, t, Coupon{});
+    REQUIRE(totalCost(trimmed, t) <= 3.0f);
+    REQUIRE(validate(trimmed, kMaxParts));
+    u32 wheels = 0;
+    for (u32 i = 0; i < trimmed.count; ++i) {
+        wheels += trimmed.nodes[i].type == PartType::Wheel ? 1u : 0u;
+    }
+    REQUIRE(wheels == 2);
+    REQUIRE(trimToBudget(rocket, 0.0f, t, Coupon{}).count == 0);
+    REQUIRE(trimToBudget(rocket, 7.0f, t, Coupon{}).count == rocket.count); // already fits
 }
