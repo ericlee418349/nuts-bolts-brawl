@@ -199,18 +199,37 @@ void drawEventDecor(SDL_Renderer* r, ArenaView& view, ecs::World& arena, const T
     }
 }
 
+namespace {
+
+// A fixed-arena event's whole field, grown to take in every rig still in play: one flung high by
+// the spin arm or past the edge stays on screen until it drops below the floor and is out.
+void frameField(ArenaView& view, ecs::World& arena, Vec2 lo, Vec2 hi, bool snap) {
+    const f32 floorY = lo.y + 1.0f; // below this a rig is falling out: let it go
+    arena.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
+        const std::optional<Vec2> p = arena.alive(c.rig) ? view.smoothPosition(c.rig) : std::nullopt;
+        if (p && p->y > floorY) {
+            lo.x = std::min(lo.x, p->x - 2.0f);
+            hi.x = std::max(hi.x, p->x + 2.0f);
+            hi.y = std::max(hi.y, p->y + 2.5f);
+        }
+    });
+    view.frame(lo, hi, 8.0f, 60.0f, snap);
+}
+
+} // namespace
+
 void frameEvent(ArenaView& view, ecs::World& arena, bool snap) {
     const EventId id = eventClock(arena).id;
     if (id == EventId::Ring) {
-        view.frame(Vec2{-12.5f, -3.0f}, Vec2{12.5f, 9.5f}, 10.0f, 60.0f, snap);
+        frameField(view, arena, Vec2{-12.5f, -3.0f}, Vec2{12.5f, 9.5f}, snap);
         return;
     }
     if (id == EventId::Sumo) {
-        view.frame(Vec2{-10.0f, -3.0f}, Vec2{10.0f, 8.0f}, 10.0f, 60.0f, snap);
+        frameField(view, arena, Vec2{-10.0f, -3.0f}, Vec2{10.0f, 8.0f}, snap);
         return;
     }
     if (id == EventId::Heist) {
-        view.frame(Vec2{-20.0f, -1.0f}, Vec2{20.0f, 14.6f}, 10.0f, 60.0f, snap);
+        frameField(view, arena, Vec2{-20.0f, -1.0f}, Vec2{20.0f, 14.6f}, snap);
         return;
     }
     Vec2 lo{1e9f, 1e9f};
@@ -451,8 +470,8 @@ void renderFinal(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& t
             drawText(r, Vec2{cx, screen.y + 119.0f}, 24.0f, theme.text, line, TextAlign::Center);
         }
     }
-    drawText(r, Vec2{cx, screen.y + 151.0f}, 17.0f, theme.textSoft, "總分相同時，比各輪比賽得分；仍相同就並列",
-             TextAlign::Center);
+    drawText(r, Vec2{cx, screen.y + 151.0f}, 17.0f, theme.textSoft,
+             "總分相同時，比各輪比賽得分；仍相同就並列", TextAlign::Center);
     const Vec2 c{cx, screen.y + 390.0f};
     constexpr f32 kW = 900.0f;
     constexpr f32 kH = 420.0f;
@@ -658,8 +677,7 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
                           std::max(1, static_cast<int>(std::ceil(c->respawnTimer))));
         }
         drawText(r, Vec2{card.x + card.w - 12.0f, card.y + 12.0f}, kHudPx - 2.0f,
-                 respawning ? theme.textSoft : theme.text, status,
-                 TextAlign::Right);
+                 respawning ? theme.textSoft : theme.text, status, TextAlign::Right);
     }
     // Countdown and the end.
     const f32 cy = screen.y + screen.h * 0.5f;
