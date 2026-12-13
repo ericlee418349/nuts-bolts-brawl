@@ -6,7 +6,12 @@
 #include "blueprint/blueprint.hpp"
 #include "bot/bot.hpp"
 #include "event/events.hpp"
+#include "physics/physics_components.hpp"
+#include "rig/rig_components.hpp"
+#include "sim/archetypes.hpp"
+
 #include "sandbox/sandbox_level.hpp"
+#include <box2d/box2d.h>
 
 using namespace prosthetic;
 using namespace prosthetic::game;
@@ -177,4 +182,82 @@ TEST_CASE("bots: a sloppy bot looks at the arena only every reaction time", "[ga
         REQUIRE(looks[i] - looks[i - 1] >= 14);
         REQUIRE(looks[i] - looks[i - 1] <= 16);
     }
+}
+
+namespace {
+
+Blueprint archetype(const char* name) {
+    for (const Archetype& a : builtinArchetypes()) {
+        if (a.name == name) {
+            return a.blueprint;
+        }
+    }
+    FAIL("no archetype " << name);
+    return Blueprint{};
+}
+
+// What seat 0's claws are doing this tick.
+struct ClawState {
+    bool closed = false;
+    bool holdsRival = false;
+    bool holdsOther = false;
+};
+ClawState clawsOf(ecs::World& w, u8 player) {
+    ClawState s;
+    const Contestant* c = findContestant(w, player);
+    if (c == nullptr || !w.alive(c->rig)) {
+        return s;
+    }
+    w.query<RigPart, Grip>().each([&](ecs::Entity, const RigPart& p, const Grip& g) {
+        if (p.owner != c->rig) {
+            return;
+        }
+        s.closed = s.closed || g.closed != 0;
+        if (B2_IS_NON_NULL(g.joint) && b2Joint_IsValid(g.joint)) {
+            ecs::Entity e = physics::entityOf(b2Joint_GetBodyB(g.joint));
+            if (const RigPart* held = w.alive(e) ? w.get<RigPart>(e) : nullptr) {
+                e = held->owner;
+            }
+            const Rig* rig = w.alive(e) ? w.get<Rig>(e) : nullptr;
+            (rig != nullptr && rig->player != player ? s.holdsRival : s.holdsOther) = true;
+        }
+    });
+    return s;
+}
+
+} // namespace
+
+TEST_CASE("bots: a grabber grabs rivals in the sumo ring and never stays shut on the floor", "[game][bot]") {
+    u32 holding = 0;
+    u32 longestEmpty = 0;
+    u32 longestOther = 0;
+    for (u64 seed = 1; seed <= 3; ++seed) {
+        EventSetup s;
+        s.id = EventId::Sumo;
+        s.players = 2;
+        s.designs[0] = archetype("grabber");
+        s.designs[1] = starterBlueprint(1);
+        s.seed = seed;
+        auto arena = createEventArena(defaultTuning(), s);
+        startEvent(*arena);
+        BotBrain bot = makeBot(BotKind::Utility, 0, seed);
+        std::array<InputFrame, 2> frames{};
+        u32 empty = 0;
+        u32 other = 0;
+        for (u32 t = 0; t < 20 * 60 && !eventOver(*arena); ++t) {
+            frames[0] = botThink(arena->world, bot, 1.0f / 60.0f);
+            arena->step(frames);
+            const ClawState c = clawsOf(arena->world, 0);
+            holding += c.holdsRival ? 1u : 0u;
+            empty = c.closed && !c.holdsRival && !c.holdsOther ? empty + 1 : 0;
+            other = c.holdsOther ? other + 1 : 0;
+            longestEmpty = std::max(longestEmpty, empty);
+            longestOther = std::max(longestOther, other);
+        }
+    }
+    REQUIRE(holding > 0); // it does get hold of the rival
+    // Shut on nothing, or on the floor or debris: it opens again within a few ticks of the
+    // limit (a toggle takes a release and a fresh press).
+    REQUIRE(longestEmpty <= 30);
+    REQUIRE(longestOther <= 30);
 }

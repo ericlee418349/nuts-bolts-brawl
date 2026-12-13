@@ -48,6 +48,8 @@ struct BotBrain {
     Persona persona = Persona::None;
     f32 retreat = 0.0f;  // Coward: seconds left running from the last hard hit
     u64 lastHitTick = 0; // the rig's lastHitTick when last looked at
+    f32 clawTime = 0.0f; // seconds the claws have been in their current state (open, empty, holding)
+    u8 clawKeyDown = 0;  // the claw key was pressed last tick (a toggle needs a fresh press)
 };
 
 BotBrain makeBot(BotKind kind, u8 player, u64 seed);
