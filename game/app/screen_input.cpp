@@ -68,6 +68,10 @@ void handleEvent(void* user, const SDL_Event& ev) {
         s.browse +=
             ev.key.scancode == SDL_SCANCODE_RIGHT ? 1 : (ev.key.scancode == SDL_SCANCODE_LEFT ? -1 : 0);
         s.mute = s.mute || (ev.key.scancode == SDL_SCANCODE_M && !ev.key.repeat);
+        if ((ev.key.mod & SDL_KMOD_CTRL) != 0) {
+            s.copy = s.copy || ev.key.scancode == SDL_SCANCODE_C;
+            s.paste = s.paste || ev.key.scancode == SDL_SCANCODE_V;
+        }
         break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         s.confirm = s.confirm || ev.gbutton.button == SDL_GAMEPAD_BUTTON_START;

@@ -11,11 +11,13 @@
 #include <vector>
 
 #include "app/app_config.hpp"
+#include "blueprint/blueprint_code.hpp"
 #include "core/input_frame.hpp"
 #include "ecs/scheduler.hpp"
 #include "match/match.hpp"
 #include "replay/input_log.hpp"
 #include "sandbox/sandbox_level.hpp"
+#include "sim/archetypes.hpp"
 
 namespace prosthetic::app {
 
@@ -138,6 +140,13 @@ int verifyReplay(const char* path) {
     }
     std::printf("replay ok ticks=%u hash=%016llx\n", check.ticks,
                 static_cast<unsigned long long>(check.finalHash));
+    return 0;
+}
+
+int printBlueprintCodes() {
+    for (const game::Archetype& a : game::builtinArchetypes()) {
+        std::printf("%-10s %s\n", a.name.c_str(), game::encodeBlueprint(a.blueprint).c_str());
+    }
     return 0;
 }
 

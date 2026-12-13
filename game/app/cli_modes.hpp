@@ -22,4 +22,7 @@ int runProfileMatch(u64 seed);
 // Re-simulates a saved input log and checks every tick's hash against the recording.
 int verifyReplay(const char* path);
 
+// Prints the blueprint code of every built-in design, one "name code" line each.
+int printBlueprintCodes();
+
 } // namespace prosthetic::app

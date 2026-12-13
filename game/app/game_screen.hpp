@@ -41,6 +41,7 @@ struct GameScreen {
     void send(const game::MatchCommand& c);
     // The person's bench player while a bench is open, else nullptr.
     const game::BenchPlayer* personsBench();
+    void shareBlueprint(bool copy);
     void render(SDL_Renderer* r, f32 alpha, f32 frameSeconds, const game::Theme& theme);
 };
 

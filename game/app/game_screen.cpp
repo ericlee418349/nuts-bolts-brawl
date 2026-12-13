@@ -6,6 +6,8 @@
 #include <optional>
 #include <string>
 
+#include "blueprint/blueprint_code.hpp"
+#include "ecs/singleton.hpp"
 #include "replay/input_log.hpp"
 
 namespace prosthetic::app {
@@ -98,6 +100,9 @@ void GameScreen::handle(const ScreenInput& in) {
                 MatchCommand{MatchCommandKind::Bench, 0, BenchCommand{BenchCommandKind::Remove, bp->cursor}});
         }
     }
+    if (in.copy || in.paste) {
+        shareBlueprint(in.copy);
+    }
     if (in.browse != 0 && match != nullptr && match->state().phase == MatchPhase::Brief) {
         const BriefOptions options = briefOptions(match->world, kHumanSeat);
         const int choice = static_cast<int>(match->player(kHumanSeat).choice) + in.browse;
@@ -123,6 +128,33 @@ void GameScreen::send(const game::MatchCommand& c) {
     } else if (bench != nullptr && c.kind == game::MatchCommandKind::Bench) {
         bench->command(game::kHumanSeat, c.bench);
     }
+}
+
+// Ctrl+C / Ctrl+V on the bench: the design's blueprint code to or from the system clipboard.
+void GameScreen::shareBlueprint(bool copy) {
+    game::BuildBench* b = match != nullptr ? match->stage().bench.get() : bench.get();
+    const BenchPlayer* bp = personsBench();
+    if (b == nullptr || bp == nullptr) {
+        return;
+    }
+    BenchCommand c{BenchCommandKind::Note};
+    if (copy) {
+        const std::string code = encodeBlueprint(bp->design);
+        c.arg = static_cast<u8>(SDL_SetClipboardText(code.c_str()) ? BenchMessage::Copied
+                                                                   : BenchMessage::BadCode);
+    } else {
+        char* text = SDL_GetClipboardText();
+        const u32 maxParts = static_cast<u32>(ecs::singleton<BenchSettings>(b->world).tuning.maxParts);
+        const DecodedBlueprint decoded = decodeBlueprint(text != nullptr ? text : "", maxParts);
+        SDL_free(text);
+        if (decoded.error == CodeError::None) {
+            c.kind = BenchCommandKind::Load;
+            c.design = decoded.design;
+        } else {
+            c.arg = static_cast<u8>(BenchMessage::BadCode);
+        }
+    }
+    send(MatchCommand{MatchCommandKind::Bench, 0, c});
 }
 
 const game::BenchPlayer* GameScreen::personsBench() {
