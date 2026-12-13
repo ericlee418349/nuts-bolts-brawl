@@ -44,11 +44,12 @@ struct ScreenInput {
     bool confirm = false;                   // Enter, or a gamepad's Start: start building, ready, play again
     bool remove = false;                    // Delete or Backspace: the selected part
     int browse = 0;                         // Left / right arrows: another card on the event card screen
+    bool mute = false;                      // M: sound off / on
 
     ScreenInput() { clicks.reserve(kMaxClicksPerFrame); }
     void reset() {
         clicks.clear();
-        confirm = remove = false;
+        confirm = remove = mute = false;
         browse = 0;
     }
 };

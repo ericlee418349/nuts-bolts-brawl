@@ -1,0 +1,107 @@
+#pragma once
+
+#include <span>
+#include <vector>
+
+#include "core/math.hpp"
+#include "core/rng.hpp"
+#include "ecs/scheduler.hpp"
+#include "ecs/world.hpp"
+#include "fx/synth.hpp"
+#include "match/match.hpp"
+
+namespace prosthetic::game {
+
+// The FX World (a fifth World beside simulation, input, view and assets; ADR 0011): what the
+// match does turns into sounds, music and hit feel (hitstop and screen shake). It only reads
+// the match, after its steps, so nothing here can change a hash or a replay.
+
+inline constexpr u32 kSampleRate = 48000;
+inline constexpr u32 kMaxVoices = 24;
+inline constexpr u32 kMaxSameSound = 3; // one more of a sound already playing this often is dropped
+// Seconds between two starts of the same sound: a scrum's dozen hits a second become a few.
+f32 soundGap(Sound s);
+
+// A sound asked for this frame. Entity per request; playCues turns it into a Voice entity.
+struct SoundCue {
+    Sound sound;
+    f32 pitch;
+    f32 gain;
+    f32 pan;
+};
+
+// Singleton: the master bus.
+struct Mixer {
+    f32 master = 1.0f;
+    f32 music = 0.7f;      // music bus, under master
+    f32 musicLevel = 0.0f; // eases towards the phase's level
+    bool muted = false;
+    u32 seed = 0x2545f491u;                   // noise seeds for new voices
+    std::array<f32, kSoundCount> lastStart{}; // fx time of each sound's newest voice
+    f64 time = 0.0;                           // seconds of audio mixed
+};
+
+// Singleton: the little band. Four bars of C, Am, F, G in sixteenth steps.
+struct Music {
+    f32 bpm = 112.0f;
+    f32 stepTimer = 0.0f;
+    u32 step = 0;
+    f32 level = 0.0f;    // 0 silent, 1 full, from the match phase
+    bool shaker = false; // the shaker joins while an event plays
+    bool hurry = false;  // the last seconds of an event: a quarter faster
+};
+
+// Singleton: where listenMatch left off in the match's feeds and phases.
+struct MatchEar {
+    bool primed = false;
+    u32 soundSerial = 0;
+    MatchPhase phase = MatchPhase::Lobby;
+    u8 round = 0;
+    i32 countdown = -1;  // whole seconds left when last beeped
+    u32 marketTaken = 0; // offers taken so far
+    u32 awardsShown = 0; // titles revealed so far
+    std::array<f32, kMaxContestants> oofCooldown{};
+};
+
+// Singleton: the hit feel. Trauma eases off; the shake is trauma squared, so small hits barely
+// move the screen and big ones shake it hard.
+inline constexpr f32 kShakePixels = 10.0f;
+inline constexpr f32 kTraumaFade = 1.6f;      // per second
+inline constexpr f32 kHitstopCooldown = 0.4f; // seconds after a freeze before the next can start
+struct Juice {
+    f32 trauma = 0.0f;
+    f32 hitstop = 0.0f;  // seconds the simulation still holds
+    f32 cooldown = 0.0f; // seconds before another hitstop may start
+    f32 time = 0.0f;
+};
+
+// Asks for a sound (pitch varied a little unless exact).
+void cue(ecs::World& fx, Sound s, f32 gain, f32 pitch = 1.0f, bool exact = false);
+// Adds trauma and asks for a freeze (ignored while the last one cools down).
+void kick(ecs::World& fx, f32 trauma, f32 hitstop);
+
+// Reads the match's sound feed and phase changes since last call and cues what they sound like.
+void listenMatch(ecs::World& fx, MatchFlow& match);
+
+struct FxContext {
+    ecs::World world;
+    ecs::Scheduler scheduler;
+    std::vector<f32> mix; // the last mixed block, interleaved stereo
+    u64 frame = 0;
+
+    FxContext();
+    FxContext(const FxContext&) = delete;
+    FxContext& operator=(const FxContext&) = delete;
+
+    // After the frame's steps: listens to the match (if any), runs the music and the juice for
+    // `seconds` of presentation time, and mixes `frames` stereo frames into mix.
+    std::span<const f32> update(MatchFlow* match, f32 seconds, u32 frames);
+    // True while a hitstop holds the simulation.
+    bool frozen();
+    // This frame's screen shake, in render pixels.
+    Vec2 shake();
+    void setMuted(bool muted);
+    bool muted();
+};
+
+} // namespace prosthetic::game

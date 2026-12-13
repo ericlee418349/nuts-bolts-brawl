@@ -27,6 +27,7 @@ add_executable(prosthetic_tests
     game/test_tuning.cpp
     game/test_camera.cpp
     game/test_impacts.cpp
+    game/test_fx.cpp
     input/test_input.cpp
     input/test_touch_systems.cpp
     physics/test_physics.cpp

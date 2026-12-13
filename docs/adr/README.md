@@ -15,3 +15,4 @@
 | [0008](0008-ghosts-in-the-simulation.md) | 鬼魂放在模擬 World、用座位的輸入移動 | 採用 |
 | [0009](0009-single-player.md) | 一個人對三台電腦、建造台用滑鼠；拿掉精彩片段與投票 | 採用 |
 | [0010](0010-workshop-style-and-build-flow.md) | 手作工作坊風格與中文介面；每回合先看項目卡、從範本開始、組裝不限時 | 採用 |
+| [0011](0011-sound-and-hit-feel.md) | 音效、音樂與打擊感放在第五個 World（FX），全部用程式合成；頓格只延後 tick，不改模擬 | 採用 |

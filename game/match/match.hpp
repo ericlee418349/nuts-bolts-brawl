@@ -191,6 +191,17 @@ struct EffectFeed {
     u32 serial = 0;
 };
 
+// Every arena GameEvent, for the sound and the hit feel (game/fx). Copied out like EffectFeed;
+// nothing in the match reads it back, so it is not part of any hash.
+struct SoundEvent {
+    GameEvent event;
+    u32 serial;
+};
+struct SoundFeed {
+    std::array<SoundEvent, 64> items{}; // ring buffer indexed by serial
+    u32 serial = 0;
+};
+
 // Owns whichever world the current phase plays in.
 struct MatchStage {
     std::unique_ptr<BuildBench> bench;

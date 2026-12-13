@@ -110,9 +110,9 @@ graph TD
 - `Window` 開啟 SDL 的 logical presentation（1280×720，等比加黑邊），`pumpEvents` 先用 `SDL_ConvertEventToRenderCoordinates` 把手指座標換成繪圖座標，再交給 `handleInputEvent`。因此觸控版面、繪圖與命中判定在任何解析度的手機上都用同一套座標。
 - 視窗失焦或 App 進入背景時清空所有手指，因為對應的手指抬起事件可能永遠不會送達。
 
-## 四個 World
+## 五個 World
 
-遊戲同時跑四個 `World`，共用同一套 `World` / `Scheduler`（`Scheduler` 接受任何 `enum class : u8` 且有 `Count` 成員的階段列舉，所以每個 World 有自己的階段）：
+遊戲同時跑五個 `World`，共用同一套 `World` / `Scheduler`（`Scheduler` 接受任何 `enum class : u8` 且有 `Count` 成員的階段列舉，所以每個 World 有自己的階段）：
 
 | World | 階段 | 跑的頻率 | 內容 |
 |---|---|---|---|
@@ -120,6 +120,7 @@ graph TD
 | 輸入 | `Phase::Input` | 每個繪製幀 | 裝置、手指、本機玩家（見下一節） |
 | 畫面 | `ArenaViewPhase::Sync`，之後依序繪製 | 每個繪製幀 | 模擬實體的「畫面分身」與前後兩個姿勢、攝影機 |
 | 資料檔 | `AssetPhase`：Watch → Parse | 每個繪製幀（每 30 幀才真的查一次檔案） | 每個資料檔一個實體 |
+| FX | `FxPhase`：Music → Voices → Juice → Mix | 每個繪製幀，在步進之後 | 聲音請求與正在播的聲音、音樂、頓格與震動（[ADR 0011](adr/0011-sound-and-hit-feel.md)） |
 
 ### 模擬與畫面分開
 
@@ -127,7 +128,7 @@ graph TD
 
 - `ArenaViewSource{arena, syncedTick}` 是畫面 World 的單例。`syncArenaViewSystem` 依模擬裡有 `RigidBody` 與 `Pose` 的實體，建立或刪除畫面分身（`MirrorOf{id}`）。模擬 tick 前進時，它把姿勢推進 `PoseSnapshot{previous, current}`，同一個 tick 不重複推。索引被回收時會重建分身，所以新物體不會接著舊物體的姿勢內插。
 - 繪製時用固定步長時脈的 alpha 在前後兩個姿勢之間內插（`lerpPose`），依 `kDrawOrder` 分層畫成紙箱與貼紙。`ArenaCamera` 負責世界座標到螢幕座標（y 軸向上翻成向下）。
-- 撞擊星星、「你」的標記、HUD 只讀比賽的 `EffectFeed`、`MatchFeed` 與模擬狀態，不寫回去。
+- 撞擊星星、「你」的標記、HUD 只讀比賽的 `EffectFeed`、`MatchFeed` 與模擬狀態，不寫回去。FX World 同樣只讀 `SoundFeed` 與比賽階段；它的頓格只讓視窗迴圈少跑幾幀的 tick，不改任何 tick 的內容。
 - 好處：模擬可以無畫面執行與重播（`--headless-ticks`、`po_sim`）；畫面可以隨意加特效而不影響 hash。
 
 ## 資料檔（asset）

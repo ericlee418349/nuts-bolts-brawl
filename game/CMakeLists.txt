@@ -5,6 +5,8 @@ add_library(prosthetic_game STATIC
     bot/bot.cpp
     event/events.cpp
     event/ghosts.cpp
+    fx/fx.cpp
+    fx/synth.cpp
     match/autopilot.cpp
     match/match.cpp
     parts/part_catalog.cpp
@@ -57,6 +59,7 @@ set(PROSTHETIC_FONT_FILES ${PROSTHETIC_FONT_DIR}/Iansui-Regular.ttf ${PROSTHETIC
 
 add_executable(prosthetic_olympics
     main.cpp
+    app/audio_out.cpp
     app/cli_modes.cpp
     app/frame_capture.cpp
     app/game_screen.cpp

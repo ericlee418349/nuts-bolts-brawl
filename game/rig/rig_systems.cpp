@@ -57,8 +57,8 @@ f32 scaled(f32 perKg, f32 max, f32 mass, f32 motorMultiplier) {
     return std::min(perKg * mass, max) * motorMultiplier;
 }
 
-void pushEvent(ecs::World& w, GameEventType type, u8 player, Vec2 at) {
-    pushGameEvent(w, GameEvent{type, player, at});
+void pushEvent(ecs::World& w, GameEventType type, u8 player, Vec2 at, u8 part = kNoPart) {
+    pushGameEvent(w, GameEvent{type, player, at, kNoPlayer, part});
 }
 
 // Calls fn(otherShape, contactPoint, manifold) for every touching contact of body.
@@ -245,7 +245,8 @@ void drivePunch(ecs::World& w, ecs::Entity e, RigPart& p, const RigidBody& rb, c
     if (d.rising && punch.timer <= -s.punchTime) {
         punch.timer = s.punchTime;
         punch.landed = 0;
-        pushEvent(w, GameEventType::Piston, w.get<Rig>(p.owner)->player, w.get<Pose>(e)->position);
+        pushEvent(w, GameEventType::Piston, w.get<Rig>(p.owner)->player, w.get<Pose>(e)->position,
+                  static_cast<u8>(p.type));
     }
     const PartJoint& j = *w.get<PartJoint>(e);
     const bool out = punch.timer > 0.0f;
@@ -350,7 +351,8 @@ void partDriveSystem(ecs::World& w, const ecs::TickContext& ctx) {
                     j.id, scaled(s.retractForcePerKg, s.forceMax, mass, t.motorMultiplier));
             }
             if (d.rising) {
-                pushEvent(w, GameEventType::Piston, rig->player, w.get<Pose>(e)->position);
+                pushEvent(w, GameEventType::Piston, rig->player, w.get<Pose>(e)->position,
+                          static_cast<u8>(p.type));
             }
             break;
         case DriveKind::Thrust: {
@@ -399,7 +401,8 @@ void partDriveSystem(ecs::World& w, const ecs::TickContext& ctx) {
             if (d.rising && horn.cooldown <= 0.0f) {
                 horn.cooldown = s.honkCooldown;
                 horn.fired = 1; // hornBlastSystem pushes the others away and clears it
-                pushEvent(w, GameEventType::Piston, rig->player, w.get<Pose>(e)->position);
+                pushEvent(w, GameEventType::Piston, rig->player, w.get<Pose>(e)->position,
+                          static_cast<u8>(p.type));
             }
             p.active = horn.cooldown > s.honkCooldown - kHonkFlash ? 1 : 0;
             break;
@@ -530,7 +533,8 @@ void gripSystem(ecs::World& w, const ecs::TickContext& ctx) {
                         b2Transform{b2Body_GetLocalPoint(otherBody, point), b2InvMulRot(xb.q, xa.q)};
                     g.joint = b2CreateWeldJoint(world, &def);
                     grabbed = true;
-                    pushEvent(w, GameEventType::Grab, rig->player, Vec2{point.x, point.y});
+                    pushEvent(w, GameEventType::Grab, rig->player, Vec2{point.x, point.y},
+                              static_cast<u8>(PartType::Claw));
                 });
                 return;
             }
@@ -667,7 +671,8 @@ ecs::Entity detachPart(ecs::World& w, ecs::Entity part) {
 
     recomputeRigMass(w, rig);
     ++w.get<Rig>(rig)->breakCount;
-    pushEvent(w, GameEventType::Break, player, w.get<Pose>(part)->position);
+    pushEvent(w, GameEventType::Break, player, w.get<Pose>(part)->position,
+              static_cast<u8>(w.get<RigPart>(part)->type));
 
     // Keep the number of clusters bounded so Box2D's own allocations stay bounded (spec 3.7).
     u32 clusters = 0;

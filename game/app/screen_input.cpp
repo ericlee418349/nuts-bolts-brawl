@@ -67,6 +67,7 @@ void handleEvent(void* user, const SDL_Event& ev) {
             s.remove || ev.key.scancode == SDL_SCANCODE_DELETE || ev.key.scancode == SDL_SCANCODE_BACKSPACE;
         s.browse +=
             ev.key.scancode == SDL_SCANCODE_RIGHT ? 1 : (ev.key.scancode == SDL_SCANCODE_LEFT ? -1 : 0);
+        s.mute = s.mute || (ev.key.scancode == SDL_SCANCODE_M && !ev.key.repeat);
         break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         s.confirm = s.confirm || ev.gbutton.button == SDL_GAMEPAD_BUTTON_START;

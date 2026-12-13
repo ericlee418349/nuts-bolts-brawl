@@ -124,11 +124,14 @@ enum class GameEventType : u8 {
     GhostDrop,  // a ghost dropped a hazard
     Hit,        // a rival hit this rig hard; other = the rival. Only the view reads it.
 };
+inline constexpr u8 kNoPart = 0xff;
+
 struct GameEvent {
     GameEventType type;
     u8 player;
     Vec2 position;
     u8 other = kNoPlayer;
+    u8 part = kNoPart; // the PartType that fired, broke or grabbed (sound picks a voice by it)
 };
 
 // Singleton: cleared at the start of every tick. Reserved up front.

@@ -55,6 +55,7 @@
 - **手作工作坊風格：** 牛皮紙、紙箱平台、膠帶、便利貼，機體像貼紙；介面改成繁體中文（OFL 授權的芫荽字型，隨遊戲附上）。
   每回合先看項目卡（怎樣算贏、要小心什麼、哪些零件好用）並挑一台範本，組裝不限時；組裝台左邊用滑鼠改、右邊隨時用鍵盤試走，
   按鍵貼紙與按鍵說明直接寫在畫面上；換畫面有紙張轉場，重擊與斷肢會跳出星星（[ADR 0010](docs/adr/0010-workshop-style-and-build-flow.md)）。
+- **音效與打擊感：** 25 種全部用程式合成的聲音（紙箱悶響、膠帶撕裂、小丑喇叭、摔出場的滑音哨、出局的悲傷長號），「蹦–恰」背景小樂隊在比賽最後 10 秒加快；斷肢與擊倒會頓格、畫面震動。M 鍵或 `--mute` 關聲音，`--demo --video FILE --audio FILE.wav` 錄出帶聲音的影片（[ADR 0011](docs/adr/0011-sound-and-hit-feel.md)）。
 
 ## 建置
 
@@ -172,7 +173,7 @@ cmake --build --preset ios-device      # 未簽章的實機版本
 
 - `engine/`（靜態函式庫 `prosthetic_engine`，不認識任何遊戲概念）：`core/` 基礎型別與容器、`ecs/` 實體元件系統、`input/` 輸入元件與觸控系統、`physics/` Box2D 包裝、`asset/` 資料檔 World、`platform/` SDL3 包裝與繪圖系統。
 - `game/`：函式庫 `prosthetic_game` 與執行檔 `prosthetic_olympics`（`rig/` 機體、`bench/` 建造台、`event/` 四個項目與鬼魂、`bot/` 機器人、`match/` 比賽流程、`replay/` 輸入紀錄與重播、`sim/` 批次模擬與平衡指標、`view/` 繪圖）；`tools/` 是 `po_sim` 與 `balance_report` 兩個命令列工具；`prosthetic_engine` 不能 include 任何 `game/` 的東西。
-- 四個 World：模擬（固定 60 Hz，唯一參與確定性 hash）、輸入、畫面、資料檔。模擬 World 不知道畫面存在，畫面 World 唯讀地看著它並自己內插。
+- 五個 World：模擬（固定 60 Hz，唯一參與確定性 hash）、輸入、畫面、資料檔，加上音效與打擊感的 FX World（[ADR 0011](docs/adr/0011-sound-and-hit-feel.md)）。模擬 World 不知道畫面存在，畫面與 FX World 唯讀地看著它。
 - 固定步長 60 Hz 模擬，模擬與呈現分離；模擬使用明確種子的 PCG32，不開 fast-math，目標是可重播、可無畫面批次模擬。
 - ECS：預設把元件以 SoA 存在 16 KiB 的 chunk（archetype），常常加上／拿掉的元件可標成 `Storage::Sparse`。結構變更在遍歷期間寫進 `CommandBuffer`，tick 結束時統一套用。
 
