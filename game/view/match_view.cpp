@@ -118,6 +118,8 @@ std::string transitionTitle(MatchFlow& m, MatchPhase phase) {
         return "頒獎時間";
     case MatchPhase::Final:
         return "最後排名";
+    case MatchPhase::Highlight:
+        return "精彩重播";
     case MatchPhase::Lobby:
     case MatchPhase::Play:
     case MatchPhase::Outro:
@@ -537,6 +539,9 @@ void MatchView::render(MatchFlow& m, const Theme& theme, f32 alpha, f32 frameSec
     case MatchPhase::Play:
     case MatchPhase::Outro:
         renderEvent(m, theme, alpha, frameSeconds);
+        break;
+    case MatchPhase::Highlight:
+        highlight.render(r, m, screen, theme, frameSeconds);
         break;
     case MatchPhase::Results:
         renderEvent(m, theme, alpha, frameSeconds);

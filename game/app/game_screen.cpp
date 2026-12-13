@@ -110,7 +110,8 @@ void GameScreen::handle(const ScreenInput& in) {
         const MatchPhase phase = match->state().phase;
         if (phase == MatchPhase::Brief || phase == MatchPhase::Build) {
             send(MatchCommand{MatchCommandKind::Ready});
-        } else if (phase == MatchPhase::Final || phase == MatchPhase::Awards) {
+        } else if (phase == MatchPhase::Final || phase == MatchPhase::Awards ||
+                   phase == MatchPhase::Highlight) {
             send(MatchCommand{MatchCommandKind::Continue});
         }
     }

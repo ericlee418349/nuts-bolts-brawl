@@ -195,6 +195,27 @@ const char* quipLine(Persona persona, Quip quip, u32 variant) {
     return kQuips[p - 1][static_cast<u32>(quip)][variant % kQuipVariants];
 }
 
+std::string highlightCaption(GameEventType type, const char* player, const char* other) {
+    const std::string p = player;
+    const std::string o = other;
+    switch (type) {
+    case GameEventType::Fall:
+        return o.empty() ? p + " 自己掉下去了！" : o + " 把 " + p + " 撞飛了！";
+    case GameEventType::Eliminated:
+        return p + " 出局！";
+    case GameEventType::Goal:
+        return p + " 進球！";
+    case GameEventType::OwnGoal:
+        return "烏龍球！";
+    case GameEventType::Finish:
+        return p + " 第一個衝線！";
+    case GameEventType::Break:
+        return p + " 散架了！";
+    default:
+        return "精彩的一刻";
+    }
+}
+
 const char* keyName(u32 k) {
     return kKeys[k % kKeys.size()];
 }

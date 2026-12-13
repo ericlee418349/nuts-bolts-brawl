@@ -142,6 +142,7 @@ InputFrame autopilotThink(Autopilot& pilot, MatchFlow& m, f32 dt) {
     case MatchPhase::Lobby:
     case MatchPhase::Countdown:
     case MatchPhase::Outro:
+    case MatchPhase::Highlight:
     case MatchPhase::Results:
     case MatchPhase::Market:
     case MatchPhase::Awards:

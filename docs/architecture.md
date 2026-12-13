@@ -46,7 +46,8 @@ stateDiagram-v2
     Build --> Countdown: 準備好或時間到
     Countdown --> Play
     Play --> Outro: 項目結束
-    Outro --> Results
+    Outro --> Highlight
+    Highlight --> Results: 播完或按 Enter（沒有人在看就同一個 tick）
     Results --> Market: 還有項目
     Results --> Awards: 最後一個項目
     Market --> Build

@@ -43,6 +43,9 @@ const char* seatLabel(bool human, u32 seat);
 // What a computer with this persona says about a moment (variant 0 .. kQuipVariants - 1), or
 // "" for a persona that does not talk.
 const char* quipLine(Persona persona, Quip quip, u32 variant);
+// The highlight replay's caption for its main moment, e.g. "大鐵牛 把 你 撞飛了！": player is
+// who it happened to, other whoever caused it ("" when nobody).
+std::string highlightCaption(GameEventType type, const char* player, const char* other);
 
 // The keyboard key of action key k (0-3): J, K, L or ;.
 const char* keyName(u32 k);
