@@ -7,6 +7,7 @@
 #include <string>
 
 #include "ecs/singleton.hpp"
+#include "event/ghosts.hpp"
 #include "parts/part_catalog.hpp"
 #include "physics/physics_components.hpp"
 #include "rig/rig_components.hpp"
@@ -25,6 +26,10 @@ constexpr f32 kTopStripH = 50.0f;  // the tape strip along the top of an event
 constexpr f32 kKeyHintPx = 16.0f;  // the key line shown during play
 constexpr f32 kPointerLift = 1.7f; // metres above the player's core where the "你" tag points
 constexpr f32 kBigNumberPx = 150.0f;
+
+f32 textBlockHeight(std::string_view text, f32 px) {
+    return px * (1.0f + kTextLineSpacing * static_cast<f32>(std::count(text.begin(), text.end(), '\n')));
+}
 
 Color playerColor(const Theme& theme, u32 p) {
     return theme.players[p % theme.players.size()];
@@ -73,6 +78,22 @@ std::string placeLine(u32 place) {
     char line[16];
     std::snprintf(line, sizeof line, "第 %u 名", place + 1u);
     return line;
+}
+
+const char* rankingRule(EventId id) {
+    switch (id) {
+    case EventId::Bridge:
+        return "先比完賽時間；未完賽比最遠進度";
+    case EventId::Ring:
+        return "先比是否出局，再比剩餘命數、撞下次數；越晚出局越前面";
+    case EventId::Heist:
+        return "先比進球數，同分比較最後碰到皇冠的累計時間";
+    case EventId::Sumo:
+        return "先比是否出局，再比命數、撞下次數、離圈邊距離；越晚出局越前面";
+    case EventId::Count:
+        return "";
+    }
+    return "";
 }
 
 void announcementText(MatchFlow& m, const Announcement& a, char* out, std::size_t size) {
@@ -150,7 +171,10 @@ void drawEventDecor(SDL_Renderer* r, ArenaView& view, ecs::World& arena, const T
             const Vec2 a = view.toScreen(Vec2{side * h.goalLine, h.goalTop});
             const Vec2 b = view.toScreen(Vec2{side * 19.5f, 0.0f});
             const SDL_FRect zone{std::min(a.x, b.x), a.y, std::fabs(b.x - a.x), b.y - a.y};
-            fillRect(r, zone, withAlpha(theme.cursor, 0.3f));
+            fillRect(r, zone, withAlpha(theme.cursor, 0.48f));
+            const f32 labelPx = std::min(20.0f, zone.w * 0.34f);
+            drawOutlinedText(r, Vec2{zone.x + zone.w * 0.5f, zone.y + 8.0f}, labelPx, theme.text, theme.paper,
+                             "球門", TextAlign::Center);
         }
         break;
     }
@@ -228,17 +252,26 @@ void renderResults(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme&
     std::snprintf(line, sizeof line, "%s　成績", eventText(res.id).title);
     drawText(r, at(60.0f, 34.0f), 34.0f, theme.text, line, TextAlign::Left, angle);
     drawText(r, at(kW - 40.0f, 44.0f), 20.0f, theme.textSoft, roundLine(s), TextAlign::Right, angle);
+    drawText(r, at(60.0f, 80.0f), 18.0f, theme.textSoft, rankingRule(res.id), TextAlign::Left, angle);
+    Arena* arena = m.stage().arena.get();
     for (u32 i = 0; i < res.ranking.count; ++i) {
         const u8 p = res.ranking.order[i];
         const f32 y = 126.0f + static_cast<f32>(i) * 70.0f;
         drawText(r, at(60.0f, y), 28.0f, theme.hazard, placeLine(res.ranking.place[i]), TextAlign::Left,
                  angle);
-        drawText(r, at(180.0f, y), 28.0f, playerColor(theme, p), seatName(m, p), TextAlign::Left, angle);
+        fillDisc(r, at(166.0f, y + 17.0f), 5.0f, playerColor(theme, p));
+        drawText(r, at(180.0f, y), 28.0f, theme.text, seatName(m, p), TextAlign::Left, angle);
         // The finished event is still there to ask; the recorded line is the fallback.
         char status[48];
-        Arena* arena = m.stage().arena.get();
         const Contestant* seat = arena != nullptr ? findContestant(arena->world, p) : nullptr;
-        if (seat != nullptr) {
+        if (seat != nullptr && res.id == EventId::Heist) {
+            std::snprintf(status, sizeof status, "進球 %u　皇冠 %.1f 秒", static_cast<unsigned>(seat->goals),
+                          static_cast<double>(seat->holdTime));
+        } else if (seat != nullptr && res.id == EventId::Sumo && seat->eliminated == 0) {
+            std::snprintf(status, sizeof status, "%u 命　撞下 %u　離圈邊 %.1f",
+                          static_cast<unsigned>(seat->lives), static_cast<unsigned>(seat->kos),
+                          static_cast<double>(seat->edgeRoom));
+        } else if (seat != nullptr) {
             statusLine(res.id, *seat, status, sizeof status);
         } else {
             std::snprintf(status, sizeof status, "%s", res.detail[p].data());
@@ -254,6 +287,7 @@ void renderMarket(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& 
     drawKraft(r, screen, theme);
     const MarketState& mk = ecs::singleton<MarketState>(m.world);
     const Tuning& t = ecs::singleton<MatchSettings>(m.world).tuning;
+    const MatchState& s = m.state();
     const f32 cx = screen.x + screen.w * 0.5f;
     char line[128];
     if (t.market.discount >= 1.0f) {
@@ -262,13 +296,14 @@ void renderMarket(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& 
         std::snprintf(line, sizeof line, "下一次組裝時，買的第一個這種零件打 %.0f 折。分數最低的先挑。",
                       static_cast<double>((1.0f - t.market.discount) * 10.0f));
     }
-    topStrip(r, screen, "零件市集", roundLine(m.state()), theme);
+    const std::string next = std::string("下輪：") + eventText(s.order[s.round]).title + "　" + roundLine(s);
+    topStrip(r, screen, "零件市集", next, theme);
     drawText(r, Vec2{cx, screen.y + 74.0f}, 20.0f, theme.textSoft, line, TextAlign::Center);
     const bool picking = mk.turn < m.players();
     const u8 picker = picking ? mk.order[mk.turn] : kNoPlayer;
     const bool mine = picking && m.player(picker).human != 0;
     constexpr f32 kCardW = 250.0f;
-    constexpr f32 kCardH = 290.0f;
+    constexpr f32 kCardH = 308.0f;
     constexpr f32 kGap = 30.0f;
     constexpr f32 kOffers = static_cast<f32>(kMarketOffers);
     const f32 left = cx - (kCardW * kOffers + kGap * (kOffers - 1.0f)) * 0.5f;
@@ -297,35 +332,40 @@ void renderMarket(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& 
         const f32 cost = partStats(t, type).cost;
         const f32 price = cost * (1.0f - t.market.discount);
         if (price <= 0.0f) {
-            std::snprintf(line, sizeof line, "省 %g 預算（免費）", static_cast<double>(cost));
+            std::snprintf(line, sizeof line, "可省 %g 預算", static_cast<double>(cost));
         } else {
             std::snprintf(line, sizeof line, "原價 %g → %g", static_cast<double>(cost),
                           static_cast<double>(price));
         }
-        drawText(r, onCard(c, angle, Vec2{0.0f, 58.0f}), 20.0f, theme.textSoft, line, TextAlign::Center,
+        drawText(r, onCard(c, angle, Vec2{0.0f, 48.0f}), 20.0f, theme.textSoft, line, TextAlign::Center,
                  angle);
+        constexpr f32 kBlurbPx = 16.0f;
+        drawText(r, onCard(c, angle, Vec2{0.0f, 77.0f}), kBlurbPx, open ? theme.text : theme.textSoft,
+                 wrapText(partBlurb(type), kBlurbPx, card.w - 32.0f), TextAlign::Center, angle);
         if (!open) {
-            drawCard(r, onCard(c, angle, Vec2{0.0f, 112.0f}), Vec2{150.0f, 40.0f}, angle - 0.1f,
+            drawCard(r, onCard(c, angle, Vec2{0.0f, 132.0f}), Vec2{150.0f, 28.0f}, angle - 0.07f,
                      playerColor(theme, owner), theme, 2.0f);
-            std::snprintf(line, sizeof line, "%s 買了", seatName(m, owner));
-            drawText(r, onCard(c, angle, Vec2{0.0f, 100.0f}), 20.0f, theme.paper, line, TextAlign::Center,
-                     angle - 0.1f);
+            std::snprintf(line, sizeof line, "%s 已選", seatName(m, owner));
+            drawText(r, onCard(c, angle, Vec2{0.0f, 121.0f}), 17.0f, theme.text, line, TextAlign::Center,
+                     angle - 0.07f);
         }
     }
     const f32 y = screen.y + 440.0f;
     if (mine) {
-        std::snprintf(line, sizeof line, "輪到你挑了　%d", static_cast<int>(std::ceil(mk.timer)));
-        drawText(r, Vec2{cx, y}, 30.0f, playerColor(theme, picker), line, TextAlign::Center);
+        std::snprintf(line, sizeof line, "輪到你選優惠　%d 秒", static_cast<int>(std::ceil(mk.timer)));
+        drawText(r, Vec2{cx, y}, 30.0f, theme.text, line, TextAlign::Center);
         drawButton(r, zones, SDL_FRect{cx - 100.0f, y + 46.0f, 200.0f, 44.0f}, "跳過", 22.0f, theme,
                    theme.hazard, false, MatchCommand{MatchCommandKind::Pass});
         drawText(r, Vec2{cx, y + 100.0f}, 17.0f, theme.textSoft,
-                 "點一個零件買下（或 A D 選、J 買、空白鍵跳過）", TextAlign::Center);
+                 "點卡片選取（或 A D 切換、J 確定、空白鍵跳過）", TextAlign::Center);
+        drawText(r, Vec2{cx, y + 124.0f}, 17.0f, theme.textSoft, "時間到會自動選取有圖釘的卡片",
+                 TextAlign::Center);
     } else if (picking) {
-        std::snprintf(line, sizeof line, "%s 在挑　%d", seatName(m, picker),
+        std::snprintf(line, sizeof line, "%s 正在挑選　%d 秒", seatName(m, picker),
                       static_cast<int>(std::ceil(mk.timer)));
-        drawText(r, Vec2{cx, y + 10.0f}, 30.0f, playerColor(theme, picker), line, TextAlign::Center);
+        drawText(r, Vec2{cx, y + 10.0f}, 30.0f, theme.text, line, TextAlign::Center);
     } else {
-        drawText(r, Vec2{cx, y + 10.0f}, 30.0f, theme.text, "賣完了！", TextAlign::Center);
+        drawText(r, Vec2{cx, y + 10.0f}, 30.0f, theme.text, "挑選結束", TextAlign::Center);
     }
     constexpr f32 kOrderStep = 220.0f;
     drawText(r, Vec2{cx, screen.y + 590.0f}, 18.0f, theme.textSoft, "挑選順序（目前分數）",
@@ -335,7 +375,9 @@ void renderMarket(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& 
         std::snprintf(line, sizeof line, "%u. %s（%u 分）", i + 1u, seatName(m, p),
                       static_cast<unsigned>(m.player(p).score));
         const f32 slot = cx + (static_cast<f32>(i) - static_cast<f32>(m.players() - 1) * 0.5f) * kOrderStep;
-        drawText(r, Vec2{slot, screen.y + 624.0f}, 22.0f, playerColor(theme, p), line, TextAlign::Center);
+        const f32 width = textWidth(line, 20.0f);
+        fillDisc(r, Vec2{slot - width * 0.5f - 8.0f, screen.y + 636.0f}, 4.0f, playerColor(theme, p));
+        drawText(r, Vec2{slot + 4.0f, screen.y + 624.0f}, 20.0f, theme.text, line, TextAlign::Center);
     }
 }
 
@@ -399,14 +441,24 @@ void renderFinal(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& t
     }();
     stickerText(r, Vec2{cx, screen.y + 30.0f}, 72.0f, playerColor(theme, headline), line, theme,
                 tilt(5u, 2.0f));
+    if (s.botsOnly == 0 && !humanWon) {
+        const auto you = std::find(order.begin(), order.begin() + standing.count, kHumanSeat);
+        if (you != order.begin() + standing.count) {
+            const auto row = static_cast<std::size_t>(you - order.begin());
+            std::snprintf(line, sizeof line, "你是第 %u 名", static_cast<unsigned>(standing.place[row]) + 1u);
+            drawText(r, Vec2{cx, screen.y + 119.0f}, 24.0f, theme.text, line, TextAlign::Center);
+        }
+    }
+    drawText(r, Vec2{cx, screen.y + 151.0f}, 17.0f, theme.textSoft, "總分相同時，比各輪比賽得分；仍相同就並列",
+             TextAlign::Center);
     const Vec2 c{cx, screen.y + 390.0f};
     constexpr f32 kW = 900.0f;
     constexpr f32 kH = 420.0f;
     drawNotebook(r, c, Vec2{kW, kH}, 0.0f, 80.0f, 70.0f, theme);
     const f32 x = c.x - kW * 0.5f + 50.0f;
     const f32 top = c.y - kH * 0.5f;
-    constexpr f32 kRoundCol = 300.0f;
-    constexpr f32 kRoundStep = 130.0f;
+    constexpr f32 kRoundCol = 258.0f;
+    constexpr f32 kRoundStep = 108.0f;
     drawText(r, Vec2{x, top + 30.0f}, 24.0f, theme.text, "最後排名");
     for (u32 round = 0; round < s.rounds; ++round) {
         drawText(r, Vec2{x + kRoundCol + static_cast<f32>(round) * kRoundStep, top + 36.0f}, 18.0f,
@@ -417,8 +469,12 @@ void renderFinal(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& t
     for (u32 place = 0; place < m.players(); ++place) {
         const u8 p = order[place];
         const f32 y = top + 94.0f + static_cast<f32>(place) * 70.0f;
+        if (m.player(p).human != 0) {
+            fillRect(r, SDL_FRect{x - 12.0f, y - 7.0f, kW - 70.0f, 46.0f}, withAlpha(theme.sticky, 0.68f));
+        }
         drawText(r, Vec2{x, y}, 28.0f, theme.hazard, placeLine(standing.place[place]));
-        drawText(r, Vec2{x + 120.0f, y}, 28.0f, playerColor(theme, p), seatName(m, p));
+        fillDisc(r, Vec2{x + 105.0f, y + 16.0f}, 5.0f, playerColor(theme, p));
+        drawText(r, Vec2{x + 120.0f, y}, 28.0f, theme.text, seatName(m, p));
         for (u32 round = 0; round < s.rounds; ++round) {
             std::snprintf(line, sizeof line, "+%u", static_cast<unsigned>(s.results[round].gains[p]));
             drawText(r, Vec2{x + kRoundCol + static_cast<f32>(round) * kRoundStep, y + 4.0f}, 22.0f,
@@ -533,15 +589,19 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
     // Which rig is yours: a tag over it, or an arrow at the edge when it is off screen.
     const bool live =
         s.phase == MatchPhase::Countdown || s.phase == MatchPhase::Play || s.phase == MatchPhase::Outro;
-    const Contestant* mine = findContestant(arena->world, kHumanSeat);
-    if (live && m.player(kHumanSeat).human != 0 && mine != nullptr && arena->world.alive(mine->rig)) {
+    const bool human = m.player(kHumanSeat).human != 0;
+    const Contestant* mine = human ? findContestant(arena->world, kHumanSeat) : nullptr;
+    const bool hasRig = mine != nullptr && arena->world.alive(mine->rig);
+    const Ghost* myGhost = live && mine != nullptr && !hasRig ? findGhost(arena->world, kHumanSeat) : nullptr;
+    if (live && (hasRig || myGhost != nullptr)) {
         const ArenaCamera& cam = event->camera();
-        const Vec2 core = cameraToScreen(cam, event->smoothPosition(mine->rig).value_or(
-                                                  arena->world.get<physics::Pose>(mine->rig)->position));
+        const Vec2 at = myGhost != nullptr ? myGhost->pos
+                                           : event->smoothPosition(mine->rig).value_or(
+                                                 arena->world.get<physics::Pose>(mine->rig)->position);
+        const f32 lift = myGhost != nullptr ? 1.0f : kPointerLift;
         const SDL_FRect field{screen.x, screen.y + kTopStripH, screen.w,
                               screen.h - kTopStripH - kStatusH - 10.0f};
-        const PointerSpot spot =
-            pointerSpot(field, core - Vec2{0.0f, kPointerLift * cam.pixelsPerUnit}, 30.0f);
+        const PointerSpot spot = pointerSpot(field, cameraToScreen(cam, at + Vec2{0.0f, lift}), 30.0f);
         drawPlayerPointer(r, spot, playerColor(theme, kHumanSeat), theme);
     }
     const EventId id = eventClock(arena->world).id;
@@ -583,10 +643,17 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
         const SDL_FRect card{screen.x + 12.0f + static_cast<f32>(p) * colW + 6.0f,
                              screen.y + screen.h - kStatusH - 10.0f, colW - 12.0f, kStatusH};
         // Level, unlike the paper elsewhere: a slight turn reads as a broken edge at this width.
-        drawCard(r, centreOf(card), Vec2{card.w, card.h}, 0.0f, theme.paper, theme, 3.0f);
+        const Color paper = static_cast<u32>(kHumanSeat) == p && human ? theme.sticky : theme.paper;
+        drawCard(r, centreOf(card), Vec2{card.w, card.h}, 0.0f, paper, theme, 3.0f);
         fillRect(r, SDL_FRect{card.x, card.y, 8.0f, card.h}, playerColor(theme, p));
-        drawText(r, Vec2{card.x + 18.0f, card.y + 11.0f}, kHudPx, playerColor(theme, p), seatName(m, p));
-        drawText(r, Vec2{card.x + card.w - 12.0f, card.y + 12.0f}, kHudPx - 2.0f, theme.text, status,
+        drawText(r, Vec2{card.x + 18.0f, card.y + 11.0f}, kHudPx, theme.text, seatName(m, p));
+        const bool respawning = p == kHumanSeat && myGhost != nullptr && c->eliminated == 0;
+        if (respawning) {
+            std::snprintf(status, sizeof status, "%d 秒後回場",
+                          std::max(1, static_cast<int>(std::ceil(c->respawnTimer))));
+        }
+        drawText(r, Vec2{card.x + card.w - 12.0f, card.y + 12.0f}, kHudPx - 2.0f,
+                 respawning ? theme.textSoft : theme.text, status,
                  TextAlign::Right);
     }
     // Countdown and the end.
@@ -595,26 +662,40 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
         std::snprintf(line, sizeof line, "%d", static_cast<int>(std::ceil(s.timer)));
         stickerText(r, Vec2{cx, cy - 60.0f}, kBigNumberPx, theme.button, line, theme, tilt(4u, 4.0f));
         // Up under the top strip: the rigs stand at the bottom half, and you should see yours.
-        const SDL_FRect goal{cx - 330.0f, screen.y + kTopStripH + 16.0f, 660.0f, 120.0f};
+        constexpr f32 kGoalW = 660.0f;
+        constexpr f32 kGoalPx = 26.0f;
+        constexpr f32 kKeysPx = 19.0f;
+        const std::string rules = wrapText(text.goal, kGoalPx, kGoalW - 48.0f);
+        const std::string keys =
+            human ? wrapText(driveLegend(m.player(kHumanSeat).design), kKeysPx, kGoalW - 48.0f)
+                  : std::string{};
+        const f32 rulesY = screen.y + kTopStripH + 30.0f;
+        const f32 twistY = rulesY + textBlockHeight(rules, kGoalPx) + 10.0f;
+        const f32 keysY = twistY + (mutator != Mutator::None ? 30.0f : 0.0f);
+        const f32 bottom = keys.empty() ? keysY : keysY + textBlockHeight(keys, kKeysPx) + 12.0f;
+        const SDL_FRect goal{cx - kGoalW * 0.5f, rulesY - 14.0f, kGoalW, bottom - (rulesY - 14.0f)};
         drawCard(r, centreOf(goal), Vec2{goal.w, goal.h}, tilt(2u, 1.0f), theme.paper, theme, 4.0f);
-        drawText(r, Vec2{cx, goal.y + 14.0f}, 28.0f, theme.text, text.goal, TextAlign::Center);
+        drawText(r, Vec2{cx, rulesY}, kGoalPx, theme.text, rules, TextAlign::Center);
         if (mutator != Mutator::None) {
             std::snprintf(line, sizeof line, "這一場：%s", mutatorName(mutator));
-            drawText(r, Vec2{cx, goal.y + 54.0f}, 22.0f, theme.hazard, line, TextAlign::Center);
+            drawText(r, Vec2{cx, twistY}, 22.0f, theme.hazard, line, TextAlign::Center);
         }
-        if (m.player(kHumanSeat).human != 0) {
-            const std::string keys = driveLegend(m.player(kHumanSeat).design);
-            drawText(r, Vec2{cx, goal.y + 84.0f}, 20.0f, theme.text, wrapText(keys, 20.0f, goal.w - 30.0f),
-                     TextAlign::Center);
+        if (!keys.empty()) {
+            drawText(r, Vec2{cx, keysY}, kKeysPx, theme.text, keys, TextAlign::Center);
         }
     }
     // Your keys stay on screen while you play, small, above your status card.
-    if (s.phase == MatchPhase::Play && m.player(kHumanSeat).human != 0) {
-        const std::string keys = driveLegend(m.player(kHumanSeat).design);
-        const f32 w = std::min(textWidth(keys, kKeyHintPx) + 24.0f, screen.w - 40.0f);
-        const SDL_FRect hint{screen.x + 18.0f, screen.y + screen.h - kStatusH - 48.0f, w, 30.0f};
+    if (s.phase == MatchPhase::Play && human) {
+        const std::string keys =
+            myGhost != nullptr ? "鬼魂：W A S D 移動　J 放陷阱" : driveLegend(m.player(kHumanSeat).design);
+        const f32 keyWidth = textWidth(keys, kKeyHintPx);
+        const f32 maxKeyWidth = screen.w - 64.0f;
+        const f32 w = std::min(keyWidth, maxKeyWidth) + 24.0f;
+        const std::string wrapped = keyWidth <= maxKeyWidth ? keys : wrapText(keys, kKeyHintPx, maxKeyWidth);
+        const f32 height = textBlockHeight(wrapped, kKeyHintPx) + 12.0f;
+        const SDL_FRect hint{screen.x + 18.0f, screen.y + screen.h - kStatusH - 18.0f - height, w, height};
         fillRect(r, hint, withAlpha(theme.paper, 0.85f));
-        drawText(r, Vec2{hint.x + 12.0f, hint.y + 6.0f}, kKeyHintPx, theme.text, keys);
+        drawText(r, Vec2{hint.x + 12.0f, hint.y + 6.0f}, kKeyHintPx, theme.text, wrapped);
     }
     if (s.phase == MatchPhase::Play && eventClock(arena->world).time < 1.0f) {
         stickerText(r, Vec2{cx, cy - 110.0f}, 120.0f, theme.button, "開始！", theme, tilt(6u, 4.0f));
@@ -640,7 +721,8 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
         b.age = 0.0f;
         bannerCount = std::min<u32>(bannerCount + 1, static_cast<u32>(banners.size()));
     }
-    for (u32 i = 0; i < bannerCount; ++i) {
+    constexpr u32 kVisibleBanners = 2;
+    for (u32 i = 0; i < std::min(bannerCount, kVisibleBanners); ++i) {
         Banner& b = banners[i];
         b.age += frameSeconds;
         if (b.age > kBannerSeconds || b.text[0] == '\0') {
@@ -648,7 +730,8 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
         }
         const f32 fade = std::clamp((kBannerSeconds - b.age) / 0.4f, 0.0f, 1.0f);
         const f32 w = textWidth(b.text, 22.0f) + 40.0f;
-        const Vec2 c{cx, screen.y + kTopStripH + 34.0f + static_cast<f32>(i) * 44.0f};
+        const Vec2 c{screen.x + screen.w - 26.0f - w * 0.5f,
+                     screen.y + kTopStripH + 34.0f + static_cast<f32>(i) * 44.0f};
         const f32 angle = tilt(static_cast<u32>(b.text[0]) + i, 1.5f);
         drawCard(r, c, Vec2{w, 38.0f}, angle, withAlpha(theme.paper, fade), theme, 2.0f * fade);
         fillDisc(r, onCard(c, angle, Vec2{-w * 0.5f + 14.0f, 0.0f}), 6.0f, withAlpha(b.color, fade));

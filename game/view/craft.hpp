@@ -45,6 +45,10 @@ void drawNotebook(SDL_Renderer* r, Vec2 center, Vec2 size, f32 angle, f32 header
 void drawPin(SDL_Renderer* r, Vec2 at, const Theme& theme);
 // A five-pointed star sticker with a white edge.
 void drawStar(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, Color fill, const Theme& theme);
+// A crown emblem inside a round sticker. It stays upright as the game piece rolls.
+void drawCrownMark(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, const Theme& theme);
+// Highlight and tied neck on a balloon sticker, with the neck toward its rig socket.
+void drawBalloonMark(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, const Theme& theme);
 
 // Where to point at a screen point from inside area (shrunk by margin on every side): the point
 // itself when it is in there, else the nearest spot on that edge with the way to the point.

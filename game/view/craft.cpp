@@ -164,6 +164,27 @@ void drawStar(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, Color fill, c
     }
 }
 
+void drawCrownMark(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, const Theme& theme) {
+    const auto at = [&](f32 x, f32 y) { return onCard(center, angle, Vec2{x, y} * radius); };
+    const Quad base{at(-0.69f, -0.17f), at(0.69f, -0.17f), at(0.49f, 0.42f), at(-0.49f, 0.42f)};
+    fillQuad(r, base, theme.textSoft);
+    const std::array<Vec2, 3> left{at(-0.72f, -0.53f), at(-0.20f, -0.17f), at(-0.61f, 0.08f)};
+    const std::array<Vec2, 3> middle{at(0.0f, -0.69f), at(0.37f, -0.10f), at(-0.37f, -0.10f)};
+    const std::array<Vec2, 3> right{at(0.72f, -0.53f), at(0.61f, 0.08f), at(0.20f, -0.17f)};
+    fillConvex(r, left, theme.textSoft);
+    fillConvex(r, middle, theme.textSoft);
+    fillConvex(r, right, theme.textSoft);
+    drawLine(r, at(-0.36f, 0.22f), at(0.36f, 0.22f), radius * 0.1f, theme.cursor);
+}
+
+void drawBalloonMark(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, const Theme& theme) {
+    const auto at = [&](Vec2 p) { return onCard(center, angle, p * radius); };
+    const std::array<Vec2, 3> knot{at(Vec2{-0.78f, 0.0f}), at(Vec2{-1.08f, -0.22f}), at(Vec2{-1.08f, 0.22f})};
+    fillConvex(r, knot, theme.textSoft);
+    fillDisc(r, center + Vec2{-0.28f, -0.36f} * radius, 0.24f * radius, withAlpha(theme.outline, 0.87f));
+    fillDisc(r, center + Vec2{-0.54f, -0.12f} * radius, 0.10f * radius, withAlpha(theme.outline, 0.70f));
+}
+
 PointerSpot pointerSpot(SDL_FRect area, Vec2 target, f32 margin) {
     const f32 x0 = area.x + margin;
     const f32 x1 = area.x + area.w - margin;

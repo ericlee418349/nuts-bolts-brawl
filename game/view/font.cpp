@@ -15,7 +15,6 @@ namespace {
 constexpr int kAtlasSize = 2048;
 constexpr int kPadding = 1; // transparent pixels between glyphs, so linear filtering stays clean
 constexpr int kBytesPerPixel = 4;
-constexpr f32 kLineSpacing = 1.25f; // line height as a multiple of the font size
 constexpr u32 kMinSize = 8;
 constexpr u32 kMaxSize = 192;
 constexpr u32 kFineStepLimit = 32; // sizes up to here step by 2 px, larger ones by 8 px
@@ -237,7 +236,7 @@ void Font::draw(SDL_Renderer* r, Vec2 anchor, f32 px, Color color, std::string_v
             break;
         }
         text.remove_prefix(end + 1);
-        lineTop += px * kLineSpacing;
+        lineTop += px * kTextLineSpacing;
     }
     if (!indices_.empty()) {
         SDL_RenderGeometry(r, impl_->atlas, vertices_.data(), static_cast<int>(vertices_.size()),

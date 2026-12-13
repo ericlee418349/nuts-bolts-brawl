@@ -14,6 +14,7 @@
 namespace prosthetic::game {
 
 enum class TextAlign : u8 { Left, Center, Right };
+inline constexpr f32 kTextLineSpacing = 1.25f; // line advance as a multiple of the font size
 
 // A TrueType font drawn through one glyph atlas texture. Glyphs are rasterised the first
 // time a code point is drawn at a size; sizes are rounded to a few steps so the atlas does
