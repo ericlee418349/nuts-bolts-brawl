@@ -31,6 +31,14 @@ struct InputContext {
     std::array<InputFrame, kPlayers> sample();
 };
 
+// Gives player the gamepad in slot (taking it from 1P, who only holds the first pad while
+// nobody else plays). Rebinding is changing GamepadBinding components.
+void bindPad(InputContext& input, u32 player, u8 slot);
+// The player the gamepad in slot drives, or -1.
+int padPlayer(InputContext& input, u8 slot);
+// The slot of the n-th connected gamepad (in slot order), or -1.
+int connectedPad(InputContext& input, u32 n);
+
 // What the person did to the screen itself while events were pumped: clicks on the controls
 // drawn last frame and the screen shortcuts. GameScreen::handle turns it into commands after
 // the pump, before the frame's steps.
@@ -47,11 +55,13 @@ struct ScreenInput {
     bool mute = false;                      // M: sound off / on
     bool copy = false;                      // Ctrl+C: the design's blueprint code to the clipboard
     bool paste = false;                     // Ctrl+V: build the blueprint code on the clipboard
+    u8 startPads = 0;                       // a bit per gamepad slot that pressed Start
 
     ScreenInput() { clicks.reserve(kMaxClicksPerFrame); }
     void reset() {
         clicks.clear();
         confirm = remove = mute = copy = paste = false;
+        startPads = 0;
         browse = 0;
     }
 };

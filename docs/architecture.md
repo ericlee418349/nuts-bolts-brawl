@@ -35,7 +35,7 @@ flowchart LR
 
 - 模擬 World 不知道畫面、裝置或檔案的存在：它只吃 `InputFrame` 和開場時的 `Tuning`，所以同一份程式碼可以開視窗玩、無畫面跑 CI、在 8 個執行緒上批次模擬，也能逐 tick 重播。
 - 機器人和玩家都只產生 `InputFrame`，在比賽 World 合流；鬼魂也用同一條路（[ADR 0008](adr/0008-ghosts-in-the-simulation.md)）。
-- 一個人坐 1 號位、三台電腦坐其他位置（[ADR 0009](adr/0009-single-player.md)）。滑鼠點的是畫面上的按鈕，不是模擬的輸入：點擊變成 `MatchCommand` 排進佇列，下一個 tick 由當時的階段處理，只會改到藍圖、準備好與市集，項目開始後就沒有作用，所以輸入紀錄不必記錄它。
+- 人坐前面的座位（一個人時是 1 號位；多人時 1P 用鍵盤滑鼠、2P–4P 用手把，[ADR 0014](adr/0014-local-multiplayer.md)），電腦坐其他位置（[ADR 0009](adr/0009-single-player.md)）。滑鼠點的是畫面上的按鈕，不是模擬的輸入：點擊變成 `MatchCommand` 排進佇列，下一個 tick 由當時的階段處理，只會改到藍圖、準備好與市集，項目開始後就沒有作用，所以輸入紀錄不必記錄它。
 
 ### 比賽階段
 

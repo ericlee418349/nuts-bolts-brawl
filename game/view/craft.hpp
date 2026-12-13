@@ -59,6 +59,7 @@ struct PointerSpot {
 };
 PointerSpot pointerSpot(SDL_FRect area, Vec2 target, f32 margin);
 // "你" on a tag over a downward arrow in the player's colour; off screen, an arrow at the edge.
-void drawPlayerPointer(SDL_Renderer* r, const PointerSpot& spot, Color color, const Theme& theme);
+void drawPlayerPointer(SDL_Renderer* r, const PointerSpot& spot, Color color, const Theme& theme,
+                       const char* label = "你");
 
 } // namespace prosthetic::game

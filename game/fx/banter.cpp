@@ -39,8 +39,12 @@ u32 roll(BanterState& b, u32 bound) {
     return b.seed % bound;
 }
 
-bool talks(u8 seat) {
-    return seat < kMaxContestants && seat != kHumanSeat && seatPersona(seat) != Persona::None;
+bool isPerson(const BanterState& b, u8 seat) {
+    return seat < kMaxContestants && (b.people & (1u << seat)) != 0;
+}
+
+bool talks(const BanterState& b, u8 seat) {
+    return seat < kMaxContestants && !isPerson(b, seat) && seatPersona(seat) != Persona::None;
 }
 
 // Each persona's voice for its babble: the brute low, the coward high.
@@ -58,7 +62,7 @@ f32 voiceOf(u8 seat) {
 }
 
 void say(ecs::World& fx, u8 seat, Quip q) {
-    if (!talks(seat)) {
+    if (!talks(ecs::singleton<BanterState>(fx), seat)) {
         return;
     }
     BanterState& b = ecs::singleton<BanterState>(fx);
@@ -78,9 +82,16 @@ void say(ecs::World& fx, u8 seat, Quip q) {
     cue(fx, Sound::Babble, 0.8f, voiceOf(seat));
 }
 
-// A computer seat other than the person's, picked at random.
+// A computer seat, picked at random (one nobody plays; kNoPlayer when people fill every seat).
 u8 anyComputer(BanterState& b) {
-    return static_cast<u8>(1u + roll(b, kMaxContestants - 1u));
+    const u8 first = static_cast<u8>(1u + roll(b, kMaxContestants - 1u));
+    for (u32 k = 0; k < kMaxContestants; ++k) {
+        const u8 seat = static_cast<u8>((first + k) % kMaxContestants);
+        if (talks(b, seat)) {
+            return seat;
+        }
+    }
+    return kNoPlayer;
 }
 
 } // namespace
@@ -98,7 +109,7 @@ void banterHear(ecs::World& fx, const GameEvent& e) {
         if (e.other == kNoPlayer || e.other == e.player) {
             break;
         }
-        if (e.player == kHumanSeat && talks(e.other)) {
+        if (isPerson(b, e.player) && talks(b, e.other)) {
             // The computer that knocked the person out gloats, or settles a score.
             if (b.grudge[e.other] > 0) {
                 --b.grudge[e.other];
@@ -106,7 +117,7 @@ void banterHear(ecs::World& fx, const GameEvent& e) {
             } else {
                 say(fx, e.other, Quip::KnockedYou);
             }
-        } else if (e.other == kHumanSeat && talks(e.player)) {
+        } else if (isPerson(b, e.other) && talks(b, e.player)) {
             b.grudge[e.player] = static_cast<u8>(std::min<u32>(b.grudge[e.player] + 1u, 9u));
             say(fx, e.player, Quip::KnockedOutByYou);
         } else {
@@ -149,7 +160,7 @@ void banterPhase(ecs::World& fx, MatchFlow& match, MatchPhase phase) {
             return;
         }
         const u8 winner = r.order[0];
-        if (winner == kHumanSeat) {
+        if (isPerson(b, winner)) {
             say(fx, anyComputer(b), Quip::YouWon);
         } else {
             say(fx, winner, Quip::Won);

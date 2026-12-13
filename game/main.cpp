@@ -23,10 +23,11 @@ int usage() {
     std::fprintf(
         stderr,
         "usage: prosthetic_olympics [--assets DIR] [--bots-only | --bench] [--seed N] [--rounds 1-4] "
-        "[--touch] [--mute]\n"
+        "[--players 1-4] [--touch] [--mute]\n"
         "                           [--screenshot FILE.bmp [--frame N] [--brief] | --record DIR]\n"
         "       prosthetic_olympics --demo [--video FILE [--audio FILE.wav]] [--seed N] [--rounds 1-4]\n"
-        "                           the person's match played by itself; --video writes raw RGB24\n"
+        "                           [--players 1-4]\n"
+        "                           the people's match played by itself; --video writes raw RGB24\n"
         "                           1280x720 frames at 30 fps (for ffmpeg) and exits after the match;\n"
         "                           --audio writes its sound as a 48 kHz WAV to mux with it\n"
         "       prosthetic_olympics --headless-ticks N     sandbox script, prints the state hash\n"
@@ -53,9 +54,10 @@ const char* valueRule(const char* option) {
         const char* option;
         const char* rule;
     };
-    static constexpr std::array<Rule, 9> kRules{{
+    static constexpr std::array<Rule, 10> kRules{{
         {"--seed", "a whole number of 1 or more"},
         {"--rounds", "1 to 4"},
+        {"--players", "1 to 4"},
         {"--frames", "1 to 36000"},
         {"--frame", "1 to 99999"},
         {"--assets", "a folder"},
@@ -182,6 +184,10 @@ int main(int rawArgc, char** rawArgv) {
         } else if (std::strcmp(a, "--rounds") == 0 && hasValue && parsePositive(argv[i + 1], n) &&
                    n <= prosthetic::game::kMaxRounds) {
             opt.rounds = static_cast<prosthetic::u32>(n);
+            ++i;
+        } else if (std::strcmp(a, "--players") == 0 && hasValue && parsePositive(argv[i + 1], n) &&
+                   n <= prosthetic::app::kPlayers) {
+            opt.people = static_cast<prosthetic::u32>(n);
             ++i;
         } else if (std::strcmp(a, "--record") == 0 && hasValue) {
             opt.recordDir = argv[++i];

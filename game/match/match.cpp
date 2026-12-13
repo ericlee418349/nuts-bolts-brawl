@@ -55,10 +55,30 @@ std::span<const MatchCommand> commandsOf(ecs::World& w) {
     return std::span<const MatchCommand>(c.items.data(), c.count);
 }
 
-// The person's seat, or nullptr in a bots-only match.
+// The person whose turn it is at the screen (brief, build), or nullptr in a bots-only match.
 MatchPlayer* humanSeat(ecs::World& w) {
-    MatchPlayer* mp = seat(w, kHumanSeat);
+    MatchPlayer* mp = seat(w, stateOf(w).screen);
     return mp != nullptr && mp->human != 0 ? mp : nullptr;
+}
+
+// A bit per seat a person plays.
+u8 peopleMask(ecs::World& w) {
+    u8 mask = 0;
+    forSeats(w,
+             [&](MatchPlayer& mp) { mask = static_cast<u8>(mask | (mp.human != 0 ? 1u << mp.player : 0u)); });
+    return mask;
+}
+
+// The next person's seat after `after` (wrapping) that is not ready, or kNoPlayer.
+u8 nextPerson(ecs::World& w, u8 after, bool skipReady) {
+    const u32 n = ecs::singleton<MatchSettings>(w).players;
+    for (u32 k = 1; k <= n; ++k) {
+        const MatchPlayer* mp = seat(w, static_cast<u8>((after + k) % n));
+        if (mp != nullptr && mp->human != 0 && !(skipReady && mp->ready != 0)) {
+            return mp->player;
+        }
+    }
+    return kNoPlayer;
 }
 
 std::array<InputFrame, kMaxContestants> neutralFrames() {
@@ -102,8 +122,9 @@ void lobbyEnter(ecs::World& w) {
         mp.kos = 0;
         mp.ghostDrops = 0;
         mp.longestAir = 0.0f;
-        mp.human = s.botsOnly == 0 && mp.player == kHumanSeat ? 1 : 0;
+        mp.human = s.botsOnly == 0 && mp.player < s.people ? 1 : 0;
     });
+    s.screen = kHumanSeat;
     s.next = MatchPhase::Brief; // nothing to wait for: the lobby only resets
 }
 
@@ -157,9 +178,34 @@ void briefEnter(ecs::World& w) {
         mp.choice = 0;
         mp.ready = 0;
     });
+    s.screen = kHumanSeat;
     if (humanSeat(w) == nullptr) {
         s.next = MatchPhase::Build; // nobody to brief
     }
+}
+
+// Join: the lowest bot seat becomes a person's, on the first event card only (the bots have
+// built nothing yet, so nobody takes over a half-played design).
+void join(ecs::World& w) {
+    MatchState& s = stateOf(w);
+    if (s.round != 0 || s.botsOnly != 0 || s.people >= ecs::singleton<MatchSettings>(w).players) {
+        return;
+    }
+    std::array<ecs::Entity, kMaxContestants> seats{};
+    u32 n = 0;
+    w.query<MatchPlayer>().each([&](ecs::Entity e, MatchPlayer&) { seats[n++] = e; });
+    for (u32 i = 0; i < n; ++i) {
+        MatchPlayer& mp = *w.get<MatchPlayer>(seats[i]);
+        if (mp.player == s.people) {
+            mp.human = 1;
+            mp.choice = 0;
+            mp.ready = 0;
+            if (w.has<BotBrain>(seats[i])) {
+                w.remove<BotBrain>(seats[i]);
+            }
+        }
+    }
+    ++s.people;
 }
 
 void briefTick(ecs::World& w, const ecs::TickContext&) {
@@ -169,8 +215,16 @@ void briefTick(ecs::World& w, const ecs::TickContext&) {
         s.next = MatchPhase::Build;
         return;
     }
-    const BriefOptions options = briefOptions(w, person->player);
     for (const MatchCommand& c : commandsOf(w)) {
+        if (c.kind == MatchCommandKind::Join && s.next == MatchPhase::Brief) {
+            join(w);
+            continue;
+        }
+        person = humanSeat(w);
+        if (person == nullptr) {
+            break;
+        }
+        const BriefOptions options = briefOptions(w, person->player);
         if (c.kind == MatchCommandKind::Choose && c.arg < options.count) {
             person->choice = c.arg;
         } else if (c.kind == MatchCommandKind::Ready && s.next == MatchPhase::Brief) {
@@ -180,7 +234,14 @@ void briefTick(ecs::World& w, const ecs::TickContext&) {
                     person->design = o.design;
                 }
             }
-            s.next = MatchPhase::Build;
+            person->ready = 1;
+            // Each person picks in turn at the shared screen; the last one starts the build.
+            const u8 next = nextPerson(w, person->player, true);
+            if (next == kNoPlayer) {
+                s.next = MatchPhase::Build;
+            } else {
+                s.screen = next;
+            }
         }
     }
 }
@@ -215,6 +276,7 @@ void buildEnter(ecs::World& w) {
     MatchState& s = stateOf(w);
     const Tuning& t = tuningOf(w);
     s.timer = buildLimit(s, t);
+    s.screen = kHumanSeat; // 1P builds first, then 2P, ...
     auto bench = std::make_unique<BuildBench>(t, ecs::singleton<MatchSettings>(w).players);
     forSeats(w, [&](MatchPlayer& mp) {
         const Coupon coupon{mp.coupon, static_cast<u8>(paidParts(mp.design, mp.coupon))};
@@ -243,7 +305,12 @@ void buildTick(ecs::World& w, const ecs::TickContext& ctx) {
         if (c.kind == MatchCommandKind::Bench) {
             bench.command(person->player, c.bench);
         } else if (c.kind == MatchCommandKind::Ready) {
-            person->ready = person->ready != 0 ? 0 : 1;
+            // Done: the screen passes to the next person still building.
+            person->ready = 1;
+            const u8 next = nextPerson(w, person->player, true);
+            if (next != kNoPlayer) {
+                s.screen = next;
+            }
         }
     }
     std::array<InputFrame, kMaxContestants> frames{};
@@ -323,7 +390,7 @@ void announce(ecs::World& w, ecs::World& arena) {
     const u32 recorded = static_cast<u32>(ecs::singleton<InputLog>(arena).ticks.size());
     for (const GameEvent& e : ecs::singleton<GameEvents>(arena).events) {
         if (recorded > 0) {
-            noteMoment(reel, e, recorded - 1u); // the tick that just ran is the last one recorded
+            noteMoment(reel, e, recorded - 1u, peopleMask(w)); // the tick that just ran is the last recorded
         }
         ++sounds.serial;
         sounds.items[sounds.serial % sounds.items.size()] = SoundEvent{e, sounds.serial};
@@ -397,7 +464,7 @@ void highlightEnter(ecs::World& w) {
     HighlightReel& reel = ecs::singleton<HighlightReel>(w);
     const InputLog& log = ecs::singleton<InputLog>(stageOf(w).arena->world);
     // Only for a person watching; bots-only matches (the balance tools) go straight on.
-    if (humanSeat(w) == nullptr || !pickHighlight(reel, static_cast<u32>(log.ticks.size()))) {
+    if (peopleMask(w) == 0 || !pickHighlight(reel, static_cast<u32>(log.ticks.size()))) {
         s.next = MatchPhase::Results;
         return;
     }
@@ -640,7 +707,7 @@ void awardsTick(ecs::World& w, const ecs::TickContext& ctx) {
     a.timer -= ctx.dt;
     // Continue shows every title at once; again, once they are all up, moves on.
     for (const MatchCommand& c : commandsOf(w)) {
-        if (c.kind != MatchCommandKind::Continue || humanSeat(w) == nullptr) {
+        if (c.kind != MatchCommandKind::Continue || peopleMask(w) == 0) {
             continue;
         }
         const f32 allShown = static_cast<f32>(a.count) * kAwardRevealSeconds;
@@ -680,7 +747,7 @@ void finalTick(ecs::World& w, const ecs::TickContext& ctx) {
         leave = leave || (mp.human != 0 && pressed(now, mp.last, actionButton(0)));
     });
     for (const MatchCommand& c : commandsOf(w)) {
-        leave = leave || (c.kind == MatchCommandKind::Continue && humanSeat(w) != nullptr);
+        leave = leave || (c.kind == MatchCommandKind::Continue && peopleMask(w) != 0);
     }
     s.timer -= ctx.dt;
     const bool anyHuman = s.botsOnly == 0;
@@ -694,7 +761,7 @@ void finalTick(ecs::World& w, const ecs::TickContext& ctx) {
 
 } // namespace
 
-u16 momentScore(const GameEvent& e) {
+u16 momentScore(const GameEvent& e, u8 people) {
     u16 base = 0;
     switch (e.type) {
     case GameEventType::Fall:
@@ -718,12 +785,13 @@ u16 momentScore(const GameEvent& e) {
     default:
         return 0;
     }
-    const bool person = e.player == kHumanSeat || e.other == kHumanSeat;
+    auto plays = [people](u32 seat) { return seat < 8u && (people & (1u << seat)) != 0; };
+    const bool person = plays(e.player) || plays(e.other);
     return person ? static_cast<u16>(base + base / 2u) : base;
 }
 
-void noteMoment(HighlightReel& reel, const GameEvent& e, u32 tick) {
-    const u16 score = momentScore(e);
+void noteMoment(HighlightReel& reel, const GameEvent& e, u32 tick, u8 people) {
+    const u16 score = momentScore(e, people);
     if (score == 0) {
         return;
     }
@@ -1064,6 +1132,7 @@ MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
     s.rounds = static_cast<u8>(std::clamp(options.rounds, 1u, kMaxRounds));
     s.loop = options.loop ? 1 : 0;
     s.botsOnly = options.botsOnly ? 1 : 0;
+    s.people = options.botsOnly ? u8{0} : static_cast<u8>(std::clamp(options.people, 1u, players_));
     s.botKind = options.bots;
     s.seed = options.seed;
     world.spawnWith(s);
@@ -1104,6 +1173,14 @@ MatchStage& MatchFlow::stage() {
 
 MatchPlayer& MatchFlow::player(u32 seat) {
     return *world.get<MatchPlayer>(seats_[seat % kMaxContestants]);
+}
+
+u32 MatchFlow::people() {
+    return stateOf(world).people;
+}
+
+u8 MatchFlow::screenSeat() {
+    return stateOf(world).screen;
 }
 
 Ranking MatchFlow::standings() {

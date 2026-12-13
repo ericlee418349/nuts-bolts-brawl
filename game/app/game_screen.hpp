@@ -36,12 +36,16 @@ struct GameScreen {
     // A saved tuning.json reaches the bench at once (rebuilt) and a match at its next round;
     // a running event keeps its numbers, and so does a replay.
     void retune(const game::Tuning& saved, u32 version);
-    // Turns clicks on last frame's controls and the screen shortcuts into commands.
-    void handle(const ScreenInput& in);
+    // Turns clicks on last frame's controls and the screen shortcuts into commands. A gamepad's
+    // Start joins the match on the first event card (the pad goes to the new seat), else confirms.
+    void handle(const ScreenInput& in, InputContext& input);
     void send(const game::MatchCommand& c);
     // The person's bench player while a bench is open, else nullptr.
     const game::BenchPlayer* personsBench();
     void shareBlueprint(bool copy);
+    // Every person after 1P without a gamepad gets the next free connected one (--players, or a
+    // pad plugged in late).
+    void seatPads(InputContext& input);
     void render(SDL_Renderer* r, f32 alpha, f32 frameSeconds, const game::Theme& theme);
 };
 

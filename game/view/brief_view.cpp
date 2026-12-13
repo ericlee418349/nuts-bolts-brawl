@@ -120,9 +120,10 @@ void drawEventCard(SDL_Renderer* r, Vec2 c, EventId id, const Theme& theme) {
 void BriefView::render(SDL_Renderer* r, MatchFlow& m, SDL_FRect screen, const Theme& theme,
                        ClickZones& zones) {
     const MatchState& s = m.state();
-    const MatchPlayer& person = m.player(kHumanSeat);
+    const u8 seat = m.screenSeat();
+    const MatchPlayer& person = m.player(seat);
     const Tuning& tuning = ecs::singleton<MatchSettings>(m.world).tuning;
-    const BriefOptions options = briefOptions(m.world, kHumanSeat);
+    const BriefOptions options = briefOptions(m.world, seat);
     const EventId id = s.order[s.round < kMaxRounds ? s.round : 0u];
 
     drawKraft(r, screen, theme);
@@ -131,8 +132,16 @@ void BriefView::render(SDL_Renderer* r, MatchFlow& m, SDL_FRect screen, const Th
     char line[96];
     std::snprintf(line, sizeof line, "第 %u 輪／共 %u 輪", s.round + 1u, static_cast<unsigned>(s.rounds));
     drawText(r, Vec2{screen.x + 32.0f, screen.y + 17.0f}, 22.0f, theme.text, line);
-    drawText(r, Vec2{screen.x + screen.w - 32.0f, screen.y + 17.0f}, 22.0f, theme.textSoft,
-             "先看這輪規則，再挑一台機體", TextAlign::Right);
+    // Several people pick in turn; on the first card more can still join with a gamepad.
+    std::string hint = "先看這輪規則，再挑一台機體";
+    if (m.people() > 1) {
+        hint = std::string("輪到 ") + seatLabel(true, seat, m.people()) + " 挑機體";
+    }
+    if (s.round == 0 && m.people() < m.players()) {
+        hint += "　手把按 Start 加入";
+    }
+    drawText(r, Vec2{screen.x + screen.w - 32.0f, screen.y + 17.0f}, 22.0f, theme.textSoft, hint,
+             TextAlign::Right);
 
     drawEventCard(r, Vec2{screen.x + 24.0f + kEventW * 0.5f, screen.y + 72.0f + kEventH * 0.5f}, id, theme);
     // This round's twist, known before building so the rig can be made for it.
@@ -172,7 +181,7 @@ void BriefView::render(SDL_Renderer* r, MatchFlow& m, SDL_FRect screen, const Th
         if (preview == nullptr) {
             preview = std::make_unique<RigPreview>(r, tuning);
         }
-        preview->show(o.design, kHumanSeat);
+        preview->show(o.design, seat);
         preview->render(pane, kPreviewPpu, theme);
         const f32 x = card.x + 16.0f;
         f32 y = pane.y + pane.h + 14.0f;

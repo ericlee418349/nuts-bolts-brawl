@@ -120,7 +120,7 @@ build/windows-msvc-debug/tools/Debug/balance_report.exe --in results/results.jso
 
 ### 操作
 
-一個人玩 1 號位（畫面上標成「你」），其他三個位置是電腦。玩家的輸入每 tick 整理成 4 bytes 的 `InputFrame`（移動軸、跳、撿、4 個動作鍵）；模擬只讀這個結構，所以鍵盤、手把、觸控對遊戲邏輯來說沒有差別。
+一個人玩 1 號位（畫面上標成「你」），其他三個位置是電腦。也可以 2–4 個人一起玩（[ADR 0014](docs/adr/0014-local-multiplayer.md)）：1P 用鍵盤滑鼠，其他人各拿一支手把，在第一張項目卡上按 Start 加入（或啟動時加 `--players N`）；項目卡與組裝台輪流用，畫面上的名字改成 1P–4P。玩家的輸入每 tick 整理成 4 bytes 的 `InputFrame`（移動軸、跳、撿、4 個動作鍵）；模擬只讀這個結構，所以鍵盤、手把、觸控對遊戲邏輯來說沒有差別。
 
 | 裝置 | 移動 | 跳 | 撿 | 動作 1–4 |
 |---|---|---|---|---|

@@ -170,7 +170,7 @@ int runWindowed(const WindowedOptions& opt) {
         if (sink.screen.mute) {
             fx.setMuted(!fx.muted());
         }
-        screen.handle(sink.screen);
+        screen.handle(sink.screen, input);
         sink.screen.reset();
 
         // A screenshot run steps exactly one tick per frame so the image is reproducible.
@@ -181,7 +181,10 @@ int runWindowed(const WindowedOptions& opt) {
         const bool frozen = fx.frozen();
         for (int s = 0; s < (frozen ? 0 : steps); ++s) {
             if (pilot.has_value()) {
-                frames[0] = game::autopilotThink(*pilot, *screen.match, static_cast<f32>(tickSeconds));
+                const auto piloted =
+                    game::autopilotThink(*pilot, *screen.match, static_cast<f32>(tickSeconds));
+                std::copy(piloted.begin(), piloted.begin() + static_cast<std::ptrdiff_t>(frames.size()),
+                          frames.begin());
             }
             screen.step(frames);
         }

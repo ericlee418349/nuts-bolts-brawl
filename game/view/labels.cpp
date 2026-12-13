@@ -180,9 +180,10 @@ void awardDetail(AwardKind kind, f32 value, char* out, std::size_t size) {
     }
 }
 
-const char* seatLabel(bool human, u32 seat) {
+const char* seatLabel(bool human, u32 seat, u32 people) {
+    static constexpr std::array<const char*, 4> kPeople{"1P", "2P", "3P", "4P"};
     if (human) {
-        return "你";
+        return people > 1 ? kPeople[std::min<u32>(seat, 3u)] : "你";
     }
     return kSeats[std::min<u32>(seat, static_cast<u32>(kSeats.size()) - 1u)];
 }

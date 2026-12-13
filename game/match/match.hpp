@@ -66,6 +66,8 @@ inline constexpr u16 kHighlightMinScore = 8; // a round with less than this show
 inline constexpr u32 kHighlightMoments = 64; // moments kept per event
 inline constexpr u32 kHighlightBreakCap = 4; // broken parts add at most this much to a window
 
+inline constexpr u8 kHumanSeat = 0; // 1P's seat: the keyboard and mouse drive it; 2P-4P use gamepads
+
 struct HighlightMoment {
     u32 tick = 0; // recorded tick index in the event's input log
     u16 score = 0;
@@ -87,16 +89,16 @@ struct HighlightReel {
 };
 // How much a moment is worth (0: not a highlight); a moment involving the person counts half
 // again. Knockouts and goals score highest, broken parts a little.
-u16 momentScore(const GameEvent& e);
+// people: a bit per seat a person plays.
+u16 momentScore(const GameEvent& e, u8 people = 1u << kHumanSeat);
 // Keeps e as a moment at recorded tick, dropping the weakest one when full.
-void noteMoment(HighlightReel& reel, const GameEvent& e, u32 tick);
+void noteMoment(HighlightReel& reel, const GameEvent& e, u32 tick, u8 people = 1u << kHumanSeat);
 // Picks the window with the highest total around one of the moments, clamped to the recorded
 // ticks; false when no window reaches kHighlightMinScore.
 bool pickHighlight(HighlightReel& reel, u32 recordedTicks);
 // Seconds the Highlight phase lasts for the picked window.
 f32 highlightSeconds(const HighlightReel& reel);
 inline constexpr f32 kFinalSeconds = 12.0f;
-inline constexpr u8 kHumanSeat = 0; // the seat the person plays (the keyboard and mouse drive it)
 
 struct MatchPlayer {
     Blueprint design; // carries damage and pick-ups between events (spec 1.7)
@@ -208,6 +210,8 @@ struct MatchState {
     u8 rounds;
     u8 loop;     // bots-only attract mode: start over after the final standings
     u8 botsOnly; // every seat is a bot
+    u8 people;   // seats 0 .. people-1 are played by people (0 in a bots-only match)
+    u8 screen;   // brief and build: the seat whose turn it is at the shared screen
     BotKind botKind;
     f32 timer;
     u64 seed;
@@ -272,7 +276,8 @@ struct MatchSettings {
 struct MatchOptions {
     u32 players = 4;
     u64 seed = 1;
-    bool botsOnly = false; // every seat a bot (else the person plays kHumanSeat)
+    bool botsOnly = false; // every seat a bot (else people play seats 0 .. people-1)
+    u32 people = 1;        // 1 to players: how many play on this machine (the rest are bots)
     bool loop = false;     // with botsOnly: play match after match
     u32 rounds = kDefaultRounds;
     BotKind bots = BotKind::Utility;
@@ -288,6 +293,7 @@ enum class MatchCommandKind : u8 {
     Pass,     // let the market turn go (Market, on the person's turn)
     Continue, // show every award at once, then move on (Awards); leave the final standings (Final);
               // skip the highlight (Highlight)
+    Join,     // the next bot seat becomes a person's (Brief of the first round only)
 };
 struct MatchCommand {
     MatchCommandKind kind;
@@ -332,6 +338,9 @@ struct MatchFlow {
     MatchStage& stage();
     MatchPlayer& player(u32 seat);
     u32 players() const { return players_; }
+    // How many seats people play, and the seat whose turn it is at the screen (brief, build).
+    u32 people();
+    u8 screenSeat();
     // Final standings (finalRanking of the scores so far).
     Ranking standings();
 

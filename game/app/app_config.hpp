@@ -10,7 +10,9 @@
 namespace prosthetic::app {
 
 inline constexpr prosthetic::u32 kPlayers = prosthetic::input::kMaxLocalPlayers; // seats in a match
-inline constexpr prosthetic::u32 kLocalPlayers = 1; // one person plays; the computers take the other seats
+// Input players, one per seat: 1P has the keyboard, mouse and touch (and the first gamepad while
+// nobody else plays); 2P-4P get a gamepad when they join. Seats nobody plays are the computers'.
+inline constexpr prosthetic::u32 kLocalPlayers = kPlayers;
 inline constexpr prosthetic::u32 kBenchPlayers = 1; // --bench: the person's bench alone
 inline constexpr std::size_t kMaxClicksPerFrame = 16;
 inline constexpr int kMaxStepsPerFrame = 5;
@@ -40,6 +42,9 @@ struct WindowedOptions {
     bool briefShot = false;
     prosthetic::u64 seed = 1;
     prosthetic::u32 rounds = prosthetic::game::kDefaultRounds;
+    // People playing from the start (1-4): 1P on the keyboard, 2P-4P on gamepads in the order
+    // they were connected. More can join on the first event card by pressing Start.
+    prosthetic::u32 people = 1;
     // Always draw the touch overlay and let the mouse act as a finger (desktop testing).
     bool touchOverlay = false;
     // Save recordFrames frames as DIR/frame_NNNN.bmp and exit. On the bench animated touches

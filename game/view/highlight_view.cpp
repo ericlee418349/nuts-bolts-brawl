@@ -27,7 +27,7 @@ void fillBox(SDL_Renderer* r, SDL_FRect box, Color c) {
 }
 
 const char* nameOf(MatchFlow& m, u8 seat) {
-    return seat < kMaxContestants ? seatLabel(m.player(seat).human != 0, seat) : "";
+    return seat < kMaxContestants ? seatLabel(m.player(seat).human != 0, seat, m.people()) : "";
 }
 
 // Where the camera looks: the fixed field for the ring and sumo, else close on the player the
@@ -124,13 +124,15 @@ void HighlightView::render(SDL_Renderer* r, MatchFlow& m, SDL_FRect screen, cons
         drawRing(r, view->toScreen(*rigOf(*ringed)), 2.2f * view->camera().pixelsPerUnit * pulse, 4.0f,
                  theme.players[*ringed % theme.players.size()], true);
     }
-    // Which rig is yours, as in the live event.
-    if (m.player(kHumanSeat).human != 0) {
-        if (const std::optional<Vec2> mine = rigOf(kHumanSeat)) {
-            const Vec2 at = view->toScreen(*mine + Vec2{0.0f, 2.6f});
-            drawOutlinedText(r, at - Vec2{0.0f, 14.0f}, 26.0f,
-                             theme.players[kHumanSeat % theme.players.size()], theme.text, "你",
-                             TextAlign::Center);
+    // Which rig is whose, as in the live event: 你, or 1P-4P.
+    for (u8 p = 0; p < m.players(); ++p) {
+        if (m.player(p).human == 0) {
+            continue;
+        }
+        if (const std::optional<Vec2> rig = rigOf(p)) {
+            const Vec2 at = view->toScreen(*rig + Vec2{0.0f, 2.6f});
+            drawOutlinedText(r, at - Vec2{0.0f, 14.0f}, 26.0f, theme.players[p % theme.players.size()],
+                             theme.text, nameOf(m, p), TextAlign::Center);
         }
     }
 
