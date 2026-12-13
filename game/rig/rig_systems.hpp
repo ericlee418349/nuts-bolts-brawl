@@ -23,7 +23,7 @@ struct Rig;
 // dropped, and so is any hit once the buffer is half full, so hits never crowd out the events
 // the rules read. Call it before recording the hit in victim.lastHitBy / lastHitTick.
 inline constexpr u64 kHitRepeatTicks = 12; // 0.2 s at 60 Hz
-void reportHit(ecs::World& w, const Rig& victim, u8 attacker, Vec2 at, u64 tick);
+void reportHit(ecs::World& w, const Rig& victim, u8 attacker, u8 part, Vec2 at, u64 tick);
 
 // Rig systems, by phase (docs/coding-standards.md 3.2). Each is a free function over
 // components; cross-tick state lives in Rig, PartStress, Thruster, Grip and singletons.

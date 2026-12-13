@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <string>
 
 #include "ecs/singleton.hpp"
@@ -734,4 +735,84 @@ TEST_CASE("local multiplayer: a moment counts more for any person in it", "[game
     const GameEvent knock{GameEventType::Fall, 2, Vec2{}, 3};
     CHECK(momentScore(knock, 1u << 0) < momentScore(knock, (1u << 0) | (1u << 2)));
     CHECK(momentScore(knock, 1u << 3) == momentScore(knock, 1u << 2));
+}
+
+TEST_CASE("design note: knockouts, then a flight, hits, pick-ups and parts lost", "[game][match][note]") {
+    Contestant c{};
+    PartTally t{};
+    REQUIRE(designNote(t, c).kind == NoteKind::None);
+    t.breaks = kNoteMinBreaks;
+    REQUIRE(designNote(t, c).kind == NoteKind::Battered);
+    c.eliminated = 1; // lost parts and then lost: nothing to praise
+    REQUIRE(designNote(t, c).kind == NoteKind::None);
+    t.picks = 2;
+    REQUIRE(designNote(t, c).kind == NoteKind::Picks);
+    t.hits[static_cast<u32>(PartType::Wheel)] = 100;
+    t.hits[kCoreSlot] = 100;
+    REQUIRE(designNote(t, c).kind == NoteKind::Picks); // rolling into rivals is no strike
+    t.hits[static_cast<u32>(PartType::Glove)] = kNoteMinHits - 1;
+    REQUIRE(designNote(t, c).kind == NoteKind::Picks); // a couple of hits is not the story
+    t.hits[static_cast<u32>(PartType::Glove)] = kNoteMinHits;
+    REQUIRE(designNote(t, c).kind == NoteKind::Hits);
+    c.longestAir = kNoteMinFlight;
+    REQUIRE(designNote(t, c).kind == NoteKind::Hits); // a long flight needs a flying part
+    c.design.nodes[0] = PartNode{PartType::Balloon, kCoreParent, 0, 0, {}};
+    c.design.count = 1;
+    const DesignNote flight = designNote(t, c);
+    REQUIRE(flight.kind == NoteKind::Flight);
+    REQUIRE(flight.slot == static_cast<u8>(PartType::Balloon));
+    t.kos[static_cast<u32>(PartType::Paddle)] = 1;
+    const DesignNote ko = designNote(t, c);
+    REQUIRE(ko.kind == NoteKind::Knockouts);
+    REQUIRE(ko.slot == static_cast<u8>(PartType::Paddle));
+    REQUIRE(ko.count == 1);
+}
+
+TEST_CASE("design note: a part wins a tie with the core, the core wins when ahead", "[game][match][note]") {
+    const Contestant c{};
+    PartTally t{};
+    t.kos[kCoreSlot] = 2;
+    t.kos[static_cast<u32>(PartType::Glove)] = 2;
+    REQUIRE(designNote(t, c).slot == static_cast<u8>(PartType::Glove));
+    t.kos[kCoreSlot] = 3;
+    REQUIRE(designNote(t, c).slot == kCoreSlot);
+    REQUIRE(tallySlot(kBodyPart) == kCoreSlot);
+    REQUIRE(tallySlot(kTrapFall) == kPartSlots); // a ghost trap is no part of the design
+    REQUIRE(tallySlot(static_cast<u8>(PartType::Horn)) == static_cast<u32>(PartType::Horn));
+}
+
+TEST_CASE("match: results carry design notes that agree with the event", "[game][match][note]") {
+    std::array<u32, 6> kinds{};
+    u32 rows = 0;
+    for (u64 seed = 1; seed <= 12; ++seed) {
+        MatchOptions o;
+        o.botsOnly = true;
+        o.seed = seed;
+        MatchFlow m(defaultTuning(), o);
+        for (u32 round = 0; round < m.state().rounds; ++round) {
+            REQUIRE(runUntil(m, MatchPhase::Results));
+            const RoundResult& res = m.state().results[m.state().round];
+            for (u32 p = 0; p < m.players(); ++p) {
+                const DesignNote& note = res.notes[p];
+                ++kinds[static_cast<u32>(note.kind)];
+                ++rows;
+                const Contestant* c = findContestant(m.stage().arena->world, static_cast<u8>(p));
+                REQUIRE(c != nullptr);
+                if (note.kind == NoteKind::Knockouts) {
+                    REQUIRE(note.count <= c->knockouts); // trap knockouts count there too
+                }
+                if (note.kind == NoteKind::Hits) {
+                    REQUIRE(note.count < 60); // hits, not contact ticks
+                }
+                if (note.kind == NoteKind::Flight) {
+                    REQUIRE(note.seconds == c->longestAir);
+                }
+            }
+            REQUIRE(runUntil(m, round + 1u < m.state().rounds ? MatchPhase::Market : MatchPhase::Awards));
+        }
+    }
+    std::printf("design notes over %u rows: none %u, kos %u, hits %u, flight %u, picks %u, battered %u\n",
+                rows, kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], kinds[5]);
+    REQUIRE(kinds[static_cast<u32>(NoteKind::Knockouts)] > 0);
+    REQUIRE(kinds[static_cast<u32>(NoteKind::Hits)] > 0);
 }

@@ -33,6 +33,10 @@ const char* mutatorName(Mutator m);
 // One line on what the mutator changes, for the event card.
 const char* mutatorBlurb(Mutator m);
 
+// The results card's design note, without a subject (the row already names the seat), e.g.
+// "拳套擊落 2 次" or "靠噴射飛了 2.3 秒"; "" for NoteKind::None.
+std::string designNoteText(const DesignNote& note);
+
 const char* awardTitle(AwardKind kind);
 // What earned the award, e.g. "在空中 3.2 秒".
 void awardDetail(AwardKind kind, f32 value, char* out, std::size_t size);

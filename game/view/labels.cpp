@@ -139,6 +139,39 @@ const char* partBlurb(PartType type) {
     return kParts[static_cast<u32>(type) % kPartTypeCount].blurb;
 }
 
+std::string designNoteText(const DesignNote& note) {
+    const char* part = note.slot == kCoreSlot ? "" : partName(static_cast<PartType>(note.slot));
+    char line[64];
+    switch (note.kind) {
+    case NoteKind::Knockouts:
+        if (note.slot == kCoreSlot) {
+            std::snprintf(line, sizeof line, "用機身撞落 %u 台", static_cast<unsigned>(note.count));
+        } else {
+            std::snprintf(line, sizeof line, "%s擊落 %u 台", part, static_cast<unsigned>(note.count));
+        }
+        break;
+    case NoteKind::Hits:
+        if (note.slot == kCoreSlot) {
+            std::snprintf(line, sizeof line, "用機身撞中 %u 次", static_cast<unsigned>(note.count));
+        } else {
+            std::snprintf(line, sizeof line, "%s打中 %u 次", part, static_cast<unsigned>(note.count));
+        }
+        break;
+    case NoteKind::Flight:
+        std::snprintf(line, sizeof line, "靠%s飛了 %.1f 秒", part, static_cast<double>(note.seconds));
+        break;
+    case NoteKind::Picks:
+        std::snprintf(line, sizeof line, "撿回 %u 個零件裝上", static_cast<unsigned>(note.count));
+        break;
+    case NoteKind::Battered:
+        std::snprintf(line, sizeof line, "掉了 %u 個零件還撐到最後", static_cast<unsigned>(note.count));
+        break;
+    case NoteKind::None:
+        return {};
+    }
+    return line;
+}
+
 const EventText& eventText(EventId id) {
     return kEvents[static_cast<u32>(id) % kEventCount];
 }
