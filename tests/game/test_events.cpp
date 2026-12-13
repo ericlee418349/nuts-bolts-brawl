@@ -541,10 +541,36 @@ TEST_CASE("events: four of the widest designs start apart, with room between the
                 spans[p] = rigSpan(*arena, findContestant(arena->world, p)->rig);
             }
             std::sort(spans.begin(), spans.end());
+            const SpawnRoom room = eventRules(s.id).spawnRoom(arena->world);
+            INFO(a.name << " room in " << eventRules(s.id).name);
+            CHECK(spans[0][0] >= room.left - 0.01f);
+            CHECK(spans[3][1] <= room.right + 0.01f);
             for (u32 i = 1; i < 4; ++i) {
                 INFO(a.name << " in " << eventRules(s.id).name);
                 CHECK(spans[i][0] - spans[i - 1][1] > 0.1f);
             }
         }
     }
+}
+
+TEST_CASE("events: the sumo ring narrows to its minimum, lips and respawns follow", "[game][event]") {
+    const Tuning t = defaultTuning();
+    auto arena = createEventArena(t, setupFor(EventId::Sumo, 2, false));
+    startEvent(*arena);
+    ecs::World& w = arena->world;
+    REQUIRE(ecs::singleton<SumoState>(w).half == t.sumo.halfWidth);
+    const f32 seconds = t.sumo.shrinkDelay + (t.sumo.halfWidth - t.sumo.minHalf) / t.sumo.shrinkRate + 1.0f;
+    for (u32 i = 0; i < static_cast<u32>(seconds * t.physics.tickHz) && !eventEnded(*arena); ++i) {
+        teleport(*arena, 0, Vec2{-0.5f, 0.6f}); // two core-only rigs kept apart in the middle
+        teleport(*arena, 1, Vec2{0.5f, 0.6f});
+        run(*arena, 1);
+    }
+    const SumoState& sumo = ecs::singleton<SumoState>(w);
+    REQUIRE(sumo.half == t.sumo.minHalf);
+    REQUIRE(w.get<StaticBox>(sumo.floor)->halfSize.x == t.sumo.minHalf); // what the view draws
+    const Vec2 rightLip = w.get<physics::Pose>(sumo.lips[1])->position;
+    REQUIRE(rightLip.x < t.sumo.minHalf);
+    REQUIRE(rightLip.x > t.sumo.minHalf - 0.5f);
+    const SpawnPoint back = eventRules(EventId::Sumo).respawnPoint(w, *findContestant(w, 1));
+    REQUIRE(std::fabs(back.x) < t.sumo.minHalf - 0.5f);
 }

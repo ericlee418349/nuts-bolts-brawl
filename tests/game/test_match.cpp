@@ -42,6 +42,7 @@ u8 personPicksFirst(MatchFlow& m) {
 TEST_CASE("match: a bots-only match plays every event and scores every placing and title", "[game][match]") {
     const Tuning t = defaultTuning();
     const MatchSummary s = runHeadlessMatch(t, 5);
+    REQUIRE_FALSE(s.timedOut);
     REQUIRE(s.rounds == kDefaultRounds);
     // Ties share the better place, so a round hands out at least the points of four places.
     const u32 perRound = static_cast<u32>(t.placementPoints[0] + t.placementPoints[1] + t.placementPoints[2] +
@@ -575,4 +576,26 @@ TEST_CASE("awards: nobody takes more than one title", "[game][match]") {
     REQUIRE(titles[0] == 1);
     REQUIRE(titles[2] == 1);
     REQUIRE(titles[3] == 1);
+}
+
+TEST_CASE("awards: an early title goes elsewhere when that hands out more", "[game][match]") {
+    std::array<AwardStats, kMaxContestants> stats{};
+    stats[0].breaks = 5;
+    stats[0].longestAir = 1.0f; // the only flyer
+    stats[1].breaks = 3;
+    const AwardState a = computeAwards(stats, {4, 4, 4, 4}, 4);
+    REQUIRE(a.count == 2);
+    REQUIRE(a.awards[0].kind == AwardKind::MostBroken); // still shown in the listed order
+    REQUIRE(a.awards[0].player == 1);
+    REQUIRE(a.awards[1].kind == AwardKind::FrequentFlyer);
+    REQUIRE(a.awards[1].player == 0);
+}
+
+TEST_CASE("match: a match still running at the tick limit says it timed out", "[game][match]") {
+    Tuning t = defaultTuning();
+    t.physics.tickHz = 10.0f;                      // keeps the 30 minutes cheap to simulate
+    t.durations.event = 3600.0f;                   // the crown heist always plays its full hour
+    const MatchSummary s = runHeadlessMatch(t, 1); // seed 1 plays the heist
+    REQUIRE(s.timedOut);
+    REQUIRE(s.ticks == static_cast<u64>(30.0 * 60.0 * 10.0));
 }

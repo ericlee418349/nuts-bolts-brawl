@@ -13,6 +13,8 @@
 #include "event/events.hpp"
 #include "match/match.hpp"
 #include "replay/input_log.hpp"
+#include "rig/rig_components.hpp"
+#include "sandbox/arena.hpp"
 #include "sandbox/sandbox_level.hpp"
 
 using namespace prosthetic;
@@ -188,4 +190,31 @@ TEST_CASE("replay: event ticks allocate only while the World grows", "[game][rep
         }
     }
     REQUIRE(steadyTicks > 1500);
+}
+
+TEST_CASE("replay: the state hash sees rig timers and meters, not only bodies", "[game][replay]") {
+    EventSetup setup;
+    setup.id = EventId::Bridge;
+    setup.players = 2;
+    setup.designs[0] = starterBlueprint(1); // has a thruster
+    setup.designs[1] = starterBlueprint(1);
+    setup.seed = 4;
+    auto arena = createEventArena(defaultTuning(), setup);
+    ecs::World& w = arena->world;
+    const u64 base = simulationHash(w);
+    const auto changes = [&](auto&& poke) {
+        poke();
+        return simulationHash(w) != base;
+    };
+    Rig* rig = nullptr;
+    w.query<Rig>().each([&](ecs::Entity, Rig& r) { rig = rig == nullptr ? &r : rig; });
+    REQUIRE(rig != nullptr);
+    const f32 cooldown = rig->jumpCooldown;
+    REQUIRE(changes([&] { rig->jumpCooldown = cooldown + 0.5f; }));
+    rig->jumpCooldown = cooldown;
+    REQUIRE(simulationHash(w) == base);
+    Thruster* jet = nullptr;
+    w.query<Thruster>().each([&](ecs::Entity, Thruster& t) { jet = jet == nullptr ? &t : jet; });
+    REQUIRE(jet != nullptr);
+    REQUIRE(changes([&] { jet->fuel += 1.0f; }));
 }
