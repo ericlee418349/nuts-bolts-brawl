@@ -282,6 +282,7 @@ struct MatchSummary {
     u32 rounds = 0;
     u64 hash = 0;
     u64 ticks = 0;
+    bool timedOut = false; // stopped at the tick limit before reaching the final
     std::array<std::unique_ptr<InputLog>, kMaxRounds> logs;                // one per event played
     u32 placed = 0;                                                        // placement points handed out
     u32 awards = 0;                                                        // titles handed out

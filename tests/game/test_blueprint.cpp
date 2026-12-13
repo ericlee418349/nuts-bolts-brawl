@@ -118,3 +118,19 @@ TEST_CASE("costs skip picked-up parts and key use is balanced", "[blueprint]") {
     markFree(bp);
     CHECK(totalCost(bp, t) == 0.0f);
 }
+
+TEST_CASE("validation rejects unknown flags and out-of-range bindings", "[blueprint]") {
+    Blueprint bp;
+    REQUIRE(addPart(bp, kCoreParent, 0, PartType::Arm) == EditResult::Ok);
+    REQUIRE(validate(bp, kMaxParts));
+    Blueprint flagged = bp;
+    flagged.nodes[0].flags = 0x80;
+    CHECK_FALSE(validate(flagged, kMaxParts));
+    flagged.nodes[0].flags = kNodeFree;
+    CHECK(validate(flagged, kMaxParts));
+    Blueprint bound = bp;
+    bound.nodes[0].bind[2] = 2;
+    CHECK_FALSE(validate(bound, kMaxParts));
+    bound.nodes[0].bind[2] = -1;
+    CHECK(validate(bound, kMaxParts));
+}

@@ -46,7 +46,7 @@
   沒有機體的玩家變成鬼魂在場上飛、每 8 秒丟香蕉皮或彈簧墊；最後的頒獎（最常斷肢、飛最久、最佳配角、最愛搗蛋的鬼、最常摔），每個 +1 分。
   M5 平衡報告與還沒達標的差距記錄在 [docs/balance/README.md](docs/balance/README.md#m5-之後的報告2026-12-11-m5)。
 - **M6 作品集包裝：** 這份 README、[架構圖](docs/architecture.md#一張圖看懂)、8 份[決策紀錄](docs/adr/README.md)、
-  [效能數據](docs/performance.md)（`--profile-match`：比賽中每 tick 平均約 17 µs，物理占六成）、展示影片（`--demo --video`）、[待辦清單](docs/backlog.md)。
+  [效能數據](docs/performance.md)（`--profile-match`：比賽中每 tick 平均約 18 µs，物理占六成）、展示影片（`--demo --video`）、[待辦清單](docs/backlog.md)。
 - **M6 之後：** 第 11 種零件「喇叭」、冰面與強風變異、項目結束改由模擬判定、同分同名次、數值檔範圍檢查、
   鬼魂出現在精彩片段重播裡、視窗標題的模擬／繪製時間；完整清單在[待辦清單](docs/backlog.md#已完成m6-之後)。
 - **單人版：** 固定一個人對三台電腦（不用加入，直接進組裝），整把鍵盤給玩家；建造台改成全螢幕、用滑鼠點插槽與零件，
@@ -170,7 +170,7 @@ cmake --build --preset ios-device      # 未簽章的實機版本
 
 ## 架構摘要
 
-- `engine/`（靜態函式庫 `prosthetic_engine`，不認識任何遊戲概念）：`core/` 基礎型別與容器、`ecs/` 實體元件系統、`input/` 輸入元件與觸控系統、`view/` 畫面 World、`asset/` 資料檔 World、`platform/` SDL3 包裝與繪圖系統。
+- `engine/`（靜態函式庫 `prosthetic_engine`，不認識任何遊戲概念）：`core/` 基礎型別與容器、`ecs/` 實體元件系統、`input/` 輸入元件與觸控系統、`physics/` Box2D 包裝、`asset/` 資料檔 World、`platform/` SDL3 包裝與繪圖系統。
 - `game/`：函式庫 `prosthetic_game` 與執行檔 `prosthetic_olympics`（`rig/` 機體、`bench/` 建造台、`event/` 四個項目與鬼魂、`bot/` 機器人、`match/` 比賽流程、`replay/` 輸入紀錄與重播、`sim/` 批次模擬與平衡指標、`view/` 繪圖）；`tools/` 是 `po_sim` 與 `balance_report` 兩個命令列工具；`prosthetic_engine` 不能 include 任何 `game/` 的東西。
 - 四個 World：模擬（固定 60 Hz，唯一參與確定性 hash）、輸入、畫面、資料檔。模擬 World 不知道畫面存在，畫面 World 唯讀地看著它並自己內插。
 - 固定步長 60 Hz 模擬，模擬與呈現分離；模擬使用明確種子的 PCG32，不開 fast-math，目標是可重播、可無畫面批次模擬。
@@ -193,7 +193,7 @@ cmake --build --preset ios-device      # 未簽章的實機版本
 
 ## 遊戲效能（摘要）
 
-Release 版（assert 開啟）無畫面打完整場機器人比賽：項目中每 tick 平均 15～18 µs、p99 約 30 µs、最差約 80 µs（60 Hz 預算是 16,667 µs）；
+Release 版（assert 開啟）無畫面打完整場機器人比賽：項目中每 tick 平均 17～19 µs、p99 約 30 µs、最差約 300 µs（60 Hz 預算是 16,667 µs）；
 其中 Box2D 占 55～60%，全部玩法系統加起來每 tick 不到 7 µs。一場 4～5 分鐘的比賽 0.17 秒跑完。細節與重現指令見 [docs/performance.md](docs/performance.md)。
 
 ## CI

@@ -2,7 +2,7 @@
 //
 //   po_sim --out results/today [--suites archetypes,floor,random,skill,match]
 //          [--events bridge,ring,heist,sumo] [--mutators none,lowgrav,ice,wind] [--seeds 1..20]
-//          [--random-blueprints 400]
+//          [--match-seeds 1..500] [--random-blueprints 400]
 //          [--threads 8] [--assets assets]
 //
 // Every trial owns its World, so threads share nothing but read-only data. Lines are written
@@ -317,6 +317,7 @@ std::string matchJson(u64 seed, const MatchSummary& m) {
     j["seed"] = seed;
     j["rounds"] = m.rounds;
     j["ticks"] = m.ticks;
+    j["timedOut"] = m.timedOut;
     char hash[17];
     std::snprintf(hash, sizeof hash, "%016llx", static_cast<unsigned long long>(m.hash));
     j["hash"] = hash;

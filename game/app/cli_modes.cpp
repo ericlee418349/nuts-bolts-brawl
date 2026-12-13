@@ -36,8 +36,12 @@ int runHeadlessMatch(prosthetic::u64 seed, const char* recordDir) {
     std::printf(" scores=%u,%u,%u,%u ticks=%llu hash=%016llx\n", m.scores[0], m.scores[1], m.scores[2],
                 m.scores[3], static_cast<unsigned long long>(m.ticks),
                 static_cast<unsigned long long>(m.hash));
+    if (m.timedOut) {
+        std::fprintf(stderr, "match did not reach the final before the tick limit\n");
+    }
+    const int status = m.timedOut ? 1 : 0;
     if (recordDir == nullptr) {
-        return 0;
+        return status;
     }
     std::error_code made;
     std::filesystem::create_directories(recordDir, made);
@@ -59,7 +63,7 @@ int runHeadlessMatch(prosthetic::u64 seed, const char* recordDir) {
         }
         std::printf("record %s\n", path);
     }
-    return 0;
+    return status;
 }
 
 int runProfileMatch(prosthetic::u64 seed) {

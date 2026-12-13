@@ -13,7 +13,9 @@ namespace prosthetic::game {
 //
 //   Masher:  random presses, a floor for "how well does anything do".
 //   Utility: steers by the event's goal (go right, chase the nearest rival, push the crown into
-//            a goal), jumps gaps and when stuck, and cycles the action keys in a fixed rhythm.
+//            a goal), jumps gaps, pushers and when stuck, hops the ring's sweeper, and presses
+//            each part's keys when that part helps (wheels and gait while travelling, strikes
+//            in reach, thrusters to climb); see useParts in bot.cpp.
 
 enum class BotKind : u8 { Masher, Utility };
 

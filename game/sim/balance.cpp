@@ -125,7 +125,8 @@ BalanceMetrics computeMetrics(std::span<const std::string> lines, const Tuning& 
         const std::string suite = j["suite"].get<std::string>();
         if (suite == "match") {
             const auto after = j.find("scoreAfter");
-            if (after == j.end() || !after->is_array() || after->empty()) {
+            // A match stopped at the tick limit has no final standings to measure.
+            if (after == j.end() || !after->is_array() || after->empty() || j.value("timedOut", false)) {
                 ++m.skipped;
                 continue;
             }

@@ -84,6 +84,12 @@ class FixedStepClock { /* private 狀態 + 有不變量 */ };
 
 絕對不要跨過結構變更保留元件指標或參考，例如把 `world.get<T>(e)` 回傳的指標留到下一個 tick。
 
+**明列的例外**（新增前先在這裡寫下理由）：
+
+- `MatchStage` 是持有 `std::unique_ptr` 的元件（`BuildBench`、`Arena`、`InputLog`）。比賽 World 要擁有「目前這個階段的 World」，而子 World 不能放進 chunk 搬來搬去，所以用指標固定位址。它是 singleton，只有比賽階段函式會換掉它。
+- `gArenaSerial`（`game/sandbox/arena.cpp`）是唯一的可寫全域：一個 `std::atomic` 計數器，給每個新建的 `Arena` 一個序號，讓畫面端認出「這是另一個 Arena」而重新綁定。它不進 hash、不影響模擬，多執行緒的 `po_sim` 同時建 Arena 也安全。
+- `uiFont`（`game/view/font`）是畫面端的唯讀字型指標，由視窗迴圈設定一次；模擬端看不到它。
+
 ---
 
 ## 3. ECS 規範

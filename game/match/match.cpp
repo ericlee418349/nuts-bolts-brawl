@@ -898,11 +898,13 @@ MatchSummary runHeadlessMatch(const Tuning& tuning, u64 seed, BotKind bots) {
     options.botsOnly = true;
     options.bots = bots;
     MatchFlow match(tuning, options);
-    constexpr u64 kTickLimit = 60ull * 60ull * 30ull; // a match that runs 30 minutes is stuck
-    while (match.state().phase != MatchPhase::Final && match.tick < kTickLimit) {
+    constexpr f64 kStuckSeconds = 30.0 * 60.0; // a match that runs 30 minutes is stuck
+    const u64 tickLimit = static_cast<u64>(kStuckSeconds * static_cast<f64>(tuning.physics.tickHz));
+    while (match.state().phase != MatchPhase::Final && match.tick < tickLimit) {
         match.step({});
     }
     MatchSummary out;
+    out.timedOut = match.state().phase != MatchPhase::Final;
     for (u32 p = 0; p < match.players(); ++p) {
         out.scores[p] = match.player(p).score;
     }

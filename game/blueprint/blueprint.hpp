@@ -17,7 +17,8 @@ namespace prosthetic::game {
 inline constexpr u32 kMaxParts = 16;
 inline constexpr i8 kCoreParent = -1;
 inline constexpr i32 kNoNode = -1;
-inline constexpr u8 kNodeFree = 1u << 0; // picked up from someone else: removing it refunds nothing
+inline constexpr u8 kNodeFree = 1u << 0;         // picked up from someone else: removing it refunds nothing
+inline constexpr u8 kNodeFlagsKnown = kNodeFree; // every defined flag bit
 
 struct PartNode {
     PartType type;

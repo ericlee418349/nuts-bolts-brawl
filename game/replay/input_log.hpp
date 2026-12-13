@@ -11,9 +11,9 @@
 namespace prosthetic::game {
 
 inline constexpr u32 kNoMismatch = ~0u;
-inline constexpr u16 kInputLogVersion = 7; // 2: mutator; 3: rules state in the hash; 4: no replay tuning;
+inline constexpr u16 kInputLogVersion = 8; // 2: mutator; 3: rules state in the hash; 4: no replay tuning;
                                            // 5: shuffled start slots; 6: sumo edge room, heist crown time;
-                                           // 7: thrust top speed
+                                           // 7: thrust top speed; 8: rig timers in the hash
 
 // Ticks an event can last with this tuning (countdown, event, outro) plus a margin: the
 // size to reserve so recording never allocates.
