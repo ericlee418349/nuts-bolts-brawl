@@ -93,6 +93,7 @@ void lobbyEnter(ecs::World& w) {
     forSeats(w, [&](MatchPlayer& mp) {
         mp.design = Blueprint{};
         mp.budget = t.budget.initial;
+        mp.poolUse = {};
         mp.score = 0;
         mp.ready = 0;
         mp.coupon = PartType::Count;
@@ -109,6 +110,7 @@ void lobbyEnter(ecs::World& w) {
 void lobbyTick(ecs::World&, const ecs::TickContext&) {}
 
 void lobbyExit(ecs::World& w) {
+    ecs::singleton<HighlightReel>(w).last = HighlightMoment{}; // a new match repeats nothing
     const MatchState& s = stateOf(w);
     std::array<ecs::Entity, kMaxContestants> seats{};
     u32 n = 0;
@@ -202,10 +204,11 @@ u32 botDeal(const MatchState& s, u8 player) {
 }
 
 // What a bot builds for round `round` on its budget and coupon.
-BotDesign botBuild(const MatchState& s, u8 player, u32 round, f32 budget, const Coupon& coupon,
+BotDesign botBuild(const MatchState& s, const MatchPlayer& mp, u32 round, f32 budget, const Coupon& coupon,
                    const Tuning& t) {
-    const u32 deal = botDeal(s, player);
-    return botDesign(deal, deal + round, s.order[std::min<u32>(round, kMaxRounds - 1u)], budget, coupon, t);
+    const u32 deal = botDeal(s, mp.player);
+    return botDesign(deal, deal + round, s.order[std::min<u32>(round, kMaxRounds - 1u)], budget, coupon, t,
+                     mp.poolUse);
 }
 
 void buildEnter(ecs::World& w) {
@@ -216,7 +219,9 @@ void buildEnter(ecs::World& w) {
     forSeats(w, [&](MatchPlayer& mp) {
         const Coupon coupon{mp.coupon, static_cast<u8>(paidParts(mp.design, mp.coupon))};
         if (mp.human == 0) {
-            mp.design = botBuild(s, mp.player, s.round, mp.budget, coupon, t).design;
+            const BotDesign built = botBuild(s, mp, s.round, mp.budget, coupon, t);
+            mp.design = built.design;
+            ++mp.poolUse[built.option];
         }
         mp.ready = mp.human == 0 ? 1 : 0;
         bench->setDesign(mp.player, mp.design);
@@ -575,7 +580,7 @@ void marketTick(ecs::World& w, const ecs::TickContext& ctx) {
                     const f32 budget = mp.budget + t.budget.perRound;
                     auto worth = [&](u8 o) {
                         const Coupon c{m.offers[o], static_cast<u8>(paidParts(mp.design, m.offers[o]))};
-                        const BotDesign d = botBuild(s, mp.player, s.round + 1u, budget, c, t);
+                        const BotDesign d = botBuild(s, mp, s.round + 1u, budget, c, t);
                         return (d.trimmed ? 0 : 1000) + d.winRate * 10 +
                                static_cast<i32>(partStats(t, m.offers[o]).cost);
                     };
@@ -743,12 +748,21 @@ bool pickHighlight(HighlightReel& reel, u32 recordedTicks) {
     u32 bestPeak = 0;
     for (u32 i = 0; i < reel.count; ++i) {
         const HighlightMoment& peak = reel.moments[i];
+        if (peak.type == GameEventType::Break) {
+            continue; // a lost part is never what the replay is about, only part of the chaos
+        }
         u32 total = 0;
+        u32 breaks = 0;
         for (u32 j = 0; j < reel.count; ++j) {
             const u32 t = reel.moments[j].tick;
             if (t + kHighlightBefore >= peak.tick && t <= peak.tick + kHighlightAfter / 2u) {
-                total += reel.moments[j].score;
+                (reel.moments[j].type == GameEventType::Break ? breaks : total) += reel.moments[j].score;
             }
+        }
+        total += std::min(breaks, kHighlightBreakCap);
+        // The same kind of moment for the same rig as last time counts a third less.
+        if (reel.last.score > 0 && peak.type == reel.last.type && peak.player == reel.last.player) {
+            total = total * 2u / 3u;
         }
         // Ties go to the stronger single moment, then to the later one (the climax).
         const HighlightMoment& held = reel.moments[bestPeak];
@@ -764,6 +778,7 @@ bool pickHighlight(HighlightReel& reel, u32 recordedTicks) {
         return false;
     }
     reel.best = reel.moments[bestPeak];
+    reel.last = reel.best;
     reel.score = static_cast<u16>(std::min<u32>(bestTotal, 0xffffu));
     const u32 peak = std::min(reel.best.tick, recordedTicks - 1u);
     reel.start = peak > kHighlightBefore ? peak - kHighlightBefore : 0u;
@@ -840,12 +855,23 @@ Mutator roundMutator(u64 matchSeed, u32 round, const Tuning& t) {
 }
 
 Ranking finalRanking(const std::array<u16, kMaxContestants>& scores,
-                     const std::array<u16, kMaxContestants>& eventPoints, u32 players) {
+                     const std::array<u16, kMaxContestants>& eventPoints, u32 players,
+                     const std::array<u8, kMaxContestants>& eventWins,
+                     const std::array<u8, kMaxContestants>& lastPlace) {
     Ranking r;
     r.count = std::min(players, kMaxContestants);
     r.order = {0, 1, 2, 3};
     const auto ahead = [&](u8 a, u8 b) {
-        return scores[a] != scores[b] ? scores[a] > scores[b] : eventPoints[a] > eventPoints[b];
+        if (scores[a] != scores[b]) {
+            return scores[a] > scores[b];
+        }
+        if (eventPoints[a] != eventPoints[b]) {
+            return eventPoints[a] > eventPoints[b];
+        }
+        if (eventWins[a] != eventWins[b]) {
+            return eventWins[a] > eventWins[b];
+        }
+        return lastPlace[a] < lastPlace[b]; // the better finish in the last event
     };
     std::stable_sort(r.order.begin(), r.order.begin() + r.count, ahead);
     for (u32 i = 0; i < r.count; ++i) {
@@ -1091,7 +1117,19 @@ Ranking MatchFlow::standings() {
             eventPoints[p] = static_cast<u16>(eventPoints[p] + s.results[round].gains[p]);
         }
     }
-    return finalRanking(scores, eventPoints, players_);
+    std::array<u8, kMaxContestants> eventWins{};
+    std::array<u8, kMaxContestants> lastPlace{};
+    for (u32 round = 0; round < played; ++round) {
+        const Ranking& rank = s.results[round].ranking;
+        for (u32 i = 0; i < rank.count; ++i) {
+            const u8 p = rank.order[i];
+            eventWins[p] = static_cast<u8>(eventWins[p] + (rank.count > 1 && rank.place[i] == 0 ? 1 : 0));
+            if (round + 1u == played) {
+                lastPlace[p] = rank.place[i];
+            }
+        }
+    }
+    return finalRanking(scores, eventPoints, players_, eventWins, lastPlace);
 }
 
 MatchSummary runHeadlessMatch(const Tuning& tuning, u64 seed, BotKind bots) {
@@ -1128,6 +1166,9 @@ MatchSummary runHeadlessMatch(const Tuning& tuning, u64 seed, BotKind bots) {
         out.scoreAfter[r] = running;
         out.budget[r] = res.budget;
         out.spent[r] = res.spent;
+    }
+    for (u32 p = 0; p < kMaxContestants; ++p) {
+        out.pool[p] = static_cast<u8>(botDeal(match.state(), static_cast<u8>(p)));
     }
     return out;
 }

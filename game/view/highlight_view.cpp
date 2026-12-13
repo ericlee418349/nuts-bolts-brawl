@@ -32,15 +32,20 @@ const char* nameOf(MatchFlow& m, u8 seat) {
 
 // Where the camera looks: the fixed field for the ring and sumo, else close on the player the
 // moment is about.
-void frameHighlight(ArenaView& view, ecs::World& arena, u8 focus, bool snap) {
+void frameHighlight(ArenaView& view, ecs::World& arena, u8 focus, u8 other, bool snap) {
     const EventId id = eventClock(arena).id;
     if (id == EventId::Ring || id == EventId::Sumo) {
         frameEvent(view, arena, snap);
         return;
     }
-    const Contestant* c = findContestant(arena, focus);
-    const std::optional<Vec2> at =
-        c != nullptr && arena.alive(c->rig) ? view.smoothPosition(c->rig) : std::nullopt;
+    const auto rigAt = [&](u8 seat) -> std::optional<Vec2> {
+        const Contestant* c = seat < kMaxContestants ? findContestant(arena, seat) : nullptr;
+        return c != nullptr && arena.alive(c->rig) ? view.smoothPosition(c->rig) : std::nullopt;
+    };
+    std::optional<Vec2> at = rigAt(focus);
+    if (!at) {
+        at = rigAt(other); // the one it happened to is gone: stay with the one who did it
+    }
     if (!at.has_value()) {
         frameEvent(view, arena, snap);
         return;
@@ -96,24 +101,41 @@ void HighlightView::render(SDL_Renderer* r, MatchFlow& m, SDL_FRect screen, cons
     }
     const f32 alpha = next < end ? std::clamp(ticksOwed, 0.0f, 1.0f) : 1.0f;
     view->sync(alpha, frameSeconds);
-    frameHighlight(*view, arena->world, reel.best.player, !framed);
+    frameHighlight(*view, arena->world, reel.best.player, reel.best.other, !framed);
     framed = true;
     view->render(alpha, theme);
     drawEventDecor(r, *view, arena->world, theme);
 
-    // A dashed ring in the player's colour round the one the moment is about.
-    const Color focusColor = theme.players[reel.best.player % theme.players.size()];
-    if (const Contestant* c = findContestant(arena->world, reel.best.player);
-        c != nullptr && arena->world.alive(c->rig)) {
-        if (const std::optional<Vec2> at = view->smoothPosition(c->rig)) {
-            const f32 pulse = 1.0f + 0.08f * std::sin(time * 6.0f);
-            drawRing(r, view->toScreen(*at), 2.2f * view->camera().pixelsPerUnit * pulse, 4.0f, focusColor,
-                     true);
+    // A dashed ring in the player's colour round the one the moment is about; once that rig is
+    // gone (knocked off, out), round the one who did it.
+    const Color focusColor = theme.players[reel.best.player % theme.players.size()]; // the caption
+    const auto rigOf = [&](u8 seat) -> std::optional<Vec2> {
+        const Contestant* c = seat < kMaxContestants ? findContestant(arena->world, seat) : nullptr;
+        return c != nullptr && arena->world.alive(c->rig) ? view->smoothPosition(c->rig) : std::nullopt;
+    };
+    std::optional<u8> ringed;
+    if (rigOf(reel.best.player)) {
+        ringed = reel.best.player;
+    } else if (rigOf(reel.best.other)) {
+        ringed = reel.best.other;
+    }
+    if (ringed) {
+        const f32 pulse = 1.0f + 0.08f * std::sin(time * 6.0f);
+        drawRing(r, view->toScreen(*rigOf(*ringed)), 2.2f * view->camera().pixelsPerUnit * pulse, 4.0f,
+                 theme.players[*ringed % theme.players.size()], true);
+    }
+    // Which rig is yours, as in the live event.
+    if (m.player(kHumanSeat).human != 0) {
+        if (const std::optional<Vec2> mine = rigOf(kHumanSeat)) {
+            const Vec2 at = view->toScreen(*mine + Vec2{0.0f, 2.6f});
+            drawOutlinedText(r, at - Vec2{0.0f, 14.0f}, 26.0f,
+                             theme.players[kHumanSeat % theme.players.size()], theme.text, "你",
+                             TextAlign::Center);
         }
     }
 
     // Film strip: dark bars, a blinking dot, the caption and how far along it is.
-    const Color bar{0.09f, 0.08f, 0.07f, 0.92f};
+    const Color bar{0.09f, 0.08f, 0.07f, 1.0f}; // opaque: nothing of the world shows through
     fillBox(r, SDL_FRect{screen.x, screen.y, screen.w, kBar}, bar);
     fillBox(r, SDL_FRect{screen.x, screen.y + screen.h - kBar, screen.w, kBar}, bar);
     if (std::fmod(time, 1.0f) < 0.6f) {

@@ -8,6 +8,7 @@
 #include "bench/bench.hpp"
 #include "blueprint/blueprint.hpp"
 #include "bot/bot.hpp"
+#include "bot/bot_design.hpp"
 #include "core/input_frame.hpp"
 #include "core/rng.hpp"
 #include "ecs/scheduler.hpp"
@@ -57,12 +58,13 @@ inline constexpr f32 kResultsSeconds = 6.0f;
 // when it ends it picks the busiest few seconds, and the view re-simulates them from the
 // event's input log at half speed (ADR 0013). Nothing here feeds the simulation or a hash.
 inline constexpr u32 kHighlightBefore = 150; // recorded ticks shown before the peak moment
-inline constexpr u32 kHighlightAfter = 60;   // and after it
+inline constexpr u32 kHighlightAfter = 45;   // and after it
 inline constexpr f32 kHighlightSpeed = 0.5f; // replay speed
 inline constexpr f32 kHighlightLead = 1.2f;  // seconds for the title sheet and catching up
 inline constexpr f32 kHighlightTail = 0.8f;  // seconds holding the last frame
 inline constexpr u16 kHighlightMinScore = 8; // a round with less than this shows none
 inline constexpr u32 kHighlightMoments = 64; // moments kept per event
+inline constexpr u32 kHighlightBreakCap = 4; // broken parts add at most this much to a window
 
 struct HighlightMoment {
     u32 tick = 0; // recorded tick index in the event's input log
@@ -80,6 +82,7 @@ struct HighlightReel {
     HighlightMoment best{}; // the moment the window is built around (caption and camera)
     u16 score = 0;          // the window's total
     u32 serial = 0;         // bumped for every highlight picked, so the view knows a new one
+    HighlightMoment last{}; // the previous highlight's moment (score 0: none yet this match)
 };
 // How much a moment is worth (0: not a highlight); a moment involving the person counts half
 // again. Knockouts and goals score highest, broken parts a little.
@@ -104,6 +107,7 @@ struct MatchPlayer {
     u8 ready;                          // build: done building
     u8 choice = 0;                     // brief: the option the person points at
     PartType coupon = PartType::Count; // market pick for the next build (couponDiscount)
+    PoolUse poolUse{};                 // bots: times each design-pool option was built (botDesign)
     // Running counts for the awards.
     u16 breaks = 0;
     u16 falls = 0;
@@ -136,8 +140,12 @@ std::array<u8, kMaxContestants> marketOrder(const std::array<u16, kMaxContestant
 // the event is built. Never one in the first round (kFirstMutatorRound).
 Mutator roundMutator(u64 matchSeed, u32 round, const Tuning& t);
 
+// Total score, then points won in events, then events won, then the better place in the last
+// event; still level after all that is a shared place.
 Ranking finalRanking(const std::array<u16, kMaxContestants>& scores,
-                     const std::array<u16, kMaxContestants>& eventPoints, u32 players);
+                     const std::array<u16, kMaxContestants>& eventPoints, u32 players,
+                     const std::array<u8, kMaxContestants>& eventWins = {},
+                     const std::array<u8, kMaxContestants>& lastPlace = {});
 
 // Awards (spec 1.6): titles that favour the colourful losers, each worth awardPoints.
 enum class AwardKind : u8 { MostBroken, FrequentFlyer, BestSupporting, Poltergeist, Daredevil, Count };
@@ -344,6 +352,7 @@ struct MatchSummary {
     std::array<std::array<u16, kMaxContestants>, kMaxRounds> scoreAfter{}; // standings after each round
     std::array<std::array<f32, kMaxContestants>, kMaxRounds> budget{};     // each round's build budget
     std::array<std::array<f32, kMaxContestants>, kMaxRounds> spent{};      // and what the design cost
+    std::array<u8, kMaxContestants> pool{};                                // each bot's dealt design pool
 };
 
 // Plays a whole bots-only match on the given tuning and seed, without a window.

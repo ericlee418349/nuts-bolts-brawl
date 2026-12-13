@@ -145,6 +145,7 @@ void visitTuning(Tuning& t, V&& v) {
     v("levels.heist.ballAngularDamping", t.levels.heist.ballAngularDamping);
     v("levels.heist.goalResetSeconds", t.levels.heist.goalResetSeconds);
     v("levels.heist.ballResetKick", t.levels.heist.ballResetKick);
+    v("levels.heist.goalsToWin", t.levels.heist.goalsToWin);
     v("sumo.halfWidth", t.sumo.halfWidth);
     v("sumo.lipHeight", t.sumo.lipHeight);
     v("sumo.lives", t.sumo.lives);

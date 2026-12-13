@@ -282,7 +282,7 @@ TEST_CASE("balance: empty runs report no data", "[game][sim]") {
     std::stringstream text;
     text << in.rdbuf();
     REQUIRE(parseBalanceTargets(text.str(), targets, error));
-    REQUIRE(targets.size() == 12);
+    REQUIRE(targets.size() == 13);
     REQUIRE(checkTarget(m.floorFinishRate, targets, "floorFinishRate") == TargetStatus::NoData);
     REQUIRE(checkTarget(Metric{0.65, 10}, targets, "floorFinishRate") == TargetStatus::InRange);
     REQUIRE(checkTarget(Metric{0.5, 10}, targets, "floorFinishRate") == TargetStatus::OutOfRange);
@@ -331,5 +331,6 @@ TEST_CASE("balance: strict runs fail on gated metrics out of range only", "[game
     m.events[static_cast<u32>(EventId::Ring)].viableArchetypes = {4.0, 40};
     REQUIRE(gatedFailures(m, targets) == std::vector<std::string>{"bridge.viableArchetypes"});
     m.floorFinishRate = {0.4, 10};
-    REQUIRE(gatedFailures(m, targets) == std::vector<std::string>{"floorFinishRate", "bridge.viableArchetypes"});
+    REQUIRE(gatedFailures(m, targets) ==
+            std::vector<std::string>{"floorFinishRate", "bridge.viableArchetypes"});
 }

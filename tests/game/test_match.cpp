@@ -457,6 +457,13 @@ TEST_CASE("final: ties break on event points, then share the place", "[game][mat
     r = finalRanking({1, 3, 0, 0}, {1, 3, 0, 0}, 2);
     REQUIRE(r.count == 2);
     REQUIRE(r.order[0] == 1);
+    // Level on score and event points: more event wins first, then the better last event.
+    r = finalRanking({6, 6, 2, 1}, {5, 5, 2, 1}, 4, {0, 1, 0, 0}, {1, 2, 0, 3});
+    REQUIRE(r.order[0] == 1);
+    REQUIRE(r.place[1] == 1);
+    r = finalRanking({6, 6, 2, 1}, {5, 5, 2, 1}, 4, {1, 1, 0, 0}, {2, 1, 0, 3});
+    REQUIRE(r.order[0] == 1);
+    REQUIRE(r.place[1] == 1);
 }
 
 TEST_CASE("market: a coupon takes the discount off the first bought part of its type", "[game][match]") {
@@ -594,7 +601,8 @@ TEST_CASE("awards: an early title goes elsewhere when that hands out more", "[ga
 TEST_CASE("match: a match still running at the tick limit says it timed out", "[game][match]") {
     Tuning t = defaultTuning();
     t.physics.tickHz = 10.0f;                      // keeps the 30 minutes cheap to simulate
-    t.durations.event = 3600.0f;                   // the crown heist always plays its full hour
+    t.durations.event = 3600.0f;                   // the crown heist plays its full hour:
+    t.levels.heist.goalsToWin = 0.0f;              // no goal count ends it
     const MatchSummary s = runHeadlessMatch(t, 1); // seed 1 plays the heist
     REQUIRE(s.timedOut);
     REQUIRE(s.ticks == static_cast<u64>(30.0 * 60.0 * 10.0));

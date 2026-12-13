@@ -99,6 +99,7 @@ struct HeistTuning {
     f32 gravity = 0, goalLine = 0, goalTop = 0, ballSpawnY = 0, ballRadius = 0, ballDensity = 0;
     f32 ballFriction = 0, ballRestitution = 0, ballLinearDamping = 0, ballAngularDamping = 0;
     f32 goalResetSeconds = 0, ballResetKick = 0;
+    f32 goalsToWin = 0; // the first rig to score this many ends the event (0: play the clock out)
 };
 struct LevelTuning {
     BridgeTuning bridge;

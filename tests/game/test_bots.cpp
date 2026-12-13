@@ -266,22 +266,25 @@ TEST_CASE("bots: a grabber grabs rivals in the sumo ring and never stays shut on
 TEST_CASE("bots: a bot builds its pool's best design for the event that fits the budget", "[game][bot]") {
     const Tuning t = defaultTuning();
     const Coupon none{};
-    // Pool 0 is rocket + crawler: rocket for the bridge when it can pay for it (it costs 7).
-    const BotDesign rich = botDesign(0, 0, EventId::Bridge, 12.0f, none, t);
+    // Pool 3 is prankster + pogo: prankster (49% of sumos, costs 7) when it can pay for it.
+    const BotDesign rich = botDesign(3, 0, EventId::Sumo, 12.0f, none, t);
     REQUIRE_FALSE(rich.trimmed);
-    REQUIRE(rich.design.count == archetype("rocket").count);
-    REQUIRE(totalCost(rich.design, t) == totalCost(archetype("rocket"), t));
+    REQUIRE(rich.option == 1);
+    REQUIRE(totalCost(rich.design, t) == totalCost(archetype("prankster"), t));
     // On 6 it settles for something it can afford, whole.
-    const BotDesign poor = botDesign(0, 0, EventId::Bridge, 6.0f, none, t);
+    const BotDesign poor = botDesign(3, 0, EventId::Sumo, 6.0f, none, t);
     REQUIRE_FALSE(poor.trimmed);
     REQUIRE(costWithCoupon(poor.design, t, none) <= 6.0f);
     REQUIRE(poor.winRate < rich.winRate);
-    // A thruster coupon takes 2 off the rocket's first thruster, which brings it within 6.
-    const BotDesign coupon = botDesign(0, 0, EventId::Bridge, 6.0f, Coupon{PartType::Thruster, 0}, t);
-    REQUIRE(coupon.winRate == rich.winRate);
-    REQUIRE(costWithCoupon(coupon.design, t, Coupon{PartType::Thruster, 0}) <= 6.0f);
+    // A glove coupon takes 2 off the prankster's glove, which brings it within 6.
+    const BotDesign coupon = botDesign(3, 0, EventId::Sumo, 6.0f, Coupon{PartType::Glove, 0}, t);
+    REQUIRE(coupon.option == 1);
+    REQUIRE(costWithCoupon(coupon.design, t, Coupon{PartType::Glove, 0}) <= 6.0f);
+    // Built three times already, it counts 30 points less and the pool's other options win.
+    const BotDesign repeat = botDesign(3, 0, EventId::Sumo, 12.0f, none, t, PoolUse{0, 3, 0});
+    REQUIRE(repeat.option != 1);
     // On 2 nothing fits: the best design is cut down to the budget.
-    const BotDesign broke = botDesign(0, 0, EventId::Bridge, 2.0f, none, t);
+    const BotDesign broke = botDesign(3, 0, EventId::Sumo, 2.0f, none, t);
     REQUIRE(broke.trimmed);
     REQUIRE(costWithCoupon(broke.design, t, none) <= 2.0f);
     REQUIRE(validate(broke.design, kMaxParts));

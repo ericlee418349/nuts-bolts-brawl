@@ -64,10 +64,11 @@ void drawBanter(SDL_Renderer* r, ecs::World& fx, MatchFlow& match, MatchView& vi
             tail = *spot - Vec2{0.0f, 0.6f * kAbove};
             center = *spot - Vec2{0.0f, kAbove + 0.5f * h + 10.0f * (1.0f - rise)};
         } else {
-            center =
-                Vec2{40.0f + 0.5f * w, view.screen.h - kBottomBar - 0.5f * h -
-                                           static_cast<f32>(stacked) * (h + 12.0f) + 10.0f * (1.0f - rise)};
-            tail = center + Vec2{-0.5f * w + 18.0f, 0.5f * h + 12.0f};
+            // Nobody to point at (results, market...): a column at the right edge, away from the
+            // centre banner, with no tail, so it never seems to point at someone else's card.
+            center = Vec2{view.screen.w - 40.0f - 0.5f * w, view.screen.h - kBottomBar - 0.5f * h -
+                                                                static_cast<f32>(stacked) * (h + 12.0f) +
+                                                                10.0f * (1.0f - rise)};
             ++stacked;
         }
         // Keep the whole bubble on screen.
@@ -78,10 +79,12 @@ void drawBanter(SDL_Renderer* r, ecs::World& fx, MatchFlow& match, MatchView& vi
         const f32 angle = tilt(static_cast<u32>(c.seat) * 31u + c.line, 2.0f);
         const Color color = theme.players[c.seat % theme.players.size()];
         // The tail first, so the card covers its root.
-        const f32 baseX = std::clamp(tail.x, center.x - 0.5f * w + 14.0f, center.x + 0.5f * w - 14.0f);
-        const std::array<Vec2, 3> tri{Vec2{baseX - 9.0f, center.y + 0.5f * h - 2.0f},
-                                      Vec2{baseX + 9.0f, center.y + 0.5f * h - 2.0f}, tail};
-        fillConvex(r, tri, theme.paper);
+        if (spot.has_value()) {
+            const f32 baseX = std::clamp(tail.x, center.x - 0.5f * w + 14.0f, center.x + 0.5f * w - 14.0f);
+            const std::array<Vec2, 3> tri{Vec2{baseX - 9.0f, center.y + 0.5f * h - 2.0f},
+                                          Vec2{baseX + 9.0f, center.y + 0.5f * h - 2.0f}, tail};
+            fillConvex(r, tri, theme.paper);
+        }
         drawCard(r, center, Vec2{w, h}, angle, theme.paper, theme);
         fillQuad(r, turnedRect(center - Vec2{0.5f * w - 3.0f, 0.0f}, Vec2{6.0f, h}, angle), color);
         const Vec2 top = center - Vec2{0.5f * w - kPad, 0.5f * h - kPad + 2.0f};

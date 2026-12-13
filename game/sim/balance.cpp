@@ -55,15 +55,19 @@ void finishEvent(EventBalance& e, const EventWork& work) {
     }
     u32 bestWins = 0;
     f64 meanRate = 0.0;
+    const ArchetypeStats* best = nullptr;
     for (const auto& [name, s] : e.archetypes) {
         meanRate += s.winRate();
         if (s.wins > bestWins) {
             bestWins = s.wins;
+            best = &s;
             e.topArchetype = name;
         }
     }
     meanRate /= static_cast<f64>(e.archetypes.size());
     e.topArchetypeShare = {static_cast<f64>(bestWins) / work.trials, work.trials};
+    e.topArchetypeWinRate = {best != nullptr ? best->winRate() : 0.0,
+                             best != nullptr ? best->appearances : 0u};
     // Viable: wins at least 80% of a fair share. Measured against the mean, lifting a weak
     // design pulls the bar up and can drop others below it; a share does not move like that.
     u32 viable = 0;
@@ -320,6 +324,7 @@ std::vector<std::string> gatedFailures(const BalanceMetrics& m, const BalanceTar
         const EventBalance& e = m.events[i];
         const std::string prefix = std::string(kEventKeys[i]) + ".";
         check(e.topArchetypeShare, "topArchetypeShare", prefix + "topArchetypeShare");
+        check(e.topArchetypeWinRate, "topArchetypeWinRate", prefix + "topArchetypeWinRate");
         check(e.viableArchetypes, "viableArchetypes", prefix + "viableArchetypes");
         check(e.partEntropy, "partEntropy", prefix + "partEntropy");
     }
@@ -420,12 +425,12 @@ std::string renderReport(const BalanceMetrics& m, const BalanceTargets& targets,
     row(out, "斷肢率（每人每分鐘）", m.breaksPerMinute, targets, "breaksPerMinute", false);
     row(out, "技巧差距（Utility 對 Sloppy 勝率）", m.skillGap, targets, "skillGap", true);
 
-    out += "\n## 自由度\n\n| 項目 | 最強原型 | 最強原型占比 | 可行原型數 | 零件使用熵 "
-           "|\n|---|---|---|---|---|\n";
+    out += "\n## 自由度\n\n| 項目 | 最強原型 | 最強原型占比 | 最強原型勝率 | 可行原型數 | 零件使用熵 "
+           "|\n|---|---|---|---|---|---|\n";
     for (u32 i = 0; i < kEventCount; ++i) {
         const EventBalance& e = m.events[i];
         if (e.topArchetypeShare.samples == 0) {
-            out += "| " + std::string(kEventKeys[i]) + " | 無資料 | — | — | — |\n";
+            out += "| " + std::string(kEventKeys[i]) + " | 無資料 | — | — | — | — |\n";
             continue;
         }
         auto cell = [&](const Metric& v, const char* key, const char* format) {
@@ -434,11 +439,13 @@ std::string renderReport(const BalanceMetrics& m, const BalanceTargets& targets,
         };
         out += "| " + std::string(kEventKeys[i]) + " | " + e.topArchetype + " | " +
                cell(e.topArchetypeShare, "topArchetypeShare", nullptr) + " | " +
+               cell(e.topArchetypeWinRate, "topArchetypeWinRate", nullptr) + " | " +
                cell(e.viableArchetypes, "viableArchetypes", "%.0f") + " | " +
                cell(e.partEntropy, "partEntropy", "%.2f") + " |\n";
     }
-    out += "\n目標：最強原型占比 " + rangeText(targets, "topArchetypeShare", true) + "，可行原型數 " +
-           rangeText(targets, "viableArchetypes", false) + "，零件使用熵 " +
+    out += "\n目標：最強原型占比 " + rangeText(targets, "topArchetypeShare", true) +
+           "，最強原型勝率（它出場的場次中贏的比例） " + rangeText(targets, "topArchetypeWinRate", true) +
+           "，可行原型數 " + rangeText(targets, "viableArchetypes", false) + "，零件使用熵 " +
            rangeText(targets, "partEntropy", false) + "。\n\n";
     out += "| 指標 | 數值 | 樣本 | 目標 | 狀態 |\n|---|---|---|---|---|\n";
     row(out, "跨項目輪替（進過某項目前 3 名的原型）", m.rotation, targets, "rotation", true);
@@ -484,7 +491,8 @@ std::string renderReport(const BalanceMetrics& m, const BalanceTargets& targets,
     row(out, "分差（÷ 理論最大分差）", m.scoreSpread, targets, "scoreSpread", true);
 
     out += "\n## 注意\n\n"
-           "- 機器人有 Utility（通用）、Sloppy（反應慢、偶爾按錯的新手）和 Masher（亂按）三種；每種原型專屬的 Scripted 節奏還沒有做，"
+           "- 機器人有 Utility（通用）、Sloppy（反應慢、偶爾按錯的新手）和 "
+           "Masher（亂按）三種；每種原型專屬的 Scripted 節奏還沒有做，"
            "所以「機器人可信度」一欄暫缺，結論要用真人試玩校正（規格 3.7）。\n"
            "- 可疑場次（Utility 機器人大部分時間卡住）存在 `suspicious/*.porec`，"
            "可以用 `prosthetic_olympics --replay` 在遊戲內重播。\n";

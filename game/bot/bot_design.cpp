@@ -1,5 +1,6 @@
 #include "bot/bot_design.hpp"
 
+#include <algorithm>
 #include <array>
 #include <string_view>
 #include <vector>
@@ -21,11 +22,12 @@ struct Fit {
     std::string_view name;
     std::array<u8, kEventCount> winRate;
 };
-constexpr std::array<Fit, 8> kFits{{
+constexpr std::array<Fit, 9> kFits{{
     {"blender", {27, 21, 29, 19}},
     {"bruiser", {16, 28, 34, 33}},
     {"crawler", {15, 30, 16, 15}},
     {"grabber", {21, 24, 28, 19}},
+    {"one-key", {19, 22, 30, 22}},
     {"pogo", {16, 19, 29, 15}},
     {"prankster", {19, 28, 27, 49}},
     {"rocket", {69, 36, 27, 39}},
@@ -33,13 +35,15 @@ constexpr std::array<Fit, 8> kFits{{
 }};
 constexpr u8 kStarterWinRate = 20; // the dealt starter, never measured against the archetypes
 
-// Two archetypes per pool, so the strong designs (rocket, prankster, bruiser) end up on
-// different bots and the field is mixed.
+// Two archetypes per pool, chosen so every pool has a good pick for some events and no pool
+// is best everywhere (each pool's best win rate summed over the four events is 101-111).
+// Rocket is left out: it wins 69% of bridges, and the bot dealt it won 41-43% of matches
+// even when it was not allowed to build it twice.
 constexpr std::array<std::array<std::string_view, 2>, kBotPools> kPools{{
-    {"rocket", "crawler"},
-    {"bruiser", "blender"},
-    {"speedster", "pogo"},
-    {"prankster", "grabber"},
+    {"crawler", "speedster"},
+    {"bruiser", "grabber"},
+    {"blender", "one-key"},
+    {"prankster", "pogo"},
 }};
 
 u8 winRate(std::string_view name, EventId event) {
@@ -104,18 +108,25 @@ Blueprint trimToBudget(Blueprint bp, f32 budget, const Tuning& t, const Coupon& 
 }
 
 BotDesign botDesign(u32 pool, u32 starterVariant, EventId event, f32 budget, const Coupon& coupon,
-                    const Tuning& t) {
+                    const Tuning& t, const PoolUse& used) {
     struct Option {
         Blueprint design;
-        u8 rate;
+        i32 rate;
+        u8 index;
     };
-    std::array<Option, 3> options{};
+    std::array<Option, kPoolOptions> options{};
     u32 count = 0;
-    options[count++] = Option{starterBlueprint(starterVariant), kStarterWinRate};
+    const auto add = [&](const Blueprint& bp, u8 rate, u8 index) {
+        options[count++] =
+            Option{bp, static_cast<i32>(rate) - static_cast<i32>(kRepeatPenalty) * used[index], index};
+    };
+    add(starterBlueprint(starterVariant), kStarterWinRate, 0);
+    u8 index = 1;
     for (std::string_view name : kPools[pool % kBotPools]) {
         if (const Blueprint* bp = archetype(name)) {
-            options[count++] = Option{*bp, winRate(name, event)};
+            add(*bp, winRate(name, event), index);
         }
+        ++index;
     }
     const Option* best = nullptr;
     const Option* bestAny = &options[0];
@@ -129,10 +140,12 @@ BotDesign botDesign(u32 pool, u32 starterVariant, EventId event, f32 budget, con
             best = &o;
         }
     }
+    const auto rateOf = [](const Option& o) { return static_cast<u8>(std::max(0, o.rate)); };
     if (best != nullptr) {
-        return BotDesign{best->design, best->rate, false};
+        return BotDesign{best->design, rateOf(*best), best->index, false};
     }
-    return BotDesign{trimToBudget(bestAny->design, budget, t, coupon), bestAny->rate, true};
+    return BotDesign{trimToBudget(bestAny->design, budget, t, coupon), rateOf(*bestAny), bestAny->index,
+                     true};
 }
 
 } // namespace prosthetic::game
