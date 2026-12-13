@@ -43,11 +43,13 @@ f32 groundFriction(ecs::World& w, f32 friction) {
 }
 
 // A static box that is part of the level; tangentSpeed != 0 makes it a conveyor belt.
-ecs::Entity levelBox(Arena& arena, Vec2 center, Vec2 half, f32 friction = 0.9f, f32 tangentSpeed = 0.0f) {
+ecs::Entity levelBox(Arena& arena, Vec2 center, Vec2 half, f32 friction = 0.9f, f32 tangentSpeed = 0.0f,
+                     f32 angle = 0.0f) {
     ecs::World& w = arena.world;
     const ecs::Entity e = w.spawn();
     b2BodyDef bd = b2DefaultBodyDef();
     bd.position = physics::toB2(center);
+    bd.rotation = b2MakeRot(angle);
     bd.userData = physics::toUserData(e);
     const b2BodyId body = b2CreateBody(arena.physics.id(), &bd);
     b2ShapeDef sd = b2DefaultShapeDef();
@@ -58,7 +60,7 @@ ecs::Entity levelBox(Arena& arena, Vec2 center, Vec2 half, f32 friction = 0.9f, 
     w.add<RigidBody>(e, RigidBody{body});
     w.add<Pose>(e, physics::readPose(body));
     w.add<Terrain>(e);
-    w.add<StaticBox>(e, StaticBox{half, 0.0f});
+    w.add<StaticBox>(e, StaticBox{half, angle});
     return e;
 }
 
@@ -66,6 +68,15 @@ ecs::Entity levelBox(Arena& arena, Vec2 center, Vec2 half, f32 friction = 0.9f, 
 ecs::Entity platform(Arena& arena, f32 x0, f32 x1, f32 top, f32 conveyor = 0.0f) {
     return levelBox(arena, Vec2{(x0 + x1) * 0.5f, top - kPlatformHalfThickness},
                     Vec2{(x1 - x0) * 0.5f, kPlatformHalfThickness}, 0.9f, conveyor);
+}
+
+// Slope whose top surface runs from (x0, y0) up to (x1, y1), resting on the platform below.
+ecs::Entity ramp(Arena& arena, Vec2 from, Vec2 to) {
+    const Vec2 d{to.x - from.x, to.y - from.y};
+    const f32 length = std::sqrt(d.x * d.x + d.y * d.y);
+    const Vec2 down{d.y / length * kPlatformHalfThickness, -d.x / length * kPlatformHalfThickness};
+    return levelBox(arena, Vec2{(from.x + to.x) * 0.5f + down.x, (from.y + to.y) * 0.5f + down.y},
+                    Vec2{length * 0.5f, kPlatformHalfThickness}, 0.9f, 0.0f, std::atan2(d.y, d.x));
 }
 
 ecs::Entity wall(Arena& arena, f32 x, f32 y0, f32 y1, f32 halfWidth = 0.5f) {
@@ -146,6 +157,9 @@ void buildBridge(Arena& arena, const Tuning& t, u64) {
     platform(arena, 39.0f, 42.0f, 0.0f);
     platform(arena, 44.5f, 62.0f, 0.0f);
     hazardsOn(arena, b, 44.5f, 62.0f);
+    // A slope up to the high section: a sheer 1.3 m step held every wheeled rig up for ten
+    // seconds or more while thrusters just flew over it.
+    ramp(arena, Vec2{59.4f, 0.0f}, Vec2{62.2f, 1.3f});
     platform(arena, 62.0f, 80.0f, 1.3f);
     hazardsOn(arena, b, 62.0f, 80.0f);
     platform(arena, 82.5f, 101.0f, 1.3f);

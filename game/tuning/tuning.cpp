@@ -120,7 +120,7 @@ Tuning defaultTuning() {
     t.core.jumpCooldown = 1.5f;
     t.core.selfRightAngle = 1.2f;
     t.core.selfRightSpeed = 4.0f;
-    t.core.thrustTopSpeed = 1.0f;
+    t.core.thrustTopSpeed = 0.7f;
     t.durations.build = 0.0f; // 0: no limit, the build waits for ready
     t.durations.rebuild = 0.0f;
     t.durations.event = 60.0f;
@@ -273,13 +273,13 @@ Tuning defaultTuning() {
     t.parts[10].honkRadius = 3.0f;        // horn
     t.parts[10].honkCooldown = 1.5f;      // horn
     LevelTuning& lv = t.levels;
-    lv.bridge.pendulums = {{{12.0f, 7.2f, 6.4f, 1.0f, 4.5f, 0.0f},
-                            {67.0f, 8.5f, 6.4f, 1.0f, 4.2f, 0.0f},
-                            {74.0f, 8.5f, 6.4f, 1.0f, 4.2f, 1.5707963f}}};
+    lv.bridge.pendulums = {{{12.0f, 7.2f, 5.0f, 1.0f, 4.5f, 0.0f},
+                            {67.0f, 8.5f, 5.0f, 1.0f, 4.2f, 0.0f},
+                            {74.0f, 8.5f, 5.0f, 1.0f, 4.2f, 1.5707963f}}};
     lv.bridge.pendulumBobRadius = 0.75f;
     lv.bridge.pendulumFriction = 0.1f;
-    lv.bridge.pushers = {
-        {{50.0f, 0.62f, 0.5f, 0.55f, 3.5f, 2.6f, 0.0f}, {57.0f, 0.62f, 0.5f, 0.55f, 3.0f, 2.2f, 3.1415927f}}};
+    lv.bridge.pushers = {{{50.0f, 0.455f, 0.5f, 0.385f, 2.0f, 3.6f, 0.0f},
+                          {57.0f, 0.455f, 0.5f, 0.385f, 1.5f, 3.2f, 3.1415927f}}};
     lv.bridge.conveyorSpeed = -3.0f;
     lv.bridge.finalConveyorSpeed = -3.5f;
     lv.ring = RingTuning{3.0f, 11.0f, 4.5f, 12.0f, 0.16f, 4.6f, 4.4f, 0.22f, 0.9f, 0.035f};
