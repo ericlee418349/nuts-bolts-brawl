@@ -485,14 +485,14 @@ TEST_CASE("awards: ties go to the lower total, zero values win nothing", "[game]
     stats[0].longestAir = 1.5f;
     stats[3].falls = 1;
     const AwardState a = computeAwards(stats, {10, 3, 6, 1}, 4);
-    REQUIRE(a.count == 4); // nobody dropped anything as a ghost
+    // Nobody dropped anything as a ghost, and the only daredevil (P4) already has a title.
+    REQUIRE(a.count == 3);
     REQUIRE(a.awards[0].kind == AwardKind::MostBroken);
     REQUIRE(a.awards[0].player == 2);
     REQUIRE(a.awards[1].kind == AwardKind::FrequentFlyer);
     REQUIRE(a.awards[1].player == 0);
     REQUIRE(a.awards[2].kind == AwardKind::BestSupporting);
     REQUIRE(a.awards[2].player == 3);
-    REQUIRE(a.awards[3].kind == AwardKind::Daredevil);
     REQUIRE(computeAwards({}, {}, 4).count == 0);
 }
 
@@ -554,7 +554,7 @@ TEST_CASE("awards: Continue shows every title, then moves on", "[game][match]") 
     REQUIRE(m.state().phase == MatchPhase::Final);
 }
 
-TEST_CASE("awards: titles spread out before anyone gets a second", "[game][match]") {
+TEST_CASE("awards: nobody takes more than one title", "[game][match]") {
     std::array<AwardStats, kMaxContestants> stats{};
     AwardStats& top = stats[1]; // tops every list
     top.breaks = 9;
@@ -570,8 +570,8 @@ TEST_CASE("awards: titles spread out before anyone gets a second", "[game][match
     for (u32 i = 0; i < a.count; ++i) {
         ++titles[a.awards[i].player];
     }
-    REQUIRE(a.count == 5);
-    REQUIRE(titles[1] == 2); // the first title and the ones nobody else qualified for
+    REQUIRE(a.count == 4); // the title only P2 qualified for twice goes to nobody
+    REQUIRE(titles[1] == 1);
     REQUIRE(titles[0] == 1);
     REQUIRE(titles[2] == 1);
     REQUIRE(titles[3] == 1);

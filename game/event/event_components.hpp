@@ -109,6 +109,13 @@ struct RingState {
     f32 sweepAngle;
 };
 
+// Singleton of the sumo event: the ring floor, its two lips and how wide it is now.
+struct SumoState {
+    ecs::Entity floor;
+    std::array<ecs::Entity, 2> lips; // left, right
+    f32 half;
+};
+
 // Singleton of the heist event.
 struct HeistState {
     ecs::Entity ball;

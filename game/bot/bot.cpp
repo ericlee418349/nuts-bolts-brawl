@@ -389,7 +389,7 @@ InputFrame botThink(ecs::World& w, BotBrain& bot, f32 dt) {
         dodgeSweeper(w, me, f, half);
         break;
     case EventId::Sumo:
-        half = ecs::singleton<ActiveTuning>(w).value.sumo.halfWidth;
+        half = ecs::singleton<SumoState>(w).half;
         thinkPush(w, bot, me, f, half, wish);
         break;
     case EventId::Heist:

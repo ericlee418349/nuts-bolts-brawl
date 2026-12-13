@@ -187,6 +187,17 @@ f32 buildLimit(const MatchState& s, const Tuning& t) {
     return s.round == 0 ? t.durations.build : t.durations.rebuild;
 }
 
+// Which starter design a bot seat rebuilds this round. The designs are dealt to seats from a
+// shuffle of the match seed, so no seat always skips the same (weakest) design across matches.
+u32 botStarterVariant(const MatchState& s, u8 player) {
+    std::array<u8, kMaxContestants> deal{0, 1, 2, 3};
+    Pcg32 rng(s.seed, 0x626f7473ull); // "bots"
+    for (u32 i = kMaxContestants - 1; i > 0; --i) {
+        std::swap(deal[i], deal[rng.nextBelow(i + 1)]);
+    }
+    return deal[player % kMaxContestants] + s.round;
+}
+
 void buildEnter(ecs::World& w) {
     MatchState& s = stateOf(w);
     const Tuning& t = tuningOf(w);
@@ -196,7 +207,7 @@ void buildEnter(ecs::World& w) {
         const Coupon coupon{mp.coupon, static_cast<u8>(paidParts(mp.design, mp.coupon))};
         if (mp.human == 0) {
             // Bots rebuild their starter design whenever they can afford it.
-            const Blueprint starter = starterBlueprint(mp.player + s.round);
+            const Blueprint starter = starterBlueprint(botStarterVariant(s, mp.player));
             if (totalCost(starter, t) - couponDiscount(starter, t, coupon) <= mp.budget) {
                 mp.design = starter;
             }
@@ -729,12 +740,11 @@ AwardState computeAwards(const std::array<AwardStats, kMaxContestants>& stats,
             case AwardKind::Count:
                 break;
             }
-            // Fewer titles first, so one colourful rig cannot sweep them all; then the value,
-            // then the lower total.
-            const bool better = best == kNoPlayer || titles[p] < titles[best] ||
-                                (titles[p] == titles[best] &&
-                                 (v > bestValue || (v == bestValue && scores[p] < scores[best])));
-            if (v > 0.0f && better) {
+            // One title each at most: awards are a laugh, worth a point, never a way from last
+            // to second. Then the value, then the lower total.
+            const bool better =
+                best == kNoPlayer || v > bestValue || (v == bestValue && scores[p] < scores[best]);
+            if (v > 0.0f && titles[p] == 0 && better) {
                 best = static_cast<u8>(p);
                 bestValue = v;
             }

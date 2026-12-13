@@ -27,12 +27,20 @@ struct SpawnPoint {
     f32 groundY;
 };
 
+// Where rigs may stand at the start, left to right: wide designs are spread inside it so no two
+// start overlapping.
+struct SpawnRoom {
+    f32 left;
+    f32 right;
+};
+
 struct EventRules {
     const char* name;
     const char* intro;
     void (*build)(Arena& arena, const Tuning& t, u64 seed);
     // slot: the contestant's start position (Contestant::slot), so no seat always starts in front.
     SpawnPoint (*spawnPoint)(ecs::World& w, u8 slot);
+    SpawnRoom (*spawnRoom)(ecs::World& w);
     SpawnPoint (*respawnPoint)(ecs::World& w, const Contestant& c);
     // Rules phase, every tick (also during the countdown; check EventClock::started).
     void (*tick)(ecs::World& w, const ecs::TickContext& ctx);

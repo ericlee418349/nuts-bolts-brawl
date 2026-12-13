@@ -75,9 +75,11 @@ struct RingTuning {
     f32 lives = 0, maxHalf = 0, minHalf = 0, shrinkDelay = 0, shrinkRate = 0, hubY = 0;
     f32 sweeperHalfLength = 0, sweeperHalfThickness = 0, sweepBaseSpeed = 0, sweepSpeedGain = 0;
 };
-// Sumo (M5): a flat ring over a pit with a low lip at each edge; one life each.
+// Sumo (M5): a flat ring over a pit with a low lip at each edge. After shrinkDelay seconds the
+// ring narrows by shrinkRate m/s down to minHalf, so a late two-rig shoving match ends.
 struct SumoTuning {
     f32 halfWidth = 0, lipHeight = 0, lives = 0, friction = 0;
+    f32 minHalf = 0, shrinkDelay = 0, shrinkRate = 0;
 };
 // Rule mutators (spec 1.6): chance per event, then what each one changes. Low gravity scales
 // gravity; ice caps the friction of the level's ground; wind pushes every body sideways at
