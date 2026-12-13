@@ -44,7 +44,60 @@ constexpr std::array<const char*, kMutatorCount> kMutators{"", "低重力", "冰
 constexpr std::array<const char*, kAwardKinds> kAwards{"最常散架", "飛行常客", "最佳配角", "搗蛋鬼魂",
                                                        "不怕死"};
 
-constexpr std::array<const char*, 5> kSeats{"電腦 4", "電腦 1", "電腦 2", "電腦 3", "電腦"};
+constexpr std::array<const char*, 5> kSeats{"阿呆", "大鐵牛", "小慌張", "皮蛋", "電腦"};
+
+using QuipLines = std::array<std::array<const char*, kQuipVariants>, kQuipCount>;
+// One table per talking persona, in Quip order.
+constexpr std::array<QuipLines, 3> kQuips{{
+    {{
+        // Brute: loud, simple, never wrong.
+        {"誰敢擋我？", "今天輪到我發威！", "肌肉準備好了！"},
+        {"下去吧你！", "太輕了啦！", "哈！一撞就飛！"},
+        {"又一個！", "擋路的都滾！", "爽啦！"},
+        {"你給我記住！", "這不算！", "我腳滑啦！"},
+        {"報仇成功！", "這下扯平了！", "記仇是我的專長！"},
+        {"我的手！", "沒差，還有很多！", "什麼東西掉了？"},
+        {"不可能……", "我……還能打……", "這場地有問題！"},
+        {"力量就是一切！", "進啦！", "看到沒！"},
+        {"第一名是我的！", "跑贏了！", "肌肉也會跑！"},
+        {"早說了誰敢擋我！", "冠軍肌肉！", "太簡單了！"},
+        {"下一場我認真！", "運氣好而已！", "哼，不服！"},
+        {"我回來了！", "再來！", "這次不會輸！"},
+        {"飄著也要揍你！", "接招！", "從天而降！"},
+    }},
+    {{
+        // Coward: nervous, apologetic, surprised by its own luck.
+        {"我、我會加油的……", "可以不要撞我嗎？", "我站角落就好……"},
+        {"對、對不起！", "我不是故意的！", "啊！你飛走了！"},
+        {"我做了什麼？！", "哇，成功了？", "抱歉抱歉！"},
+        {"嗚哇——！", "為什麼是我！", "好可怕！"},
+        {"我、我贏了一次！", "嘿嘿……扯平？", "這次換你了……抱歉！"},
+        {"零件掉了啦！", "救命！", "我在散架！"},
+        {"我早就知道……", "我先去休息了……", "好險，結束了……"},
+        {"咦？進了？", "我得分了？！", "真的假的！"},
+        {"我、我先到了？", "大家都去哪了？", "好像跑太快了……"},
+        {"我贏了？真的嗎？", "媽媽你看！", "不敢相信……"},
+        {"你好厲害……", "下次手下留情好嗎？", "恭、恭喜……"},
+        {"又要上場了……", "我回來了……吧？", "這次小心一點……"},
+        {"嚇、嚇到你了嗎？", "對不起！手滑！", "不是我丟的！"},
+    }},
+    {{
+        // Prankster: cheeky, picks on the person, loves being a ghost.
+        {"嘿嘿，盯上你了～", "今天要整誰呢～", "準備好被整了嗎？"},
+        {"掰掰～", "噗，飛好遠！", "就是你啦～"},
+        {"又整到一個！", "嘻嘻～", "好玩好玩！"},
+        {"哎呀被抓包！", "不好玩！", "你偷襲！"},
+        {"整回來啦～", "你以為我會忘？", "嘿嘿，報仇！"},
+        {"零件送你啦～", "哎唷！", "沒關係，用撿的！"},
+        {"我去當鬼了～", "鬼魂比較好玩！", "等著被嚇吧！"},
+        {"偷偷進球～", "誰說我只會搗蛋？", "嘻，得分！"},
+        {"抄捷徑啦～", "我先到囉～", "追不到～"},
+        {"整完收工～", "皮蛋第一！", "太好玩啦！"},
+        {"下一場整死你～", "不算不算！", "哼～讓你的！"},
+        {"皮蛋又來了～", "我回來搗蛋了！", "想我嗎？"},
+        {"香蕉皮送你～", "踩到沒？", "驚喜！"},
+    }},
+}};
 
 constexpr std::array<const char*, 4> kKeys{"J", "K", "L", ";"};
 
@@ -132,6 +185,14 @@ const char* seatLabel(bool human, u32 seat) {
         return "你";
     }
     return kSeats[std::min<u32>(seat, static_cast<u32>(kSeats.size()) - 1u)];
+}
+
+const char* quipLine(Persona persona, Quip quip, u32 variant) {
+    const u32 p = static_cast<u32>(persona);
+    if (p == 0 || p > kQuips.size() || quip == Quip::Count) {
+        return "";
+    }
+    return kQuips[p - 1][static_cast<u32>(quip)][variant % kQuipVariants];
 }
 
 const char* keyName(u32 k) {

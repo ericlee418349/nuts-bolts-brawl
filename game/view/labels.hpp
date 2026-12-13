@@ -6,6 +6,7 @@
 #include "bench/bench.hpp"
 #include "core/types.hpp"
 #include "event/event_components.hpp"
+#include "fx/banter.hpp"
 #include "match/match.hpp"
 #include "parts/part_catalog.hpp"
 #include "rig/rig_components.hpp"
@@ -36,8 +37,12 @@ const char* awardTitle(AwardKind kind);
 // What earned the award, e.g. "在空中 3.2 秒".
 void awardDetail(AwardKind kind, f32 value, char* out, std::size_t size);
 
-// The person is "你"; computers are numbered by seat (seat 0 is 電腦 4 when a computer has it).
+// The person is "你"; the computers go by their personas' names (大鐵牛, 小慌張, 皮蛋; seat 0 is
+// 阿呆 when a computer has it).
 const char* seatLabel(bool human, u32 seat);
+// What a computer with this persona says about a moment (variant 0 .. kQuipVariants - 1), or
+// "" for a persona that does not talk.
+const char* quipLine(Persona persona, Quip quip, u32 variant);
 
 // The keyboard key of action key k (0-3): J, K, L or ;.
 const char* keyName(u32 k);

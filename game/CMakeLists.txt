@@ -5,6 +5,7 @@ add_library(prosthetic_game STATIC
     bot/bot.cpp
     event/events.cpp
     event/ghosts.cpp
+    fx/banter.cpp
     fx/fx.cpp
     fx/synth.cpp
     match/autopilot.cpp
@@ -21,6 +22,7 @@ add_library(prosthetic_game STATIC
     sandbox/sandbox_level.cpp
     tuning/tuning.cpp
     view/arena_view.cpp
+    view/banter_layer.cpp
     view/bench_overlay.cpp
     view/body_visual.cpp
     view/brief_view.cpp

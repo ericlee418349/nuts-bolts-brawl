@@ -33,6 +33,7 @@ constexpr std::array<f32, kSoundCount> kSeconds{
     0.32f, // Paper
     1.50f, // Fanfare
     0.12f, // Oof
+    0.55f, // Babble
     0.36f, // Bass
     0.42f, // Pluck
     0.06f, // Shaker
@@ -229,6 +230,19 @@ f32 sample(Voice& v, f32 t, f32 u, f32 dt) {
     case Sound::Oof:
         return 0.24f * low(v.lp[0], square(ph[0], 300.0f * p * (1.0f - 0.35f * u), dt), 1800.0f, dt) *
                hit(t, 0.003f, 0.04f);
+    case Sound::Babble: {
+        // Syllables of 75 ms, each on a new random pitch, through a mouth-ish low-pass: the
+        // "blah blah" of a cartoon character, never words.
+        constexpr f32 kSyllable = 0.075f;
+        if (step(ph[1], 1.0f / kSyllable, dt) < dt / kSyllable) {
+            v.hold = 0.8f + 0.45f * (0.5f + 0.5f * noise(v.noise));
+        }
+        const f32 inSyllable = std::fmod(t, kSyllable);
+        const f32 env = hold(inSyllable, 0.008f, kSyllable, 0.025f) * hold(t, 0.01f, 0.55f, 0.08f);
+        const f32 f = 240.0f * p * v.hold;
+        const f32 buzz = 0.6f * square(ph[0], f, dt) + 0.4f * saw(ph[2], 2.0f * f, dt);
+        return 0.28f * low(v.lp[0], buzz, 1400.0f * p, dt) * env;
+    }
     case Sound::Bass:
         return 0.5f * tri(ph[0], p, dt) * hit(t, 0.005f, 0.15f);
     case Sound::Pluck: {

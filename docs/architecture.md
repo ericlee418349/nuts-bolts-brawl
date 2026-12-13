@@ -120,7 +120,7 @@ graph TD
 | 輸入 | `Phase::Input` | 每個繪製幀 | 裝置、手指、本機玩家（見下一節） |
 | 畫面 | `ArenaViewPhase::Sync`，之後依序繪製 | 每個繪製幀 | 模擬實體的「畫面分身」與前後兩個姿勢、攝影機 |
 | 資料檔 | `AssetPhase`：Watch → Parse | 每個繪製幀（每 30 幀才真的查一次檔案） | 每個資料檔一個實體 |
-| FX | `FxPhase`：Music → Voices → Juice → Mix | 每個繪製幀，在步進之後 | 聲音請求與正在播的聲音、音樂、頓格與震動（[ADR 0011](adr/0011-sound-and-hit-feel.md)） |
+| FX | `FxPhase`：Banter → Music → Voices → Juice → Mix | 每個繪製幀，在步進之後 | 聲音請求與正在播的聲音、音樂、頓格與震動、電腦的垃圾話（[ADR 0011](adr/0011-sound-and-hit-feel.md)、[0012](adr/0012-bot-personas-and-banter.md)） |
 
 ### 模擬與畫面分開
 

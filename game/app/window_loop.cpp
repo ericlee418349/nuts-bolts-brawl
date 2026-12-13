@@ -25,6 +25,7 @@
 #include "platform/sdl_context.hpp"
 #include "platform/window.hpp"
 #include "sandbox/sandbox_level.hpp"
+#include "view/banter_layer.hpp"
 #include "view/draw2d.hpp"
 #include "view/font.hpp"
 
@@ -228,6 +229,9 @@ int runWindowed(const WindowedOptions& opt) {
             SDL_SetRenderViewport(window->renderer(), &moved);
         }
         screen.render(window->renderer(), heldAlpha, frameSeconds, assets.currentTheme());
+        if (screen.match != nullptr) {
+            game::drawBanter(window->renderer(), fx.world, *screen.match, screen.view, assets.currentTheme());
+        }
         if (shaking) {
             SDL_SetRenderViewport(window->renderer(), nullptr);
         }

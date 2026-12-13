@@ -1,0 +1,65 @@
+#pragma once
+
+#include <array>
+
+#include "bot/bot.hpp"
+#include "core/types.hpp"
+#include "ecs/world.hpp"
+#include "match/match.hpp"
+
+namespace prosthetic::game {
+
+// Trash talk: the computers react out loud to what happens to them and to the person, each
+// in its persona's voice, and hold a grudge against whoever knocked them out. Part of the FX
+// World: it reads the same feeds as the sound and never touches the match.
+
+// What a computer is reacting to.
+enum class Quip : u8 {
+    RoundStart,      // the countdown begins
+    KnockedYou,      // it knocked the person out
+    KnockedOther,    // it knocked another computer out
+    KnockedOutByYou, // the person knocked it out (it remembers)
+    Revenge,         // it knocked out the person who had knocked it out before
+    LostPart,        // a part of its rig broke off
+    Eliminated,      // it is out of the event
+    Scored,          // it scored a goal
+    Finished,        // it crossed the finish line first
+    Won,             // it won the event
+    YouWon,          // the person won the event
+    Respawned,       // it is back in
+    Haunt,           // as a ghost it dropped something
+    Count
+};
+inline constexpr u32 kQuipCount = static_cast<u32>(Quip::Count);
+inline constexpr u32 kQuipVariants = 3; // lines per persona and quip (view/labels)
+
+inline constexpr f32 kChatterSeconds = 2.4f; // a line stays up this long
+inline constexpr f32 kSeatQuiet = 2.5f;      // a computer says nothing again for this long
+inline constexpr f32 kRoomQuiet = 1.0f;      // and nobody else starts talking for this long
+inline constexpr u32 kMaxChatter = 3;        // lines on screen at once
+
+// One line being said: entity per line.
+struct Chatter {
+    u8 seat;
+    Quip quip;
+    u8 line; // which of the kQuipVariants
+    f32 age;
+};
+
+// Singleton: who may talk and who holds a grudge against the person.
+struct BanterState {
+    std::array<f32, kMaxContestants> quiet{}; // seconds until each seat may talk
+    f32 roomQuiet = 0.0f;
+    std::array<u8, kMaxContestants> grudge{}; // knockouts by the person not yet paid back
+    u32 seed = 0x6a09e667u;
+};
+
+void registerBanter(ecs::World& fx);
+// Reacts to one match event (from listenMatch).
+void banterHear(ecs::World& fx, const GameEvent& e);
+// Reacts to entering a match phase.
+void banterPhase(ecs::World& fx, MatchFlow& match, MatchPhase phase);
+// Ages the lines on screen and drops finished ones.
+void banterSystem(ecs::World& fx, const ecs::TickContext& ctx);
+
+} // namespace prosthetic::game

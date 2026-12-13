@@ -91,7 +91,10 @@ TEST_CASE("labels: every part, event and key has words") {
     REQUIRE(keySticker(3, 1) == ";");
     REQUIRE(keySticker(0, 0).empty());
     REQUIRE(std::string(templateTitle("speedster")) == "快車");
-    REQUIRE(std::string(seatLabel(false, 0)) == "電腦 4");
+    REQUIRE(std::string(seatLabel(false, 0)) == "阿呆");
+    REQUIRE(std::string(seatLabel(false, 1)) == "大鐵牛");
+    REQUIRE(std::string(seatLabel(false, 2)) == "小慌張");
+    REQUIRE(std::string(seatLabel(false, 3)) == "皮蛋");
     REQUIRE(std::string(seatLabel(true, 0)) == "你");
 }
 
