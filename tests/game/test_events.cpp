@@ -587,6 +587,32 @@ TEST_CASE("events: the sumo ring narrows to its minimum, lips and respawns follo
     REQUIRE(std::fabs(back.x) < t.sumo.minHalf - 0.5f);
 }
 
+TEST_CASE("events: a sumo stand-off ends in sudden death before time up", "[game][event]") {
+    const Tuning t = defaultTuning();
+    auto arena = createEventArena(t, setupFor(EventId::Sumo, 2, false));
+    startEvent(*arena);
+    ecs::World& w = arena->world;
+    const f32 atMin = t.sumo.shrinkDelay + (t.sumo.halfWidth - t.sumo.minHalf) / t.sumo.shrinkRate;
+    const f32 gone = atMin + t.sumo.suddenDeath + (t.sumo.minHalf - t.sumo.finalHalf) / t.sumo.shrinkRate;
+    REQUIRE(gone + t.respawnDelay + 4.0f < t.durations.event);
+    // Two core-only rigs kept apart in the middle until the ring is gone, then left alone.
+    while (eventClock(w).time < gone + 0.1f && !eventEnded(*arena)) {
+        teleport(*arena, 0, Vec2{-0.3f, 0.6f});
+        teleport(*arena, 1, Vec2{0.3f, 0.6f});
+        run(*arena, 1);
+    }
+    const SumoState& sumo = ecs::singleton<SumoState>(w);
+    REQUIRE(sumo.half == t.sumo.finalHalf);
+    REQUIRE(b2Body_GetShapeCount(w.get<physics::RigidBody>(sumo.floor)->id) == 0); // no floor left
+    REQUIRE(w.get<physics::Pose>(sumo.lips[1])->position.y < eventClock(w).killY); // nothing to perch on
+    for (u32 i = 0; i < static_cast<u32>((t.respawnDelay + 4.0f) * t.physics.tickHz) && !eventEnded(*arena);
+         ++i) {
+        run(*arena, 1);
+    }
+    REQUIRE(eventEnded(*arena)); // over well before time up
+    REQUIRE(eventClock(w).time < t.durations.event);
+}
+
 TEST_CASE("events: the narrowing sumo lips push a rig at the edge inwards", "[game][event]") {
     const Tuning t = defaultTuning();
     auto arena = createEventArena(t, setupFor(EventId::Sumo, 2, false));

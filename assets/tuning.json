@@ -266,7 +266,9 @@
     "friction": 0.9,
     "minHalf": 1.8,
     "shrinkDelay": 10,
-    "shrinkRate": 0.4
+    "shrinkRate": 0.4,
+    "suddenDeath": 10,
+    "finalHalf": 0
   },
   "mutators": {
     "chance": 0.3,
