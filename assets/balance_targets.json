@@ -4,7 +4,7 @@
   "playableSensible": { "min": 0.7 },
   "stuckMedian": { "max": 0.15 },
   "breaksPerMinute": { "min": 1.0, "max": 3.0 },
-  "skillGap": { "min": 0.6, "max": 0.8, "gate": false },
+  "skillGap": { "min": 0.6, "max": 0.8 },
   "topArchetypeShare": { "max": 0.4 },
   "viableArchetypes": { "min": 3 },
   "rotation": { "min": 1.0, "gate": false },

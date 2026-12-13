@@ -478,13 +478,13 @@ TEST_CASE("market: a coupon takes the discount off the first bought part of its 
 
 TEST_CASE("awards: ties go to the lower total, zero values win nothing", "[game][match]") {
     std::array<AwardStats, kMaxContestants> stats{};
-    stats[0].breaks = 4;
-    stats[2].breaks = 4; // same as P1, but P3 has fewer points
+    stats[0].breaks = 6;
+    stats[2].breaks = 6; // same as P1, but P3 has fewer points
     stats[1].kos = 5;    // best supporting needs no event wins...
     stats[1].wins = 1;   // ...so P2 is out
     stats[3].kos = 2;
-    stats[0].longestAir = 1.5f;
-    stats[3].falls = 1;
+    stats[0].longestAir = 3.0f;
+    stats[3].falls = 3;
     const AwardState a = computeAwards(stats, {10, 3, 6, 1}, 4);
     // Nobody dropped anything as a ghost, and the only daredevil (P4) already has a title.
     REQUIRE(a.count == 3);
@@ -563,9 +563,9 @@ TEST_CASE("awards: nobody takes more than one title", "[game][match]") {
     top.ghostDrops = 9;
     top.kos = 9;
     top.longestAir = 9.0f;
-    stats[0].falls = 1;
-    stats[2].kos = 1;
-    stats[3].longestAir = 0.5f;
+    stats[0].falls = 3;
+    stats[2].kos = 2;
+    stats[3].longestAir = 2.5f;
     const AwardState a = computeAwards(stats, {4, 4, 4, 4}, 4);
     std::array<u32, kMaxContestants> titles{};
     for (u32 i = 0; i < a.count; ++i) {
@@ -580,9 +580,9 @@ TEST_CASE("awards: nobody takes more than one title", "[game][match]") {
 
 TEST_CASE("awards: an early title goes elsewhere when that hands out more", "[game][match]") {
     std::array<AwardStats, kMaxContestants> stats{};
-    stats[0].breaks = 5;
-    stats[0].longestAir = 1.0f; // the only flyer
-    stats[1].breaks = 3;
+    stats[0].breaks = 8;
+    stats[0].longestAir = 3.0f; // the only flyer
+    stats[1].breaks = 5;
     const AwardState a = computeAwards(stats, {4, 4, 4, 4}, 4);
     REQUIRE(a.count == 2);
     REQUIRE(a.awards[0].kind == AwardKind::MostBroken); // still shown in the listed order
@@ -598,4 +598,17 @@ TEST_CASE("match: a match still running at the tick limit says it timed out", "[
     const MatchSummary s = runHeadlessMatch(t, 1); // seed 1 plays the heist
     REQUIRE(s.timedOut);
     REQUIRE(s.ticks == static_cast<u64>(30.0 * 60.0 * 10.0));
+}
+
+TEST_CASE("awards: a value under the kind's minimum wins nothing", "[game][match]") {
+    std::array<AwardStats, kMaxContestants> stats{};
+    stats[0].longestAir = 2.3f; // a hop, not a flight
+    stats[1].breaks = 4;
+    stats[2].falls = 2;
+    stats[3].ghostDrops = 1;
+    REQUIRE(computeAwards(stats, {4, 4, 4, 4}, 4).count == 0);
+    stats[0].longestAir = 2.5f;
+    const AwardState a = computeAwards(stats, {4, 4, 4, 4}, 4);
+    REQUIRE(a.count == 1);
+    REQUIRE(a.awards[0].kind == AwardKind::FrequentFlyer);
 }

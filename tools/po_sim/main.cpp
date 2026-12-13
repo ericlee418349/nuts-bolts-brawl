@@ -250,7 +250,7 @@ std::vector<Job> buildJobs(const Options& o, const Tuning& t, const std::vector<
                     jobs.push_back(j);
                 }
                 if (wants(o, "skill") && n >= 2) {
-                    // Mirror match: two designs, each driven once by Utility and once by Masher.
+                    // Mirror match: two designs, each driven once by Utility and once by Sloppy (a newcomer).
                     Job j;
                     j.spec.suite = TrialSuite::Skill;
                     j.spec.event = e;
@@ -262,7 +262,7 @@ std::vector<Job> buildJobs(const Options& o, const Tuning& t, const std::vector<
                         const u32 id = pick[p % 2];
                         j.spec.designs[p] = lib[id].blueprint;
                         j.spec.designIds[p] = static_cast<i16>(id);
-                        j.spec.bots[p] = p < 2 ? BotKind::Utility : BotKind::Masher;
+                        j.spec.bots[p] = p < 2 ? BotKind::Utility : BotKind::Sloppy;
                     }
                     jobs.push_back(j);
                 }
@@ -337,6 +337,13 @@ std::string matchJson(u64 seed, const MatchSummary& m) {
     j["events"] = std::move(events);
     j["scoreAfter"] = std::move(after);
     j["scores"] = m.scores;
+    nlohmann::json titles = nlohmann::json::array();
+    for (u32 i = 0; i < m.awards; ++i) {
+        titles.push_back({{"kind", kAwardNames[static_cast<u32>(m.titles[i].kind)]},
+                          {"player", m.titles[i].player},
+                          {"value", m.titles[i].value}});
+    }
+    j["titles"] = std::move(titles);
     return j.dump();
 }
 

@@ -17,6 +17,18 @@ namespace {
 
 constexpr f32 kDistanceWindow = 10.0f; // seconds for distance10s
 
+const char* botName(BotKind kind) {
+    switch (kind) {
+    case BotKind::Utility:
+        return "utility";
+    case BotKind::Sloppy:
+        return "sloppy";
+    case BotKind::Masher:
+        break;
+    }
+    return "masher";
+}
+
 f32 coreX(ecs::World& w, const Contestant& c) {
     return w.alive(c.rig) ? w.get<physics::Pose>(c.rig)->position.x : 0.0f;
 }
@@ -145,7 +157,7 @@ std::string trialJson(const TrialSpec& spec, const TrialResult& r, std::span<con
                          : id >= 0 && static_cast<std::size_t>(id) < names.size()
                              ? names[static_cast<std::size_t>(id)]
                              : std::string("unknown");
-        seat["bot"] = spec.bots[p] == BotKind::Utility ? "utility" : "masher";
+        seat["bot"] = botName(spec.bots[p]);
         seat["place"] = s.place;
         seat["finished"] = s.finished != 0;
         seat["finishTime"] = s.finishTime;
