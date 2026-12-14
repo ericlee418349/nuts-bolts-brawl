@@ -96,6 +96,10 @@ void visitTuning(Tuning& t, V&& v) {
         v((base + "lift").c_str(), p.lift);
         v((base + "honkRadius").c_str(), p.honkRadius);
         v((base + "honkCooldown").c_str(), p.honkCooldown);
+        v((base + "reach").c_str(), p.reach);
+        v((base + "pull").c_str(), p.pull);
+        v((base + "holdTime").c_str(), p.holdTime);
+        v((base + "slots").c_str(), p.slots);
     }
 
     for (std::size_t i = 0; i < t.levels.bridge.pendulums.size(); ++i) {

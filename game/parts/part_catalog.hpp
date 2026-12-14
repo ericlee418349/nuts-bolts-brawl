@@ -24,6 +24,9 @@ enum class PartType : u8 {
     Glove,
     Balloon,
     Horn,
+    Magnet,
+    Suction,
+    Tape,
     Count
 };
 static_assert(static_cast<u32>(PartType::Count) == kPartTypeCount);
@@ -33,8 +36,10 @@ enum class JointKind : u8 { Revolute, Prismatic, Weld };
 // How the bound action keys drive a part. Dispatched with a switch in partDriveSystem:
 // the set of kinds is closed and the hot loop stays predictable (spec 2.6).
 // Punch: a press shoots the part out for punchTime, then it comes back; Buoyant: always lifts,
-// a held key vents air for a dash; Honk: a press blasts every other rig within honkRadius away.
-enum class DriveKind : u8 { None, Servo, Spin, Piston, Thrust, Grab, Punch, Buoyant, Honk };
+// a held key vents air for a dash; Honk: a press blasts every other rig within honkRadius away;
+// Magnet: held, pulls loose parts and other rigs within reach; Suction: held, sticks to the level
+// surface it touches. The tape roll is passive (None): debris that touches it sticks.
+enum class DriveKind : u8 { None, Servo, Spin, Piston, Thrust, Grab, Punch, Buoyant, Honk, Magnet, Suction };
 
 struct PartShape {
     bool circle;

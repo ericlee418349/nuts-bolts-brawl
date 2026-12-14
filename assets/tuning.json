@@ -208,6 +208,39 @@
       "knockback": 7,
       "honkRadius": 3,
       "honkCooldown": 1.5
+    },
+    "magnet": {
+      "cost": 2,
+      "density": 3,
+      "friction": 0.5,
+      "breakDv": 16,
+      "hitDv": 14,
+      "damage": 0.6,
+      "lever": 0.5,
+      "reach": 3.5,
+      "pull": 22
+    },
+    "suction": {
+      "cost": 1,
+      "density": 1.5,
+      "friction": 1,
+      "grabDv": 16,
+      "regrabDelay": 1.2,
+      "holdTime": 3,
+      "breakDv": 16,
+      "hitDv": 14,
+      "damage": 0.5,
+      "lever": 0.5
+    },
+    "tape": {
+      "cost": 1,
+      "density": 1,
+      "friction": 0.8,
+      "slots": 3,
+      "breakDv": 16,
+      "hitDv": 16,
+      "damage": 0.4,
+      "lever": 0.4
     }
   },
   "physics": {

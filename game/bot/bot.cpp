@@ -64,10 +64,15 @@ f32 length(Vec2 v) {
 }
 
 // What the event logic wants this tick; the action keys are chosen to serve it.
+constexpr f32 kMagnetNear = 1.2f; // a rival closer than this is already in reach
+constexpr f32 kMagnetFar = 3.4f;  // and one further than this is out of the magnet's reach
+constexpr f32 kBraceNear = 2.0f;  // a rival this close near the edge: stick the suction feet down
+
 struct Wish {
     bool rise = false;    // a gap or the crown is ahead and up
     bool rush = false;    // a race: speed always helps
     f32 rivalDist = 1e9f; // to the nearest standing rival rig
+    bool brace = false;   // near the edge with a rival close: hold on to the floor
 };
 
 // What holding one action key does with the rig's parts as they are now (broken parts gone).
@@ -75,11 +80,16 @@ struct KeyUse {
     f32 roll = 0.0f; // wheels: > 0 rolls right, < 0 left (a motor turning clockwise rolls right)
     Vec2 push{};     // thrusters and balloons: summed direction they pull the rig
     u8 strike = 0;   // gloves, arms, pistons, horns: hit whatever is close
+    u8 pull = 0;     // magnets: drag a rival in
+    u8 stick = 0;    // suction feet: hold on (this key does nothing else when only stick is set)
     // Joints this key swings both ways at once (one leg forward, the other back): a gait key.
     // Pressed with its partner it cancels out, so it is pressed in turn with the others.
     u8 swingUp = 0;
     u8 swingDown = 0;
     bool gait() const { return swingUp != 0 && swingDown != 0; }
+    bool onlySticks() const {
+        return stick != 0 && roll == 0.0f && push.x == 0.0f && push.y == 0.0f && strike == 0 && pull == 0;
+    }
 };
 
 std::array<KeyUse, kActionButtonCount> keyUses(ecs::World& w, ecs::Entity rig) {
@@ -118,6 +128,12 @@ std::array<KeyUse, kActionButtonCount> keyUses(ecs::World& w, ecs::Entity rig) {
             case DriveKind::Punch:
             case DriveKind::Honk:
                 use.strike = 1;
+                break;
+            case DriveKind::Magnet:
+                use.pull = 1;
+                break;
+            case DriveKind::Suction:
+                use.stick = 1;
                 break;
             case DriveKind::Grab: // a toggle that can pin the rig to a wall: left alone
             case DriveKind::None:
@@ -335,6 +351,12 @@ void useParts(ecs::World& w, ecs::Entity rig, BotBrain& bot, const Wish& wish, I
         if (use.strike != 0 && pulse && (wish.rivalDist < kStrikeReach * traits(bot).reach || stuck)) {
             score += 1.0f;
         }
+        if (use.pull != 0 && wish.rivalDist > kMagnetNear && wish.rivalDist < kMagnetFar) {
+            score += 1.0f; // drag them into reach of everything else
+        }
+        if (use.onlySticks()) {
+            score = wish.brace ? 1.0f : -1.0f;
+        }
         if (score > 0.0f) {
             f.buttons |= actionButton(static_cast<int>(k));
         }
@@ -461,6 +483,8 @@ void thinkPush(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f, f
         target = personAt;
     }
     wish.rivalDist = std::sqrt(best);
+    wish.brace = std::fabs(me.pos.x) > half - 2.0f * marginFor(bot, half) && wish.rivalDist < kBraceNear &&
+                 (target.x - me.pos.x) * me.pos.x < 0.0f; // the rival is on the inside, pushing out
     if (std::fabs(me.pos.x) > half - marginFor(bot, half)) {
         f.moveX = steer(-me.pos.x); // back from the edge first
         return;

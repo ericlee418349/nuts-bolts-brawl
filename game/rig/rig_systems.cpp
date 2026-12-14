@@ -53,6 +53,11 @@ constexpr f32 kEmptyBalloonLift = 0.4f; // lift left in a balloon that has vente
 constexpr f32 kHonkFlash = 0.2f;        // seconds a horn stays lit after a blast
 constexpr f32 kHonkFalloff = 0.5f;      // share of a blast's knockback lost at the edge of its reach
 constexpr f32 kHonkMinDistance = 0.05f; // closer than this, a blast pushes straight up
+constexpr u32 kMaxMagnets = 16;         // magnets pulling at once (more are left idle)
+constexpr f32 kMagnetFalloff = 0.5f;    // share of the pull lost at the edge of its reach
+constexpr f32 kMagnetMinDistance = 0.1f;
+constexpr f32 kMagnetLooseBoost = 1.5f; // loose pieces are pulled this much harder than rigs
+constexpr u32 kMaxTapedPieces = 32;     // pieces stuck to tape rolls across the arena
 
 const Tuning& tuningOf(ecs::World& w) {
     return ecs::singleton<ActiveTuning>(w).value;
@@ -147,6 +152,25 @@ DriveInput readDrive(const PartNode& node, const PlayerInput& in) {
     return d;
 }
 
+// Welds body b to body a where they touch, keeping their current poses.
+b2JointId weldAt(b2WorldId world, b2BodyId a, b2BodyId b, Vec2 at) {
+    const b2Vec2 point = physics::toB2(at);
+    b2WeldJointDef def = b2DefaultWeldJointDef();
+    def.base.bodyIdA = a;
+    def.base.bodyIdB = b;
+    const b2WorldTransform xa = b2Body_GetTransform(a);
+    const b2WorldTransform xb = b2Body_GetTransform(b);
+    def.base.localFrameA = b2Transform{b2Body_GetLocalPoint(a, point), b2Rot_identity};
+    def.base.localFrameB = b2Transform{b2Body_GetLocalPoint(b, point), b2InvMulRot(xb.q, xa.q)};
+    return b2CreateWeldJoint(world, &def);
+}
+
+// Pulled hard enough on this step (as a change of the rig's speed) to tear loose.
+bool tornLoose(b2JointId joint, f32 rigMass, f32 limitDv, f32 dt) {
+    const b2Vec2 f = b2Joint_GetConstraintForce(joint);
+    return std::sqrt(f.x * f.x + f.y * f.y) * dt / rigMass > limitDv;
+}
+
 void releaseGrip(Grip& g) {
     if (b2Joint_IsValid(g.joint)) {
         b2DestroyJoint(g.joint);
@@ -162,6 +186,14 @@ void setGroup(b2BodyId body, i32 group) {
         f.groupIndex = group;
         b2Shape_SetFilter(shapes[static_cast<u32>(i)], f);
     }
+}
+
+void setAssemblyGroup(ecs::World& w, ecs::Entity owner, i32 group) {
+    w.query<RigPart, RigidBody>().each([&](ecs::Entity, const RigPart& p, const RigidBody& rb) {
+        if (p.owner == owner) {
+            setGroup(rb.id, group);
+        }
+    });
 }
 
 void disableMotor(b2JointId joint) {
@@ -412,10 +444,56 @@ void partDriveSystem(ecs::World& w, const ecs::TickContext& ctx) {
             p.active = horn.cooldown > s.honkCooldown - kHonkFlash ? 1 : 0;
             break;
         }
+        case DriveKind::Magnet:
+            w.get<Magnet>(e)->on = d.any ? 1 : 0;
+            break;
+        case DriveKind::Suction: {
+            Suction& cup = *w.get<Suction>(e);
+            cup.want = d.any ? 1 : 0;
+            p.active = B2_IS_NON_NULL(cup.joint) ? 1 : 0;
+            break;
+        }
         case DriveKind::None:
             break;
         }
     });
+}
+
+void magnetPullSystem(ecs::World& w, const ecs::TickContext&) {
+    struct Pull {
+        Vec2 at;
+        b2BodyId body;
+        ecs::Entity owner;
+    };
+    FixedVector<Pull, kMaxMagnets> magnets;
+    w.query<Magnet, RigPart, RigidBody, Pose>().each(
+        [&](ecs::Entity, const Magnet& m, const RigPart& p, const RigidBody& rb, const Pose& pose) {
+            if (m.on != 0 && !magnets.full() && w.has<Rig>(p.owner)) {
+                magnets.push_back(Pull{pose.position, rb.id, p.owner});
+            }
+        });
+    if (magnets.empty()) {
+        return;
+    }
+    const PartStats& s = partStats(tuningOf(w), PartType::Magnet);
+    // Every body of another rig or of a loose piece within reach is pulled in; the magnet is
+    // pulled back just as hard, so a light rig drags itself to a heavy one.
+    w.query<RigPart, RigidBody, Pose>().each(
+        [&](ecs::Entity e, const RigPart& p, const RigidBody& rb, const Pose& pose) {
+            for (const Pull& m : magnets) {
+                const Vec2 off = m.at - pose.position;
+                const f32 dist = std::sqrt(lengthSq(off));
+                if (p.owner == m.owner || dist >= s.reach || dist < kMagnetMinDistance) {
+                    continue;
+                }
+                // Loose pieces lie flat on the floor: pulled harder, or the floor's friction wins.
+                const f32 loose = w.has<Debris>(e) ? kMagnetLooseBoost : 1.0f;
+                const f32 accel = loose * s.pull * (1.0f - kMagnetFalloff * dist / s.reach);
+                const Vec2 f = off * (accel * b2Body_GetMass(rb.id) / dist);
+                b2Body_ApplyForceToCenter(rb.id, b2Vec2{f.x, f.y}, true);
+                b2Body_ApplyForceToCenter(m.body, b2Vec2{-f.x, -f.y}, true);
+            }
+        });
 }
 
 void hornBlastSystem(ecs::World& w, const ecs::TickContext&) {
@@ -533,32 +611,125 @@ void gripSystem(ecs::World& w, const ecs::TickContext& ctx) {
                         b2Shape_GetFilter(other).groupIndex == rigGroup(rig->player)) {
                         return;
                     }
-                    const b2BodyId otherBody = b2Shape_GetBody(other);
-                    const b2Vec2 point = physics::toB2(contact);
-                    b2WeldJointDef def = b2DefaultWeldJointDef();
-                    def.base.bodyIdA = rb.id;
-                    def.base.bodyIdB = otherBody;
-                    const b2WorldTransform xa = b2Body_GetTransform(rb.id);
-                    const b2WorldTransform xb = b2Body_GetTransform(otherBody);
-                    def.base.localFrameA = b2Transform{b2Body_GetLocalPoint(rb.id, point), b2Rot_identity};
-                    def.base.localFrameB =
-                        b2Transform{b2Body_GetLocalPoint(otherBody, point), b2InvMulRot(xb.q, xa.q)};
-                    g.joint = b2CreateWeldJoint(world, &def);
+                    g.joint = weldAt(world, rb.id, b2Shape_GetBody(other), contact);
                     grabbed = true;
-                    pushEvent(w, GameEventType::Grab, rig->player, Vec2{point.x, point.y},
-                              static_cast<u8>(PartType::Claw));
+                    pushEvent(w, GameEventType::Grab, rig->player, contact, static_cast<u8>(PartType::Claw));
                 });
                 return;
             }
-            if (B2_IS_NON_NULL(g.joint)) {
-                const b2Vec2 f = b2Joint_GetConstraintForce(g.joint);
-                const f32 dv = std::sqrt(f.x * f.x + f.y * f.y) * ctx.dt / rig->totalMass;
-                if (dv > s.grabDv * t.breakMultiplier) {
-                    releaseGrip(g);
-                    g.cooldown = s.regrabDelay;
-                }
+            if (B2_IS_NON_NULL(g.joint) &&
+                tornLoose(g.joint, rig->totalMass, s.grabDv * t.breakMultiplier, ctx.dt)) {
+                releaseGrip(g);
+                g.cooldown = s.regrabDelay;
             }
         });
+}
+
+void suctionSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const Tuning& t = tuningOf(w);
+    const PartStats& s = partStats(t, PartType::Suction);
+    const b2WorldId world = ecs::singleton<physics::PhysicsWorld>(w).id;
+    w.query<RigPart, RigidBody, Suction>().each(
+        [&](ecs::Entity, const RigPart& p, const RigidBody& rb, Suction& cup) {
+            if (!b2Joint_IsValid(cup.joint)) {
+                cup.joint = b2_nullJointId; // the surface went away
+            }
+            cup.rest = std::max(0.0f, cup.rest - ctx.dt);
+            const Rig* rig = w.get<Rig>(p.owner);
+            const bool stuck = B2_IS_NON_NULL(cup.joint);
+            if (stuck) {
+                cup.stuck += ctx.dt;
+                // Let go when the key is released, the time is up, it is torn off, or the foot came off its
+                // rig.
+                if (rig == nullptr || cup.want == 0 || cup.stuck >= s.holdTime ||
+                    tornLoose(cup.joint, rig->totalMass, s.grabDv * t.breakMultiplier, ctx.dt)) {
+                    b2DestroyJoint(cup.joint);
+                    cup.joint = b2_nullJointId;
+                    cup.rest = s.regrabDelay;
+                }
+                return;
+            }
+            cup.stuck = 0.0f;
+            if (rig == nullptr || cup.want == 0 || cup.rest > 0.0f) {
+                return;
+            }
+            // Only the level sticks: floors, walls, hazards. Rigs and loose pieces are the claw's job.
+            forEachTouching(rb.id, [&](b2ShapeId other, Vec2 contact, const b2Manifold&) {
+                const b2BodyId surface = b2Shape_GetBody(other);
+                if (B2_IS_NON_NULL(cup.joint) || b2Shape_IsSensor(other) ||
+                    b2Body_GetType(surface) == b2_dynamicBody) {
+                    return;
+                }
+                cup.joint = weldAt(world, surface, rb.id, contact);
+                pushEvent(w, GameEventType::Grab, rig->player, contact, static_cast<u8>(PartType::Suction));
+            });
+        });
+}
+
+void tapeSystem(ecs::World& w, const ecs::TickContext&) {
+    const PartStats& s = partStats(tuningOf(w), PartType::Tape);
+    const b2WorldId world = ecs::singleton<physics::PhysicsWorld>(w).id;
+    w.query<Tape>().each([](ecs::Entity, Tape& tape) { tape.count = 0; });
+    // Pieces whose weld, roll or rig is gone drop off and collide with their old rig again.
+    std::array<ecs::Entity, kMaxTapedPieces> dropped{};
+    u32 droppedCount = 0;
+    w.query<TapedTo, RigPart>().each([&](ecs::Entity e, const TapedTo& taped, const RigPart&) {
+        Tape* tape = w.alive(taped.tape) ? w.get<Tape>(taped.tape) : nullptr;
+        const RigPart* roll = tape != nullptr ? w.get<RigPart>(taped.tape) : nullptr;
+        if (tape != nullptr && roll != nullptr && w.has<Rig>(roll->owner) && b2Joint_IsValid(taped.joint)) {
+            ++tape->count;
+            return;
+        }
+        if (b2Joint_IsValid(taped.joint)) {
+            b2DestroyJoint(taped.joint);
+        }
+        if (droppedCount < dropped.size()) {
+            dropped[droppedCount++] = e;
+        }
+    });
+    for (u32 i = 0; i < droppedCount; ++i) {
+        const ecs::Entity cluster = w.get<RigPart>(dropped[i])->owner;
+        if (const DebrisCluster* dc = w.get<DebrisCluster>(cluster)) {
+            setAssemblyGroup(w, cluster, dc->group);
+        }
+        w.remove<TapedTo>(dropped[i]);
+    }
+    struct Catch {
+        ecs::Entity tape;
+        ecs::Entity piece;
+        b2JointId joint;
+    };
+    std::array<Catch, kMaxTapedPieces> caught{};
+    u32 caughtCount = 0;
+    const u8 slots = static_cast<u8>(std::max(0.0f, s.slots));
+    w.query<Tape, RigPart, RigidBody>().each(
+        [&](ecs::Entity e, Tape& tape, const RigPart& p, const RigidBody& rb) {
+            const Rig* rig = w.get<Rig>(p.owner);
+            if (rig == nullptr) {
+                return;
+            }
+            forEachTouching(rb.id, [&](b2ShapeId other, Vec2 contact, const b2Manifold&) {
+                const ecs::Entity piece = physics::entityOf(b2Shape_GetBody(other));
+                if (tape.count >= slots || caughtCount == caught.size() || !w.alive(piece) ||
+                    !w.has<Debris>(piece) || w.has<TapedTo>(piece)) {
+                    return;
+                }
+                for (u32 i = 0; i < caughtCount; ++i) {
+                    if (caught[i].piece == piece) {
+                        return; // two rolls touched it this tick
+                    }
+                }
+                const b2JointId joint = weldAt(world, rb.id, b2Shape_GetBody(other), contact);
+                caught[caughtCount++] = Catch{e, piece, joint};
+                ++tape.count;
+                // The piece joins the rig's collision group so it does not grind against the rig.
+                setAssemblyGroup(w, w.get<RigPart>(piece)->owner, rigGroup(rig->player));
+                pushEvent(w, GameEventType::Grab, rig->player, contact, static_cast<u8>(PartType::Tape));
+            });
+        });
+    for (u32 i = 0; i < caughtCount; ++i) {
+        w.add<TapedTo>(caught[i].piece, TapedTo{caught[i].tape, caught[i].joint});
+    }
 }
 
 void breakSystem(ecs::World& w, const ecs::TickContext& ctx) {
@@ -856,9 +1027,12 @@ void addRigSystems(ecs::Scheduler& s) {
     s.add(ecs::Phase::PreSim, "rigMove", &rigMoveSystem);
     s.add(ecs::Phase::PreSim, "partDrive", &partDriveSystem);
     s.add(ecs::Phase::PreSim, "hornBlast", &hornBlastSystem);
+    s.add(ecs::Phase::PreSim, "magnetPull", &magnetPullSystem);
     physics::addPhysicsSystems(s);
     s.add(ecs::Phase::PostSim, "hitAccumulate", &hitAccumulateSystem);
     s.add(ecs::Phase::PostSim, "grip", &gripSystem);
+    s.add(ecs::Phase::PostSim, "suction", &suctionSystem);
+    s.add(ecs::Phase::PostSim, "tape", &tapeSystem);
     s.add(ecs::Phase::PostSim, "break", &breakSystem);
     s.add(ecs::Phase::PostSim, "pickup", &pickupSystem);
     s.add(ecs::Phase::PostSim, "cleanup", &cleanupSystem);
@@ -881,6 +1055,10 @@ void registerRigComponents(ecs::World& w) {
     w.registerComponent<ActiveTuning>("ActiveTuning");
     w.registerComponent<ArenaState>("ArenaState");
     w.registerComponent<Horn>("Horn");
+    w.registerComponent<Magnet>("Magnet");
+    w.registerComponent<Suction>("Suction");
+    w.registerComponent<Tape>("Tape");
+    w.registerComponent<TapedTo>("TapedTo");
 }
 
 } // namespace prosthetic::game

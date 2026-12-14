@@ -570,3 +570,80 @@ TEST_CASE("hits never crowd out rule events", "[rig]") {
     }
     REQUIRE(countEvents(arena.world, GameEventType::Fall) == 4);
 }
+
+TEST_CASE("a held magnet pulls a rival and a loose piece in, not rigs out of reach", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity puller = s.rig(coreWith({{0, PartType::Magnet, 1}}), 0, 0.0f);
+    const ecs::Entity rival = s.rig(Blueprint{}, 1, 3.0f);
+    const ecs::Entity distant = s.rig(Blueprint{}, 2, 12.0f);
+    const ecs::Entity donor = s.rig(coreWith({{0, PartType::Arm}}), 3, -20.0f);
+    s.run(0.5f);
+    const ecs::Entity piece = detachPart(s.arena.world, s.partOf(donor, PartType::Arm));
+    s.place(piece, Vec2{-2.0f, 0.3f}); // behind the magnet's rig, within reach of the magnet
+    s.run(0.5f);
+    const f32 r0 = s.core(rival).x;
+    const f32 d0 = s.core(distant).x;
+    const f32 p0 = s.arena.world.get<Pose>(s.arena.world.get<DebrisCluster>(piece)->root)->position.x;
+    s.input[0] = keys(kButtonAction1);
+    s.run(1.0f);
+    CHECK(s.core(rival).x < r0 - 0.4f);
+    CHECK(std::fabs(s.core(distant).x - d0) < 0.05f);
+    CHECK(s.arena.world.get<Pose>(s.arena.world.get<DebrisCluster>(piece)->root)->position.x > p0 + 0.2f);
+    s.input[0] = {};
+    s.run(0.1f);
+    CHECK(s.arena.world.get<Magnet>(s.partOf(puller, PartType::Magnet))->on == 0);
+}
+
+TEST_CASE("a suction foot holds the rig to the floor while held, then lets go", "[rig][L3]") {
+    Sandbox s;
+    const PartStats& stats = defaultTuning().parts[static_cast<u32>(PartType::Suction)];
+    const ecs::Entity rig = s.rig(coreWith({{6, PartType::Suction, 1}}), 0, 0.0f); // socket 6 points down
+    s.run(1.0f);
+    const ecs::Entity foot = s.partOf(rig, PartType::Suction);
+    s.input[0] = keys(kButtonAction1);
+    s.run(0.2f);
+    REQUIRE(B2_IS_NON_NULL(s.arena.world.get<Suction>(foot)->joint));
+    // Shoved sideways while stuck: it stays put.
+    const f32 x0 = s.core(rig).x;
+    b2Body_SetLinearVelocity(s.arena.world.get<RigidBody>(rig)->id, b2Vec2{4.0f, 0.0f});
+    s.run(0.5f);
+    CHECK(std::fabs(s.core(rig).x - x0) < 0.3f);
+    // Still held past holdTime: it lets go by itself and rests before sticking again.
+    s.run(stats.holdTime);
+    CHECK(B2_IS_NULL(s.arena.world.get<Suction>(foot)->joint));
+    CHECK(s.arena.world.get<Suction>(foot)->rest > 0.0f);
+    s.run(stats.regrabDelay + 0.1f);
+    CHECK(B2_IS_NON_NULL(s.arena.world.get<Suction>(foot)->joint));
+    // Releasing the key lets go at once.
+    s.input[0] = {};
+    s.run(1.0f / 60.0f);
+    CHECK(B2_IS_NULL(s.arena.world.get<Suction>(foot)->joint));
+}
+
+TEST_CASE("a tape roll picks up loose pieces it touches and drops them when it breaks off", "[rig][L3]") {
+    Sandbox s;
+    const ecs::Entity roller = s.rig(coreWith({{0, PartType::Tape}}), 0, 0.0f);
+    const ecs::Entity donor = s.rig(coreWith({{0, PartType::Arm}}), 1, -20.0f);
+    s.run(0.5f);
+    const ecs::Entity tape = s.partOf(roller, PartType::Tape);
+    const ecs::Entity piece = detachPart(s.arena.world, s.partOf(donor, PartType::Arm));
+    s.place(piece, s.arena.world.get<Pose>(tape)->position + Vec2{0.6f, 0.0f});
+    s.run(0.5f);
+    REQUIRE(s.arena.world.get<Tape>(tape)->count == 1);
+    CHECK(s.arena.world.query<TapedTo>().count() == 1);
+    CHECK(s.design(roller).count == 1); // stuck on, not part of the design
+    // It rides along.
+    const Vec2 rel =
+        s.arena.world.get<Pose>(s.arena.world.get<DebrisCluster>(piece)->root)->position - s.core(roller);
+    s.input[0] = keys(0, 60);
+    s.run(1.0f);
+    s.input[0] = {};
+    const Vec2 relAfter =
+        s.arena.world.get<Pose>(s.arena.world.get<DebrisCluster>(piece)->root)->position - s.core(roller);
+    CHECK(lengthSq(relAfter - rel) < 0.25f);
+    // The roll breaks off: the piece drops.
+    detachPart(s.arena.world, tape);
+    s.run(0.1f);
+    CHECK(s.arena.world.query<TapedTo>().count() == 0);
+    CHECK(s.finite(roller));
+}

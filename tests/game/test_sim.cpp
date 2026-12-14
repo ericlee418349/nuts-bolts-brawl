@@ -56,10 +56,10 @@ TEST_CASE("archetypes: the built-in library matches assets/archetypes.json", "[g
     }
 }
 
-TEST_CASE("archetypes: ten legal rigs within budget, every style and both baselines", "[game][sim]") {
+TEST_CASE("archetypes: eleven legal rigs within budget, every style and both baselines", "[game][sim]") {
     const Tuning t = defaultTuning();
     const std::vector<Archetype> all = builtinArchetypes();
-    REQUIRE(all.size() == 10);
+    REQUIRE(all.size() == 11);
     std::set<std::string> kinds;
     for (const Archetype& a : all) {
         INFO(a.name);
@@ -67,11 +67,11 @@ TEST_CASE("archetypes: ten legal rigs within budget, every style and both baseli
         REQUIRE(totalCost(a.blueprint, t) <= t.budget.initial);
         kinds.insert(a.kind);
     }
-    REQUIRE(kinds.size() == 9); // eight styles and "baseline"
-    REQUIRE(all[8].name == "core-only");
-    REQUIRE(all[8].blueprint.count == 0);
-    for (u32 i = 0; i < all[9].blueprint.count; ++i) {
-        const PartNode& n = all[9].blueprint.nodes[i];
+    REQUIRE(kinds.size() == 10); // nine styles and "baseline"
+    REQUIRE(all[9].name == "core-only");
+    REQUIRE(all[9].blueprint.count == 0);
+    for (u32 i = 0; i < all[10].blueprint.count; ++i) {
+        const PartNode& n = all[10].blueprint.nodes[i];
         REQUIRE(n.bind[1] == 0);
         REQUIRE(n.bind[2] == 0);
         REQUIRE(n.bind[3] == 0);

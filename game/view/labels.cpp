@@ -26,6 +26,9 @@ constexpr std::array<PartText, kPartTypeCount> kParts{{
     {"拳套", "按一下就出拳"},
     {"氣球", "一直往上飄；按住它的鍵會放氣往前衝"},
     {"喇叭", "按一下就叭，把旁邊的人震開"},
+    {"磁鐵", "按住就把附近的零件和機體吸過來"},
+    {"吸盤腳", "按住就黏在碰到的地面或牆上，最多 3 秒"},
+    {"膠帶捲", "碰到的殘骸會黏上來，最多 3 塊，不用按鍵"},
 }};
 
 constexpr std::array<EventText, kEventCount> kEvents{{
@@ -107,7 +110,7 @@ struct TemplateText {
     const char* blurb;
 };
 
-constexpr std::array<TemplateText, 10> kTemplates{{
+constexpr std::array<TemplateText, 11> kTemplates{{
     {"speedster", "快車", "三個輪子加一具噴射，跑得最快"},
     {"bruiser", "大力士", "有秤砣壓著，手臂末端的槳板會拍人"},
     {"rocket", "火箭", "兩具噴射加一顆氣球，可以飛過坑洞"},
@@ -116,6 +119,7 @@ constexpr std::array<TemplateText, 10> kTemplates{{
     {"blender", "果汁機", "兩把旋刀一起轉，靠近的人都被甩開"},
     {"crawler", "爬爬蟲", "三隻手臂輪流划，慢但很穩"},
     {"prankster", "搗蛋鬼", "拳套、槳板加喇叭，專門整人"},
+    {"magneto", "磁鐵怪", "磁鐵把人吸過來再出拳，吸盤腳站穩，膠帶捲黏殘骸"},
     {"core-only", "空機體", "什麼都沒裝，從零開始"},
     {"one-key", "一鍵到底", "所有零件都在同一個鍵上"},
 }};
