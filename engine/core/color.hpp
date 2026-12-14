@@ -2,7 +2,7 @@
 
 #include "core/types.hpp"
 
-namespace prosthetic {
+namespace nuts_bolts {
 
 // Linear RGBA, each channel in [0, 1].
 struct Color {
@@ -12,4 +12,4 @@ struct Color {
     f32 a;
 };
 
-} // namespace prosthetic
+} // namespace nuts_bolts

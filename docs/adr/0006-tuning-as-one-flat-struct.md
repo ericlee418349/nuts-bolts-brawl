@@ -8,7 +8,7 @@
 
 ## 決定
 
-`Tuning` 是只有 `f32` 欄位（加上巢狀的小結構與陣列）的扁平結構。`visitTuning(t, visitor)` 依固定順序把每個欄位和它的 JSON 路徑交給 visitor；讀檔、印出、hash、覆寫（`po_sim --set`）、測試的「每個欄位都有寫進 JSON」檢查都是不同的 visitor。新欄位一律加在最後。
+`Tuning` 是只有 `f32` 欄位（加上巢狀的小結構與陣列）的扁平結構。`visitTuning(t, visitor)` 依固定順序把每個欄位和它的 JSON 路徑交給 visitor；讀檔、印出、hash、覆寫（`nb_sim --set`）、測試的「每個欄位都有寫進 JSON」檢查都是不同的 visitor。新欄位一律加在最後。
 
 ## 考慮過的做法
 

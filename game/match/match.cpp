@@ -12,7 +12,7 @@
 #include "sandbox/sandbox_level.hpp"
 #include "sim/archetypes.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -1433,4 +1433,4 @@ MatchSummary runHeadlessMatch(const Tuning& tuning, u64 seed, BotKind bots) {
     return out;
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

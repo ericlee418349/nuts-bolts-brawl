@@ -12,7 +12,7 @@
 #include "ecs/component.hpp"
 #include "ecs/entity.hpp"
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 
 class World;
 
@@ -112,4 +112,4 @@ private:
     u32 skipped_ = 0;
 };
 
-} // namespace prosthetic::ecs
+} // namespace nuts_bolts::ecs

@@ -1,5 +1,5 @@
 @echo off
-rem Builds prosthetic_olympics.exe with the CMake presets.
+rem Builds nuts_bolts.exe with the CMake presets.
 rem
 rem   build.bat              Release game executable
 rem   build.bat debug        Debug game executable
@@ -14,7 +14,7 @@ cd /d "%~dp0"
 
 set "CONFIG=Release"
 set "PRESET=windows-msvc-release"
-set "TARGET=--target prosthetic_olympics"
+set "TARGET=--target nuts_bolts"
 set "CLEAN="
 set "RUN="
 
@@ -70,7 +70,7 @@ echo Configuring %PRESET% (the first run downloads SDL3, Box2D and the other dep
 echo Building %CONFIG%...
 "%CMAKE%" --build --preset %PRESET% %TARGET% || goto failed
 
-set "EXE=%BUILD_DIR%\game\%CONFIG%\prosthetic_olympics.exe"
+set "EXE=%BUILD_DIR%\game\%CONFIG%\nuts_bolts.exe"
 echo.
 echo Build succeeded: %EXE%
 if defined RUN start "" "%EXE%"

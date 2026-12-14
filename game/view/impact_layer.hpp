@@ -8,7 +8,7 @@
 #include "theme.hpp"
 #include "view/arena_view.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Impact stars over an event: a hard hit pops a star sticker with pencil speed lines and a
 // "喀！"; a part breaking off pops a bigger one with "啪！". Fed from the match's EffectFeed.
@@ -31,4 +31,4 @@ struct ImpactLayer {
     void render(SDL_Renderer* r, const ArenaCamera& cam, const Theme& theme, f32 frameSeconds);
 };
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

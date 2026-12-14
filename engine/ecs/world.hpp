@@ -14,7 +14,7 @@
 #include "ecs/query.hpp"
 #include "ecs/sparse_set.hpp"
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 
 // Where a live entity's Table components are stored. Indexed by entity index.
 // archetype is kNoArchetype while the index is free; chunk then holds the next index of the
@@ -111,7 +111,7 @@ private:
     };
 
     void assertNotIterating() const {
-        PROSTHETIC_ASSERT(iterationDepth_ == 0, "structural change during iteration; use commands()");
+        NUTS_BOLTS_ASSERT(iterationDepth_ == 0, "structural change during iteration; use commands()");
     }
 
     // Entry points for CommandBuffer. spawnDeferred skips the iteration guard: the empty
@@ -173,7 +173,7 @@ private:
     CommandBuffer commands_{*this, types_};
 };
 
-} // namespace prosthetic::ecs
+} // namespace nuts_bolts::ecs
 
 // The order matters: world.inl must precede query.inl.
 // clang-format off

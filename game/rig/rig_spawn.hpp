@@ -6,11 +6,11 @@
 #include "ecs/entity.hpp"
 #include "rig/rig_components.hpp"
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 class World;
 }
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Builds a rig from a blueprint (spec 2.6 RigBuilder): one body per part in blueprint order,
 // jointed to its parent, then the whole rig is lowered so its lowest point rests just above
@@ -34,4 +34,4 @@ struct SocketPose {
 };
 SocketPose socketPose(ecs::World& w, ecs::Entity body, u32 socket);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

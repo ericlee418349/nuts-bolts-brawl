@@ -6,7 +6,7 @@ struct SDL_Window;
 struct SDL_Renderer;
 union SDL_Event;
 
-namespace prosthetic {
+namespace nuts_bolts {
 
 // RAII window plus its renderer. Requires a live SdlContext. Move-only.
 class Window {
@@ -42,4 +42,4 @@ private:
     SDL_Renderer* renderer_ = nullptr;
 };
 
-} // namespace prosthetic
+} // namespace nuts_bolts

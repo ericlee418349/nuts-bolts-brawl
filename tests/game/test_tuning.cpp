@@ -7,11 +7,11 @@
 #include "parts/part_catalog.hpp"
 #include "tuning/tuning.hpp"
 
-using namespace prosthetic;
-using namespace prosthetic::game;
+using namespace nuts_bolts;
+using namespace nuts_bolts::game;
 
 TEST_CASE("assets/tuning.json matches the compiled-in defaults", "[tuning]") {
-    std::ifstream in(PROSTHETIC_TEST_ASSET_DIR "/tuning.json");
+    std::ifstream in(NUTS_BOLTS_TEST_ASSET_DIR "/tuning.json");
     REQUIRE(in.good());
     std::stringstream text;
     text << in.rdbuf();
@@ -25,7 +25,7 @@ TEST_CASE("assets/tuning.json matches the compiled-in defaults", "[tuning]") {
 
 TEST_CASE("every tuning value in the file is a known field", "[tuning]") {
     // A key in the file that no field reads would be a value someone edits to no effect.
-    std::ifstream in(PROSTHETIC_TEST_ASSET_DIR "/tuning.json");
+    std::ifstream in(NUTS_BOLTS_TEST_ASSET_DIR "/tuning.json");
     const nlohmann::json json = nlohmann::json::parse(in);
     Tuning t = defaultTuning();
     u32 fields = 0;

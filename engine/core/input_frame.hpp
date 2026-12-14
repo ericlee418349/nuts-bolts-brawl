@@ -4,7 +4,7 @@
 
 #include "core/types.hpp"
 
-namespace prosthetic {
+namespace nuts_bolts {
 
 // Button bits of InputFrame::buttons.
 enum Button : u8 {
@@ -64,4 +64,4 @@ constexpr InputFrame merge(InputFrame a, InputFrame b) {
                       0};
 }
 
-} // namespace prosthetic
+} // namespace nuts_bolts

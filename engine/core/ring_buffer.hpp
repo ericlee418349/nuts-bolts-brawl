@@ -5,7 +5,7 @@
 #include "core/assert.hpp"
 #include "core/types.hpp"
 
-namespace prosthetic {
+namespace nuts_bolts {
 
 // Fixed-capacity circular buffer; push overwrites the oldest element when full.
 template <class T, u32 N>
@@ -32,21 +32,21 @@ public:
 
     // i == 0 is the oldest element.
     T& operator[](u32 i) {
-        PROSTHETIC_ASSERT(i < size_, "RingBuffer index out of range");
+        NUTS_BOLTS_ASSERT(i < size_, "RingBuffer index out of range");
         return data_[(head_ + i) & (N - 1)];
     }
     const T& operator[](u32 i) const {
-        PROSTHETIC_ASSERT(i < size_, "RingBuffer index out of range");
+        NUTS_BOLTS_ASSERT(i < size_, "RingBuffer index out of range");
         return data_[(head_ + i) & (N - 1)];
     }
 
     // Newest element.
     T& back() {
-        PROSTHETIC_ASSERT(size_ > 0, "RingBuffer back on empty");
+        NUTS_BOLTS_ASSERT(size_ > 0, "RingBuffer back on empty");
         return data_[(head_ + size_ - 1) & (N - 1)];
     }
     const T& back() const {
-        PROSTHETIC_ASSERT(size_ > 0, "RingBuffer back on empty");
+        NUTS_BOLTS_ASSERT(size_ > 0, "RingBuffer back on empty");
         return data_[(head_ + size_ - 1) & (N - 1)];
     }
 
@@ -56,4 +56,4 @@ private:
     u32 size_ = 0;
 };
 
-} // namespace prosthetic
+} // namespace nuts_bolts

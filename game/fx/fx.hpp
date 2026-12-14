@@ -10,7 +10,7 @@
 #include "fx/synth.hpp"
 #include "match/match.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // The FX World (a fifth World beside simulation, input, view and assets; ADR 0011): what the
 // match does turns into sounds, music and hit feel (hitstop and screen shake). It only reads
@@ -117,4 +117,4 @@ struct FxContext {
     bool muted();
 };
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

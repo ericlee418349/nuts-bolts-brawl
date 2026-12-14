@@ -5,7 +5,7 @@
 #include "ecs/world.hpp"
 #include "event/event_components.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Where ghosts may fly in each event (world units).
 struct GhostArea {
@@ -21,4 +21,4 @@ void ghostSystem(ecs::World& w, const ecs::TickContext& ctx);
 
 const Ghost* findGhost(ecs::World& w, u8 player);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

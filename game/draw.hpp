@@ -6,9 +6,9 @@
 #include "ecs/world.hpp"
 #include "input/input_components.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Draws the TouchStick and TouchButton entities of the input World; held buttons are filled.
 void drawTouchOverlay(SDL_Renderer* r, ecs::World& inputWorld);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

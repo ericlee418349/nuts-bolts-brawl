@@ -18,13 +18,13 @@
 #include "sim/random_blueprint.hpp"
 #include "sim/trial.hpp"
 
-using namespace prosthetic;
-using namespace prosthetic::game;
+using namespace nuts_bolts;
+using namespace nuts_bolts::game;
 
 namespace {
 
 std::string readAsset(const char* name) {
-    std::ifstream in(std::string(PROSTHETIC_TEST_ASSET_DIR "/") + name);
+    std::ifstream in(std::string(NUTS_BOLTS_TEST_ASSET_DIR "/") + name);
     std::stringstream text;
     text << in.rdbuf();
     return text.str();
@@ -278,7 +278,7 @@ TEST_CASE("balance: empty runs report no data", "[game][sim]") {
     const BalanceMetrics m = computeMetrics({}, defaultTuning());
     BalanceTargets targets;
     std::string error;
-    std::ifstream in(PROSTHETIC_TEST_ASSET_DIR "/balance_targets.json");
+    std::ifstream in(NUTS_BOLTS_TEST_ASSET_DIR "/balance_targets.json");
     std::stringstream text;
     text << in.rdbuf();
     REQUIRE(parseBalanceTargets(text.str(), targets, error));

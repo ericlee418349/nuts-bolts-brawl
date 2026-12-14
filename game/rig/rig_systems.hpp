@@ -5,11 +5,11 @@
 #include "ecs/entity.hpp"
 #include "ecs/scheduler.hpp"
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 class World;
 }
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 struct GameEvent;
 
@@ -71,4 +71,4 @@ ecs::Entity detachPart(ecs::World& w, ecs::Entity part);
 // false, cluster untouched) if the rig is full or has no free socket.
 bool attachCluster(ecs::World& w, ecs::Entity rig, ecs::Entity cluster);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

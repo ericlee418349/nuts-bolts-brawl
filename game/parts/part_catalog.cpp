@@ -4,7 +4,7 @@
 
 #include "core/assert.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -149,14 +149,14 @@ constexpr std::array<PartGeometry, kPartTypeCount> kGeometry{{
 } // namespace
 
 const PartGeometry& partGeometry(PartType type) {
-    PROSTHETIC_ASSERT(type < PartType::Count, "invalid part type");
+    NUTS_BOLTS_ASSERT(type < PartType::Count, "invalid part type");
     return kGeometry[static_cast<u32>(type)];
 }
 
 Socket coreSocket(f32 coreRadius, u32 index) {
-    PROSTHETIC_ASSERT(index < kCoreSockets, "core socket out of range");
+    NUTS_BOLTS_ASSERT(index < kCoreSockets, "core socket out of range");
     const f32 a = static_cast<f32>(index) * (kPi / 4.0f);
     return Socket{Vec2{coreRadius * std::cos(a), coreRadius * std::sin(a)}, a};
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

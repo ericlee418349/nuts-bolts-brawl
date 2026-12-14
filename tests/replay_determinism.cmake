@@ -1,6 +1,6 @@
 # L2 determinism: records a bots-only match, then re-simulates every saved input log twice and
 # checks each tick's hash against the recording.
-# Usage: cmake -DEXE=<path to prosthetic_olympics> -DOUT=<scratch dir> -P replay_determinism.cmake
+# Usage: cmake -DEXE=<path to nuts_bolts> -DOUT=<scratch dir> -P replay_determinism.cmake
 if(NOT EXE OR NOT OUT)
     message(FATAL_ERROR "EXE and OUT must be set")
 endif()
@@ -16,7 +16,7 @@ if(NOT _code EQUAL 0)
     message(FATAL_ERROR "recording failed (${_code}): ${_err}")
 endif()
 
-file(GLOB _logs "${OUT}/*.porec")
+file(GLOB _logs "${OUT}/*.nbrec")
 list(LENGTH _logs _count)
 if(_count EQUAL 0)
     message(FATAL_ERROR "no input logs were saved: [${_out}]")

@@ -5,11 +5,11 @@
 
 #include "core/types.hpp"
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 class World;
 }
 
-namespace prosthetic::asset {
+namespace nuts_bolts::asset {
 
 // Components of the asset World. Every data file the game reads is an entity: AssetFile says
 // where it lives, the watch system reads it into AssetText whenever the file changes, and a
@@ -61,4 +61,4 @@ void registerAssetComponents(ecs::World& w);
 // Spawns the AssetWatch singleton. The first poll happens on the first tick.
 void spawnAssetWatch(ecs::World& w, u32 framesBetweenPolls);
 
-} // namespace prosthetic::asset
+} // namespace nuts_bolts::asset

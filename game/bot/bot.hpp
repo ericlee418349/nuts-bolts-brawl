@@ -5,7 +5,7 @@
 #include "core/types.hpp"
 #include "ecs/world.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Bots play through InputFrames only, exactly like people (spec 2.6): they read the arena and
 // return a frame, and can never change game state. That keeps bot matches fair and lets the
@@ -57,4 +57,4 @@ BotBrain makeBot(BotKind kind, u8 player, u64 seed);
 // The frame the bot presses this tick in an event arena (see game/event). Reads only.
 InputFrame botThink(ecs::World& arena, BotBrain& bot, f32 dt);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

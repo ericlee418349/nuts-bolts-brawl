@@ -8,7 +8,7 @@
 #include "event/event_components.hpp"
 #include "tuning/tuning.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Replay components (spec 2.6). An event arena carries them as singletons; the Record
 // phase systems fill them. Every arena registers them, so component ids never depend on
@@ -31,4 +31,4 @@ struct InputLog {
     std::vector<TickRecord> ticks;
 };
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

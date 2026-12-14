@@ -7,7 +7,7 @@
 
 #include "core/assert.hpp"
 
-namespace prosthetic::asset {
+namespace nuts_bolts::asset {
 
 void registerAssetComponents(ecs::World& w) {
     w.registerComponent<AssetFile>("AssetFile");
@@ -18,7 +18,7 @@ void registerAssetComponents(ecs::World& w) {
 }
 
 void spawnAssetWatch(ecs::World& w, u32 framesBetweenPolls) {
-    PROSTHETIC_ASSERT(framesBetweenPolls > 0, "framesBetweenPolls must be positive");
+    NUTS_BOLTS_ASSERT(framesBetweenPolls > 0, "framesBetweenPolls must be positive");
     w.spawnWith(AssetWatch{framesBetweenPolls, 0});
 }
 
@@ -89,4 +89,4 @@ void pollAssetFilesSystem(ecs::World& w, const ecs::TickContext&) {
     });
 }
 
-} // namespace prosthetic::asset
+} // namespace nuts_bolts::asset

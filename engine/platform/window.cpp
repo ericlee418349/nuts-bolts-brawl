@@ -2,7 +2,7 @@
 
 #include <SDL3/SDL.h>
 
-namespace prosthetic {
+namespace nuts_bolts {
 
 std::optional<Window> Window::create(const char* title, int w, int h) {
     SDL_Window* window = nullptr;
@@ -69,4 +69,4 @@ bool Window::pumpEvents(EventHandler handler, void* user) {
     return keepRunning;
 }
 
-} // namespace prosthetic
+} // namespace nuts_bolts

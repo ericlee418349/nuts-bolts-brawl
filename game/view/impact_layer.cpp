@@ -6,7 +6,7 @@
 #include "view/craft.hpp"
 #include "view/draw2d.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -101,4 +101,4 @@ void ImpactLayer::render(SDL_Renderer* r, const ArenaCamera& cam, const Theme& t
     count = kept;
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

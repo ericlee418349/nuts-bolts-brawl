@@ -10,8 +10,8 @@
 
 namespace {
 
-thread_local prosthetic::u64 g_allocCount = 0;
-thread_local prosthetic::u64 g_lastSize = 0;
+thread_local nuts_bolts::u64 g_allocCount = 0;
+thread_local nuts_bolts::u64 g_lastSize = 0;
 
 void countAllocation(std::size_t size) noexcept {
     ++g_allocCount;
@@ -69,7 +69,7 @@ void* alignedAllocOrThrow(std::size_t size, std::align_val_t al) {
 
 } // namespace
 
-namespace prosthetic::test {
+namespace nuts_bolts::test {
 u64 allocationCount() {
     return g_allocCount;
 }
@@ -83,7 +83,7 @@ bool setFailAllocations(bool fail) {
     g_failAllocations = fail;
     return previous;
 }
-} // namespace prosthetic::test
+} // namespace nuts_bolts::test
 
 // ---- Global replacements (only new counts) ----
 void* operator new(std::size_t n) {

@@ -8,13 +8,13 @@
 #include "ecs/entity.hpp"
 #include "test_components.hpp"
 
-using prosthetic::test::Poisoned;
-using prosthetic::test::Pos;
-using prosthetic::test::Stunned;
-using prosthetic::test::Tag;
+using nuts_bolts::test::Poisoned;
+using nuts_bolts::test::Pos;
+using nuts_bolts::test::Stunned;
+using nuts_bolts::test::Tag;
 
 TEST_CASE("Component ids follow registration order", "[ecs][component]") {
-    prosthetic::ecs::ComponentTypes types;
+    nuts_bolts::ecs::ComponentTypes types;
     REQUIRE(types.registerType<Pos>("Pos") == 0);
     REQUIRE(types.registerType<Stunned>("Stunned") == 1);
     REQUIRE(types.id<Pos>() == 0);
@@ -22,8 +22,8 @@ TEST_CASE("Component ids follow registration order", "[ecs][component]") {
     REQUIRE(types.count() == 2);
     REQUIRE(types.info(0).size == sizeof(Pos));
     REQUIRE(types.info(0).align == alignof(Pos));
-    REQUIRE(types.info(1).storage == prosthetic::ecs::Storage::Sparse);
-    REQUIRE(types.info(0).storage == prosthetic::ecs::Storage::Table);
+    REQUIRE(types.info(1).storage == nuts_bolts::ecs::Storage::Sparse);
+    REQUIRE(types.info(0).storage == nuts_bolts::ecs::Storage::Table);
     REQUIRE(types.info(0).trivial);
 }
 
@@ -31,7 +31,7 @@ namespace {
 
 // The in-type trait wins over a kStorageOf specialization.
 struct TraitBeatsSpecialization {
-    static constexpr prosthetic::ecs::Storage kStorage = prosthetic::ecs::Storage::Table;
+    static constexpr nuts_bolts::ecs::Storage kStorage = nuts_bolts::ecs::Storage::Table;
     int v;
 };
 // A member named kStorage of another type is not a storage trait.
@@ -42,35 +42,35 @@ struct UnrelatedMember {
 } // namespace
 
 template <>
-inline constexpr prosthetic::ecs::Storage prosthetic::ecs::kStorageOf<TraitBeatsSpecialization> =
-    prosthetic::ecs::Storage::Sparse;
+inline constexpr nuts_bolts::ecs::Storage nuts_bolts::ecs::kStorageOf<TraitBeatsSpecialization> =
+    nuts_bolts::ecs::Storage::Sparse;
 
 TEST_CASE("Component storage comes from the in-type trait, then kStorageOf", "[ecs][component]") {
-    using prosthetic::ecs::kComponentStorage;
-    using prosthetic::ecs::Storage;
+    using nuts_bolts::ecs::kComponentStorage;
+    using nuts_bolts::ecs::Storage;
     STATIC_REQUIRE(kComponentStorage<Pos> == Storage::Table);       // default
     STATIC_REQUIRE(kComponentStorage<Stunned> == Storage::Sparse);  // kStorageOf fallback
     STATIC_REQUIRE(kComponentStorage<Poisoned> == Storage::Sparse); // in-type trait
     STATIC_REQUIRE(kComponentStorage<TraitBeatsSpecialization> == Storage::Table);
     // The specialization exists and says Sparse; the in-type trait above still wins.
-    STATIC_REQUIRE(prosthetic::ecs::kStorageOf<TraitBeatsSpecialization> == Storage::Sparse);
+    STATIC_REQUIRE(nuts_bolts::ecs::kStorageOf<TraitBeatsSpecialization> == Storage::Sparse);
     STATIC_REQUIRE(kComponentStorage<UnrelatedMember> == Storage::Table);
 
-    prosthetic::ecs::ComponentTypes types;
+    nuts_bolts::ecs::ComponentTypes types;
     const auto id = types.registerType<Poisoned>("Poisoned");
     REQUIRE(types.info(id).storage == Storage::Sparse);
     REQUIRE(types.id<Poisoned>() == id);
 }
 
 TEST_CASE("Unregistered component asserts", "[ecs][component]") {
-    prosthetic::test::ScopedThrowingAsserts g;
-    prosthetic::ecs::ComponentTypes types;
+    nuts_bolts::test::ScopedThrowingAsserts g;
+    nuts_bolts::ecs::ComponentTypes types;
     REQUIRE_THROWS(types.id<Tag>());
 }
 
 TEST_CASE("Registering a component twice asserts", "[ecs][component]") {
-    prosthetic::test::ScopedThrowingAsserts g;
-    prosthetic::ecs::ComponentTypes types;
+    nuts_bolts::test::ScopedThrowingAsserts g;
+    nuts_bolts::ecs::ComponentTypes types;
     types.registerType<Pos>("Pos");
     REQUIRE_THROWS(types.registerType<Pos>("Pos"));
     REQUIRE(types.count() == 1);
@@ -82,18 +82,18 @@ struct Filler {
     int v;
 };
 template <int... Is>
-void registerAll(prosthetic::ecs::ComponentTypes& t, std::integer_sequence<int, Is...>) {
+void registerAll(nuts_bolts::ecs::ComponentTypes& t, std::integer_sequence<int, Is...>) {
     ((void)t.registerType<Filler<Is>>("Filler"), ...);
 }
 } // namespace
 
 TEST_CASE("Registering more than kMaxComponents asserts", "[ecs][component]") {
-    prosthetic::test::ScopedThrowingAsserts g;
-    prosthetic::ecs::ComponentTypes types;
-    registerAll(types, std::make_integer_sequence<int, prosthetic::ecs::kMaxComponents>{});
-    REQUIRE(types.count() == prosthetic::ecs::kMaxComponents);
+    nuts_bolts::test::ScopedThrowingAsserts g;
+    nuts_bolts::ecs::ComponentTypes types;
+    registerAll(types, std::make_integer_sequence<int, nuts_bolts::ecs::kMaxComponents>{});
+    REQUIRE(types.count() == nuts_bolts::ecs::kMaxComponents);
     REQUIRE_THROWS(types.registerType<Pos>("Pos"));
-    REQUIRE(types.count() == prosthetic::ecs::kMaxComponents);
+    REQUIRE(types.count() == nuts_bolts::ecs::kMaxComponents);
 }
 
 namespace {
@@ -105,7 +105,7 @@ struct Named {
 } // namespace
 
 TEST_CASE("Component move-construct and destroy function pointers", "[ecs][component]") {
-    prosthetic::ecs::ComponentTypes types;
+    nuts_bolts::ecs::ComponentTypes types;
     const auto pid = types.registerType<Pos>("Pos");
     const auto nid = types.registerType<Named>("Named");
     REQUIRE_FALSE(types.info(nid).trivial);
@@ -130,7 +130,7 @@ TEST_CASE("Component move-construct and destroy function pointers", "[ecs][compo
 }
 
 TEST_CASE("ComponentMask containment", "[ecs][component]") {
-    prosthetic::ecs::ComponentMask a, b;
+    nuts_bolts::ecs::ComponentMask a, b;
     a.set(1);
     a.set(3);
     b.set(3);
@@ -144,7 +144,7 @@ TEST_CASE("ComponentMask containment", "[ecs][component]") {
 }
 
 TEST_CASE("Entity alias is a null-default handle", "[ecs][component]") {
-    prosthetic::ecs::Entity e;
+    nuts_bolts::ecs::Entity e;
     REQUIRE(e.isNull());
-    REQUIRE(prosthetic::ecs::Entity::make(5, 1).index() == 5);
+    REQUIRE(nuts_bolts::ecs::Entity::make(5, 1).index() == 5);
 }

@@ -8,15 +8,15 @@
 #include "ecs/world.hpp"
 #include "test_components.hpp"
 
-using prosthetic::u8;
-using prosthetic::ecs::Phase;
-using prosthetic::ecs::Scheduler;
-using prosthetic::ecs::TickContext;
-using prosthetic::ecs::World;
-using prosthetic::test::AllocScope;
-using prosthetic::test::AssertFailure;
-using prosthetic::test::Pos;
-using prosthetic::test::ScopedThrowingAsserts;
+using nuts_bolts::u8;
+using nuts_bolts::ecs::Phase;
+using nuts_bolts::ecs::Scheduler;
+using nuts_bolts::ecs::TickContext;
+using nuts_bolts::ecs::World;
+using nuts_bolts::test::AllocScope;
+using nuts_bolts::test::AssertFailure;
+using nuts_bolts::test::Pos;
+using nuts_bolts::test::ScopedThrowingAsserts;
 
 namespace {
 
@@ -31,7 +31,7 @@ void sysPreSim(World&, const TickContext&) {
 void sysRules(World& w, const TickContext&) {
     trace.push_back(3);
     // Recorded during the tick; must be applied by the final flush.
-    const prosthetic::ecs::Entity e = w.commands().spawn();
+    const nuts_bolts::ecs::Entity e = w.commands().spawn();
     w.commands().add(e, Pos{4.0f, 5.0f});
 }
 void sysRules2(World&, const TickContext&) {
@@ -57,7 +57,7 @@ TEST_CASE("Scheduler runs phases in order then flushes commands", "[ecs][schedul
 
     REQUIRE(trace == std::vector<int>{1, 2, 3});
     int count = 0;
-    w.query<Pos>().each([&](prosthetic::ecs::Entity, Pos& p) {
+    w.query<Pos>().each([&](nuts_bolts::ecs::Entity, Pos& p) {
         REQUIRE(p.x == 4.0f);
         ++count;
     });

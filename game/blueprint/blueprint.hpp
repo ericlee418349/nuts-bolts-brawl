@@ -8,7 +8,7 @@
 #include "parts/part_catalog.hpp"
 #include "tuning/tuning.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // A rig design: a tree of parts rooted at the core, stored as a flat array (spec 2.6).
 // Invariant: a node's parent index is smaller than its own, so building a rig is one
@@ -98,4 +98,4 @@ SlotList listSlots(const Blueprint& bp);
 // Checks the invariants: parent order, sockets in range and unique, part limit.
 bool validate(const Blueprint& bp, u32 maxParts);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

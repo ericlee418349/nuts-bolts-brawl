@@ -6,11 +6,11 @@
 
 union SDL_Event;
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 class World;
 }
 
-namespace prosthetic::platform {
+namespace nuts_bolts::platform {
 
 // SDL half of the input World (see input/input_components.hpp): turns SDL events into
 // Finger and GamepadDevice entities, and reads keyboard and gamepad state in systems.
@@ -56,4 +56,4 @@ void addInputSystems(ecs::Scheduler& s);
 // Closes every gamepad opened by handleInputEvent. Call before SDL shuts down.
 void closeGamepads(ecs::World& w);
 
-} // namespace prosthetic::platform
+} // namespace nuts_bolts::platform

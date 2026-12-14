@@ -1,5 +1,5 @@
 /*
- * 無畫面批次模擬器（規格 3.2 的原型版 po_sim）：
+ * 無畫面批次模擬器（規格 3.2 的原型版 nb_sim）：
  *   node tools/balance-sim.js <mode> <count> [shard] [shardCount] > out.jsonl
  * mode：
  *   ffa     4 台原型機體（3.3 節）自由混戰，每個項目各 count 場，Utility 機器人

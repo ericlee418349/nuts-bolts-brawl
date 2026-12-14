@@ -13,7 +13,7 @@
 #include "view/labels.hpp"
 #include "view/match_view.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -157,4 +157,4 @@ void HighlightView::render(SDL_Renderer* r, MatchFlow& m, SDL_FRect screen, cons
              scaleColor(theme.paper, 0.8f), "Enter 跳過", TextAlign::Right);
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

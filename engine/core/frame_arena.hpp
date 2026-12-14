@@ -9,7 +9,7 @@
 
 #include "core/assert.hpp"
 
-namespace prosthetic {
+namespace nuts_bolts {
 
 // Linear (bump) allocator with one up-front allocation; reset() reclaims everything.
 // Only trivially destructible objects may live in it, since destructors never run.
@@ -23,7 +23,7 @@ public:
     FrameArena(FrameArena&& other) noexcept;
     FrameArena& operator=(FrameArena&& other) noexcept;
 
-    // Returns nullptr (after PROSTHETIC_ASSERT) if the request does not fit. State is untouched on failure.
+    // Returns nullptr (after NUTS_BOLTS_ASSERT) if the request does not fit. State is untouched on failure.
     [[nodiscard]] void* allocate(std::size_t size, std::size_t align);
 
     template <class T, class... A>
@@ -40,7 +40,7 @@ public:
         static_assert(std::is_trivially_destructible_v<T>,
                       "FrameArena only holds trivially destructible types");
         if (n > capacity_ / sizeof(T)) {
-            PROSTHETIC_ASSERT(false, "FrameArena array size overflow");
+            NUTS_BOLTS_ASSERT(false, "FrameArena array size overflow");
             return {};
         }
         void* p = allocate(sizeof(T) * n, alignof(T));
@@ -63,4 +63,4 @@ private:
     std::size_t highWater_ = 0;
 };
 
-} // namespace prosthetic
+} // namespace nuts_bolts

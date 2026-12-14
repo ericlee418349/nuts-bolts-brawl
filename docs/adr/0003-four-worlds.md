@@ -23,6 +23,6 @@
 
 ## 後果
 
-- `po_sim`、`--headless-match`、`--verify-replay` 都只用模擬 World，CI 能在沒有顯示器的 Linux 上跑。
+- `nb_sim`、`--headless-match`、`--verify-replay` 都只用模擬 World，CI 能在沒有顯示器的 Linux 上跑。
 - 畫面同步要處理「模擬實體不見了」與「瞬移」兩種情況（有測試）。
 - 多一層間接：新增一種模擬物體時，畫面端要知道它長什麼樣子（`describeBody`）。

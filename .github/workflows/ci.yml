@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Configure
-        run: cmake --preset windows-msvc-debug -DPROSTHETIC_WARNINGS_AS_ERRORS=ON -DPROSTHETIC_BUILD_BENCH=OFF
+        run: cmake --preset windows-msvc-debug -DNUTS_BOLTS_WARNINGS_AS_ERRORS=ON -DNUTS_BOLTS_BUILD_BENCH=OFF
       - name: Build
         run: cmake --build --preset windows-msvc-debug
       - name: Test
@@ -43,7 +43,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Configure
-        run: cmake --preset windows-msvc-release -DPROSTHETIC_WARNINGS_AS_ERRORS=ON -DPROSTHETIC_BUILD_BENCH=OFF
+        run: cmake --preset windows-msvc-release -DNUTS_BOLTS_WARNINGS_AS_ERRORS=ON -DNUTS_BOLTS_BUILD_BENCH=OFF
       - name: Build
         run: cmake --build --preset windows-msvc-release
       - name: Test
@@ -51,11 +51,11 @@ jobs:
       - name: Upload game
         uses: actions/upload-artifact@v7
         with:
-          name: prosthetic_olympics-windows-x64
+          name: nuts_bolts-windows-x64
           # The executable plus its assets/ folder (data files read at startup and on change) and
           # fonts/ (the UI font and its licence).
           path: |
-            build/windows-msvc-release/game/Release/prosthetic_olympics.exe
+            build/windows-msvc-release/game/Release/nuts_bolts.exe
             build/windows-msvc-release/game/Release/assets/
             build/windows-msvc-release/game/Release/fonts/
           if-no-files-found: error
@@ -68,7 +68,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Configure
-        run: cmake --preset ios -DPROSTHETIC_WARNINGS_AS_ERRORS=ON
+        run: cmake --preset ios -DNUTS_BOLTS_WARNINGS_AS_ERRORS=ON
       - name: Build (device)
         run: cmake --build --preset ios-device
       - name: Build (simulator)
@@ -76,12 +76,12 @@ jobs:
       - name: Package
         run: |
           mkdir -p dist
-          ditto -c -k --keepParent build/ios/game/Release-iphoneos/prosthetic_olympics.app dist/prosthetic_olympics-ios-device-unsigned.zip
-          ditto -c -k --keepParent build/ios/game/Release-iphonesimulator/prosthetic_olympics.app dist/prosthetic_olympics-ios-simulator.zip
+          ditto -c -k --keepParent build/ios/game/Release-iphoneos/nuts_bolts.app dist/nuts_bolts-ios-device-unsigned.zip
+          ditto -c -k --keepParent build/ios/game/Release-iphonesimulator/nuts_bolts.app dist/nuts_bolts-ios-simulator.zip
       - name: Upload apps
         uses: actions/upload-artifact@v7
         with:
-          name: prosthetic_olympics-ios
+          name: nuts_bolts-ios
           path: dist/*.zip
           if-no-files-found: error
 
@@ -99,7 +99,7 @@ jobs:
         run: >
           cmake --preset linux-clang-debug
           -DCMAKE_CXX_COMPILER=clang++-18
-          -DPROSTHETIC_WARNINGS_AS_ERRORS=ON -DPROSTHETIC_BUILD_BENCH=OFF
+          -DNUTS_BOLTS_WARNINGS_AS_ERRORS=ON -DNUTS_BOLTS_BUILD_BENCH=OFF
           -DSDL_UNIX_CONSOLE_BUILD=ON
       - name: Build
         run: cmake --build --preset linux-clang-debug
@@ -115,7 +115,7 @@ jobs:
           SDL_RENDER_DRIVER: software
         run: |
           mkdir -p screenshots
-          game=build/linux-clang-debug/game/prosthetic_olympics
+          game=build/linux-clang-debug/game/nuts_bolts
           $game --bench --screenshot screenshots/bench.bmp
           $game --brief --screenshot screenshots/brief.bmp --frame 90
           $game --bots-only --screenshot screenshots/event.bmp
@@ -135,7 +135,7 @@ jobs:
           timeout 1500 ffmpeg -loglevel error -y -f rawvideo -pixel_format rgb24 -video_size 1280x720 \
             -framerate 30 -i video/frames.rgb -c:v libx264 -preset veryfast -crf 30 -pix_fmt yuv420p \
             -movflags +faststart video/demo-flow.mp4 &
-          timeout 1500 build/linux-clang-debug/game/prosthetic_olympics --demo --video video/frames.rgb
+          timeout 1500 build/linux-clang-debug/game/nuts_bolts --demo --video video/frames.rgb
           wait
           rm video/frames.rgb
           ls -l video
@@ -164,12 +164,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang-18 libclang-rt-18-dev ninja-build
       - name: Configure
-        # The preset enables PROSTHETIC_ENABLE_ASAN, which adds -fsanitize=address,undefined
+        # The preset enables NUTS_BOLTS_ENABLE_ASAN, which adds -fsanitize=address,undefined
         # and -fno-omit-frame-pointer.
         run: >
           cmake --preset linux-clang-asan
           -DCMAKE_CXX_COMPILER=clang++-18
-          -DPROSTHETIC_WARNINGS_AS_ERRORS=ON -DPROSTHETIC_BUILD_BENCH=OFF
+          -DNUTS_BOLTS_WARNINGS_AS_ERRORS=ON -DNUTS_BOLTS_BUILD_BENCH=OFF
           -DSDL_UNIX_CONSOLE_BUILD=ON
       - name: Build
         run: cmake --build --preset linux-clang-asan
@@ -190,7 +190,7 @@ jobs:
         run: >
           cmake --preset linux-clang-debug
           -DCMAKE_CXX_COMPILER=clang++-18 -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-          -DPROSTHETIC_BUILD_BENCH=OFF -DSDL_UNIX_CONSOLE_BUILD=ON
+          -DNUTS_BOLTS_BUILD_BENCH=OFF -DSDL_UNIX_CONSOLE_BUILD=ON
       - name: Build
         # Generated headers (SDL's build config) must exist before clang-tidy parses anything.
         run: cmake --build --preset linux-clang-debug

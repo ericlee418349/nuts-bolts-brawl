@@ -7,7 +7,7 @@
 #include "asset/asset_systems.hpp"
 #include "asset/json_fields.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 bool parseTheme(const std::string& text, Theme& theme, std::string& error) {
     nlohmann::json root;
@@ -61,4 +61,4 @@ void parseThemeSystem(ecs::World& w, const ecs::TickContext&) {
     asset::parseChangedAssets<Theme>(w, &parseTheme);
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

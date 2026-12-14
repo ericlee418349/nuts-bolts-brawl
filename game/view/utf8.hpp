@@ -4,7 +4,7 @@
 
 #include "core/types.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 inline constexpr char32_t kReplacementCharacter = 0xFFFD;
 
@@ -49,4 +49,4 @@ constexpr char32_t nextCodepoint(std::string_view& s) {
     return static_cast<char32_t>(cp);
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

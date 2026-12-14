@@ -28,7 +28,7 @@ flowchart LR
     arena -- "唯讀" --> view["畫面 World（ArenaView）<br/>分身 + 內插 → SDL3"]
     aw -- "主題（隨時）" --> view
     subgraph tools["命令列工具（無畫面）"]
-        posim["po_sim<br/>每執行緒一個 Arena"] --> report["balance_report<br/>→ docs/balance/*.md"]
+        posim["nb_sim<br/>每執行緒一個 Arena"] --> report["balance_report<br/>→ docs/balance/*.md"]
     end
     posim -. "同一個 Arena 與機器人" .-> arena
 ```
@@ -59,18 +59,18 @@ stateDiagram-v2
 
 ## 模組相依圖
 
-相依方向只能往下：`game/` 可以用 `prosthetic_engine`，`prosthetic_engine` 不能 include 任何 `game/` 的東西（由 CMake target 邊界強制）。
-`game/` 分成靜態函式庫 `prosthetic_game`（模擬、畫面、資料檔，測試也連結它）與執行檔 `prosthetic_olympics`：`main.cpp` 只解析命令列，`game/app/` 放無畫面的命令列模式、視窗迴圈、畫面輸入與截圖／錄影。
+相依方向只能往下：`game/` 可以用 `nuts_bolts_engine`，`nuts_bolts_engine` 不能 include 任何 `game/` 的東西（由 CMake target 邊界強制）。
+`game/` 分成靜態函式庫 `nuts_bolts_game`（模擬、畫面、資料檔，測試也連結它）與執行檔 `nuts_bolts`：`main.cpp` 只解析命令列，`game/app/` 放無畫面的命令列模式、視窗迴圈、畫面輸入與截圖／錄影。
 `engine/` 內部：`ecs` 只依賴 `core`；`input` 與 `asset` 建在 `ecs` 之上、互不依賴；只有 `platform` 碰 SDL。遊戲畫面（畫面 World、攝影機、紙張風格的繪製）在 `game/view/`，因為它要讀遊戲的元件。
 
-命名：專案前綴一律用全名 `prosthetic`（namespace `prosthetic::`、巨集 `PROSTHETIC_*`、CMake target `prosthetic_*`），不用縮寫，讓第一次看程式碼的人不需要對照表。`u8`、`f32` 這類基本型別別名維持簡寫。
+命名：專案前綴一律用全名 `nuts_bolts`（namespace `nuts_bolts::`、巨集 `NUTS_BOLTS_*`、CMake target `nuts_bolts_*`），不用縮寫，讓第一次看程式碼的人不需要對照表。`u8`、`f32` 這類基本型別別名維持簡寫。
 
 ```mermaid
 graph TD
-    game["game/<br/>prosthetic_game 函式庫 + prosthetic_olympics 執行檔"]
-    tests["tests/ (prosthetic_tests, Catch2)"]
-    bench["bench/ (prosthetic_bench, nanobench)"]
-    subgraph engine["engine/ (靜態函式庫 prosthetic_engine)"]
+    game["game/<br/>nuts_bolts_game 函式庫 + nuts_bolts 執行檔"]
+    tests["tests/ (nuts_bolts_tests, Catch2)"]
+    bench["bench/ (nuts_bolts_bench, nanobench)"]
+    subgraph engine["engine/ (靜態函式庫 nuts_bolts_engine)"]
         ecs["ecs/<br/>World, Archetype, Query,<br/>CommandBuffer, Scheduler, SparseSet"]
         input["input/<br/>輸入元件與觸控系統（無 SDL，可單元測試）"]
         asset["asset/<br/>資料檔 World：輪詢、解析、熱重載"]
@@ -130,7 +130,7 @@ graph TD
 - `ArenaViewSource{arena, syncedTick}` 是畫面 World 的單例。`syncArenaViewSystem` 依模擬裡有 `RigidBody` 與 `Pose` 的實體，建立或刪除畫面分身（`MirrorOf{id}`）。模擬 tick 前進時，它把姿勢推進 `PoseSnapshot{previous, current}`，同一個 tick 不重複推。索引被回收時會重建分身，所以新物體不會接著舊物體的姿勢內插。
 - 繪製時用固定步長時脈的 alpha 在前後兩個姿勢之間內插（`lerpPose`），依 `kDrawOrder` 分層畫成紙箱與貼紙。`ArenaCamera` 負責世界座標到螢幕座標（y 軸向上翻成向下）。
 - 撞擊星星、「你」的標記、HUD 只讀比賽的 `EffectFeed`、`MatchFeed` 與模擬狀態，不寫回去。FX World 同樣只讀 `SoundFeed` 與比賽階段；它的頓格只讓視窗迴圈少跑幾幀的 tick，不改任何 tick 的內容。
-- 好處：模擬可以無畫面執行與重播（`--headless-ticks`、`po_sim`）；畫面可以隨意加特效而不影響 hash。
+- 好處：模擬可以無畫面執行與重播（`--headless-ticks`、`nb_sim`）；畫面可以隨意加特效而不影響 hash。
 
 ## 資料檔（asset）
 
@@ -191,14 +191,14 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 ```
 
 - **重播就是重跑。** 輸入紀錄：`EventSetup`（項目、人數、藍圖、種子）＋ 當時的 `Tuning` ＋ 每 tick 的輸入，`verifyInputLog` 重建同一個 Arena 再跑一次，逐 tick 比對 hash，回報第一個不一致的 tick；`--replay` 開視窗看重跑。M3 另有一層 20 Hz 的快照環形緩衝給賽後的精彩片段投票用，單人版連同投票一起移除了（[ADR 0009](adr/0009-single-player.md)）。
-- **紀錄檔（.porec）。** `"POREC"`、版本、EventSetup、Tuning（依 `visitTuning` 的順序寫出每個欄位，再附上 `hashTuning`）、開始的 tick、每 tick 的輸入與 hash。讀檔時檢查版本、長度、藍圖合法性與數值 hash，任何一項不對就回報錯誤，不會讀超出範圍。欄位數不同的紀錄會被明確拒絕，所以 `Tuning` 不論新增、拿掉或調換欄位，舊紀錄都讀不進來；改動欄位時一併升版本，錯誤訊息才會是「版本不同」而不是「欄位不同」（版本 4 拿掉了重播與投票的數值）。讀檔的 tick 上限取「60 Hz 半小時」和「這份紀錄自己的 Tuning 一個項目最多錄幾 tick」兩者較大的，合法但極端的 Tuning（高 tick 頻率、很長的項目）錄下的檔案也讀得回來。
+- **紀錄檔（.nbrec）。** `"NBREC"`、版本、EventSetup、Tuning（依 `visitTuning` 的順序寫出每個欄位，再附上 `hashTuning`）、開始的 tick、每 tick 的輸入與 hash。讀檔時檢查版本、長度、藍圖合法性與數值 hash，任何一項不對就回報錯誤，不會讀超出範圍。欄位數不同的紀錄會被明確拒絕，所以 `Tuning` 不論新增、拿掉或調換欄位，舊紀錄都讀不進來；改動欄位時一併升版本，錯誤訊息才會是「版本不同」而不是「欄位不同」（版本 4 拿掉了重播與投票的數值）。讀檔的 tick 上限取「60 Hz 半小時」和「這份紀錄自己的 Tuning 一個項目最多錄幾 tick」兩者較大的，合法但極端的 Tuning（高 tick 頻率、很長的項目）錄下的檔案也讀得回來。
 - **不在比賽中配置記憶體。** 輸入紀錄在掛上時一次配置好，滿了就標記 `truncated` 並停止。測試以「這個 tick 有沒有讓 World 長大」區分暖機：archetype、chunk、實體槽位或查詢快取的新增都算暖機，其餘的 tick 必須 0 次配置。
 - **外觀在模擬端描述。** `describeBody` 與 `captureShapes`（`view/body_visual`）把剛體的種類、顏色與形狀整理成 `BodyVisual` / `ShapeDesc`，`drawBody` 依這些資料畫圖。
 
 ## 批次模擬與平衡報告（M4）
 
 - **一場試驗 = 一個 Arena。** `runTrial` 建立項目 Arena、讓四個機器人開到結束（或時間上限），邊跑邊記每個座位的指標；不經過比賽狀態機，所以可以單獨測試。整場比賽的資料則用既有的 `runHeadlessMatch`。
-- **平行化只在最外層。** `po_sim` 把試驗清單交給 N 個執行緒，每個執行緒自己建 World，彼此只共用唯讀的 Tuning 和原型庫；結果寫進依編號排好的陣列，最後一次寫出，所以輸出與執行緒數無關。唯一的共用狀態是 Box2D 的全域世界表，建立與銷毀世界時要上鎖（`physics_systems.cpp`），step 不用。
+- **平行化只在最外層。** `nb_sim` 把試驗清單交給 N 個執行緒，每個執行緒自己建 World，彼此只共用唯讀的 Tuning 和原型庫；結果寫進依編號排好的陣列，最後一次寫出，所以輸出與執行緒數無關。唯一的共用狀態是 Box2D 的全域世界表，建立與銷毀世界時要上鎖（`physics_systems.cpp`），step 不用。
 - **可疑場次不先錄影。** 錄輸入紀錄要預留記憶體；因為模擬是確定的，只有被標成可疑的場次才帶著紀錄重跑一次再存檔，結果與第一次相同。
 - **指標與呈現分開。** `computeMetrics` 只吃 JSON 行、輸出數字（樣本數 0 代表無資料），`renderReport` 才負責 Markdown 與目標比對，所以兩者都能用手算的小資料測試。
 
@@ -235,14 +235,14 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 5. **模擬程式碼不用 `std::unordered_map` 的遍歷順序，也不用指標位址排序。**
 6. **編譯設定不開 `-ffast-math` 或 `/fp:fast`**，避免浮點結果在不同建置之間不一致。實作上 MSVC 明確使用 `/fp:precise`，Clang/GCC 使用 `-ffp-contract=off`（禁止 FMA 合併，否則同一個運算式在不同硬體／編譯器可能得到不同的位元結果）。
 
-確定性的兩道檢查：`headless_determinism` ctest 以固定種子跑 `prosthetic_olympics --headless-ticks 600` 並比對重複執行的狀態 hash；`prosthetic_bench` 在計時之前先驗證三種實作的結果 hash 完全一致。
+確定性的兩道檢查：`headless_determinism` ctest 以固定種子跑 `nuts_bolts --headless-ticks 600` 並比對重複執行的狀態 hash；`nuts_bolts_bench` 在計時之前先驗證三種實作的結果 hash 完全一致。
 
 ## ECS 注意事項
 
 ECS 的設計見規格 2.4（archetype + 16 KiB chunk 的 SoA 儲存，加上 `Storage::Sparse` 的 sparse-set 元件）。使用時必須記得：
 
 - **結構變更會讓元件指標失效。** 加上／拿掉 Table 元件會把整列資料搬到另一個 archetype，建立與刪除 entity 也會移動 chunk 內的資料。因此元件指標、參考或 `std::span` 不能跨過任何一次結構變更（包括 `CommandBuffer` 的套用）；需要長期參照時保存 `Entity` handle，用的時候再查。遍歷期間的結構變更一律寫進 `CommandBuffer`，在 `Scheduler::tick` 全部系統執行完後依寫入順序套用。唯一的例外是 `CommandBuffer::spawn()`：它會**立即**在空 archetype 建立 entity（查詢不會走訪空 archetype，所以遍歷中也安全），只有它的元件 add 是延後的；如果之後 `clear()` 或 flush 中途丟出例外，這個 entity 會留下來、沒有任何元件。
-- **元件的儲存方式用型別內的 trait 宣告。** 在元件型別裡寫 `static constexpr prosthetic::ecs::Storage kStorage = prosthetic::ecs::Storage::Sparse;`，這個宣告跟著型別走，每個翻譯單元看到的都一樣。舊的方式（特化 `prosthetic::ecs::kStorageOf<T>`）仍然支援，但特化必須在每個使用 `T` 的翻譯單元都看得到，否則那些翻譯單元會默默當成 `Storage::Table`（違反 ODR）；`ComponentTypes::id<T>()` 會在執行期以 `PROSTHETIC_ASSERT` 比對註冊時的儲存方式，抓出這種不一致。兩者都有時以型別內的 trait 為準。
+- **元件的儲存方式用型別內的 trait 宣告。** 在元件型別裡寫 `static constexpr nuts_bolts::ecs::Storage kStorage = nuts_bolts::ecs::Storage::Sparse;`，這個宣告跟著型別走，每個翻譯單元看到的都一樣。舊的方式（特化 `nuts_bolts::ecs::kStorageOf<T>`）仍然支援，但特化必須在每個使用 `T` 的翻譯單元都看得到，否則那些翻譯單元會默默當成 `Storage::Table`（違反 ODR）；`ComponentTypes::id<T>()` 會在執行期以 `NUTS_BOLTS_ASSERT` 比對註冊時的儲存方式，抓出這種不一致。兩者都有時以型別內的 trait 為準。
 - **swap-remove 會改變遍歷順序。** 刪除 entity 時，chunk 內最後一列會補到被刪除的位置。遍歷順序 = archetype 建立順序 → chunk 順序 → chunk 內的列順序，只要操作序列是確定的，順序就是確定的；但規則邏輯不能依賴「第一個遍歷到的實體」，也不能假設實體的順序和建立順序一致。需要穩定順序時，要明確排序（用 entity 的索引等確定性的 key，不用指標位址）。
 
 ## 決策：元件型別 ID 依註冊順序分配
@@ -255,7 +255,7 @@ ECS 的設計見規格 2.4（archetype + 16 KiB chunk 的 SoA 儲存，加上 `S
 - **仍然不使用 RTTI。** 每個型別用 `detail::TypeKey<T>::value` 這個 template static 變數的位址當作 key（刻意不是 `const`，避免連結器的 ICF 把相同內容的唯讀物件合併成同一個位址），查表是對最多 64 個項目的線性搜尋。這張表只用來把型別對應到 ID，不參與遍歷，所以不影響模擬的順序。
 - **上限明確。** `kMaxComponents = 64`，所以 `ComponentMask` 是單一個 `u64`，archetype 比對只要位元運算。
 
-代價：每個 `World` 在使用元件之前都要先註冊，漏掉會在 `id<T>()` 觸發 `PROSTHETIC_ASSERT`。
+代價：每個 `World` 在使用元件之前都要先註冊，漏掉會在 `id<T>()` 觸發 `NUTS_BOLTS_ASSERT`。
 
 ## 主迴圈與排程
 
@@ -266,5 +266,5 @@ ECS 的設計見規格 2.4（archetype + 16 KiB chunk 的 SoA 儲存，加上 `S
 
 - CMake Presets：`windows-msvc-debug/release/bench`、`linux-clang-debug/release/asan`（asan 為 ASan + UBSan）。
 - 第三方套件（Catch2、SDL3、Box2D v3.2、nanobench、nlohmann/json）一律用 FetchContent 釘版本。SDL3 以 `SYSTEM` 宣告，標頭不會觸發本專案的 `-Werror`。無頭 Linux 環境需傳 `-DSDL_UNIX_CONSOLE_BUILD=ON`，否則 SDL 會要求 X11/Wayland 開發套件。
-- `.github/workflows/ci.yml`：`windows`（MSVC Debug 與 Release）、`linux-clang`、`linux-asan`、`format`（`clang-format --dry-run --Werror`）、`ios`。警告視為錯誤（`PROSTHETIC_WARNINGS_AS_ERRORS=ON`）。
+- `.github/workflows/ci.yml`：`windows`（MSVC Debug 與 Release）、`linux-clang`、`linux-asan`、`format`（`clang-format --dry-run --Werror`）、`ios`。警告視為錯誤（`NUTS_BOLTS_WARNINGS_AS_ERRORS=ON`）。
 - `.clang-tidy` 已提供設定（bugprone、performance、命名規則），M0 不在 CI 中強制執行。

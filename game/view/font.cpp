@@ -8,7 +8,7 @@
 
 #include "view/utf8.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -244,4 +244,4 @@ void Font::draw(SDL_Renderer* r, Vec2 anchor, f32 px, Color color, std::string_v
     }
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

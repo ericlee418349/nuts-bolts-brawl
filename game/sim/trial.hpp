@@ -10,7 +10,7 @@
 #include "replay/replay_components.hpp"
 #include "tuning/tuning.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // One simulated event for the batch simulator (spec 3.2): four seats, each with a design and
 // a bot, run headless to the end (or a time limit) while the metrics of spec 3.4 are
@@ -69,4 +69,4 @@ TrialResult runTrial(const Tuning& tuning, const TrialSpec& spec, InputLog* log 
 // One JSONL line. names: archetype names by index.
 std::string trialJson(const TrialSpec& spec, const TrialResult& result, std::span<const std::string> names);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

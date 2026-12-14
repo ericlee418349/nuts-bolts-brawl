@@ -5,7 +5,7 @@
 #include "ecs/singleton.hpp"
 #include "fx/fx.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -187,4 +187,4 @@ void banterSystem(ecs::World& fx, const ecs::TickContext& ctx) {
     }
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

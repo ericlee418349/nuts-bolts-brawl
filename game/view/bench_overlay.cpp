@@ -15,7 +15,7 @@
 #include "view/draw2d.hpp"
 #include "view/labels.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -482,4 +482,4 @@ void BenchPane::render(SDL_Renderer* r, BuildBench& b, u32 player, SDL_FRect scr
     drawMessage(r, mat, *bp, theme);
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

@@ -9,7 +9,7 @@
 #include "parts/part_catalog.hpp"
 #include "sim/trial.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -409,7 +409,7 @@ void row(std::string& out, const char* label, const Metric& m, const BalanceTarg
 
 std::string renderReport(const BalanceMetrics& m, const BalanceTargets& targets, const std::string& title) {
     std::string out = "# 平衡報告 " + title + "\n\n";
-    out += "由 `po_sim` 跑出、`balance_report` 產生。共 " + std::to_string(m.trials) + " 場，可疑場次 " +
+    out += "由 `nb_sim` 跑出、`balance_report` 產生。共 " + std::to_string(m.trials) + " 場，可疑場次 " +
            std::to_string(m.suspicious) + " 場";
     if (m.skipped > 0) {
         out += "，略過 " + std::to_string(m.skipped) + " 行無法解析的資料";
@@ -494,8 +494,8 @@ std::string renderReport(const BalanceMetrics& m, const BalanceTargets& targets,
            "- 機器人有 Utility（通用）、Sloppy（反應慢、偶爾按錯的新手）和 "
            "Masher（亂按）三種；每種原型專屬的 Scripted 節奏還沒有做，"
            "所以「機器人可信度」一欄暫缺，結論要用真人試玩校正（規格 3.7）。\n"
-           "- 可疑場次（Utility 機器人大部分時間卡住）存在 `suspicious/*.porec`，"
-           "可以用 `prosthetic_olympics --replay` 在遊戲內重播。\n";
+           "- 可疑場次（Utility 機器人大部分時間卡住）存在 `suspicious/*.nbrec`，"
+           "可以用 `nuts_bolts --replay` 在遊戲內重播。\n";
     return out;
 }
 
@@ -537,4 +537,4 @@ std::string renderMutatorSection(const std::array<BalanceMetrics, kMutatorCount>
     return out;
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

@@ -9,7 +9,7 @@
 #include "theme.hpp"
 #include "view/arena_view.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // The Highlight phase on screen: re-simulates the finished event from its input log in a
 // private arena (the match's own arena is never stepped again), catches up to the picked
@@ -30,4 +30,4 @@ struct HighlightView {
     void render(SDL_Renderer* r, MatchFlow& match, SDL_FRect screen, const Theme& theme, f32 frameSeconds);
 };
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

@@ -6,10 +6,10 @@
 #include "asset/asset_systems.hpp"
 #include "theme.hpp"
 
-using prosthetic::Color;
-using prosthetic::f32;
-using prosthetic::game::parseTheme;
-using prosthetic::game::Theme;
+using nuts_bolts::Color;
+using nuts_bolts::f32;
+using nuts_bolts::game::parseTheme;
+using nuts_bolts::game::Theme;
 
 TEST_CASE("parseTheme overrides only the listed fields", "[game][asset]") {
     Theme t;
@@ -42,7 +42,7 @@ TEST_CASE("parseTheme rejects bad values and leaves the theme unchanged", "[game
 TEST_CASE("the shipped theme.json matches the built-in defaults", "[game][asset]") {
     std::string text;
     std::string error;
-    REQUIRE(prosthetic::asset::readTextFile(std::filesystem::path(PROSTHETIC_TEST_ASSET_DIR) / "theme.json",
+    REQUIRE(nuts_bolts::asset::readTextFile(std::filesystem::path(NUTS_BOLTS_TEST_ASSET_DIR) / "theme.json",
                                             text, error));
     Theme fromFile;
     REQUIRE(parseTheme(text, fromFile, error));

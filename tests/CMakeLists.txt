@@ -1,10 +1,10 @@
-if(NOT PROSTHETIC_ENABLE_ASSERTS)
-    message(FATAL_ERROR "prosthetic_tests requires PROSTHETIC_ENABLE_ASSERTS=ON")
+if(NOT NUTS_BOLTS_ENABLE_ASSERTS)
+    message(FATAL_ERROR "nuts_bolts_tests requires NUTS_BOLTS_ENABLE_ASSERTS=ON")
 endif()
 
 include(Catch)
 
-add_executable(prosthetic_tests
+add_executable(nuts_bolts_tests
     asset/test_asset_systems.cpp
     ecs/test_archetype.cpp
     ecs/test_command_buffer.cpp
@@ -44,20 +44,20 @@ add_executable(prosthetic_tests
     unit/test_rng_hash.cpp
     unit/test_slot_map.cpp
     support/alloc_counter.cpp)
-target_link_libraries(prosthetic_tests PRIVATE prosthetic_game Catch2::Catch2WithMain)
-target_compile_definitions(prosthetic_tests PRIVATE PROSTHETIC_TEST_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
-target_include_directories(prosthetic_tests PRIVATE support)
-prosthetic_set_warnings(prosthetic_tests)
+target_link_libraries(nuts_bolts_tests PRIVATE nuts_bolts_game Catch2::Catch2WithMain)
+target_compile_definitions(nuts_bolts_tests PRIVATE NUTS_BOLTS_TEST_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
+target_include_directories(nuts_bolts_tests PRIVATE support)
+nuts_bolts_set_warnings(nuts_bolts_tests)
 
-catch_discover_tests(prosthetic_tests)
+catch_discover_tests(nuts_bolts_tests)
 
 add_test(NAME headless_determinism
-         COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:prosthetic_olympics> -P ${CMAKE_CURRENT_SOURCE_DIR}/headless_determinism.cmake)
+         COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:nuts_bolts> -P ${CMAKE_CURRENT_SOURCE_DIR}/headless_determinism.cmake)
 add_test(NAME replay_determinism
-         COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:prosthetic_olympics> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/replay_logs
+         COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:nuts_bolts> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/replay_logs
                  -P ${CMAKE_CURRENT_SOURCE_DIR}/replay_determinism.cmake)
-if(TARGET po_sim)
+if(TARGET nb_sim)
     add_test(NAME sim_threads
-             COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:po_sim> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sim_threads
+             COMMAND ${CMAKE_COMMAND} -DEXE=$<TARGET_FILE:nb_sim> -DOUT=${CMAKE_CURRENT_BINARY_DIR}/sim_threads
                      -P ${CMAKE_CURRENT_SOURCE_DIR}/sim_threads.cmake)
 endif()

@@ -1,6 +1,6 @@
 #include "asset/json_fields.hpp"
 
-namespace prosthetic::asset {
+namespace nuts_bolts::asset {
 
 namespace {
 
@@ -80,4 +80,4 @@ bool parseObject(const std::string& text, nlohmann::json& out, std::string& erro
     return true;
 }
 
-} // namespace prosthetic::asset
+} // namespace nuts_bolts::asset

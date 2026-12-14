@@ -7,7 +7,7 @@
 
 #include "view/draw2d.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -334,4 +334,4 @@ void drawPlayerPointer(SDL_Renderer* r, const PointerSpot& spot, Color color, co
     drawText(r, spot.at + Vec2{0.0f, -11.0f}, 18.0f, theme.paper, label, TextAlign::Center);
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

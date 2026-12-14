@@ -2,7 +2,7 @@
 
 #include <stdexcept>
 
-namespace prosthetic::test {
+namespace nuts_bolts::test {
 
 // Counts constructions, copies, moves and destructions via static counters.
 struct LifetimeTracker {
@@ -50,4 +50,4 @@ struct ThrowOnCopy {
     ~ThrowOnCopy() = default;
 };
 
-} // namespace prosthetic::test
+} // namespace nuts_bolts::test

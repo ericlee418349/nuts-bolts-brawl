@@ -4,7 +4,7 @@
 
 #include "core/types.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Every sound the game makes, synthesized on the fly: no audio files to ship, and the
 // cardboard-and-tape look gets cardboard-and-tape noises (spec 1.x: sound).
@@ -63,4 +63,4 @@ Voice makeVoice(Sound s, f32 pitch, f32 gain, f32 pan, u32 rate, u32 seed);
 // advances it. Returns false once it has played to its end.
 bool renderVoice(Voice& v, std::span<f32> out, u32 rate);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

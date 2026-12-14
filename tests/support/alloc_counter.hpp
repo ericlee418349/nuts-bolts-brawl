@@ -2,7 +2,7 @@
 
 #include "core/types.hpp"
 
-namespace prosthetic::test {
+namespace nuts_bolts::test {
 
 // Number of global operator new calls on the current thread (all forms).
 u64 allocationCount();
@@ -35,4 +35,4 @@ private:
     u64 start_;
 };
 
-} // namespace prosthetic::test
+} // namespace nuts_bolts::test

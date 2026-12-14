@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace prosthetic {
+namespace nuts_bolts {
 
 using u8 = std::uint8_t;
 using u16 = std::uint16_t;
@@ -15,4 +15,4 @@ using i64 = std::int64_t;
 using f32 = float;
 using f64 = double;
 
-} // namespace prosthetic
+} // namespace nuts_bolts

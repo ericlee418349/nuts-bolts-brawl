@@ -6,7 +6,7 @@
 #include "core/types.hpp"
 #include "tuning/tuning.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // The fixed shape of every part type (the C++ side of prototype/js/parts.js). Numbers that
 // tune how a part plays live in Tuning::parts; this table holds geometry and behaviour kind.
@@ -82,4 +82,4 @@ inline bool isActuated(PartType type) {
 // The core's eight sockets, every 45 degrees on its rim.
 Socket coreSocket(f32 coreRadius, u32 index);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

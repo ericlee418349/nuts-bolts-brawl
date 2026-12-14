@@ -10,7 +10,7 @@
 #include "rig/rig_components.hpp"
 #include "rig/rig_systems.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -178,4 +178,4 @@ ecs::Entity addStaticBox(Arena& arena, Vec2 center, Vec2 halfSize, f32 friction,
     return e;
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

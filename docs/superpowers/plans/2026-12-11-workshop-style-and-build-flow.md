@@ -15,7 +15,7 @@
 - 程式碼、註解、commit 用英文；commit 標題 `feat:` / `chore:` / `doc:` / `refactor:` 開頭、只有一行。
 - MSVC `/W4 /WX /utf-8`、clang `-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Werror`；stb 的實作檔不套用專案警告。
 - 本機不能建置：每個任務的「跑測試」都是推上去看 CI（windows、windows-release、linux-clang、linux-asan、ios、format）。
-- 模擬決定性不變：`.porec` 版本與重播測試照舊通過；畫面不寫模擬。
+- 模擬決定性不變：`.nbrec` 版本與重播測試照舊通過；畫面不寫模擬。
 - 視窗邏輯大小 1280×720；介面文字全部繁體中文，集中在 `game/view/labels.cpp`。
 - 字型：`https://raw.githubusercontent.com/ButTaiwan/iansui/9d9a8e68bf1e138dd91e562eeff28d95bca33196/fonts/ttf/Iansui-Regular.ttf` 與同 commit 的 `OFL.txt`；stb：`nothings/stb` 固定 commit 的 `stb_truetype.h`；全部用 `EXPECTED_HASH SHA256=` 釘住。
 
@@ -32,7 +32,7 @@
 ### Task 1: 字型與文字繪製
 
 **Files:**
-- Modify: `cmake/Dependencies.cmake`（下載 stb、建 `prosthetic_stb` 目標）、`game/CMakeLists.txt`（下載字型、複製到執行檔旁 `fonts/`、iOS bundle）、`.github/workflows/ci.yml`（Windows 打包帶 `fonts/`）
+- Modify: `cmake/Dependencies.cmake`（下載 stb、建 `nuts_bolts_stb` 目標）、`game/CMakeLists.txt`（下載字型、複製到執行檔旁 `fonts/`、iOS bundle）、`.github/workflows/ci.yml`（Windows 打包帶 `fonts/`）
 - Create: `game/view/font.hpp`、`game/view/font.cpp`、`game/view/utf8.hpp`
 - Modify: `game/view/draw2d.{hpp,cpp}`（`drawText`／`textWidth` 改走字型）、`game/main.cpp`（啟動時載入字型）
 - Test: `tests/game/test_text.cpp`

@@ -8,7 +8,7 @@ ECS 本身的基準（archetype vs sparse-set vs OOP）在 [benchmarks.md](bench
 
 ## 一場比賽的模擬成本
 
-`prosthetic_olympics --profile-match SEED`：機器人打完整場比賽（3 個項目，包含組裝、市集、頒獎），沒有畫面。下面的數字是 2026-12-13 量的（單人版、相撲兩條命、四種變異、狀態 hash 含機體計時與燃料）。每個 tick 都計時；「項目 tick」只算 `Play` 階段（四台機體、危險物、鬼魂都在跑的時候）。
+`nuts_bolts --profile-match SEED`：機器人打完整場比賽（3 個項目，包含組裝、市集、頒獎），沒有畫面。下面的數字是 2026-12-13 量的（單人版、相撲兩條命、四種變異、狀態 hash 含機體計時與燃料）。每個 tick 都計時；「項目 tick」只算 `Play` 階段（四台機體、危險物、鬼魂都在跑的時候）。
 
 | 種子 | 項目 | 整場 tick 數 | 整場耗時 | 項目 tick 平均 | p99 | 最差 |
 |---|---|---:|---:|---:|---:|---:|
@@ -33,9 +33,9 @@ ECS 本身的基準（archetype vs sparse-set vs OOP）在 [benchmarks.md](bench
 
 結論：物理占一半以上，遊戲邏輯全部加起來每 tick 不到 7 µs。重播需要的「每 tick 狀態 hash」是最貴的玩法系統，但也只有約 1.5 µs（把燃料、冷卻與應力也算進 hash 之後，從 1.2 µs 漲了約 0.3 µs），所以沒有理由為了效能把它關掉。
 
-## 批次模擬（po_sim）
+## 批次模擬（nb_sim）
 
-`po_sim --mutators none,lowgrav`：480 場試驗（10 種原型 × 4 個項目 × 2 種變異 × 多個種子、保底、隨機藍圖、技巧差距）。
+`nb_sim --mutators none,lowgrav`：480 場試驗（10 種原型 × 4 個項目 × 2 種變異 × 多個種子、保底、隨機藍圖、技巧差距）。
 
 | 執行緒 | 耗時 | 加速 |
 |---:|---:|---:|
@@ -58,9 +58,9 @@ ECS 本身的基準（archetype vs sparse-set vs OOP）在 [benchmarks.md](bench
 
 ```
 cmake --preset windows-msvc-release
-cmake --build --preset windows-msvc-release --target prosthetic_olympics po_sim
-build/windows-msvc-release/game/Release/prosthetic_olympics.exe --profile-match 1
-build/windows-msvc-release/tools/Release/po_sim.exe --out out/sim --threads 8 --mutators none,lowgrav
+cmake --build --preset windows-msvc-release --target nuts_bolts nb_sim
+build/windows-msvc-release/game/Release/nuts_bolts.exe --profile-match 1
+build/windows-msvc-release/tools/Release/nb_sim.exe --out out/sim --threads 8 --mutators none,lowgrav
 ```
 
 數字會隨機器與背景負載浮動約 10%；表中是單次執行的結果。

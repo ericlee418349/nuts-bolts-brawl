@@ -1,5 +1,5 @@
 /*
- * 義肢機體：把藍圖生成為 planck 剛體 + 關節，處理按鍵巨集驅動、斷肢、撿零件。
+ * 拼裝機體：把藍圖生成為 planck 剛體 + 關節，處理按鍵巨集驅動、斷肢、撿零件。
  * 同一台機體的所有 fixture 共用負的 groupIndex → 自己的零件互不碰撞（穩定性優先）。
  */
 var PO = (globalThis.PO = globalThis.PO || {});

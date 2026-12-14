@@ -2,7 +2,7 @@
 
 #include "core/types.hpp"
 
-namespace prosthetic {
+namespace nuts_bolts {
 
 // Plain 2D vector. Behaviour lives in the free functions below (found through ADL), so the
 // type stays an aggregate: Vec2{1, 2}, trivially copyable, 8 bytes.
@@ -48,4 +48,4 @@ constexpr f32 wrap(f32 v, f32 lo, f32 hi) {
     return v;
 }
 
-} // namespace prosthetic
+} // namespace nuts_bolts

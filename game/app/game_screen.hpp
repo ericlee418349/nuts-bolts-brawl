@@ -13,7 +13,7 @@
 #include "view/match_view.hpp"
 #include "view/replay_screen.hpp"
 
-namespace prosthetic::app {
+namespace nuts_bolts::app {
 
 // What the window shows: a match (build, events, results), a replay, or just the person's
 // build bench.
@@ -49,4 +49,4 @@ struct GameScreen {
     void render(SDL_Renderer* r, f32 alpha, f32 frameSeconds, const game::Theme& theme);
 };
 
-} // namespace prosthetic::app
+} // namespace nuts_bolts::app

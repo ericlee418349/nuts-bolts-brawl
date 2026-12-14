@@ -8,7 +8,7 @@
 #include "asset/asset_systems.hpp"
 #include "asset/json_fields.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 constexpr u32 kFramesBetweenPolls = 30; // about twice a second at 60 fps
@@ -56,13 +56,13 @@ std::filesystem::path findAssetDirectory(const char* overrideDir) {
         return overrideDir;
     }
     std::error_code ec;
-#ifdef PROSTHETIC_SOURCE_ASSET_DIR
-    if (std::filesystem::is_directory(PROSTHETIC_SOURCE_ASSET_DIR, ec)) {
-        return PROSTHETIC_SOURCE_ASSET_DIR;
+#ifdef NUTS_BOLTS_SOURCE_ASSET_DIR
+    if (std::filesystem::is_directory(NUTS_BOLTS_SOURCE_ASSET_DIR, ec)) {
+        return NUTS_BOLTS_SOURCE_ASSET_DIR;
     }
 #endif
     const char* base = SDL_GetBasePath();
     return std::filesystem::path(base != nullptr ? base : "") / "assets";
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

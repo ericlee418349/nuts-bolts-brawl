@@ -8,7 +8,7 @@
 #include "core/types.hpp"
 #include "theme.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // A screen change: a sheet of kraft paper with a title card covers the screen for
 // kTransitionHold seconds, then slides off to the left over kTransitionSlide seconds,
@@ -29,4 +29,4 @@ struct Transition {
     void draw(SDL_Renderer* r, SDL_FRect screen, const Theme& theme, f32 frameSeconds);
 };
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

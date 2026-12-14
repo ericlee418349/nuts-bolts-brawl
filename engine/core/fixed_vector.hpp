@@ -8,9 +8,9 @@
 #include "core/assert.hpp"
 #include "core/types.hpp"
 
-namespace prosthetic {
+namespace nuts_bolts {
 
-// Fixed-capacity vector with inline storage. Overflow triggers PROSTHETIC_ASSERT (checked before mutation).
+// Fixed-capacity vector with inline storage. Overflow triggers NUTS_BOLTS_ASSERT (checked before mutation).
 template <class T, u32 N>
 class FixedVector {
 public:
@@ -63,24 +63,24 @@ public:
 
     template <class... Args>
     T& emplace_back(Args&&... args) {
-        PROSTHETIC_ASSERT(size_ < N, "FixedVector overflow");
+        NUTS_BOLTS_ASSERT(size_ < N, "FixedVector overflow");
         T* p = ::new (slot(size_)) T(std::forward<Args>(args)...);
         ++size_;
         return *p;
     }
 
     void pop_back() {
-        PROSTHETIC_ASSERT(size_ > 0, "FixedVector pop_back on empty");
+        NUTS_BOLTS_ASSERT(size_ > 0, "FixedVector pop_back on empty");
         --size_;
         ptr(size_)->~T();
     }
 
     T& operator[](u32 i) {
-        PROSTHETIC_ASSERT(i < size_, "FixedVector index out of range");
+        NUTS_BOLTS_ASSERT(i < size_, "FixedVector index out of range");
         return *ptr(i);
     }
     const T& operator[](u32 i) const {
-        PROSTHETIC_ASSERT(i < size_, "FixedVector index out of range");
+        NUTS_BOLTS_ASSERT(i < size_, "FixedVector index out of range");
         return *ptr(i);
     }
 
@@ -103,7 +103,7 @@ public:
 
     // O(1) removal: moves the last element into slot i. Does not preserve order.
     void eraseSwap(u32 i) {
-        PROSTHETIC_ASSERT(i < size_, "FixedVector eraseSwap out of range");
+        NUTS_BOLTS_ASSERT(i < size_, "FixedVector eraseSwap out of range");
         if (i != size_ - 1) {
             *ptr(i) = std::move(*ptr(size_ - 1));
         }
@@ -112,7 +112,7 @@ public:
 
     // O(n) removal preserving order.
     void erase(u32 i) {
-        PROSTHETIC_ASSERT(i < size_, "FixedVector erase out of range");
+        NUTS_BOLTS_ASSERT(i < size_, "FixedVector erase out of range");
         for (u32 j = i; j + 1 < size_; ++j) {
             *ptr(j) = std::move(*ptr(j + 1));
         }
@@ -128,4 +128,4 @@ private:
     u32 size_ = 0;
 };
 
-} // namespace prosthetic
+} // namespace nuts_bolts

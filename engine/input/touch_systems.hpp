@@ -9,11 +9,11 @@
 #include "ecs/scheduler.hpp"
 #include "input/input_components.hpp"
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 class World;
 }
 
-namespace prosthetic::input {
+namespace nuts_bolts::input {
 
 // Platform-independent half of the input World: setup, finger events and the systems that
 // turn touch and per-player state into InputFrames. Nothing here touches SDL, so it is
@@ -87,4 +87,4 @@ void collectInputFrames(ecs::World& w, std::span<InputFrame> out);
 // True once any finger has touched the screen (after the systems ran).
 [[nodiscard]] bool touchSeen(ecs::World& w);
 
-} // namespace prosthetic::input
+} // namespace nuts_bolts::input

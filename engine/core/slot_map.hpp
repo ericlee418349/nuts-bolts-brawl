@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-namespace prosthetic {
+namespace nuts_bolts {
 
 // Dense-storage generational map. Values are packed contiguously (swap-and-pop on remove);
 // handles stay valid across moves and become stale once their slot is reused.
@@ -23,7 +23,7 @@ public:
     [[nodiscard]] HandleType insert(T value) {
         const bool fresh = freeHead_ == kNoSlot;
         if (fresh) {
-            PROSTHETIC_ASSERT(slots_.size() <= HandleType::kMaxIndex, "SlotMap index overflow");
+            NUTS_BOLTS_ASSERT(slots_.size() <= HandleType::kMaxIndex, "SlotMap index overflow");
             reserveOneMore(slots_);
         }
         reserveOneMore(values_);
@@ -86,7 +86,7 @@ public:
     std::span<const T> values() const { return values_; }
 
     HandleType handleAt(u32 denseIndex) const {
-        PROSTHETIC_ASSERT(denseIndex < values_.size(), "SlotMap::handleAt out of range");
+        NUTS_BOLTS_ASSERT(denseIndex < values_.size(), "SlotMap::handleAt out of range");
         const u32 slot = denseToSlot_[denseIndex];
         return HandleType::make(slot, slots_[slot].generation);
     }
@@ -113,4 +113,4 @@ private:
     u32 freeHead_ = kNoSlot;
 };
 
-} // namespace prosthetic
+} // namespace nuts_bolts

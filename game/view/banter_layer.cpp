@@ -11,7 +11,7 @@
 #include "view/draw2d.hpp"
 #include "view/labels.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -93,4 +93,4 @@ void drawBanter(SDL_Renderer* r, ecs::World& fx, MatchFlow& match, MatchView& vi
     });
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

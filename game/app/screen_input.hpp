@@ -12,7 +12,7 @@
 #include "ecs/world.hpp"
 #include "input/touch_systems.hpp"
 
-namespace prosthetic::app {
+namespace nuts_bolts::app {
 
 // The input World: local players, their device bindings, connected gamepads, fingers and
 // the on-screen controls are entities; device and touch systems turn them into one InputFrame
@@ -44,11 +44,11 @@ int connectedPad(InputContext& input, u32 n);
 // the pump, before the frame's steps.
 struct ScreenInput {
     struct Click {
-        prosthetic::Vec2 at;
+        nuts_bolts::Vec2 at;
         bool right;
     };
     std::vector<Click> clicks;
-    prosthetic::Vec2 pointer{-1.0f, -1.0f}; // render coordinates; kept between frames
+    nuts_bolts::Vec2 pointer{-1.0f, -1.0f}; // render coordinates; kept between frames
     bool confirm = false;                   // Enter, or a gamepad's Start: start building, ready, play again
     bool remove = false;                    // Delete or Backspace: the selected part
     int browse = 0;                         // Left / right arrows: another card on the event card screen
@@ -79,4 +79,4 @@ void handleEvent(void* user, const SDL_Event& ev);
 // held once, and the four action buttons are tapped in turn. A pure function of the frame.
 void pushRecordedTouches(const input::TouchLayout& layout, int frame);
 
-} // namespace prosthetic::app
+} // namespace nuts_bolts::app

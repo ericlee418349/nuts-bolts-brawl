@@ -5,7 +5,7 @@
 #include "core/fixed_vector.hpp"
 #include "ecs/world.hpp"
 
-namespace prosthetic::input {
+namespace nuts_bolts::input {
 
 using ecs::Entity;
 using ecs::TickContext;
@@ -211,4 +211,4 @@ void collectInputFrames(World& w, std::span<InputFrame> out) {
     });
 }
 
-} // namespace prosthetic::input
+} // namespace nuts_bolts::input

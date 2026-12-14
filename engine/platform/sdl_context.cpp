@@ -2,7 +2,7 @@
 
 #include <SDL3/SDL.h>
 
-namespace prosthetic {
+namespace nuts_bolts {
 
 SdlContext::SdlContext() {
     active_ = SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD);
@@ -32,4 +32,4 @@ SdlContext& SdlContext::operator=(SdlContext&& other) noexcept {
     return *this;
 }
 
-} // namespace prosthetic
+} // namespace nuts_bolts

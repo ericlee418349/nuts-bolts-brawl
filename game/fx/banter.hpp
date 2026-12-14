@@ -7,7 +7,7 @@
 #include "ecs/world.hpp"
 #include "match/match.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Trash talk: the computers react out loud to what happens to them and to the person, each
 // in its persona's voice, and hold a grudge against whoever knocked them out. Part of the FX
@@ -63,4 +63,4 @@ void banterPhase(ecs::World& fx, MatchFlow& match, MatchPhase phase);
 // Ages the lines on screen and drops finished ones.
 void banterSystem(ecs::World& fx, const ecs::TickContext& ctx);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

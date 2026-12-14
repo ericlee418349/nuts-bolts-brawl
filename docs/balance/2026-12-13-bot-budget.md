@@ -1,7 +1,7 @@
-<!-- po_sim --out run --seeds 1..50 --match-seeds 1..500 --mutators none,lowgrav,ice,wind --random-blueprints 1000 --threads 8 -->
+<!-- nb_sim --out run --seeds 1..50 --match-seeds 1..500 --mutators none,lowgrav,ice,wind --random-blueprints 1000 --threads 8 -->
 # 平衡報告 �q���̶��ػP�w��D�]�p
 
-由 `po_sim` 跑出、`balance_report` 產生。共 2550 場，可疑場次 0 場。目標範圍在 `assets/balance_targets.json`；每晚 CI 用 `balance_report --strict` 產生，超出範圍就失敗，只有標成 `"gate": false` 的指標只報告（狀態欄寫「不擋」）。
+由 `nb_sim` 跑出、`balance_report` 產生。共 2550 場，可疑場次 0 場。目標範圍在 `assets/balance_targets.json`；每晚 CI 用 `balance_report --strict` 產生，超出範圍就失敗，只有標成 `"gate": false` 的指標只報告（狀態欄寫「不擋」）。
 
 ## 難易度
 
@@ -56,7 +56,7 @@
 ## 注意
 
 - 機器人有 Utility（通用）、Sloppy（反應慢、偶爾按錯的新手）和 Masher（亂按）三種；每種原型專屬的 Scripted 節奏還沒有做，所以「機器人可信度」一欄暫缺，結論要用真人試玩校正（規格 3.7）。
-- 可疑場次（Utility 機器人大部分時間卡住）存在 `suspicious/*.porec`，可以用 `prosthetic_olympics --replay` 在遊戲內重播。
+- 可疑場次（Utility 機器人大部分時間卡住）存在 `suspicious/*.nbrec`，可以用 `nuts_bolts --replay` 在遊戲內重播。
 
 ## 依變異分開
 
@@ -99,4 +99,4 @@
 
 收緊預算確實讓電腦第 1 輪挑不到最貴的設計，但市集沒有追分效果：最後一名在下一輪花的錢從來沒有比領先者多。原因是每個項目勝率最高的設計常常本來就便宜（例如 crawler 4 元打旋轉擂台），優惠券省下的 1–2 元很少換到更好的設計。所以預算維持 12 / +6，保留玩家自己拼大型機體的空間；要讓市集有追分效果，得換成直接幫落後者的機制（例如落後者多拿預算或多一張卡），而不是靠收緊預算。
 
-`po_sim` 的比賽結果現在記下每一輪每個座位的 `budget` 與 `spent`（扣掉優惠券後的設計價）。
+`nb_sim` 的比賽結果現在記下每一輪每個座位的 `budget` 與 `spent`（扣掉優惠券後的設計價）。

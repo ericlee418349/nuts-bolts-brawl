@@ -5,7 +5,7 @@
 #include "ecs/scheduler.hpp"
 #include "physics/physics_components.hpp"
 
-namespace prosthetic::physics {
+namespace nuts_bolts::physics {
 
 // Owns one Box2D world (RAII, move-only). The ECS World only stores its id in the
 // PhysicsWorld singleton, so the World stays plain data and the owner decides lifetime.
@@ -47,4 +47,4 @@ void destroyBodyEntity(ecs::World& w, ecs::Entity e);
 // Pose of a body straight from Box2D (for spawning, before the first readback).
 Pose readPose(b2BodyId body);
 
-} // namespace prosthetic::physics
+} // namespace nuts_bolts::physics

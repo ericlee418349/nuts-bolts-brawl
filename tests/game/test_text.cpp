@@ -11,8 +11,8 @@
 #include "view/transition.hpp"
 #include "view/utf8.hpp"
 
-using namespace prosthetic;
-using namespace prosthetic::game;
+using namespace nuts_bolts;
+using namespace nuts_bolts::game;
 
 namespace {
 

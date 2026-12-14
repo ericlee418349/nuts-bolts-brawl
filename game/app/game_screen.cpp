@@ -10,7 +10,7 @@
 #include "ecs/singleton.hpp"
 #include "replay/input_log.hpp"
 
-namespace prosthetic::app {
+namespace nuts_bolts::app {
 
 using namespace game;
 
@@ -216,4 +216,4 @@ void GameScreen::render(SDL_Renderer* r, f32 alpha, f32 frameSeconds, const game
     }
 }
 
-} // namespace prosthetic::app
+} // namespace nuts_bolts::app

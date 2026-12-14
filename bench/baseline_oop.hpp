@@ -19,7 +19,7 @@
 //
 // It is not deliberately pessimised: there is no per-frame lookup, no std::shared_ptr,
 // no std::function, no string keys.
-namespace prosthetic::bench::oop {
+namespace nuts_bolts::bench::oop {
 
 class GameObject;
 
@@ -144,4 +144,4 @@ struct StunnedComponent final : Component {
     float seconds;
 };
 
-} // namespace prosthetic::bench::oop
+} // namespace nuts_bolts::bench::oop

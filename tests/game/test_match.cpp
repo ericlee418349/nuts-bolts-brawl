@@ -13,8 +13,8 @@
 #include "rig/rig_systems.hpp"
 #include "sandbox/sandbox_level.hpp"
 
-using namespace prosthetic;
-using namespace prosthetic::game;
+using namespace nuts_bolts;
+using namespace nuts_bolts::game;
 
 namespace {
 

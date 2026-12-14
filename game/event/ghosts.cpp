@@ -9,7 +9,7 @@
 #include "rig/rig_components.hpp"
 #include "rig/rig_systems.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -164,4 +164,4 @@ void ghostSystem(ecs::World& w, const ecs::TickContext& ctx) {
     }
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

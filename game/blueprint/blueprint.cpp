@@ -2,13 +2,13 @@
 
 #include "core/assert.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 u32 socketCount(const Blueprint& bp, i32 parent) {
     if (parent == kCoreParent) {
         return kCoreSockets;
     }
-    PROSTHETIC_ASSERT(parent >= 0 && parent < bp.count, "node index out of range");
+    NUTS_BOLTS_ASSERT(parent >= 0 && parent < bp.count, "node index out of range");
     return partGeometry(bp.nodes[static_cast<u32>(parent)].type).socketCount;
 }
 
@@ -53,7 +53,7 @@ EditResult addPart(Blueprint& bp, i32 parent, u32 socket, PartType type, i32* ou
 }
 
 void removeSubtree(Blueprint& bp, i32 node, Blueprint* extracted, NodeRemap* remap) {
-    PROSTHETIC_ASSERT(node >= 0 && node < bp.count, "node index out of range");
+    NUTS_BOLTS_ASSERT(node >= 0 && node < bp.count, "node index out of range");
     NodeRemap keep{};
     NodeRemap moved{};
     keep.fill(static_cast<i8>(kNoNode));
@@ -82,7 +82,7 @@ void removeSubtree(Blueprint& bp, i32 node, Blueprint* extracted, NodeRemap* rem
 }
 
 EditResult graft(Blueprint& bp, i32 parent, u32 socket, const Blueprint& sub, i32* outIndex) {
-    PROSTHETIC_ASSERT(sub.count > 0 && sub.nodes[0].parent == kCoreParent, "sub must be rooted at node 0");
+    NUTS_BOLTS_ASSERT(sub.count > 0 && sub.nodes[0].parent == kCoreParent, "sub must be rooted at node 0");
     if (parent != kCoreParent && (parent < 0 || parent >= bp.count)) {
         return EditResult::NoSuchSocket;
     }
@@ -114,7 +114,7 @@ EditResult graft(Blueprint& bp, i32 parent, u32 socket, const Blueprint& sub, i3
 
 void replacePart(Blueprint& bp, i32 node, PartType type, u32* droppedParts, f32* droppedCost,
                  const Tuning* tuning) {
-    PROSTHETIC_ASSERT(node >= 0 && node < bp.count, "node index out of range");
+    NUTS_BOLTS_ASSERT(node >= 0 && node < bp.count, "node index out of range");
     const u32 sockets = partGeometry(type).socketCount;
     // Remove children on sockets the new type lacks, highest index first so lower indices
     // (including node itself, which precedes its children) stay valid.
@@ -260,4 +260,4 @@ bool validate(const Blueprint& bp, u32 maxParts) {
     return true;
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

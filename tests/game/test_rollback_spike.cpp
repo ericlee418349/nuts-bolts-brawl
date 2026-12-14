@@ -1,5 +1,5 @@
 // Measurements behind ADR 0015 (rollback netcode). Hidden from the normal run: the timing
-// numbers depend on the machine. Run with: prosthetic_tests "[spike]"
+// numbers depend on the machine. Run with: nuts_bolts_tests "[spike]"
 #include <box2d/box2d.h>
 #include <catch2/catch_test_macros.hpp>
 
@@ -15,8 +15,8 @@
 #include "sandbox/sandbox_level.hpp"
 #include "sim/archetypes.hpp"
 
-using namespace prosthetic;
-using namespace prosthetic::game;
+using namespace nuts_bolts;
+using namespace nuts_bolts::game;
 
 namespace {
 

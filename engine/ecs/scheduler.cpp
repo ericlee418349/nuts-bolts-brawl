@@ -7,16 +7,16 @@
 #include "core/vector_growth.hpp"
 #include "ecs/world.hpp"
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 
 namespace {
 constexpr f64 kEmaAlpha = 0.1;
 }
 
 void Scheduler::addAt(u8 phase, u8 phaseCount, const char* name, SystemFn fn) {
-    PROSTHETIC_ASSERT(phase < phaseCount, "invalid phase");
-    PROSTHETIC_ASSERT(name != nullptr, "system name must not be null");
-    PROSTHETIC_ASSERT(fn != nullptr, "system function must not be null");
+    NUTS_BOLTS_ASSERT(phase < phaseCount, "invalid phase");
+    NUTS_BOLTS_ASSERT(name != nullptr, "system name must not be null");
+    NUTS_BOLTS_ASSERT(fn != nullptr, "system function must not be null");
 
     // Insert after the last system whose phase is <= phase: ascending by phase, stable.
     size_t pos = stats_.size();
@@ -48,4 +48,4 @@ void Scheduler::tick(World& w, const TickContext& ctx) {
     w.commands().flush(w);
 }
 
-} // namespace prosthetic::ecs
+} // namespace nuts_bolts::ecs

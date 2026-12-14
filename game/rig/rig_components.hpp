@@ -10,11 +10,11 @@
 #include "ecs/entity.hpp"
 #include "tuning/tuning.hpp"
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 class World;
 }
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Components of rigs and debris. A rig is a core entity plus one entity per part; every
 // body-carrying entity of an assembly has a RigPart naming the assembly's root entity (the
@@ -190,4 +190,4 @@ inline i32 rigGroup(u8 player) {
     return -(static_cast<i32>(player) + 1);
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

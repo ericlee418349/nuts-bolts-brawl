@@ -9,14 +9,14 @@
 #include "sandbox/sandbox_level.hpp"
 #include "sim/archetypes.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
 constexpr f32 kCostSlack = 1e-4f;
 
 // How well each archetype does in each event: its win rate in percent against the other
-// archetypes (po_sim archetypes suite, 200 seeds x 4 mutators, docs/balance/2026-12-13-bot-budget.md),
+// archetypes (nb_sim archetypes suite, 200 seeds x 4 mutators, docs/balance/2026-12-13-bot-budget.md),
 // in EventId order: bridge, ring, heist, sumo, hill.
 struct Fit {
     std::string_view name;
@@ -149,4 +149,4 @@ BotDesign botDesign(u32 pool, u32 starterVariant, EventId event, f32 budget, con
                      true};
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

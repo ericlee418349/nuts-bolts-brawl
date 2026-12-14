@@ -17,26 +17,26 @@
 // The command line: picks a mode in game/app/ and hands it the parsed options.
 namespace {
 
-using namespace prosthetic::app;
+using namespace nuts_bolts::app;
 
 int usage() {
     std::fprintf(
         stderr,
-        "usage: prosthetic_olympics [--assets DIR] [--bots-only | --bench] [--seed N] [--rounds 1-4] "
+        "usage: nuts_bolts [--assets DIR] [--bots-only | --bench] [--seed N] [--rounds 1-4] "
         "[--players 1-4] [--touch] [--mute]\n"
         "                           [--screenshot FILE.bmp [--frame N] [--brief] | --record DIR]\n"
-        "       prosthetic_olympics --demo [--video FILE [--audio FILE.wav]] [--seed N] [--rounds 1-4]\n"
+        "       nuts_bolts --demo [--video FILE [--audio FILE.wav]] [--seed N] [--rounds 1-4]\n"
         "                           [--players 1-4]\n"
         "                           the people's match played by itself; --video writes raw RGB24\n"
         "                           1280x720 frames at 30 fps (for ffmpeg) and exits after the match;\n"
         "                           --audio writes its sound as a 48 kHz WAV to mux with it\n"
-        "       prosthetic_olympics --headless-ticks N     sandbox script, prints the state hash\n"
-        "       prosthetic_olympics --replay FILE.porec     watch a saved input log re-simulate\n"
-        "       prosthetic_olympics --headless-match SEED [--save-records DIR]\n"
+        "       nuts_bolts --headless-ticks N     sandbox script, prints the state hash\n"
+        "       nuts_bolts --replay FILE.nbrec     watch a saved input log re-simulate\n"
+        "       nuts_bolts --headless-match SEED [--save-records DIR]\n"
         "                           bots-only match: prints scores and hash, saves input logs\n"
-        "       prosthetic_olympics --verify-replay FILE.porec  re-simulate, compare every tick's hash\n"
-        "       prosthetic_olympics --profile-match SEED    time a bots-only match tick by tick\n"
-        "       prosthetic_olympics --blueprint-codes       print the code of every built-in design\n"
+        "       nuts_bolts --verify-replay FILE.nbrec  re-simulate, compare every tick's hash\n"
+        "       nuts_bolts --profile-match SEED    time a bots-only match tick by tick\n"
+        "       nuts_bolts --blueprint-codes       print the code of every built-in design\n"
         "       with --bots-only, --record DIR saves --frames N frames (default 480) from --frame on\n");
     return 2;
 }
@@ -74,7 +74,7 @@ const char* valueRule(const char* option) {
     return nullptr;
 }
 
-bool parsePositive(const char* s, prosthetic::u64& out) {
+bool parsePositive(const char* s, nuts_bolts::u64& out) {
     if (s == nullptr || *s < '0' || *s > '9') {
         return false; // also rejects signs and leading whitespace
     }
@@ -84,7 +84,7 @@ bool parsePositive(const char* s, prosthetic::u64& out) {
     if (errno != 0 || *end != '\0' || v == 0) {
         return false;
     }
-    out = static_cast<prosthetic::u64>(v);
+    out = static_cast<nuts_bolts::u64>(v);
     return true;
 }
 
@@ -131,11 +131,11 @@ int main(int rawArgc, char** rawArgv) {
     int argc = runHeadlessMode ? headless.argc : rawArgc;
     char** argv = runHeadlessMode ? headless.argv.data() : rawArgv;
     if (argc == 3 && std::strcmp(argv[1], "--headless-ticks") == 0) {
-        prosthetic::u64 ticks = 0;
+        nuts_bolts::u64 ticks = 0;
         return parsePositive(argv[2], ticks) ? runHeadless(ticks) : badArgument(argv[2]);
     }
     if ((argc == 3 || argc == 5) && std::strcmp(argv[1], "--headless-match") == 0) {
-        prosthetic::u64 seed = 0;
+        nuts_bolts::u64 seed = 0;
         const bool records = argc == 5 && std::strcmp(argv[3], "--save-records") == 0;
         if (!parsePositive(argv[2], seed)) {
             return badArgument(argv[2]);
@@ -146,7 +146,7 @@ int main(int rawArgc, char** rawArgv) {
         return runHeadlessMatch(seed, records ? argv[4] : nullptr);
     }
     if (argc == 3 && std::strcmp(argv[1], "--profile-match") == 0) {
-        prosthetic::u64 seed = 0;
+        nuts_bolts::u64 seed = 0;
         return parsePositive(argv[2], seed) ? runProfileMatch(seed) : badArgument(argv[2]);
     }
     if (argc == 3 && std::strcmp(argv[1], "--verify-replay") == 0) {
@@ -159,7 +159,7 @@ int main(int rawArgc, char** rawArgv) {
     for (int i = 1; i < argc; ++i) {
         const char* a = argv[i];
         const bool hasValue = i + 1 < argc;
-        prosthetic::u64 n = 0;
+        nuts_bolts::u64 n = 0;
         if (std::strcmp(a, "--assets") == 0 && hasValue) {
             opt.assetDir = argv[++i];
         } else if (std::strcmp(a, "--touch") == 0) {
@@ -182,12 +182,12 @@ int main(int rawArgc, char** rawArgv) {
             opt.seed = n;
             ++i;
         } else if (std::strcmp(a, "--rounds") == 0 && hasValue && parsePositive(argv[i + 1], n) &&
-                   n <= prosthetic::game::kMaxRounds) {
-            opt.rounds = static_cast<prosthetic::u32>(n);
+                   n <= nuts_bolts::game::kMaxRounds) {
+            opt.rounds = static_cast<nuts_bolts::u32>(n);
             ++i;
         } else if (std::strcmp(a, "--players") == 0 && hasValue && parsePositive(argv[i + 1], n) &&
-                   n <= prosthetic::app::kPlayers) {
-            opt.people = static_cast<prosthetic::u32>(n);
+                   n <= nuts_bolts::app::kPlayers) {
+            opt.people = static_cast<nuts_bolts::u32>(n);
             ++i;
         } else if (std::strcmp(a, "--record") == 0 && hasValue) {
             opt.recordDir = argv[++i];

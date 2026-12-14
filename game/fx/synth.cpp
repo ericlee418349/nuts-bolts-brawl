@@ -4,7 +4,7 @@
 #include <array>
 #include <cmath>
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -293,4 +293,4 @@ bool renderVoice(Voice& v, std::span<f32> out, u32 rate) {
     return v.at < v.length;
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

@@ -3,8 +3,8 @@
 #include "view/craft.hpp"
 #include "view/impact_layer.hpp"
 
-using namespace prosthetic;
-using namespace prosthetic::game;
+using namespace nuts_bolts;
+using namespace nuts_bolts::game;
 
 namespace {
 

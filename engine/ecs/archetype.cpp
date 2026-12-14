@@ -5,7 +5,7 @@
 
 #include "core/vector_growth.hpp"
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 
 namespace {
 
@@ -25,15 +25,15 @@ Archetype::Archetype(u32 id, std::span<const ComponentId> sortedTableIds, const 
     std::size_t rowBytes = sizeof(Entity);
     for (std::size_t i = 0; i < sortedTableIds.size(); ++i) {
         const ComponentId cid = sortedTableIds[i];
-        PROSTHETIC_ASSERT(cid < types.count(), "Archetype: unregistered component id");
-        PROSTHETIC_ASSERT(i == 0 || sortedTableIds[i - 1] < cid,
+        NUTS_BOLTS_ASSERT(cid < types.count(), "Archetype: unregistered component id");
+        NUTS_BOLTS_ASSERT(i == 0 || sortedTableIds[i - 1] < cid,
                           "Archetype: component ids must be strictly ascending");
         const ComponentInfo& info = types.info(cid);
-        PROSTHETIC_ASSERT(info.storage == Storage::Table,
+        NUTS_BOLTS_ASSERT(info.storage == Storage::Table,
                           "Archetype: sparse components are not stored in archetypes");
-        PROSTHETIC_ASSERT(info.align != 0 && (info.align & (info.align - 1)) == 0,
+        NUTS_BOLTS_ASSERT(info.align != 0 && (info.align & (info.align - 1)) == 0,
                           "Archetype: alignment must be a power of two");
-        PROSTHETIC_ASSERT(info.align <= ChunkAllocator::kChunkAlign,
+        NUTS_BOLTS_ASSERT(info.align <= ChunkAllocator::kChunkAlign,
                           "Archetype: alignment exceeds chunk alignment");
 
         columnOf_[cid] = static_cast<i8>(ids_.size());
@@ -61,7 +61,7 @@ Archetype::Archetype(u32 id, std::span<const ComponentId> sortedTableIds, const 
     while (n > 0 && layoutSize(n, nullptr) > ChunkAllocator::kChunkSize) {
         --n;
     }
-    PROSTHETIC_ASSERT(n >= 1, "Archetype: a single row does not fit in one chunk");
+    NUTS_BOLTS_ASSERT(n >= 1, "Archetype: a single row does not fit in one chunk");
     capacity_ = static_cast<u32>(n);
     layoutSize(n, &offsets_);
 }
@@ -91,8 +91,8 @@ RowSlot Archetype::allocateRow(Entity e) {
 }
 
 Entity Archetype::removeRow(RowSlot slot, bool destroyComponents) {
-    PROSTHETIC_ASSERT(slot.chunk < chunks_.size(), "Archetype::removeRow: chunk out of range");
-    PROSTHETIC_ASSERT(slot.row < chunkRows_[slot.chunk], "Archetype::removeRow: row out of range");
+    NUTS_BOLTS_ASSERT(slot.chunk < chunks_.size(), "Archetype::removeRow: chunk out of range");
+    NUTS_BOLTS_ASSERT(slot.row < chunkRows_[slot.chunk], "Archetype::removeRow: row out of range");
 
     if (destroyComponents) {
         destroyRow(slot.chunk, slot.row);
@@ -126,13 +126,13 @@ Entity Archetype::removeRow(RowSlot slot, bool destroyComponents) {
 }
 
 Entity* Archetype::entities(u32 chunk) {
-    PROSTHETIC_ASSERT(chunk < chunks_.size(), "Archetype::entities: chunk out of range");
+    NUTS_BOLTS_ASSERT(chunk < chunks_.size(), "Archetype::entities: chunk out of range");
     // Entity array sits at offset 0; the chunk is 64-byte aligned.
     return std::launder(reinterpret_cast<Entity*>(chunks_[chunk]));
 }
 
 void* Archetype::column(u32 chunk, ComponentId id) {
-    PROSTHETIC_ASSERT(chunk < chunks_.size(), "Archetype::column: chunk out of range");
+    NUTS_BOLTS_ASSERT(chunk < chunks_.size(), "Archetype::column: chunk out of range");
     const int c = columnIndex(id);
     if (c < 0) {
         return nullptr;
@@ -148,22 +148,22 @@ int Archetype::columnIndex(ComponentId id) const {
 }
 
 u32 Archetype::addEdge(ComponentId id) const {
-    PROSTHETIC_ASSERT(id < kMaxComponents, "component id out of range");
+    NUTS_BOLTS_ASSERT(id < kMaxComponents, "component id out of range");
     return addEdges_[id];
 }
 
 void Archetype::setAddEdge(ComponentId id, u32 archetype) {
-    PROSTHETIC_ASSERT(id < kMaxComponents, "component id out of range");
+    NUTS_BOLTS_ASSERT(id < kMaxComponents, "component id out of range");
     addEdges_[id] = archetype;
 }
 
 u32 Archetype::removeEdge(ComponentId id) const {
-    PROSTHETIC_ASSERT(id < kMaxComponents, "component id out of range");
+    NUTS_BOLTS_ASSERT(id < kMaxComponents, "component id out of range");
     return removeEdges_[id];
 }
 
 void Archetype::setRemoveEdge(ComponentId id, u32 archetype) {
-    PROSTHETIC_ASSERT(id < kMaxComponents, "component id out of range");
+    NUTS_BOLTS_ASSERT(id < kMaxComponents, "component id out of range");
     removeEdges_[id] = archetype;
 }
 
@@ -179,4 +179,4 @@ void Archetype::destroyRow(u32 chunk, u32 row) {
     }
 }
 
-} // namespace prosthetic::ecs
+} // namespace nuts_bolts::ecs

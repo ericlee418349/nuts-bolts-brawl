@@ -7,7 +7,7 @@
 #include "ecs/singleton.hpp"
 #include "fx/banter.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -517,4 +517,4 @@ bool FxContext::muted() {
     return ecs::singleton<Mixer>(world).muted;
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

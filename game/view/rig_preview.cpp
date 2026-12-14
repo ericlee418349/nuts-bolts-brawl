@@ -11,7 +11,7 @@
 #include "rig/rig_components.hpp"
 #include "rig/rig_spawn.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 RigPreview::RigPreview(SDL_Renderer* r, const Tuning& tuning) : renderer_(r), tuning_(tuning) {}
 
@@ -100,4 +100,4 @@ RigBounds rigBounds(ecs::World& w, ecs::Entity rig, f32 coreRadius) {
     return b;
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

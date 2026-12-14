@@ -4,7 +4,7 @@
 
 #include <fstream>
 
-namespace prosthetic::app {
+namespace nuts_bolts::app {
 
 // Saves the current render target as a BMP. Must be called before SDL_RenderPresent.
 bool saveScreenshot(SDL_Renderer* r, const char* path);
@@ -12,4 +12,4 @@ bool saveScreenshot(SDL_Renderer* r, const char* path);
 // Appends the frame as raw RGB24 rows, kWindowW x kWindowH whatever the output's pixel size.
 bool writeVideoFrame(SDL_Renderer* r, std::ofstream& out);
 
-} // namespace prosthetic::app
+} // namespace nuts_bolts::app

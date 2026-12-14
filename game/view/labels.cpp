@@ -5,7 +5,7 @@
 #include <cstdio>
 #include <cstring>
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -417,4 +417,4 @@ void announcementLine(GameEventType type, const char* who, const char* other, u3
     }
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

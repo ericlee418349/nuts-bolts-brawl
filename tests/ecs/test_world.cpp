@@ -14,20 +14,20 @@
 #include "lifetime_tracker.hpp"
 #include "test_components.hpp"
 
-using prosthetic::u32;
-using prosthetic::ecs::Entity;
-using prosthetic::ecs::SparseSet;
-using prosthetic::ecs::World;
-using prosthetic::test::AllocScope;
-using prosthetic::test::AssertFailure;
-using prosthetic::test::FailAllocationsScope;
-using prosthetic::test::LifetimeTracker;
-using prosthetic::test::Poisoned;
-using prosthetic::test::Pos;
-using prosthetic::test::ScopedThrowingAsserts;
-using prosthetic::test::Stunned;
-using prosthetic::test::ThrowOnCopy;
-using prosthetic::test::Vel;
+using nuts_bolts::u32;
+using nuts_bolts::ecs::Entity;
+using nuts_bolts::ecs::SparseSet;
+using nuts_bolts::ecs::World;
+using nuts_bolts::test::AllocScope;
+using nuts_bolts::test::AssertFailure;
+using nuts_bolts::test::FailAllocationsScope;
+using nuts_bolts::test::LifetimeTracker;
+using nuts_bolts::test::Poisoned;
+using nuts_bolts::test::Pos;
+using nuts_bolts::test::ScopedThrowingAsserts;
+using nuts_bolts::test::Stunned;
+using nuts_bolts::test::ThrowOnCopy;
+using nuts_bolts::test::Vel;
 
 namespace {
 
@@ -39,14 +39,14 @@ struct Named {
 
 // Non-trivial Sparse component (in-type storage trait).
 struct TrackedFlag {
-    static constexpr prosthetic::ecs::Storage kStorage = prosthetic::ecs::Storage::Sparse;
+    static constexpr nuts_bolts::ecs::Storage kStorage = nuts_bolts::ecs::Storage::Sparse;
     LifetimeTracker tracker;
     u32 value = 0;
 };
 
 // Sparse component that tests deliberately never register.
 struct UnregisteredSparse {
-    static constexpr prosthetic::ecs::Storage kStorage = prosthetic::ecs::Storage::Sparse;
+    static constexpr nuts_bolts::ecs::Storage kStorage = nuts_bolts::ecs::Storage::Sparse;
     float v;
 };
 
@@ -86,7 +86,7 @@ TEST_CASE("World keeps records valid after swap-remove", "[ecs][world]") {
     for (u32 i = 0; i < 1000; ++i) {
         order[i] = i;
     }
-    prosthetic::Pcg32 rng(7, 7);
+    nuts_bolts::Pcg32 rng(7, 7);
     for (u32 i = 0; i < 500; ++i) {
         const u32 j = i + rng.nextBelow(1000 - i);
         std::swap(order[i], order[j]);

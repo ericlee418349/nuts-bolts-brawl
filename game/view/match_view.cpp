@@ -15,7 +15,7 @@
 #include "view/draw2d.hpp"
 #include "view/labels.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -800,4 +800,4 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
     }
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

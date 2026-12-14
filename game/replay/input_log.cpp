@@ -12,7 +12,7 @@
 #include "ecs/singleton.hpp"
 #include "event/events.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 u32 eventTickBudget(const Tuning& t) {
     const f32 seconds = t.durations.countdown + t.durations.event + t.durations.outro + 5.0f;
@@ -79,7 +79,7 @@ ReplayCheck verifyInputLog(const InputLog& log) {
 
 namespace {
 
-constexpr std::array<char, 5> kMagic{'P', 'O', 'R', 'E', 'C'};
+constexpr std::array<char, 5> kMagic{'N', 'B', 'R', 'E', 'C'};
 // Half an hour at 60 Hz. A file may also be as long as its own tuning lets one event record
 // (a fast tick rate or a long event), so the loader takes whichever is larger.
 constexpr u32 kMaxFileTicks = 60u * 60u * 30u;
@@ -245,4 +245,4 @@ bool loadInputLog(const char* path, InputLog& out, std::string& error) {
     return true;
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

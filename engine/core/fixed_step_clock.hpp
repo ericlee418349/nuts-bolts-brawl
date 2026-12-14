@@ -2,7 +2,7 @@
 
 #include "core/types.hpp"
 
-namespace prosthetic {
+namespace nuts_bolts {
 
 // Converts variable frame times into a whole number of fixed simulation steps.
 // Pure arithmetic on f64 inputs; it never reads a real clock, so it is deterministic.
@@ -29,4 +29,4 @@ private:
     u64 tickCount_ = 0;
 };
 
-} // namespace prosthetic
+} // namespace nuts_bolts

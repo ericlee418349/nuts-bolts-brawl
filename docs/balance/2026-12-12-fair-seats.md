@@ -1,6 +1,6 @@
 # 平衡報告 2026-12-12 公平座位
 
-由 `po_sim` 跑出、`balance_report` 產生。共 2100 場，可疑場次 0 場。目標範圍在 `assets/balance_targets.json`；每晚 CI 用 `balance_report --strict` 產生，超出範圍就失敗，只有標成 `"gate": false` 的指標只報告（狀態欄寫「不擋」）。
+由 `nb_sim` 跑出、`balance_report` 產生。共 2100 場，可疑場次 0 場。目標範圍在 `assets/balance_targets.json`；每晚 CI 用 `balance_report --strict` 產生，超出範圍就失敗，只有標成 `"gate": false` 的指標只報告（狀態欄寫「不擋」）。
 
 ## 難易度
 
@@ -55,7 +55,7 @@
 ## 注意
 
 - 機器人只有 Utility（通用）和 Masher（亂按）兩種；每種原型專屬的 Scripted 節奏還沒有做，所以「機器人可信度」一欄暫缺，結論要用真人試玩校正（規格 3.7）。
-- 可疑場次（Utility 機器人大部分時間卡住）存在 `suspicious/*.porec`，可以用 `prosthetic_olympics --replay` 在遊戲內重播。
+- 可疑場次（Utility 機器人大部分時間卡住）存在 `suspicious/*.nbrec`，可以用 `nuts_bolts --replay` 在遊戲內重播。
 
 ## 依變異分開
 
