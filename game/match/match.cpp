@@ -711,8 +711,18 @@ Ranking finalRanking(const std::array<u16, kMaxContestants>& scores,
 
 namespace {
 
-// How much player p earned award kind k (0: not eligible).
-f32 awardValue(const AwardStats& a, AwardKind kind) {
+// The least that wins each kind, in the order of AwardKind: below it a title would be for
+// nothing much (half the bot matches had a "frequent flyer" for 1.8 s in the air).
+constexpr std::array<f32, kAwardKinds> kAwardMinimum{
+    5.0f, // MostBroken: parts lost
+    2.5f, // FrequentFlyer: seconds in the air
+    2.0f, // BestSupporting: knockouts without an event win
+    2.0f, // Poltergeist: ghost drops
+    3.0f, // Daredevil: falls
+};
+
+// How much player p earned award kind k, before the minimum.
+f32 rawAwardValue(const AwardStats& a, AwardKind kind) {
     switch (kind) {
     case AwardKind::MostBroken:
         return a.breaks;
@@ -728,6 +738,12 @@ f32 awardValue(const AwardStats& a, AwardKind kind) {
         break;
     }
     return 0.0f;
+}
+
+// What player p earned award kind k with, or 0 when it is under that kind's minimum.
+f32 awardValue(const AwardStats& a, AwardKind kind) {
+    const f32 v = rawAwardValue(a, kind);
+    return v >= kAwardMinimum[static_cast<u32>(kind) % kAwardKinds] ? v : 0.0f;
 }
 
 // Hands out titles kind by kind in the given order, one title per player at most: each goes to
@@ -949,7 +965,9 @@ MatchSummary runHeadlessMatch(const Tuning& tuning, u64 seed, BotKind bots) {
     out.hash = match.state().hash;
     out.ticks = match.tick;
     out.logs = std::move(match.stage().logs);
-    out.awards = ecs::singleton<AwardState>(match.world).count;
+    const AwardState& given = ecs::singleton<AwardState>(match.world);
+    out.awards = given.count;
+    std::copy(given.awards.begin(), given.awards.begin() + given.count, out.titles.begin());
     std::array<u16, kMaxContestants> running{};
     for (u32 r = 0; r < out.rounds; ++r) {
         const RoundResult& res = match.state().results[r];

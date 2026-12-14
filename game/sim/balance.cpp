@@ -418,7 +418,7 @@ std::string renderReport(const BalanceMetrics& m, const BalanceTargets& targets,
     row(out, "亂拼可玩率（合理拼）", m.playableSensible, targets, "playableSensible", true);
     row(out, "卡住時間比（中位數）", m.stuckMedian, targets, "stuckMedian", true);
     row(out, "斷肢率（每人每分鐘）", m.breaksPerMinute, targets, "breaksPerMinute", false);
-    row(out, "技巧差距（Utility 對 Masher 勝率）", m.skillGap, targets, "skillGap", true);
+    row(out, "技巧差距（Utility 對 Sloppy 勝率）", m.skillGap, targets, "skillGap", true);
 
     out += "\n## 自由度\n\n| 項目 | 最強原型 | 最強原型占比 | 可行原型數 | 零件使用熵 "
            "|\n|---|---|---|---|---|\n";
@@ -484,7 +484,7 @@ std::string renderReport(const BalanceMetrics& m, const BalanceTargets& targets,
     row(out, "分差（÷ 理論最大分差）", m.scoreSpread, targets, "scoreSpread", true);
 
     out += "\n## 注意\n\n"
-           "- 機器人只有 Utility（通用）和 Masher（亂按）兩種；每種原型專屬的 Scripted 節奏還沒有做，"
+           "- 機器人有 Utility（通用）、Sloppy（反應慢、偶爾按錯的新手）和 Masher（亂按）三種；每種原型專屬的 Scripted 節奏還沒有做，"
            "所以「機器人可信度」一欄暫缺，結論要用真人試玩校正（規格 3.7）。\n"
            "- 可疑場次（Utility 機器人大部分時間卡住）存在 `suspicious/*.porec`，"
            "可以用 `prosthetic_olympics --replay` 在遊戲內重播。\n";

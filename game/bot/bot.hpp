@@ -12,12 +12,15 @@ namespace prosthetic::game {
 // balance tools (M4) trust what bots measure.
 //
 //   Masher:  random presses, a floor for "how well does anything do".
+//   Sloppy:  Utility's plan seen late and fumbled: it re-thinks only every reaction time, misses
+//            the action keys now and then and sometimes steers the wrong way. A stand-in for a
+//            newcomer, so the skill gap compares two players, not a player and a cat on the keys.
 //   Utility: steers by the event's goal (go right, chase the nearest rival, push the crown into
 //            a goal), jumps gaps, pushers and when stuck, hops the ring's sweeper, and presses
 //            each part's keys when that part helps (wheels and gait while travelling, strikes
 //            in reach, thrusters to climb); see useParts in bot.cpp.
 
-enum class BotKind : u8 { Masher, Utility };
+enum class BotKind : u8 { Masher, Utility, Sloppy };
 
 // A bot's memory between ticks. Lives in the match World, never in the arena.
 struct BotBrain {
@@ -27,7 +30,7 @@ struct BotBrain {
     Pcg32 rng;
     f32 stuckTime;  // seconds without moving the way it wants
     f32 actionTime; // seconds into the current strike pulse
-    f32 moveTime;   // Masher: seconds left on the current random move
+    f32 moveTime;   // Masher: seconds left on the current random move; Sloppy: until it re-thinks
     InputFrame held;
 };
 

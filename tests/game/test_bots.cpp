@@ -153,3 +153,28 @@ TEST_CASE("bots: the same seed makes the same match", "[game][bot][determinism]"
     REQUIRE(a.falls == b.falls);
     REQUIRE(a.time == b.time);
 }
+
+TEST_CASE("bots: a sloppy bot looks at the arena only every reaction time", "[game][bot]") {
+    EventSetup s;
+    s.id = EventId::Bridge;
+    s.players = 1;
+    auto arena = createEventArena(defaultTuning(), s);
+    startEvent(*arena);
+    BotBrain sloppy = makeBot(BotKind::Sloppy, 0, 3);
+    const f32 dt = 1.0f / 60.0f;
+    std::vector<u32> looks; // ticks where it re-thought (its wait went back up)
+    f32 wait = sloppy.moveTime;
+    for (u32 tick = 0; tick < 120; ++tick) {
+        botThink(arena->world, sloppy, dt);
+        if (sloppy.moveTime > wait) {
+            looks.push_back(tick);
+        }
+        wait = sloppy.moveTime;
+    }
+    REQUIRE(looks.size() >= 7); // 120 ticks / 15-tick looks, plus the first
+    REQUIRE(looks.size() <= 9);
+    for (std::size_t i = 1; i < looks.size(); ++i) {
+        REQUIRE(looks[i] - looks[i - 1] >= 14);
+        REQUIRE(looks[i] - looks[i - 1] <= 16);
+    }
+}

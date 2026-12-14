@@ -286,6 +286,7 @@ struct MatchSummary {
     std::array<std::unique_ptr<InputLog>, kMaxRounds> logs;                // one per event played
     u32 placed = 0;                                                        // placement points handed out
     u32 awards = 0;                                                        // titles handed out
+    std::array<Award, kAwardKinds> titles{};                               // the first `awards` of them
     std::array<std::array<u16, kMaxContestants>, kMaxRounds> scoreAfter{}; // standings after each round
 };
 

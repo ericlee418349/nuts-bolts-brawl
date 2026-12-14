@@ -369,7 +369,9 @@ BotBrain makeBot(BotKind kind, u8 player, u64 seed) {
     return BotBrain{kind, player, 0, Pcg32(seed, 0xb07u + player), 0.0f, 0.0f, 0.0f, InputFrame{}};
 }
 
-InputFrame botThink(ecs::World& w, BotBrain& bot, f32 dt) {
+namespace {
+
+InputFrame thinkFor(ecs::World& w, BotBrain& bot, f32 dt) {
     const Contestant* c = findContestant(w, bot.player);
     if (c == nullptr || eventClock(w).started == 0) {
         return InputFrame{};
@@ -408,6 +410,34 @@ InputFrame botThink(ecs::World& w, BotBrain& bot, f32 dt) {
     unstick(bot, me, f, dt, half);
     useParts(w, c->rig, bot, wish, f, dt);
     return f;
+}
+
+constexpr f32 kSloppyReact = 0.25f;   // seconds between looks at the arena
+constexpr u32 kSloppyMissOneIn = 5;   // drops every action key on one look in this many
+constexpr u32 kSloppyWrongOneIn = 10; // steers the wrong way on one look in this many
+
+// A newcomer: decides like Utility, but late and with fumbles, then holds that frame.
+InputFrame thinkSloppy(ecs::World& w, BotBrain& bot, f32 dt) {
+    bot.moveTime -= dt;
+    if (bot.moveTime > 0.0f) {
+        return bot.held;
+    }
+    bot.moveTime += kSloppyReact;
+    InputFrame f = thinkFor(w, bot, kSloppyReact); // its timers advance by the time it was away
+    if (bot.rng.nextBelow(kSloppyMissOneIn) == 0) {
+        f.buttons = static_cast<u8>(f.buttons & kButtonJump);
+    }
+    if (bot.rng.nextBelow(kSloppyWrongOneIn) == 0) {
+        f.moveX = static_cast<i8>(-f.moveX);
+    }
+    bot.held = f;
+    return f;
+}
+
+} // namespace
+
+InputFrame botThink(ecs::World& w, BotBrain& bot, f32 dt) {
+    return bot.kind == BotKind::Sloppy ? thinkSloppy(w, bot, dt) : thinkFor(w, bot, dt);
 }
 
 } // namespace prosthetic::game
