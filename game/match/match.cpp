@@ -6,6 +6,7 @@
 #include "core/hash.hpp"
 #include "ecs/singleton.hpp"
 #include "parts/part_catalog.hpp"
+#include "physics/physics_components.hpp"
 #include "replay/input_log.hpp"
 #include "rig/rig_components.hpp"
 #include "sandbox/sandbox_level.hpp"
@@ -412,6 +413,78 @@ void tallyEvent(ecs::World& w, const GameEvent& e, u32 tick) {
     });
 }
 
+// Bridge: credits each rig's forward progress this tick to the driving parts that were on.
+void tallyCarry(ecs::World& w, ecs::World& arena) {
+    if (eventClock(arena).id != EventId::Bridge || !eventLive(eventClock(arena))) {
+        return;
+    }
+    // Driving part types on per rig this tick, as a bit per PartType.
+    struct On {
+        ecs::Entity rig;
+        u32 types;
+    };
+    std::array<On, kMaxContestants> on{};
+    arena.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
+        if (c.player < kMaxContestants) {
+            on[c.player] = On{c.rig, 0u};
+        }
+    });
+    arena.query<RigPart>().each([&](ecs::Entity, const RigPart& p) {
+        if (p.active == 0 || p.node == kCoreParent) {
+            return;
+        }
+        switch (partGeometry(p.type).drive) {
+        case DriveKind::Spin:
+        case DriveKind::Thrust:
+        case DriveKind::Buoyant:
+        case DriveKind::Piston:
+        case DriveKind::Servo:
+            break;
+        default:
+            return; // grabbing, punching or honking does not move you down the bridge
+        }
+        for (On& o : on) {
+            if (!o.rig.isNull() && o.rig == p.owner) {
+                o.types |= 1u << static_cast<u32>(p.type);
+            }
+        }
+    });
+    forSeats(w, [&](MatchPlayer& mp) {
+        if (mp.player >= kMaxContestants) {
+            return;
+        }
+        PartTally& t = mp.tally;
+        const On& o = on[mp.player];
+        const physics::Pose* pose =
+            o.rig.isNull() || !arena.alive(o.rig) ? nullptr : arena.get<physics::Pose>(o.rig);
+        if (pose == nullptr) {
+            t.lastRig = ecs::Entity{};
+            return;
+        }
+        const f32 step = pose->position.x - t.lastX;
+        const bool same = t.lastRig == o.rig;
+        t.lastRig = o.rig;
+        t.lastX = pose->position.x;
+        if (!same || step <= 0.0f || step > kNoteMaxCarryStep) {
+            return;
+        }
+        u32 types = o.types;
+        if ((types & (1u << static_cast<u32>(PartType::Wheel))) != 0) {
+            types &= ~(1u << static_cast<u32>(
+                           PartType::Arm)); // rolling: an arm swinging along is a weapon, not a leg
+        }
+        if (types == 0) {
+            t.carried[kCoreSlot] += step;
+            return;
+        }
+        for (u32 type = 0; type < kPartTypeCount; ++type) {
+            if ((types & (1u << type)) != 0) {
+                t.carried[type] += step;
+            }
+        }
+    });
+}
+
 // Copies this tick's announceable arena events into the feed.
 void announce(ecs::World& w, ecs::World& arena) {
     MatchFeed& feed = ecs::singleton<MatchFeed>(w);
@@ -470,6 +543,7 @@ void playTick(ecs::World& w, const ecs::TickContext& ctx) {
     Arena& arena = *stageOf(w).arena;
     arena.step(seatsOf(w, playFrames(w, ctx)));
     announce(w, arena.world);
+    tallyCarry(w, arena.world);
     // The simulation decides when the event ends (so replays end on the same tick); the match
     // only shows the time left and moves on.
     const EventClock& clock = eventClock(arena.world);
@@ -867,6 +941,24 @@ DesignNote designNote(const PartTally& tally, const Contestant& c) {
     }
     if (strikes >= kNoteMinHits) {
         return DesignNote{NoteKind::Hits, striker, strikes};
+    }
+    // What carried the rig: nearly every rig rolls on wheels, so the part that sets a design
+    // apart (thruster, balloon, piston, legs) is named when it did enough; then wheels, then
+    // the bare core. A part wins a tie with the core.
+    u8 carrier = kCoreSlot;
+    for (u8 s = 0; s < kCoreSlot; ++s) {
+        if (s != static_cast<u8>(PartType::Wheel) && tally.carried[s] > 0.0f &&
+            tally.carried[s] >= tally.carried[carrier]) {
+            carrier = s;
+        }
+    }
+    if (carrier == kCoreSlot || tally.carried[carrier] < kNoteMinCarry) {
+        const u8 wheel = static_cast<u8>(PartType::Wheel);
+        carrier = tally.carried[wheel] > 0.0f && tally.carried[wheel] >= tally.carried[kCoreSlot] ? wheel
+                                                                                                  : kCoreSlot;
+    }
+    if (tally.carried[carrier] >= kNoteMinCarry) {
+        return DesignNote{NoteKind::Carried, carrier, 0, 0.0f, tally.carried[carrier]};
     }
     if (tally.picks > 0) {
         return DesignNote{NoteKind::Picks, 0, tally.picks};

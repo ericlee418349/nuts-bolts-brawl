@@ -737,7 +737,8 @@ TEST_CASE("local multiplayer: a moment counts more for any person in it", "[game
     CHECK(momentScore(knock, 1u << 3) == momentScore(knock, 1u << 2));
 }
 
-TEST_CASE("design note: knockouts, then a flight, hits, pick-ups and parts lost", "[game][match][note]") {
+TEST_CASE("design note: knockouts, then a flight, hits, what carried you, pick-ups and parts lost",
+          "[game][match][note]") {
     Contestant c{};
     PartTally t{};
     REQUIRE(designNote(t, c).kind == NoteKind::None);
@@ -747,11 +748,26 @@ TEST_CASE("design note: knockouts, then a flight, hits, pick-ups and parts lost"
     REQUIRE(designNote(t, c).kind == NoteKind::None);
     t.picks = 2;
     REQUIRE(designNote(t, c).kind == NoteKind::Picks);
+    t.carried[kCoreSlot] = kNoteMinCarry - 1.0f;
+    REQUIRE(designNote(t, c).kind == NoteKind::Picks); // a short roll is not the story
+    t.carried[kCoreSlot] = kNoteMinCarry + 5.0f;
+    t.carried[static_cast<u32>(PartType::Thruster)] = kNoteMinCarry + 5.0f;
+    t.carried[static_cast<u32>(PartType::Wheel)] = kNoteMinCarry + 20.0f;
+    const DesignNote carried = designNote(t, c);
+    REQUIRE(carried.kind == NoteKind::Carried);                   // the race story beats pick-ups
+    REQUIRE(carried.slot == static_cast<u8>(PartType::Thruster)); // what sets the design apart, not wheels
+    REQUIRE(carried.metres == kNoteMinCarry + 5.0f);
+    t.carried[static_cast<u32>(PartType::Thruster)] = kNoteMinCarry - 1.0f;
+    REQUIRE(designNote(t, c).slot == static_cast<u8>(PartType::Wheel)); // too little: the wheels then
+    t.carried[static_cast<u32>(PartType::Wheel)] = kNoteMinCarry + 5.0f;
+    REQUIRE(designNote(t, c).slot == static_cast<u8>(PartType::Wheel)); // wheels win a tie with the core
+    t.carried[static_cast<u32>(PartType::Wheel)] = 0.0f;
+    REQUIRE(designNote(t, c).slot == kCoreSlot);
     t.hits[static_cast<u32>(PartType::Wheel)] = 100;
     t.hits[kCoreSlot] = 100;
-    REQUIRE(designNote(t, c).kind == NoteKind::Picks); // rolling into rivals is no strike
+    REQUIRE(designNote(t, c).kind == NoteKind::Carried); // rolling into rivals is no strike
     t.hits[static_cast<u32>(PartType::Glove)] = kNoteMinHits - 1;
-    REQUIRE(designNote(t, c).kind == NoteKind::Picks); // a couple of hits is not the story
+    REQUIRE(designNote(t, c).kind == NoteKind::Carried); // a couple of hits is not the story
     t.hits[static_cast<u32>(PartType::Glove)] = kNoteMinHits;
     REQUIRE(designNote(t, c).kind == NoteKind::Hits);
     c.longestAir = kNoteMinFlight;
@@ -782,8 +798,10 @@ TEST_CASE("design note: a part wins a tie with the core, the core wins when ahea
 }
 
 TEST_CASE("match: results carry design notes that agree with the event", "[game][match][note]") {
-    std::array<u32, 6> kinds{};
+    std::array<u32, 7> kinds{};
     u32 rows = 0;
+    u32 bridgeRows = 0;
+    u32 bridgeNotes = 0;
     for (u64 seed = 1; seed <= 12; ++seed) {
         MatchOptions o;
         o.botsOnly = true;
@@ -792,10 +810,18 @@ TEST_CASE("match: results carry design notes that agree with the event", "[game]
         for (u32 round = 0; round < m.state().rounds; ++round) {
             REQUIRE(runUntil(m, MatchPhase::Results));
             const RoundResult& res = m.state().results[m.state().round];
+            const bool bridge = eventClock(m.stage().arena->world).id == EventId::Bridge;
             for (u32 p = 0; p < m.players(); ++p) {
                 const DesignNote& note = res.notes[p];
                 ++kinds[static_cast<u32>(note.kind)];
                 ++rows;
+                bridgeRows += bridge ? 1u : 0u;
+                bridgeNotes += bridge && note.kind != NoteKind::None ? 1u : 0u;
+                if (note.kind == NoteKind::Carried) {
+                    REQUIRE(bridge); // only races credit the parts that carried you
+                    REQUIRE(note.metres >= kNoteMinCarry);
+                    REQUIRE(note.metres < 400.0f); // metres driven, not summed positions
+                }
                 const Contestant* c = findContestant(m.stage().arena->world, static_cast<u8>(p));
                 REQUIRE(c != nullptr);
                 if (note.kind == NoteKind::Knockouts) {
@@ -811,8 +837,12 @@ TEST_CASE("match: results carry design notes that agree with the event", "[game]
             REQUIRE(runUntil(m, round + 1u < m.state().rounds ? MatchPhase::Market : MatchPhase::Awards));
         }
     }
-    std::printf("design notes over %u rows: none %u, kos %u, hits %u, flight %u, picks %u, battered %u\n",
-                rows, kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], kinds[5]);
+    std::printf(
+        "design notes over %u rows: none %u, kos %u, hits %u, flight %u, carried %u, picks %u, battered %u; "
+        "bridge %u of %u rows\n",
+        rows, kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], kinds[5], kinds[6], bridgeNotes, bridgeRows);
     REQUIRE(kinds[static_cast<u32>(NoteKind::Knockouts)] > 0);
     REQUIRE(kinds[static_cast<u32>(NoteKind::Hits)] > 0);
+    REQUIRE(bridgeRows > 0);
+    REQUIRE(bridgeNotes * 2u >= bridgeRows); // most racers now hear what carried them
 }

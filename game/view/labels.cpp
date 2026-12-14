@@ -164,6 +164,13 @@ std::string designNoteText(const DesignNote& note) {
     case NoteKind::Flight:
         std::snprintf(line, sizeof line, "靠%s飛了 %.1f 秒", part, static_cast<double>(note.seconds));
         break;
+    case NoteKind::Carried:
+        if (note.slot == kCoreSlot) {
+            std::snprintf(line, sizeof line, "光靠機身滾了 %.0f 公尺", static_cast<double>(note.metres));
+        } else {
+            std::snprintf(line, sizeof line, "靠%s前進 %.0f 公尺", part, static_cast<double>(note.metres));
+        }
+        break;
     case NoteKind::Picks:
         std::snprintf(line, sizeof line, "撿回 %u 個零件裝上", static_cast<unsigned>(note.count));
         break;
