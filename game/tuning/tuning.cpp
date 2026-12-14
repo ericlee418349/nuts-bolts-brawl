@@ -129,7 +129,7 @@ Tuning defaultTuning() {
     t.placementPoints[3] = 0.0f;
     t.sumo = SumoTuning{6.5f, 0.25f, 1.0f, 0.9f};
     t.mutators = MutatorTuning{0.3f, 0.45f, 0.02f, 6.0f, 6.0f};
-    t.market = MarketTuning{6.0f, 0.5f};
+    t.market = MarketTuning{6.0f, 1.0f}; // the first part of the coupon's type is free
     t.awardPoints = 1.0f;
     t.ghosts = GhostTuning{9.0f, 8.0f, 10.0f, 0.02f, 1.1f};
     t.autoPickupDelay = 1.5f;
@@ -340,7 +340,7 @@ bool validateTuning(const Tuning& t, std::string& error) {
     }
     constexpr f32 kLongest = 3600.0f; // seconds: an hour is longer than any phase should be
     const DurationTuning& d = t.durations;
-    const std::array<Range, 15> ranges{{
+    const std::array<Range, 16> ranges{{
         {"physics.tickHz", t.physics.tickHz, 10.0f, 480.0f},
         {"physics.subSteps", t.physics.subSteps, 1.0f, 16.0f},
         {"maxParts", t.maxParts, 0.0f, 255.0f},
@@ -354,6 +354,7 @@ bool validateTuning(const Tuning& t, std::string& error) {
         {"durations.finishRush", d.finishRush, 0.0f, kLongest},
         {"awardPoints", t.awardPoints, 0.0f, 1000.0f},
         {"mutators.chance", t.mutators.chance, 0.0f, 1.0f},
+        {"market.discount", t.market.discount, 0.0f, 1.0f},
         {"autoPickupDelay", t.autoPickupDelay, 0.0f, kLongest},
         {"autoPickupRadius", t.autoPickupRadius, 0.0f, 20.0f},
     }};
