@@ -171,7 +171,7 @@
 ### 2.1 Repo 佈局
 
 ```
-nuts-bolts/
+nuts-bolts-brawl/
 ├─ CMakeLists.txt            根專案；FetchContent 釘版本
 ├─ CMakePresets.json         windows-msvc / linux-clang / asan / release
 ├─ engine/                   靜態函式庫 po_engine（不認識任何遊戲概念）
