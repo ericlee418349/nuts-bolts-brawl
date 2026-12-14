@@ -191,7 +191,7 @@ void drawPartMark(SDL_Renderer* r, PartType type, Vec2 center, Vec2 extent, f32 
     const auto at = [&](f32 x, f32 y) { return onCard(center, angle, Vec2{x * unit, y * unit}); };
     const Color ink = withAlpha(theme.text, fill.a);
     const Color light = withAlpha(theme.paper, std::min(1.0f, fill.a));
-    const f32 stroke = std::clamp(unit * 0.25f, 2.0f, 4.0f);
+    const f32 stroke = std::clamp(unit * 0.25f, 3.0f, 4.0f);
     auto line = [&](f32 x0, f32 y0, f32 x1, f32 y1, f32 width, Color c) {
         drawLine(r, at(x0, y0), at(x1, y1), width, c);
     };
