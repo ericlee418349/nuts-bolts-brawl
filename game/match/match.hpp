@@ -72,6 +72,7 @@ struct HighlightMoment {
     GameEventType type = GameEventType::Hit;
     u8 player = 0;
     u8 other = 0;
+    u8 trap = 0; // a fall a ghost's trap caused
 };
 // Singleton: the current event's moments, and the window picked from them.
 struct HighlightReel {
@@ -221,7 +222,8 @@ struct Announcement {
     GameEventType type;
     u8 player;
     u8 other;
-    u32 serial; // 1, 2, 3, ... in the order they happened
+    u32 serial;  // 1, 2, 3, ... in the order they happened
+    u8 trap = 0; // a fall a ghost's trap caused
 };
 struct MatchFeed {
     std::array<Announcement, 16> items{}; // ring buffer indexed by serial

@@ -891,10 +891,12 @@ void eventLifeSystem(ecs::World& w, const ecs::TickContext& ctx) {
             fallen.airborne = 0.0f;
             if (live) { // a tumble in the countdown or the outro costs nothing
                 ++fallen.falls;
+                u8 cause = kNoPart;
                 if (Contestant* by = attacker != kNoPlayer ? findContestant(w, attacker) : nullptr) {
                     ++by->knockouts;
+                    cause = w.alive(by->rig) ? kNoPart : kTrapFall; // a ghost's trap, not its rig
                 }
-                pushEvent(w, GameEventType::Fall, fallen.player, at, attacker);
+                pushGameEvent(w, GameEvent{GameEventType::Fall, fallen.player, at, attacker, cause});
             }
             const bool respawn = !live || rules.onFall(w, fallen, attacker);
             Contestant& after = *w.get<Contestant>(list[i]);

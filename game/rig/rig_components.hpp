@@ -107,6 +107,12 @@ struct HitSource {
     f32 scale;
 };
 
+// On a body a player dropped (a ghost's trap): a rig that touches it counts as hit by that
+// player, so a fall soon after credits them with the knockout.
+struct DroppedBy {
+    u8 player;
+};
+
 // Gameplay events of the latest tick, for effects, audio and scoring.
 // Rig events come from the rig systems; Fall .. OwnGoal from the event rules.
 enum class GameEventType : u8 {
@@ -125,6 +131,7 @@ enum class GameEventType : u8 {
     Hit,        // a rival hit this rig hard; other = the rival. Only the view reads it.
 };
 inline constexpr u8 kNoPart = 0xff;
+inline constexpr u8 kTrapFall = 0xfe; // a Fall's part when the other player's ghost trap did it
 
 struct GameEvent {
     GameEventType type;

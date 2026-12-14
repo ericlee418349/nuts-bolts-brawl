@@ -99,7 +99,7 @@ const char* rankingRule(EventId id) {
 void announcementText(MatchFlow& m, const Announcement& a, char* out, std::size_t size) {
     const bool knocked = a.type == GameEventType::Fall && a.other != kNoPlayer;
     announcementLine(a.type, a.player == kNoPlayer ? "" : seatName(m, a.player),
-                     knocked ? seatName(m, a.other) : "", a.other, out, size);
+                     knocked ? seatName(m, a.other) : "", a.other, out, size, a.trap != 0);
 }
 
 // The title a screen change shows, or "" for changes that need none.

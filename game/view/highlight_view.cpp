@@ -147,8 +147,8 @@ void HighlightView::render(SDL_Renderer* r, MatchFlow& m, SDL_FRect screen, cons
     const f32 done = static_cast<f32>(next - reel.start) / static_cast<f32>(std::max(1u, end - reel.start));
     fillBox(r, SDL_FRect{screen.x, screen.y + kBar - 4.0f, screen.w * done, 4.0f}, theme.hazard);
 
-    const std::string caption =
-        highlightCaption(reel.best.type, nameOf(m, reel.best.player), nameOf(m, reel.best.other));
+    const std::string caption = highlightCaption(reel.best.type, nameOf(m, reel.best.player),
+                                                 nameOf(m, reel.best.other), reel.best.trap != 0);
     drawText(r, Vec2{screen.x + 0.5f * screen.w, screen.y + screen.h - 0.5f * kBar - 16.0f}, 32.0f,
              withAlpha(focusColor, 1.0f), caption, TextAlign::Center);
     drawText(r, Vec2{screen.x + screen.w - 24.0f, screen.y + screen.h - 0.5f * kBar - 10.0f}, 18.0f,

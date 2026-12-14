@@ -45,7 +45,8 @@ const char* seatLabel(bool human, u32 seat);
 const char* quipLine(Persona persona, Quip quip, u32 variant);
 // The highlight replay's caption for its main moment, e.g. "大鐵牛 把 你 撞飛了！": player is
 // who it happened to, other whoever caused it ("" when nobody).
-std::string highlightCaption(GameEventType type, const char* player, const char* other);
+// trap: other's ghost trap did it.
+std::string highlightCaption(GameEventType type, const char* player, const char* other, bool trap = false);
 
 // The keyboard key of action key k (0-3): J, K, L or ;.
 const char* keyName(u32 k);
@@ -69,6 +70,6 @@ void statusLine(EventId id, const Contestant& c, char* out, std::size_t size);
 // An announcement about who (and other: the knocker of a fall, or empty). place is a finish
 // place (1-based) for GameEventType::Finish.
 void announcementLine(GameEventType type, const char* who, const char* other, u32 place, char* out,
-                      std::size_t size);
+                      std::size_t size, bool trap = false);
 
 } // namespace prosthetic::game
