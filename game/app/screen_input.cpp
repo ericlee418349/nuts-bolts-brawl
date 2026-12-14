@@ -2,7 +2,9 @@
 
 #include <cmath>
 #include <cstddef>
+#include <vector>
 
+#include "input/input_components.hpp"
 #include "platform/input_devices.hpp"
 
 namespace prosthetic::app {
@@ -28,7 +30,62 @@ InputContext::InputContext(const input::TouchLayout& layout) {
     input::registerInputComponents(world);
     input::spawnTouchControls(world, layout);
     input::spawnLocalPlayers(world, kLocalPlayers, platform::kKeyboardSchemeCount);
+    // Only 1P starts with a gamepad (slot 0); the others get one when they join.
+    std::vector<ecs::Entity> padless;
+    world.query<input::LocalPlayer, input::GamepadBinding>().each(
+        [&](ecs::Entity e, input::LocalPlayer& p, input::GamepadBinding&) {
+            if (p.index != 0) {
+                padless.push_back(e);
+            }
+        });
+    for (const ecs::Entity e : padless) {
+        world.remove<input::GamepadBinding>(e);
+    }
     platform::addInputSystems(scheduler);
+}
+
+void bindPad(InputContext& input, u32 player, u8 slot) {
+    ecs::World& w = input.world;
+    std::vector<ecs::Entity> holders;
+    ecs::Entity target{};
+    w.query<input::LocalPlayer>().each([&](ecs::Entity e, input::LocalPlayer& p) {
+        if (p.index == player) {
+            target = e;
+        }
+        const input::GamepadBinding* g = w.get<input::GamepadBinding>(e);
+        if (g != nullptr && (g->slot == slot || p.index == player)) {
+            holders.push_back(e);
+        }
+    });
+    for (const ecs::Entity e : holders) {
+        w.remove<input::GamepadBinding>(e);
+    }
+    if (w.alive(target)) {
+        w.add<input::GamepadBinding>(target, input::GamepadBinding{slot});
+    }
+}
+
+int padPlayer(InputContext& input, u8 slot) {
+    int player = -1;
+    input.world.query<input::LocalPlayer, input::GamepadBinding>().each(
+        [&](ecs::Entity, input::LocalPlayer& p, input::GamepadBinding& g) {
+            if (g.slot == slot) {
+                player = p.index;
+            }
+        });
+    return player;
+}
+
+int connectedPad(InputContext& input, u32 n) {
+    u32 mask = 0;
+    input.world.query<input::GamepadDevice>().each(
+        [&](ecs::Entity, input::GamepadDevice& d) { mask |= d.slot < 32 ? 1u << d.slot : 0u; });
+    for (int slot = 0; slot < 32; ++slot) {
+        if ((mask & (1u << slot)) != 0 && n-- == 0) {
+            return slot;
+        }
+    }
+    return -1;
 }
 
 InputContext::~InputContext() {
@@ -74,7 +131,14 @@ void handleEvent(void* user, const SDL_Event& ev) {
         }
         break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-        s.confirm = s.confirm || ev.gbutton.button == SDL_GAMEPAD_BUTTON_START;
+        if (ev.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
+            // Which pad: one that plays confirms; one that does not yet asks to join.
+            sink.input.world.query<input::GamepadDevice>().each([&](ecs::Entity, input::GamepadDevice& d) {
+                if (d.joystickId == static_cast<u32>(ev.gbutton.which) && d.slot < 8) {
+                    s.startPads = static_cast<u8>(s.startPads | (1u << d.slot));
+                }
+            });
+        }
         break;
     default:
         break;

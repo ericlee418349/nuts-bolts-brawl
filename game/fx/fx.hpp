@@ -61,6 +61,7 @@ struct MatchEar {
     u32 marketTaken = 0; // offers taken so far
     u32 awardsShown = 0; // titles revealed so far
     std::array<f32, kMaxContestants> oofCooldown{};
+    u8 people = 1u << kHumanSeat; // a bit per seat a person plays (their sounds are nearer)
 };
 
 // Singleton: how far the highlight replay's sound feed has been heard.

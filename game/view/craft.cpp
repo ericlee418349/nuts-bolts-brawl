@@ -199,7 +199,8 @@ PointerSpot pointerSpot(SDL_FRect area, Vec2 target, f32 margin) {
     return PointerSpot{at, d * (1.0f / len), false};
 }
 
-void drawPlayerPointer(SDL_Renderer* r, const PointerSpot& spot, Color color, const Theme& theme) {
+void drawPlayerPointer(SDL_Renderer* r, const PointerSpot& spot, Color color, const Theme& theme,
+                       const char* label) {
     constexpr f32 kArrow = 14.0f;
     if (spot.inside) {
         // A tag floating over the rig: "你" above a small arrow pointing down at it.
@@ -209,7 +210,7 @@ void drawPlayerPointer(SDL_Renderer* r, const PointerSpot& spot, Color color, co
                                        tip + Vec2{kArrow * 0.7f + 4.0f, -kArrow - 2.0f}};
         fillConvex(r, edge, theme.outline);
         fillConvex(r, arrow, color);
-        drawOutlinedText(r, tip + Vec2{0.0f, -kArrow - 30.0f}, 24.0f, color, theme.outline, "你",
+        drawOutlinedText(r, tip + Vec2{0.0f, -kArrow - 30.0f}, 24.0f, color, theme.outline, label,
                          TextAlign::Center);
         return;
     }
@@ -221,7 +222,7 @@ void drawPlayerPointer(SDL_Renderer* r, const PointerSpot& spot, Color color, co
     fillConvex(r, arrow, color);
     fillDisc(r, spot.at, 18.0f, theme.outline);
     fillDisc(r, spot.at, 15.0f, color);
-    drawText(r, spot.at + Vec2{0.0f, -11.0f}, 18.0f, theme.paper, "你", TextAlign::Center);
+    drawText(r, spot.at + Vec2{0.0f, -11.0f}, 18.0f, theme.paper, label, TextAlign::Center);
 }
 
 } // namespace prosthetic::game

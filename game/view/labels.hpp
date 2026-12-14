@@ -39,7 +39,8 @@ void awardDetail(AwardKind kind, f32 value, char* out, std::size_t size);
 
 // The person is "你"; the computers go by their personas' names (大鐵牛, 小慌張, 皮蛋; seat 0 is
 // 阿呆 when a computer has it).
-const char* seatLabel(bool human, u32 seat);
+// A person's seat is 你 when one person plays, 1P-4P when several do.
+const char* seatLabel(bool human, u32 seat, u32 people = 1);
 // What a computer with this persona says about a moment (variant 0 .. kQuipVariants - 1), or
 // "" for a persona that does not talk.
 const char* quipLine(Persona persona, Quip quip, u32 variant);

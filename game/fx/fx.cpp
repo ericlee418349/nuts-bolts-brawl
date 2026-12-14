@@ -198,8 +198,12 @@ f32 musicLevelFor(MatchPhase p) {
     }
 }
 
-bool involvesPerson(const GameEvent& e) {
-    return e.player == kHumanSeat || e.other == kHumanSeat;
+bool isPerson(const MatchEar& ear, u8 seat) {
+    return seat < kMaxContestants && (ear.people & (1u << seat)) != 0;
+}
+
+bool involvesPerson(const MatchEar& ear, const GameEvent& e) {
+    return isPerson(ear, e.player) || isPerson(ear, e.other);
 }
 
 // How an event is heard: live, or in the highlight's slow motion (lower, a little quieter,
@@ -226,7 +230,7 @@ void hear(ecs::World& fx, MatchEar& ear, const GameEvent& e, const Hearing& how 
             kick(fx, 0.5f * trauma, 0.0f);
         }
     };
-    const bool mine = e.player == kHumanSeat;
+    const bool mine = isPerson(ear, e.player);
     const f32 near = mine ? 1.0f : 0.7f;
     switch (e.type) {
     case GameEventType::Jump:
@@ -245,12 +249,12 @@ void hear(ecs::World& fx, MatchEar& ear, const GameEvent& e, const Hearing& how 
         play(Sound::Clamp, 0.8f * near);
         break;
     case GameEventType::Hit:
-        play(Sound::Thud, involvesPerson(e) ? 1.0f : 0.7f);
+        play(Sound::Thud, involvesPerson(ear, e) ? 1.0f : 0.7f);
         if (e.player < kMaxContestants && ear.oofCooldown[e.player] <= 0.0f) {
             ear.oofCooldown[e.player] = 0.3f;
             play(Sound::Oof, mine ? 0.9f : 0.6f, kVoicePitch[e.player]);
         }
-        shakeBy(involvesPerson(e) ? 0.3f : 0.18f, 0.0f);
+        shakeBy(involvesPerson(ear, e) ? 0.3f : 0.18f, 0.0f);
         break;
     case GameEventType::Break:
         play(e.part == static_cast<u8>(PartType::Balloon) ? Sound::Pop : Sound::Snap, mine ? 1.0f : 0.8f);
@@ -289,17 +293,9 @@ void hear(ecs::World& fx, MatchEar& ear, const GameEvent& e, const Hearing& how 
     }
 }
 
-u8 placeOf(const Ranking& r, u8 player) {
-    for (u32 i = 0; i < r.count; ++i) {
-        if (r.order[i] == player) {
-            return r.place[i];
-        }
-    }
-    return 0xff;
-}
-
 void enterPhase(ecs::World& fx, MatchFlow& match, MatchPhase phase) {
     banterPhase(fx, match, phase);
+    const MatchEar& ear = ecs::singleton<MatchEar>(fx);
     const MatchState& s = match.state();
     switch (phase) {
     case MatchPhase::Brief:
@@ -317,14 +313,15 @@ void enterPhase(ecs::World& fx, MatchFlow& match, MatchPhase phase) {
         cue(fx, Sound::Whistle, 0.6f, 1.6f, true); // a quick rewind swoop
         break;
     case MatchPhase::Results:
-        if (placeOf(s.results[s.round].ranking, kHumanSeat) == 0) {
+        if (s.results[s.round].ranking.count > 0 && isPerson(ear, s.results[s.round].ranking.order[0])) {
             cue(fx, Sound::Fanfare, 0.8f, 1.0f, true);
         } else {
             cue(fx, Sound::Paper, 0.8f);
         }
         break;
     case MatchPhase::Final:
-        if (placeOf(match.standings(), kHumanSeat) == 0) {
+        if (const Ranking standing = match.standings();
+            standing.count > 0 && isPerson(ear, standing.order[0])) {
             cue(fx, Sound::Fanfare, 1.0f, 1.0f, true);
         } else {
             cue(fx, Sound::Wah, 0.8f, 1.0f, true);
@@ -376,6 +373,12 @@ void listenReplay(ecs::World& fx, const SoundFeed& feed) {
 
 void listenMatch(ecs::World& fx, MatchFlow& match) {
     MatchEar& ear = ecs::singleton<MatchEar>(fx);
+    u8 people = 0;
+    for (u32 p = 0; p < match.players(); ++p) {
+        people = static_cast<u8>(people | (match.player(p).human != 0 ? 1u << p : 0u));
+    }
+    ear.people = people;
+    ecs::singleton<BanterState>(fx).people = people;
     const SoundFeed& feed = ecs::singleton<SoundFeed>(match.world);
     const MatchState& s = match.state();
     if (!ear.primed) {

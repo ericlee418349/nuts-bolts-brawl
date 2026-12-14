@@ -55,7 +55,7 @@ bool firstEmptySocket(MatchFlow& m, u8& slot) {
     if (bench == nullptr) {
         return false;
     }
-    const BenchPlayer& bp = *bench->world.get<BenchPlayer>(bench->playerEntity(kHumanSeat));
+    const BenchPlayer& bp = *bench->world.get<BenchPlayer>(bench->playerEntity(m.screenSeat()));
     const SlotList slots = listSlots(bp.design);
     for (u32 i = 0; i < slots.count; ++i) {
         if (childAt(bp.design, slots.slots[i].parent, slots.slots[i].socket) == kNoNode) {
@@ -116,29 +116,47 @@ InputFrame buildClicks(MatchFlow& m, f32 before, f32 now) {
 Autopilot makeAutopilot(u64 seed) {
     Autopilot pilot;
     pilot.seed = seed;
-    pilot.brain = makeBot(BotKind::Utility, kHumanSeat, seed);
+    for (u32 p = 0; p < kMaxContestants; ++p) {
+        pilot.brains.push_back(makeBot(BotKind::Utility, static_cast<u8>(p), seed + p * 7919u));
+    }
     return pilot;
 }
 
-InputFrame autopilotThink(Autopilot& pilot, MatchFlow& m, f32 dt) {
+std::array<InputFrame, kMaxContestants> autopilotThink(Autopilot& pilot, MatchFlow& m, f32 dt) {
+    std::array<InputFrame, kMaxContestants> frames{};
     const MatchPhase phase = m.state().phase;
-    if (phase != pilot.phase) {
-        pilot.finished = pilot.finished != 0 || pilot.phase == MatchPhase::Final ? 1 : 0;
-        pilot.phase = phase;
-        pilot.time = 0.0f;
-        if (phase == MatchPhase::Play) {
-            pilot.brain = makeBot(BotKind::Utility, kHumanSeat, pilot.seed + m.state().round);
+    const u8 screen = m.screenSeat();
+    if (phase != pilot.phase || screen != pilot.screen) {
+        pilot.finished =
+            pilot.finished != 0 || (phase != pilot.phase && pilot.phase == MatchPhase::Final) ? 1 : 0;
+        if (phase == MatchPhase::Play && phase != pilot.phase) {
+            for (u32 p = 0; p < kMaxContestants; ++p) {
+                pilot.brains[p] =
+                    makeBot(BotKind::Utility, static_cast<u8>(p), pilot.seed + p * 7919u + m.state().round);
+            }
         }
+        pilot.phase = phase;
+        pilot.screen = screen;
+        pilot.time = 0.0f;
     }
     const f32 before = pilot.time;
     pilot.time += dt;
     switch (phase) {
     case MatchPhase::Brief:
-        return briefClicks(m, before, pilot.time);
+        frames[screen % kMaxContestants] = briefClicks(m, before, pilot.time);
+        return frames;
     case MatchPhase::Build:
-        return buildClicks(m, before, pilot.time);
+        frames[screen % kMaxContestants] = buildClicks(m, before, pilot.time);
+        return frames;
     case MatchPhase::Play:
-        return m.stage().arena != nullptr ? botThink(m.stage().arena->world, pilot.brain, dt) : InputFrame{};
+        if (m.stage().arena != nullptr) {
+            for (u32 p = 0; p < m.players(); ++p) {
+                if (m.player(p).human != 0) {
+                    frames[p] = botThink(m.stage().arena->world, pilot.brains[p], dt);
+                }
+            }
+        }
+        return frames;
     case MatchPhase::Lobby:
     case MatchPhase::Countdown:
     case MatchPhase::Outro:
@@ -148,9 +166,9 @@ InputFrame autopilotThink(Autopilot& pilot, MatchFlow& m, f32 dt) {
     case MatchPhase::Awards:
     case MatchPhase::Final:
     case MatchPhase::Count:
-        return InputFrame{};
+        return frames;
     }
-    return InputFrame{};
+    return frames;
 }
 
 } // namespace prosthetic::game

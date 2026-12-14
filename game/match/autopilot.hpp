@@ -3,28 +3,34 @@
 #include "bot/bot.hpp"
 #include "core/input_frame.hpp"
 #include "core/types.hpp"
+
 #include "match/match.hpp"
+#include <array>
+#include <vector>
 
 namespace prosthetic::game {
 
-// Plays the person's seat by itself, for demo recordings (--demo). It stays on each screen
+// Plays every person's seat by itself, for demo recordings (--demo). It stays on each screen
 // long enough to read it: on the event card it points at another template before taking the
 // first; on the first bench it picks an empty socket, adds the cheapest common part, glances at
 // the second tray tab and test-drives the rig; in the events it drives like a bot. The market
-// and the screens after an event move on by their own timers.
+// and the screens after an event move on by their own timers. With several people each one gets
+// the whole event card and bench routine in turn, as the shared screen passes to them.
 //
 // Data plus a free function, like BotBrain and botThink: the brain of an input source that
 // also clicks the screens.
 struct Autopilot {
     u64 seed = 1;
     MatchPhase phase = MatchPhase::Count;
-    f32 time = 0.0f; // seconds in the current phase
-    u8 finished = 0; // the match was played through: its final standings closed
-    BotBrain brain = makeBot(BotKind::Utility, kHumanSeat, 1); // remade at the start of every event
+    u8 screen = kHumanSeat;       // the seat at the screen when time started
+    f32 time = 0.0f;              // seconds on the current screen
+    u8 finished = 0;              // the match was played through: its final standings closed
+    std::vector<BotBrain> brains; // one per seat (people's seats use theirs), remade every event
 };
 
 Autopilot makeAutopilot(u64 seed);
-// Queues this tick's clicks on m and returns the person's frame for the tick.
-InputFrame autopilotThink(Autopilot& pilot, MatchFlow& m, f32 dt);
+// Queues this tick's clicks on m and returns every seat's frame for the tick (only the seats
+// people play mean anything).
+std::array<InputFrame, kMaxContestants> autopilotThink(Autopilot& pilot, MatchFlow& m, f32 dt);
 
 } // namespace prosthetic::game

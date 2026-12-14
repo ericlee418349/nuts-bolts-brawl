@@ -41,7 +41,7 @@ Vec2 centreOf(SDL_FRect r) {
 
 // How the screen names a seat: the person is 你, the others are numbered computers.
 const char* seatName(MatchFlow& m, u32 p) {
-    return seatLabel(p < m.players() && m.player(p).human != 0, p);
+    return seatLabel(p < m.players() && m.player(p).human != 0, p, m.people());
 }
 
 void fillRect(SDL_Renderer* r, SDL_FRect rect, Color c) {
@@ -455,11 +455,11 @@ void renderFinal(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& t
         humanWon = humanWon || m.player(order[i]).human != 0;
     }
     char line[96];
-    if (winners > 1 && humanWon) {
+    if (winners > 1 && humanWon && m.people() == 1) {
         std::snprintf(line, sizeof line, "你並列第一！");
     } else if (winners > 1) {
         std::snprintf(line, sizeof line, "%u 人並列第一！", winners);
-    } else if (humanWon) {
+    } else if (humanWon && m.people() == 1) {
         std::snprintf(line, sizeof line, "你贏了！");
     } else {
         std::snprintf(line, sizeof line, "%s 贏了！", seatName(m, order[0]));
@@ -559,11 +559,14 @@ void MatchView::render(MatchFlow& m, const Theme& theme, f32 alpha, f32 frameSec
         BuildBench& b = *m.stage().bench;
         BenchHeader header;
         header.title = roundLine(s) + "　" + eventText(s.order[s.round < kMaxRounds ? s.round : 0u]).title;
-        header.match = m.player(kHumanSeat).human != 0;
+        header.match = m.people() > 0;
+        if (m.people() > 1) {
+            header.title = std::string("輪到 ") + seatName(m, m.screenSeat()) + " 組裝　" + header.title;
+        }
         const Tuning& t = ecs::singleton<MatchSettings>(m.world).tuning;
         const f32 limit = s.round == 0 ? t.durations.build : t.durations.rebuild;
         header.secondsLeft = limit > 0.0f ? std::max(s.timer, 0.01f) : 0.0f;
-        bench.render(r, b, kHumanSeat, screen, alpha, theme, zones, header);
+        bench.render(r, b, m.screenSeat(), screen, alpha, theme, zones, header);
         break;
     }
     case MatchPhase::Countdown:
@@ -615,8 +618,8 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
         impacts.reset(ecs::singleton<EffectFeed>(m.world));
     }
     event->sync(alpha, frameSeconds);
-    frameEvent(*event, arena->world, fresh,
-               m.player(kHumanSeat).human != 0 ? std::optional<u8>{kHumanSeat} : std::nullopt);
+    // One person: the camera keeps them in view. Several (or none): it frames everyone.
+    frameEvent(*event, arena->world, fresh, m.people() == 1 ? std::optional<u8>{kHumanSeat} : std::nullopt);
     event->render(alpha, theme);
     drawEventDecor(r, *event, arena->world, theme);
     impacts.take(ecs::singleton<EffectFeed>(m.world));
@@ -627,19 +630,30 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
     const bool live =
         s.phase == MatchPhase::Countdown || s.phase == MatchPhase::Play || s.phase == MatchPhase::Outro;
     const bool human = m.player(kHumanSeat).human != 0;
-    const Contestant* mine = human ? findContestant(arena->world, kHumanSeat) : nullptr;
-    const bool hasRig = mine != nullptr && arena->world.alive(mine->rig);
-    const Ghost* myGhost = live && mine != nullptr && !hasRig ? findGhost(arena->world, kHumanSeat) : nullptr;
-    if (live && (hasRig || myGhost != nullptr)) {
+    // Every person's rig or ghost gets a tag (你, or 1P-4P), or an edge arrow when off screen.
+    auto ghostOf = [&](u8 seat) -> const Ghost* {
+        const Contestant* c = findContestant(arena->world, seat);
+        return live && c != nullptr && !arena->world.alive(c->rig) ? findGhost(arena->world, seat) : nullptr;
+    };
+    const Ghost* myGhost = human ? ghostOf(kHumanSeat) : nullptr;
+    for (u32 p = 0; p < m.players(); ++p) {
+        const Contestant* rider =
+            m.player(p).human != 0 ? findContestant(arena->world, static_cast<u8>(p)) : nullptr;
+        const bool rides = rider != nullptr && arena->world.alive(rider->rig);
+        const Ghost* ghost = rider != nullptr ? ghostOf(static_cast<u8>(p)) : nullptr;
+        if (!live || (!rides && ghost == nullptr)) {
+            continue;
+        }
         const ArenaCamera& cam = event->camera();
-        const Vec2 at = myGhost != nullptr ? myGhost->pos
-                                           : event->smoothPosition(mine->rig).value_or(
-                                                 arena->world.get<physics::Pose>(mine->rig)->position);
-        const f32 lift = myGhost != nullptr ? 1.0f : kPointerLift;
+        const Vec2 at = ghost != nullptr
+                            ? ghost->pos
+                            : event->smoothPosition(rider->rig)
+                                  .value_or(arena->world.get<physics::Pose>(rider->rig)->position);
+        const f32 lift = ghost != nullptr ? 1.0f : kPointerLift;
         const SDL_FRect field{screen.x, screen.y + kTopStripH, screen.w,
                               screen.h - kTopStripH - kStatusH - 10.0f};
         const PointerSpot spot = pointerSpot(field, cameraToScreen(cam, at + Vec2{0.0f, lift}), 30.0f);
-        drawPlayerPointer(r, spot, playerColor(theme, kHumanSeat), theme);
+        drawPlayerPointer(r, spot, playerColor(theme, p), theme, seatName(m, p));
     }
     const EventId id = eventClock(arena->world).id;
     const EventText& text = eventText(id);
@@ -680,11 +694,12 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
         const SDL_FRect card{screen.x + 12.0f + static_cast<f32>(p) * colW + 6.0f,
                              screen.y + screen.h - kStatusH - 10.0f, colW - 12.0f, kStatusH};
         // Level, unlike the paper elsewhere: a slight turn reads as a broken edge at this width.
-        const Color paper = static_cast<u32>(kHumanSeat) == p && human ? theme.sticky : theme.paper;
+        const Color paper = m.player(p).human != 0 ? theme.sticky : theme.paper;
         drawCard(r, centreOf(card), Vec2{card.w, card.h}, 0.0f, paper, theme, 3.0f);
         fillRect(r, SDL_FRect{card.x, card.y, 8.0f, card.h}, playerColor(theme, p));
         drawText(r, Vec2{card.x + 18.0f, card.y + 11.0f}, kHudPx, theme.text, seatName(m, p));
-        const bool respawning = p == kHumanSeat && myGhost != nullptr && c->eliminated == 0;
+        const bool respawning =
+            m.player(p).human != 0 && ghostOf(static_cast<u8>(p)) != nullptr && c->eliminated == 0;
         if (respawning) {
             std::snprintf(status, sizeof status, "%d 秒後回場",
                           std::max(1, static_cast<int>(std::ceil(c->respawnTimer))));
@@ -722,8 +737,10 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
     }
     // Your keys stay on screen while you play, small, above your status card.
     if (s.phase == MatchPhase::Play && human) {
+        // With several people this is 1P's keyboard; the gamepads have A B X Y on the same keys.
         const std::string keys =
-            myGhost != nullptr ? "鬼魂：W A S D 移動　J 放陷阱" : driveLegend(m.player(kHumanSeat).design);
+            std::string(m.people() > 1 ? "1P　" : "") +
+            (myGhost != nullptr ? "鬼魂：W A S D 移動　J 放陷阱" : driveLegend(m.player(kHumanSeat).design));
         const f32 keyWidth = textWidth(keys, kKeyHintPx);
         const f32 maxKeyWidth = screen.w - 64.0f;
         const f32 w = std::min(keyWidth, maxKeyWidth) + 24.0f;

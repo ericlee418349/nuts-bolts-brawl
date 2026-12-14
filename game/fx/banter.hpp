@@ -50,8 +50,9 @@ struct Chatter {
 struct BanterState {
     std::array<f32, kMaxContestants> quiet{}; // seconds until each seat may talk
     f32 roomQuiet = 0.0f;
-    std::array<u8, kMaxContestants> grudge{}; // knockouts by the person not yet paid back
+    std::array<u8, kMaxContestants> grudge{}; // knockouts by a person not yet paid back
     u32 seed = 0x6a09e667u;
+    u8 people = 1u << kHumanSeat; // a bit per seat a person plays: computers talk, people do not
 };
 
 void registerBanter(ecs::World& fx);

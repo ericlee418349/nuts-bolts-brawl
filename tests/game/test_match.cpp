@@ -37,6 +37,14 @@ u8 personPicksFirst(MatchFlow& m) {
     return picker;
 }
 
+// Whether seat p is driven by a BotBrain.
+bool hasBrain(MatchFlow& m, u32 p) {
+    bool found = false;
+    m.world.query<MatchPlayer, BotBrain>().each(
+        [&](ecs::Entity, MatchPlayer& mp, BotBrain&) { found = found || mp.player == p; });
+    return found;
+}
+
 } // namespace
 
 TEST_CASE("match: a bots-only match plays every event and scores every placing and title", "[game][match]") {
@@ -258,7 +266,7 @@ TEST_CASE("match: the autopilot plays the person's match through", "[game][match
     bool shopped = false;
     u8 tray = 0;
     for (u64 i = 0; i < u64{60} * 60 * 10 && pilot.finished == 0; ++i) {
-        frames[kHumanSeat] = autopilotThink(pilot, m, dt);
+        frames = autopilotThink(pilot, m, dt);
         m.step(frames);
         played = played || m.state().phase == MatchPhase::Play;
         shopped = shopped || m.state().phase == MatchPhase::Market;
@@ -619,4 +627,111 @@ TEST_CASE("awards: a value under the kind's minimum wins nothing", "[game][match
     const AwardState a = computeAwards(stats, {4, 4, 4, 4}, 4);
     REQUIRE(a.count == 1);
     REQUIRE(a.awards[0].kind == AwardKind::FrequentFlyer);
+}
+
+TEST_CASE("local multiplayer: people take the first seats, computers the rest", "[game][match][people]") {
+    MatchOptions o;
+    o.people = 3;
+    MatchFlow m(defaultTuning(), o);
+    REQUIRE(runUntil(m, MatchPhase::Brief));
+    CHECK(m.people() == 3);
+    for (u32 p = 0; p < 4; ++p) {
+        CHECK((m.player(p).human != 0) == (p < 3));
+        CHECK(hasBrain(m, p) == (p >= 3));
+    }
+}
+
+TEST_CASE("local multiplayer: the event card and the bench pass from person to person",
+          "[game][match][people]") {
+    MatchOptions o;
+    o.people = 2;
+    MatchFlow m(defaultTuning(), o);
+    REQUIRE(runUntil(m, MatchPhase::Brief));
+    CHECK(m.screenSeat() == 0);
+    m.command(MatchCommand{MatchCommandKind::Choose, 1});
+    m.command(MatchCommand{MatchCommandKind::Ready});
+    m.step(std::array<InputFrame, 4>{});
+    CHECK(m.state().phase == MatchPhase::Brief); // 2P has not picked yet
+    CHECK(m.screenSeat() == 1);
+    m.command(MatchCommand{MatchCommandKind::Ready});
+    REQUIRE(runUntil(m, MatchPhase::Build, {}, 3));
+    CHECK(m.screenSeat() == 0);
+    // A bench click lands on the bench of whoever is at the screen.
+    BuildBench& bench = *m.stage().bench;
+    const u8 before1 = bench.world.get<BenchPlayer>(bench.playerEntity(1))->trayPage;
+    m.command(MatchCommand{MatchCommandKind::Bench, 0, BenchCommand{BenchCommandKind::ShowTray, 1}});
+    m.step(std::array<InputFrame, 4>{});
+    CHECK(bench.world.get<BenchPlayer>(bench.playerEntity(0))->trayPage == 1);
+    CHECK(bench.world.get<BenchPlayer>(bench.playerEntity(1))->trayPage == before1);
+    m.command(MatchCommand{MatchCommandKind::Ready});
+    m.step(std::array<InputFrame, 4>{});
+    CHECK(m.state().phase == MatchPhase::Build); // 2P still building
+    CHECK(m.screenSeat() == 1);
+    m.command(MatchCommand{MatchCommandKind::Bench, 0, BenchCommand{BenchCommandKind::ShowTray, 1}});
+    m.step(std::array<InputFrame, 4>{});
+    CHECK(bench.world.get<BenchPlayer>(bench.playerEntity(1))->trayPage == 1);
+    m.command(MatchCommand{MatchCommandKind::Ready});
+    REQUIRE(runUntil(m, MatchPhase::Countdown, {}, 3));
+}
+
+TEST_CASE("local multiplayer: a gamepad joins on the first event card only", "[game][match][people]") {
+    MatchFlow m(defaultTuning(), MatchOptions{});
+    REQUIRE(runUntil(m, MatchPhase::Brief));
+    REQUIRE(m.people() == 1);
+    m.command(MatchCommand{MatchCommandKind::Join});
+    m.step(std::array<InputFrame, 4>{});
+    CHECK(m.people() == 2);
+    CHECK(m.player(1).human != 0);
+    CHECK_FALSE(hasBrain(m, 1));
+    for (int i = 0; i < 5; ++i) { // more than the seats: the last ones are ignored
+        m.command(MatchCommand{MatchCommandKind::Join});
+        m.step(std::array<InputFrame, 4>{});
+    }
+    CHECK(m.people() == 4);
+    // Everyone picks; from the second round on nobody can join.
+    for (int i = 0; i < 4; ++i) {
+        m.command(MatchCommand{MatchCommandKind::Ready});
+        m.step(std::array<InputFrame, 4>{});
+    }
+    REQUIRE(m.state().phase == MatchPhase::Build);
+    MatchOptions two;
+    two.people = 2;
+    two.rounds = 2;
+    MatchFlow later(defaultTuning(), two);
+    Autopilot pilot = makeAutopilot(two.seed);
+    const f32 dt = 1.0f / defaultTuning().physics.tickHz;
+    for (u64 i = 0;
+         i < u64{60} * 60 * 10 && !(later.state().phase == MatchPhase::Brief && later.state().round == 1);
+         ++i) {
+        later.step(autopilotThink(pilot, later, dt));
+    }
+    REQUIRE(later.state().round == 1);
+    later.command(MatchCommand{MatchCommandKind::Join});
+    later.step(std::array<InputFrame, 4>{});
+    CHECK(later.people() == 2);
+}
+
+TEST_CASE("local multiplayer: the autopilot plays a two-person match through", "[game][match][people]") {
+    MatchOptions o;
+    o.people = 2;
+    o.rounds = 2;
+    MatchFlow m(defaultTuning(), o);
+    Autopilot pilot = makeAutopilot(o.seed);
+    const f32 dt = 1.0f / defaultTuning().physics.tickHz;
+    bool secondBuilt = false;
+    bool played = false;
+    for (u64 i = 0; i < u64{60} * 60 * 15 && pilot.finished == 0; ++i) {
+        m.step(autopilotThink(pilot, m, dt));
+        secondBuilt = secondBuilt || (m.state().phase == MatchPhase::Build && m.screenSeat() == 1);
+        played = played || m.state().phase == MatchPhase::Play;
+    }
+    CHECK(pilot.finished != 0);
+    CHECK(secondBuilt);
+    CHECK(played);
+}
+
+TEST_CASE("local multiplayer: a moment counts more for any person in it", "[game][match][people]") {
+    const GameEvent knock{GameEventType::Fall, 2, Vec2{}, 3};
+    CHECK(momentScore(knock, 1u << 0) < momentScore(knock, (1u << 0) | (1u << 2)));
+    CHECK(momentScore(knock, 1u << 3) == momentScore(knock, 1u << 2));
 }

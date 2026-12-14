@@ -41,6 +41,7 @@ GameScreen::GameScreen(SDL_Renderer* r, const WindowedOptions& opt, const game::
     mo.botsOnly = opt.botsOnly;
     mo.loop = opt.botsOnly;
     mo.rounds = opt.rounds;
+    mo.people = opt.people;
     match = std::make_unique<MatchFlow>(tuning, mo);
 }
 
@@ -83,9 +84,48 @@ void GameScreen::retune(const game::Tuning& saved, u32 version) {
     }
 }
 
-void GameScreen::handle(const ScreenInput& in) {
+void GameScreen::seatPads(InputContext& input) {
+    if (match == nullptr || match->people() < 2) {
+        return;
+    }
+    for (u32 p = 1; p < match->people(); ++p) {
+        bool hasPad = false;
+        for (u8 slot = 0; slot < 8; ++slot) {
+            hasPad = hasPad || padPlayer(input, slot) == static_cast<int>(p);
+        }
+        for (u32 n = 0; !hasPad; ++n) {
+            const int slot = connectedPad(input, n);
+            if (slot < 0) {
+                break;
+            }
+            if (padPlayer(input, static_cast<u8>(slot)) <= 0) { // free, or 1P's spare
+                bindPad(input, p, static_cast<u8>(slot));
+                hasPad = true;
+            }
+        }
+    }
+}
+
+void GameScreen::handle(const ScreenInput& in, InputContext& input) {
     if (replay != nullptr) {
         return;
+    }
+    seatPads(input);
+    bool confirm = in.confirm;
+    for (u8 slot = 0; slot < 8; ++slot) {
+        if ((in.startPads & (1u << slot)) == 0) {
+            continue;
+        }
+        const int player = padPlayer(input, slot);
+        const bool joinable = match != nullptr && match->state().phase == MatchPhase::Brief &&
+                              match->state().round == 0 && match->people() < match->players() &&
+                              (player <= 0); // a pad nobody plays, or 1P's spare one
+        if (joinable) {
+            bindPad(input, match->people(), slot); // the seat the Join command is about to turn over
+            send(MatchCommand{MatchCommandKind::Join});
+        } else if (player >= 0) {
+            confirm = true;
+        }
     }
     ClickZones& zones = match != nullptr ? view.zones : benchZones;
     zones.pointer = in.pointer;
@@ -104,14 +144,14 @@ void GameScreen::handle(const ScreenInput& in) {
         shareBlueprint(in.copy);
     }
     if (in.browse != 0 && match != nullptr && match->state().phase == MatchPhase::Brief) {
-        const BriefOptions options = briefOptions(match->world, kHumanSeat);
-        const int choice = static_cast<int>(match->player(kHumanSeat).choice) + in.browse;
+        const BriefOptions options = briefOptions(match->world, match->screenSeat());
+        const int choice = static_cast<int>(match->player(match->screenSeat()).choice) + in.browse;
         if (options.count > 0) {
             send(MatchCommand{MatchCommandKind::Choose,
                               static_cast<u8>(std::clamp(choice, 0, static_cast<int>(options.count) - 1))});
         }
     }
-    if (in.confirm && match != nullptr) {
+    if (confirm && match != nullptr) {
         const MatchPhase phase = match->state().phase;
         if (phase == MatchPhase::Brief || phase == MatchPhase::Build) {
             send(MatchCommand{MatchCommandKind::Ready});
@@ -159,7 +199,8 @@ void GameScreen::shareBlueprint(bool copy) {
 
 const game::BenchPlayer* GameScreen::personsBench() {
     game::BuildBench* b = match != nullptr ? match->stage().bench.get() : bench.get();
-    return b != nullptr ? b->world.get<game::BenchPlayer>(b->playerEntity(game::kHumanSeat)) : nullptr;
+    const u8 seat = match != nullptr ? match->screenSeat() : game::kHumanSeat;
+    return b != nullptr ? b->world.get<game::BenchPlayer>(b->playerEntity(seat)) : nullptr;
 }
 
 void GameScreen::render(SDL_Renderer* r, f32 alpha, f32 frameSeconds, const game::Theme& theme) {
