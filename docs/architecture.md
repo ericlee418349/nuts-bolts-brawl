@@ -59,8 +59,8 @@ stateDiagram-v2
 ## 模組相依圖
 
 相依方向只能往下：`game/` 可以用 `prosthetic_engine`，`prosthetic_engine` 不能 include 任何 `game/` 的東西（由 CMake target 邊界強制）。
-`game/` 分成靜態函式庫 `prosthetic_game`（模擬、畫面、資料檔，測試也連結它）與只有 `main.cpp` 的執行檔 `prosthetic_olympics`。
-`engine/` 內部：`ecs` 只依賴 `core`；`view` 與 `asset` 建在 `ecs` 之上、互不依賴；只有 `platform` 碰 SDL。
+`game/` 分成靜態函式庫 `prosthetic_game`（模擬、畫面、資料檔，測試也連結它）與執行檔 `prosthetic_olympics`：`main.cpp` 只解析命令列，`game/app/` 放無畫面的命令列模式、視窗迴圈、畫面輸入與截圖／錄影。
+`engine/` 內部：`ecs` 只依賴 `core`；`input` 與 `asset` 建在 `ecs` 之上、互不依賴；只有 `platform` 碰 SDL。遊戲畫面（畫面 World、攝影機、紙張風格的繪製）在 `game/view/`，因為它要讀遊戲的元件。
 
 命名：專案前綴一律用全名 `prosthetic`（namespace `prosthetic::`、巨集 `PROSTHETIC_*`、CMake target `prosthetic_*`），不用縮寫，讓第一次看程式碼的人不需要對照表。`u8`、`f32` 這類基本型別別名維持簡寫。
 
@@ -72,15 +72,13 @@ graph TD
     subgraph engine["engine/ (靜態函式庫 prosthetic_engine)"]
         ecs["ecs/<br/>World, Archetype, Query,<br/>CommandBuffer, Scheduler, SparseSet"]
         input["input/<br/>輸入元件與觸控系統（無 SDL，可單元測試）"]
-        view["view/<br/>畫面 World 的元件與內插系統（無 SDL）"]
         asset["asset/<br/>資料檔 World：輪詢、解析、熱重載"]
-        platform["platform/<br/>SdlContext, Window, 輸入裝置系統, 繪圖系統"]
+        platform["platform/<br/>SdlContext, Window, 輸入裝置系統"]
         core["core/<br/>types, assert, math (Vec2), Color, Handle, SlotMap,<br/>FixedVector, RingBuffer, FrameArena,<br/>PoolAllocator, Rng, hash, FixedStepClock"]
     end
     sdl["SDL3 (靜態，FetchContent)"]
     json["nlohmann/json (FetchContent)"]
     game --> ecs
-    game --> view
     game --> asset
     game --> platform
     game --> core
@@ -90,8 +88,6 @@ graph TD
     ecs --> core
     platform --> core
     platform --> input
-    platform --> view
-    view --> ecs
     asset --> ecs
     asset --> json
     input --> ecs
@@ -122,17 +118,17 @@ graph TD
 |---|---|---|---|
 | 模擬 | `Phase`：Input → PreSim → Physics → PostSim → Rules → Record | 固定 60 Hz | 遊戲狀態；唯一參與確定性 hash 與重播的 World |
 | 輸入 | `Phase::Input` | 每個繪製幀 | 裝置、手指、本機玩家（見下一節） |
-| 畫面 | `ViewPhase`：Sync → Animate → Draw | 每個繪製幀 | 模擬實體的「畫面分身」、攝影機、主題 |
+| 畫面 | `ArenaViewPhase::Sync`，之後依序繪製 | 每個繪製幀 | 模擬實體的「畫面分身」與前後兩個姿勢、攝影機 |
 | 資料檔 | `AssetPhase`：Watch → Parse | 每個繪製幀（每 30 幀才真的查一次檔案） | 每個資料檔一個實體 |
 
 ### 模擬與畫面分開
 
-模擬 World 不知道畫面存在：沒有顏色、半徑、圖層這類元件，也不 include `view/` 或 SDL。畫面 World 用唯讀指標看模擬 World：
+模擬 World 不知道畫面存在：沒有顏色、半徑、圖層這類元件，也不 include `view/` 或 SDL。畫面 World（`game/view/arena_view.*`）用唯讀指標看模擬 World：
 
-- `SimulationSource{world, tick}` 是畫面 World 的單例。`syncFromSimulationSystem`（Sync）只在模擬 tick 前進時，依模擬實體建立或刪除畫面分身（`SimulationEntity{id}`），並把新位置推進 `SimulationSnapshot{previous, current}`。同一個 tick 不重複推，否則內插會失效（曾經是 bug，有測試）。位移超過場地一半視為瞬移，直接跳過內插。
-- `interpolateSystem`（Animate）用 `FrameTiming.alpha` 在前後兩個快照之間內插，寫入 `RenderTransform`。
-- `clearSystem`、`drawSpritesSystem`（Draw，在 `platform/render_systems.*`）依 `DrawLayer` 分層畫 `CircleSprite` / `RectSprite`，連續同色的實心方塊合併成一次 `SDL_RenderFillRects`。`Camera` 負責世界座標到螢幕座標（y 軸向上翻成向下）。
-- 好處：模擬可以無畫面執行與重播（`--headless-ticks`、之後的無畫面批次模擬）；畫面可以隨意加特效實體而不影響 hash；暖機後畫面每幀不配置記憶體（有測試）。
+- `ArenaViewSource{arena, syncedTick}` 是畫面 World 的單例。`syncArenaViewSystem` 依模擬裡有 `RigidBody` 與 `Pose` 的實體，建立或刪除畫面分身（`MirrorOf{id}`）。模擬 tick 前進時，它把姿勢推進 `PoseSnapshot{previous, current}`，同一個 tick 不重複推。索引被回收時會重建分身，所以新物體不會接著舊物體的姿勢內插。
+- 繪製時用固定步長時脈的 alpha 在前後兩個姿勢之間內插（`lerpPose`），依 `kDrawOrder` 分層畫成紙箱與貼紙。`ArenaCamera` 負責世界座標到螢幕座標（y 軸向上翻成向下）。
+- 撞擊星星、「你」的標記、HUD 只讀比賽的 `EffectFeed`、`MatchFeed` 與模擬狀態，不寫回去。
+- 好處：模擬可以無畫面執行與重播（`--headless-ticks`、`po_sim`）；畫面可以隨意加特效而不影響 hash。
 
 ## 資料檔（asset）
 

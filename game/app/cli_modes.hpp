@@ -1,0 +1,25 @@
+#pragma once
+
+#include "core/types.hpp"
+
+// The command-line modes without a window. None of them reads data files: they must print the
+// same hashes on every machine.
+namespace prosthetic::app {
+
+// Runs the test-drive sandbox with every player's starter rig and a fixed input script on the
+// built-in tuning, and prints the final state hash. Two runs must print the same line.
+int runHeadless(u64 ticks);
+
+// Plays a whole bots-only match on the built-in tuning and prints the scores and state hash.
+// With a record directory, also saves every event's input log there (one .porec per event),
+// creating the directory if needed.
+int runHeadlessMatch(u64 seed, const char* recordDir);
+
+// Plays a bots-only match and reports how long the simulation takes: every tick of the
+// events timed (mean, p99, worst) and each arena system's share. Run it on a Release build.
+int runProfileMatch(u64 seed);
+
+// Re-simulates a saved input log and checks every tick's hash against the recording.
+int verifyReplay(const char* path);
+
+} // namespace prosthetic::app

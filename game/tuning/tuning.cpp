@@ -50,7 +50,12 @@ const nlohmann::json* find(const nlohmann::json& root, const char* path) {
 void collectLeaves(const nlohmann::json& node, const std::string& path, std::vector<std::string>& out) {
     if (node.is_object()) {
         for (const auto& [key, child] : node.items()) {
-            collectLeaves(child, path.empty() ? key : path + "." + key, out);
+            std::string childPath = path;
+            if (!childPath.empty()) {
+                childPath += '.';
+            }
+            childPath += key;
+            collectLeaves(child, childPath, out);
         }
     } else if (node.is_array()) {
         for (std::size_t i = 0; i < node.size(); ++i) {
@@ -399,7 +404,10 @@ bool applyOverrides(std::string_view text, Tuning& t, std::string& error) {
         errno = 0;
         const f32 number = std::strtof(value.c_str(), &end);
         if (value.empty() || errno != 0 || *end != '\0') {
-            error = path + ": \"" + value + "\" is not a number";
+            error = path;
+            error += ": \"";
+            error += value;
+            error += "\" is not a number";
             return false;
         }
         bool found = false;

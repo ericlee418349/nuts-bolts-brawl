@@ -3,9 +3,9 @@
 2D 物理派對遊戲：你和三台電腦各自用零件拼出一台「義肢機器人」，再拿它去比窄橋競速、旋轉擂台、皇冠搶奪與相撲，零件會被打斷、撿回來接上。建造台用滑鼠點選，比賽用鍵盤或手把開。
 這個分支是以 **C++20 從零重製**的 gameplay programmer 作品集：自寫 archetype ECS、確定性模擬與逐 tick 重播、機器人加批次模擬的平衡工具。
 
-[![展示影片：建造台、相撲、精彩片段投票、低重力窄橋、皇冠搶奪、頒獎](docs/media/demo-sheet.jpg)](docs/media/demo.mp4)
+[![展示影片：項目卡、組裝台、窄橋、市集、皇冠搶奪、頒獎、總結算](docs/media/demo-sheet.jpg)](docs/media/demo.mp4)
 
-▶ [展示影片（54 秒）](docs/media/demo.mp4)：建造台 → 相撲 → 精彩片段投票 → 市集 → 低重力窄橋 → 皇冠搶奪 → 頒獎。整段都是機器人在打，用 `--bots-only --record` 逐 tick 錄下來。影片是改成單人版之前錄的，裡面的四人分割建造台與精彩片段投票已經拿掉（[ADR 0009](docs/adr/0009-single-player.md)）。
+▶ [展示影片（77 秒）](docs/media/demo.mp4)：項目卡 → 組裝台 → 窄橋 → 成績 → 市集 → 皇冠搶奪 → 頒獎 → 總結算。玩家的座位由 `--demo` 自己玩（頭上標著「你」），其他三台是電腦；用 `--demo --video` 逐 tick 錄下，再剪成重點。
 
 ## 10 分鐘導覽
 
@@ -13,8 +13,8 @@
 |---|---|---|
 | 2 分 | **ECS 與資料佈局**：16 KiB chunk 的 SoA archetype、可選 sparse 儲存、CommandBuffer、分階段排程；附與 sparse-set、OOP 的基準比較 | [engine/ecs/world.hpp](engine/ecs/world.hpp)、[docs/benchmarks.md](docs/benchmarks.md)、[ADR 0001](docs/adr/0001-archetype-ecs.md) |
 | 3 分 | **確定性與重播**：只錄輸入加每 tick 狀態 hash；`--verify-replay` 指出第一個不一致的 tick；`--replay` 開視窗看重跑 | [game/replay/input_log.hpp](game/replay/input_log.hpp)、[ADR 0004](docs/adr/0004-determinism-by-input-log.md) |
-| 3 分 | **玩法系統全是表格與元件**：比賽 9 個階段是一張函式表，4 個項目是另一張；零件是元件 + `DriveKind`，市集、頒獎、鬼魂都在 M5 以「加一列」的方式加入 | [game/match/match.cpp](game/match/match.cpp)、[game/event/events.cpp](game/event/events.cpp)、[ADR 0005](docs/adr/0005-phase-and-rule-tables.md) |
-| 2 分 | **用工具做平衡**：`po_sim` 在 8 個執行緒上 2.7 秒跑 460 場（輸出與執行緒數無關），`balance_report` 對照目標產生報告，每晚 CI 自動跑 | [tools/po_sim/main.cpp](tools/po_sim/main.cpp)、[docs/balance/README.md](docs/balance/README.md) |
+| 3 分 | **玩法系統全是表格與元件**：比賽 10 個階段是一張函式表，4 個項目是另一張；零件是元件 + `DriveKind`，市集、頒獎、鬼魂都在 M5 以「加一列」的方式加入 | [game/match/match.cpp](game/match/match.cpp)、[game/event/events.cpp](game/event/events.cpp)、[ADR 0005](docs/adr/0005-phase-and-rule-tables.md) |
+| 2 分 | **用工具做平衡**：`po_sim` 在 8 個執行緒上 2.6 秒跑 480 場（輸出與執行緒數無關），`balance_report` 對照目標產生報告，每晚 CI 自動跑 | [tools/po_sim/main.cpp](tools/po_sim/main.cpp)、[docs/balance/README.md](docs/balance/README.md) |
 
 其他文件：
 
@@ -46,7 +46,7 @@
   沒有機體的玩家變成鬼魂在場上飛、每 8 秒丟香蕉皮或彈簧墊；最後的頒獎（最常斷肢、飛最久、最佳配角、最愛搗蛋的鬼、最常摔），每個 +1 分。
   M5 平衡報告與還沒達標的差距記錄在 [docs/balance/README.md](docs/balance/README.md#m5-之後的報告2026-12-11-m5)。
 - **M6 作品集包裝：** 這份 README、[架構圖](docs/architecture.md#一張圖看懂)、8 份[決策紀錄](docs/adr/README.md)、
-  [效能數據](docs/performance.md)（`--profile-match`：比賽中每 tick 平均約 16 µs，物理占一半以上）、展示影片（`--bots-only --record`）、[待辦清單](docs/backlog.md)。
+  [效能數據](docs/performance.md)（`--profile-match`：比賽中每 tick 平均約 17 µs，物理占六成）、展示影片（`--demo --video`）、[待辦清單](docs/backlog.md)。
 - **M6 之後：** 第 11 種零件「喇叭」、冰面與強風變異、項目結束改由模擬判定、同分同名次、數值檔範圍檢查、
   鬼魂出現在精彩片段重播裡、視窗標題的模擬／繪製時間；完整清單在[待辦清單](docs/backlog.md#已完成m6-之後)。
 - **單人版：** 固定一個人對三台電腦（不用加入，直接進組裝），整把鍵盤給玩家；建造台改成全螢幕、用滑鼠點插槽與零件，

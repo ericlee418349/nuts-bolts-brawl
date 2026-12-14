@@ -203,7 +203,7 @@ BuildBench::BuildBench(const Tuning& tuning, u32 players) {
         bp.player = static_cast<u8>(p);
         bp.preview = PartType::Wheel;
         bp.dirty = 1;
-        players_[p] = world.spawnWith(std::move(bp), std::move(sb));
+        players_[p] = world.spawnWith(bp, std::move(sb));
     }
     scheduler.add(BenchPhase::Edit, "benchEdit", &benchEditSystem);
     scheduler.add(BenchPhase::Simulate, "benchSimulate", &benchSimulateSystem);

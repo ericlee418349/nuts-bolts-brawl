@@ -1,0 +1,195 @@
+#include "app/window_loop.hpp"
+
+#include <SDL3/SDL.h>
+
+#include <cstdio>
+#include <fstream>
+#include <memory>
+#include <optional>
+#include <string>
+
+#include "app/frame_capture.hpp"
+#include "app/game_screen.hpp"
+#include "app/screen_input.hpp"
+#include "core/fixed_step_clock.hpp"
+#include "draw.hpp"
+#include "game_assets.hpp"
+#include "input/touch_systems.hpp"
+#include "match/autopilot.hpp"
+#include "platform/sdl_context.hpp"
+#include "platform/window.hpp"
+#include "sandbox/sandbox_level.hpp"
+#include "view/draw2d.hpp"
+#include "view/font.hpp"
+
+namespace prosthetic::app {
+
+namespace {
+
+// Smoothed per-frame timings for the window title (spec 3.7: measure the view side too).
+struct RunningMean {
+    static constexpr f64 kWeight = 0.05; // about the last 20 frames
+    f64 mean = 0.0;
+    bool seeded = false;
+    void add(f64 v) {
+        mean = seeded ? mean + kWeight * (v - mean) : v;
+        seeded = true;
+    }
+};
+
+} // namespace
+
+int runWindowed(const WindowedOptions& opt) {
+#ifdef SDL_PLATFORM_IOS
+    constexpr bool kTouchDevice = true;
+#else
+    constexpr bool kTouchDevice = false;
+#endif
+    if (opt.touchOverlay) {
+        SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "1");
+    }
+    SdlContext sdl;
+    if (!sdl.ok()) {
+        return 1;
+    }
+    auto window = Window::create(kTitle, kWindowW, kWindowH);
+    if (!window) {
+        return 1;
+    }
+    // Without the font the game still runs, in SDL's ASCII-only debug font.
+    const char* base = SDL_GetBasePath();
+    const std::string fontPath = std::string(base != nullptr ? base : "") + kFontFile;
+    const std::unique_ptr<game::Font> font = game::Font::load(window->renderer(), fontPath.c_str());
+    game::setUiFont(font.get());
+    // Scripted runs (screenshots, recordings) render as fast as they can.
+    const bool unthrottled =
+        opt.screenshotPath != nullptr || opt.recordDir != nullptr || opt.videoPath != nullptr;
+    SDL_SetRenderVSync(window->renderer(), unthrottled ? 0 : 1);
+
+    game::GameAssets assets(game::findAssetDirectory(opt.assetDir));
+    assets.update(); // read the data files before the match copies the tuning
+    GameScreen screen(window->renderer(), opt, assets.currentTuning(), assets.tuningVersion());
+    if (opt.replayPath != nullptr && screen.replay == nullptr) {
+        return 1; // the input log could not be read (the reason is on stderr)
+    }
+    const f64 tickSeconds = 1.0 / static_cast<f64>(screen.tickHz);
+    const input::TouchLayout layout =
+        input::TouchLayout::standard(static_cast<f32>(kWindowW), static_cast<f32>(kWindowH));
+    InputContext input(layout);
+    EventSink sink{input, {}};
+    FixedStepClock clock(tickSeconds, kMaxStepsPerFrame);
+    u64 last = SDL_GetTicksNS();
+    u64 titleTimer = 0;
+    RunningMean simMs;   // input and simulation steps per frame
+    RunningMean drawMs;  // view Worlds and draw calls per frame (without present)
+    RunningMean frameMs; // whole frame, vsync included
+    int frame = 0;
+    constexpr u64 kSecondNs = 1'000'000'000ULL;
+    const bool recording = opt.recordDir != nullptr;
+    const bool video = opt.videoPath != nullptr;
+    const bool scripted = opt.screenshotPath != nullptr || recording || video;
+    // Scripted runs step a fixed time per frame so the pictures are the same on every machine.
+    const f64 scriptedStep = tickSeconds * (video ? kVideoTicksPerFrame : 1);
+    std::optional<game::Autopilot> pilot;
+    if (opt.demo && screen.match != nullptr) {
+        pilot = game::makeAutopilot(opt.seed);
+    }
+    std::ofstream videoOut;
+    if (video) {
+        videoOut.open(opt.videoPath, std::ios::binary | std::ios::trunc);
+        if (!videoOut) {
+            SDL_Log("cannot open %s for the video", opt.videoPath);
+            return 1;
+        }
+    }
+    const bool benchShot = opt.screenshotPath != nullptr && screen.bench != nullptr;
+    const bool briefShot = opt.screenshotPath != nullptr && opt.briefShot;
+    const int shotFrame =
+        opt.screenshotFrame > 0 ? opt.screenshotFrame : (benchShot ? kBenchShotFrame : kMatchShotFrame);
+    if (benchShot) {
+        screen.bench->setDesign(0, game::starterBlueprint(0));
+        // Show a chosen socket's card too: slot 1 is the core's socket 1, where this starter has its arm.
+        screen.bench->command(0, game::BenchCommand{game::BenchCommandKind::SelectSocket, 1});
+    }
+
+    while (window->pumpEvents(&handleEvent, &sink)) {
+        const u64 now = SDL_GetTicksNS();
+        const u64 frameNs = now - last;
+        last = now;
+
+        if (recording && !opt.botsOnly) {
+            pushRecordedTouches(layout, frame);
+        }
+        // Sample once per rendered frame; every tick of this frame sees the same input.
+        auto frames = input.sample();
+        if (benchShot || briefShot) {
+            frames[0] = InputFrame{}; // the same picture whatever the machine has plugged in
+        }
+        screen.handle(sink.screen);
+        sink.screen.reset();
+
+        // A screenshot run steps exactly one tick per frame so the image is reproducible.
+        const int steps =
+            scripted ? clock.advance(scriptedStep) : clock.advance(static_cast<f64>(frameNs) * 1e-9);
+        for (int s = 0; s < steps; ++s) {
+            if (pilot.has_value()) {
+                frames[0] = game::autopilotThink(*pilot, *screen.match, static_cast<f32>(tickSeconds));
+            }
+            screen.step(frames);
+        }
+        const u64 simulated = SDL_GetTicksNS();
+
+        titleTimer += frameNs;
+        if (titleTimer >= kSecondNs) {
+            titleTimer -= kSecondNs;
+            char perf[96];
+            std::snprintf(perf, sizeof perf, " - tick %llu  sim %.2f ms  draw %.2f ms  %.0f fps",
+                          static_cast<unsigned long long>(clock.tickCount()), simMs.mean, drawMs.mean,
+                          frameMs.mean > 0.0 ? 1000.0 / frameMs.mean : 0.0);
+            const std::string title = std::string(kTitle) + perf;
+            SDL_SetWindowTitle(window->sdl(), title.c_str());
+        }
+
+        assets.update(); // picks up edited data files
+        screen.retune(assets.currentTuning(), assets.tuningVersion());
+        // View Worlds read the arenas, interpolate between the last two ticks and draw.
+        screen.render(window->renderer(), static_cast<f32>(clock.alpha()),
+                      scripted ? static_cast<f32>(scriptedStep)
+                               : static_cast<f32>(static_cast<f64>(frameNs) * 1e-9),
+                      assets.currentTheme());
+        if (kTouchDevice || opt.touchOverlay || input::touchSeen(input.world)) {
+            game::drawTouchOverlay(window->renderer(), input.world);
+        }
+        // Draw time stops before present, which waits for vsync.
+        const u64 drawn = SDL_GetTicksNS();
+        simMs.add(static_cast<f64>(simulated - now) * 1e-6);
+        drawMs.add(static_cast<f64>(drawn - simulated) * 1e-6);
+        frameMs.add(static_cast<f64>(frameNs) * 1e-6);
+        if (video) {
+            if (!writeVideoFrame(window->renderer(), videoOut)) {
+                return 1;
+            }
+            if ((pilot.has_value() && pilot->finished != 0) || ++frame == kVideoMaxFrames) {
+                return 0;
+            }
+        } else if (recording) {
+            const int first = opt.botsOnly ? opt.screenshotFrame : 0;
+            if (frame >= first) {
+                char path[512];
+                std::snprintf(path, sizeof path, "%s/frame_%04d.bmp", opt.recordDir, frame - first);
+                if (!saveScreenshot(window->renderer(), path)) {
+                    return 1;
+                }
+            }
+            if (++frame == first + opt.recordFrames) {
+                return 0;
+            }
+        } else if (scripted && ++frame == shotFrame) {
+            return saveScreenshot(window->renderer(), opt.screenshotPath) ? 0 : 1;
+        }
+        SDL_RenderPresent(window->renderer());
+    }
+    return 0;
+}
+
+} // namespace prosthetic::app

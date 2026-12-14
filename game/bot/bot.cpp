@@ -20,7 +20,7 @@ constexpr f32 kRhythmOff = 0.15f;   // pause before the next key
 constexpr f32 kStuckJump = 0.8f;    // stuck this long: jump
 constexpr f32 kStuckReverse = 2.2f; // stuck this long: back up
 constexpr f32 kReverseFor = 0.6f;
-constexpr f32 kEdgeMargin = 1.2f; // ring and sumo: closer than this to the edge, head back in
+constexpr f32 kEdgeMargin = 1.2f;    // ring and sumo: closer than this to the edge, head back in
 constexpr f32 kPusherHopNear = 0.6f; // bridge: jump when a pusher is this far ahead...
 constexpr f32 kPusherHopFar = 2.4f;  // ...up to this far
 
@@ -31,7 +31,7 @@ i8 steer(f32 dx, f32 deadZone = 0.3f) {
 struct BotView {
     Vec2 pos;
     Vec2 vel;
-    bool grounded;
+    bool grounded = false;
 };
 
 // Holds each action key in turn so every bound part gets used.
@@ -84,7 +84,8 @@ void thinkBridge(ecs::World& w, const BotView& me, InputFrame& f) {
         }
     }
     // Hop a pusher just ahead instead of walking into it until it shoves the rig back.
-    w.query<KinematicPath, physics::Pose>().each([&](ecs::Entity, const KinematicPath& path, const physics::Pose& p) {
+    w.query<KinematicPath, physics::Pose>().each([&](ecs::Entity, const KinematicPath& path,
+                                                     const physics::Pose& p) {
         const f32 ahead = p.position.x - me.pos.x;
         if (path.kind == PathKind::Pusher && ahead > kPusherHopNear && ahead < kPusherHopFar && me.grounded) {
             f.buttons |= kButtonJump;

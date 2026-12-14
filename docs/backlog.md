@@ -40,10 +40,15 @@
 ## 技術
 
 - 線上對戰：輸入紀錄與確定性是 rollback 的前提，但還沒有網路層。
-- `.clang-tidy` 的 CI 工作目前只報告不擋（`continue-on-error`）；清掉既有的警告後改成必過。
-- 引擎層 `engine/view`、`engine/render` 的通用繪製管線沒有被遊戲使用（遊戲直接用 SDL 繪製），考慮刪除或改用。
 
 ## 已完成（M6 之後）
+
+- 技術整理：
+  - 刪掉遊戲沒用到的 `engine/view` 與 `platform/render_systems`（觸控按鈕改用遊戲自己的畫圓函式，標籤改成中文）。
+  - `main.cpp` 從 831 行拆成 `game/app/` 下的命令列模式、視窗迴圈、畫面輸入、截圖錄影；`Autopilot` 改成資料 + 函式（和 `BotBrain` 一樣）。
+  - `--save-records` 會自己建資料夾；參數錯誤（例如種子 0）時先說是哪個參數。
+  - 重錄展示影片（`--demo --video`），更新效能數據與 README 的數字。
+  - clang-tidy 的警告清到 0，CI 的 tidy 工作改成有警告就失敗；`i8` 當數字用，所以關掉 `signed-char-misuse`。
 
 - 項目手感（[平衡報告 2026-12-13](balance/2026-12-13-event-feel.md)）：
   - 相撲兩條命，時間到時離圈邊越遠名次越前。不到 10 秒就結束的場次從 47% 降到幾乎沒有；每場平均掉下去 5.4 次。

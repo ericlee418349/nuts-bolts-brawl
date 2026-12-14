@@ -248,8 +248,8 @@ void buildRing(Arena& arena, const Tuning& t, u64) {
 }
 
 SpawnPoint ringSpawn(ecs::World&, u8 slot) {
-    constexpr std::array<f32, 4> xs{-8.0f, 8.0f, -5.5f, 5.5f};
-    return SpawnPoint{xs[slot % xs.size()], 0.0f};
+    constexpr std::array<f32, 4> kXs{-8.0f, 8.0f, -5.5f, 5.5f};
+    return SpawnPoint{kXs[slot % kXs.size()], 0.0f};
 }
 
 SpawnPoint ringRespawn(ecs::World& w, const Contestant& c) {
@@ -337,8 +337,8 @@ void buildSumo(Arena& arena, const Tuning& t, u64) {
 }
 
 SpawnPoint sumoSpawn(ecs::World&, u8 slot) {
-    constexpr std::array<f32, 4> xs{-4.2f, 4.2f, -1.6f, 1.6f};
-    return SpawnPoint{xs[slot % xs.size()], 0.0f};
+    constexpr std::array<f32, 4> kXs{-4.2f, 4.2f, -1.6f, 1.6f};
+    return SpawnPoint{kXs[slot % kXs.size()], 0.0f};
 }
 
 SpawnPoint sumoRespawn(ecs::World& w, const Contestant& c) {
@@ -411,8 +411,8 @@ void buildHeist(Arena& arena, const Tuning& t, u64 seed) {
 }
 
 SpawnPoint heistSpawn(ecs::World&, u8 slot) {
-    constexpr std::array<f32, 4> xs{-10.0f, 10.0f, -5.0f, 5.0f};
-    return SpawnPoint{xs[slot % xs.size()], 0.0f};
+    constexpr std::array<f32, 4> kXs{-10.0f, 10.0f, -5.0f, 5.0f};
+    return SpawnPoint{kXs[slot % kXs.size()], 0.0f};
 }
 
 SpawnPoint heistRespawn(ecs::World& w, const Contestant& c) {
@@ -577,7 +577,7 @@ std::unique_ptr<Arena> createEventArena(const Tuning& tuning, const EventSetup& 
         const SpawnPoint at = rules.spawnPoint(w, c.slot);
         const ecs::Entity rig = spawnRig(w, c.design, c.player, Vec2{at.x, at.groundY}, at.groundY);
         c.rig = rig;
-        w.spawnWith(std::move(c));
+        w.spawnWith(c);
     }
 
     ecs::Scheduler& s = arena->scheduler;

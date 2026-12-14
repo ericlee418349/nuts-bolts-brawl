@@ -175,10 +175,9 @@ jobs:
         run: ctest --preset linux-clang-asan
 
   tidy:
-    # .clang-tidy over engine/, game/ and tools/. Report-only until the existing findings are fixed.
+    # .clang-tidy over engine/, game/ and tools/. Any warning fails the job.
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - name: Install toolchain

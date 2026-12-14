@@ -22,7 +22,7 @@ namespace {
 
 // One bots-only event, recorded by the match flow.
 const InputLog& recordedEvent() {
-    static const InputLog log = [] {
+    static const InputLog kLog = [] {
         MatchOptions o;
         o.botsOnly = true;
         o.rounds = 1;
@@ -34,7 +34,7 @@ const InputLog& recordedEvent() {
         REQUIRE(m.stage().logs[0] != nullptr);
         return *m.stage().logs[0];
     }();
-    return log;
+    return kLog;
 }
 
 std::string tempPath(const char* name) {

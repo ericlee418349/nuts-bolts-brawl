@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <memory>
 
 #include "bot/bot.hpp"
@@ -46,7 +47,7 @@ u32 hazards(Arena& arena) {
 void run(Arena& arena, f32 seconds, InputFrame p0 = {}) {
     std::array<InputFrame, 4> frames{};
     frames[0] = p0;
-    const u32 ticks = static_cast<u32>(seconds * 60.0f + 0.5f);
+    const u32 ticks = static_cast<u32>(std::lround(seconds * 60.0f));
     for (u32 i = 0; i < ticks; ++i) {
         arena.step(frames);
     }

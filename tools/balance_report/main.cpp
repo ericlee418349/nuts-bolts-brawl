@@ -8,6 +8,7 @@
 
 #include <array>
 #include <cstdio>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -39,9 +40,7 @@ bool readFile(const std::filesystem::path& p, std::string& out) {
     return true;
 }
 
-} // namespace
-
-int main(int argc, char** argv) {
+int run(int argc, char** argv) {
     std::filesystem::path in, out, assets = PROSTHETIC_DEFAULT_ASSET_DIR;
     std::string title = "（未命名）";
     bool strict = false;
@@ -64,8 +63,9 @@ int main(int argc, char** argv) {
         }
     }
     if (usage || in.empty() || out.empty()) {
-        std::fprintf(stderr, "usage: balance_report --in results.jsonl --out report.md [--title T] [--assets DIR] "
-                             "[--strict]\n");
+        std::fprintf(stderr,
+                     "usage: balance_report --in results.jsonl --out report.md [--title T] [--assets DIR] "
+                     "[--strict]\n");
         return 2;
     }
 
@@ -116,4 +116,17 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "out of range: %s\n", key.c_str());
     }
     return strict && !failures.empty() ? 3 : 0;
+}
+
+} // namespace
+
+// Exceptions (a full disk, a bad allocation, a JSON library error) end the run with a message
+// instead of std::terminate.
+int main(int argc, char** argv) {
+    try {
+        return run(argc, argv);
+    } catch (const std::exception& e) {
+        std::fprintf(stderr, "error: %s\n", e.what());
+        return 1;
+    }
 }
