@@ -191,7 +191,7 @@ void drawPartMark(SDL_Renderer* r, PartType type, Vec2 center, Vec2 extent, f32 
     const auto at = [&](f32 x, f32 y) { return onCard(center, angle, Vec2{x * unit, y * unit}); };
     const Color ink = withAlpha(theme.text, fill.a);
     const Color light = withAlpha(theme.paper, std::min(1.0f, fill.a));
-    const f32 stroke = std::clamp(unit * 0.16f, 1.0f, 3.0f);
+    const f32 stroke = std::clamp(unit * 0.25f, 2.0f, 4.0f);
     auto line = [&](f32 x0, f32 y0, f32 x1, f32 y1, f32 width, Color c) {
         drawLine(r, at(x0, y0), at(x1, y1), width, c);
     };
@@ -213,9 +213,13 @@ void drawPartMark(SDL_Renderer* r, PartType type, Vec2 center, Vec2 extent, f32 
         line(-0.15f, -0.48f, -0.15f, 0.48f, stroke * 1.4f, ink);
         break;
     case PartType::Thruster:
-        line(-0.65f, -0.35f, -0.1f, -0.35f, stroke, light);
-        line(-0.65f, 0.0f, -0.1f, 0.0f, stroke, light);
-        line(-0.65f, 0.35f, -0.1f, 0.35f, stroke, light);
+        fillConvex(r, std::array<Vec2, 4>{at(-0.55f, -0.48f), at(0.25f, -0.30f), at(0.25f, 0.30f),
+                                          at(-0.55f, 0.48f)}, ink);
+        line(-0.35f, -0.28f, 0.15f, -0.18f, stroke * 0.7f, light);
+        line(-0.35f, 0.0f, 0.15f, 0.0f, stroke * 0.7f, light);
+        line(-0.35f, 0.28f, 0.15f, 0.18f, stroke * 0.7f, light);
+        line(0.28f, -0.2f, 0.72f, 0.0f, stroke, theme.hazard);
+        line(0.28f, 0.2f, 0.72f, 0.0f, stroke, theme.hazard);
         break;
     case PartType::Paddle:
         line(-0.7f, 0.0f, 0.2f, 0.0f, stroke, light);
@@ -228,17 +232,15 @@ void drawPartMark(SDL_Renderer* r, PartType type, Vec2 center, Vec2 extent, f32 
         line(0.58f, 0.55f, 0.82f, 0.35f, stroke, ink);
         break;
     case PartType::Spinner:
-        for (int i = 0; i < 4; ++i) {
-            const f32 a = static_cast<f32>(i) * kPi * 0.5f + 0.35f;
-            line(0.0f, 0.0f, std::cos(a) * 0.75f, std::sin(a) * 0.75f, stroke, light);
-        }
-        fillDisc(r, center, unit * 0.16f, ink);
+        line(-0.9f, 0.0f, 0.9f, 0.0f, stroke * 1.3f, light);
+        line(0.0f, -0.5f, 0.0f, 0.5f, stroke * 0.8f, light);
+        fillDisc(r, center, unit * 0.22f, ink);
         break;
     case PartType::Anchor:
-        line(0.0f, -0.62f, 0.0f, 0.48f, stroke, light);
-        line(-0.62f, 0.42f, 0.62f, 0.42f, stroke, light);
-        line(-0.62f, 0.42f, -0.42f, 0.12f, stroke, ink);
-        line(0.62f, 0.42f, 0.42f, 0.12f, stroke, ink);
+        fillConvex(r, std::array<Vec2, 4>{at(-0.58f, 0.0f), at(0.58f, 0.0f), at(0.38f, 0.62f),
+                                          at(-0.38f, 0.62f)}, ink);
+        line(0.0f, -0.72f, 0.0f, 0.05f, stroke, light);
+        line(-0.62f, 0.0f, 0.62f, 0.0f, stroke * 1.2f, theme.hazard);
         break;
     case PartType::Glove:
         fillDisc(r, at(0.0f, 0.08f), unit * 0.48f, ink);
@@ -251,37 +253,41 @@ void drawPartMark(SDL_Renderer* r, PartType type, Vec2 center, Vec2 extent, f32 
         fillDisc(r, at(-0.35f, -0.25f), unit * 0.12f, light);
         break;
     case PartType::Horn:
-        line(-0.62f, 0.0f, 0.15f, 0.0f, stroke, light);
-        line(0.15f, -0.55f, 0.15f, 0.55f, stroke * 1.4f, ink);
-        line(0.42f, -0.38f, 0.7f, -0.58f, stroke, ink);
-        line(0.42f, 0.0f, 0.78f, 0.0f, stroke, ink);
-        line(0.42f, 0.38f, 0.7f, 0.58f, stroke, ink);
+        line(-0.72f, 0.0f, -0.18f, 0.0f, stroke, light);
+        fillConvex(r, std::array<Vec2, 4>{at(-0.18f, -0.28f), at(0.28f, -0.62f), at(0.28f, 0.62f),
+                                          at(-0.18f, 0.28f)}, ink);
+        line(0.42f, -0.38f, 0.78f, -0.58f, stroke * 0.75f, ink);
+        line(0.48f, 0.0f, 0.9f, 0.0f, stroke * 0.75f, ink);
+        line(0.42f, 0.38f, 0.78f, 0.58f, stroke * 0.75f, ink);
         break;
     case PartType::Magnet:
-        line(-0.58f, -0.5f, -0.58f, 0.25f, stroke * 1.5f, light);
-        line(-0.58f, 0.25f, 0.58f, 0.25f, stroke * 1.5f, light);
-        line(0.58f, 0.25f, 0.58f, -0.5f, stroke * 1.5f, light);
-        line(-0.72f, -0.5f, -0.45f, -0.5f, stroke * 2.0f, theme.hazard);
-        line(0.45f, -0.5f, 0.72f, -0.5f, stroke * 2.0f, theme.textSoft);
+        fillConvex(r, std::array<Vec2, 4>{at(-0.68f, -0.5f), at(-0.28f, -0.5f), at(-0.28f, 0.38f),
+                                          at(-0.68f, 0.38f)}, ink);
+        fillConvex(r, std::array<Vec2, 4>{at(-0.28f, 0.12f), at(0.28f, 0.12f), at(0.28f, 0.5f),
+                                          at(-0.28f, 0.5f)}, ink);
+        fillConvex(r, std::array<Vec2, 4>{at(0.28f, -0.5f), at(0.68f, -0.5f), at(0.68f, 0.38f),
+                                          at(0.28f, 0.38f)}, ink);
+        fillDisc(r, at(-0.48f, -0.5f), unit * 0.19f, theme.hazard);
+        fillDisc(r, at(0.48f, -0.5f), unit * 0.19f, light);
         if (active) {
             line(-0.9f, 0.7f, -0.7f, 0.82f, stroke * 0.7f, theme.cursor);
             line(0.9f, 0.7f, 0.7f, 0.82f, stroke * 0.7f, theme.cursor);
         }
         break;
     case PartType::Suction:
-        line(-0.68f, -0.35f, 0.68f, -0.35f, stroke, light);
-        line(-0.68f, -0.35f, -0.48f, 0.38f, stroke, ink);
-        line(0.68f, -0.35f, 0.48f, 0.38f, stroke, ink);
-        line(-0.48f, 0.38f, 0.48f, 0.38f, stroke, ink);
+        fillConvex(r, std::array<Vec2, 4>{at(-0.78f, -0.2f), at(0.78f, -0.2f), at(0.5f, 0.58f),
+                                          at(-0.5f, 0.58f)}, ink);
+        line(-0.82f, -0.2f, 0.82f, -0.2f, stroke * 1.2f, light);
+        line(-0.42f, 0.58f, 0.42f, 0.58f, stroke * 0.8f, theme.textSoft);
         if (active) {
-            line(-0.35f, 0.62f, 0.35f, 0.62f, stroke * 0.7f, theme.cursor);
+            line(-0.35f, 0.76f, 0.35f, 0.76f, stroke * 0.7f, theme.cursor);
         }
         break;
     case PartType::Tape:
-        drawRing(r, center, unit * 0.48f, stroke, ink, false);
-        fillDisc(r, center, unit * 0.17f, light);
-        line(0.35f, 0.38f, 0.72f, 0.72f, stroke, theme.cursor);
-        line(0.72f, 0.72f, 0.9f, 0.62f, stroke, theme.cursor);
+        drawRing(r, center, unit * 0.58f, stroke * 1.2f, ink, false);
+        fillDisc(r, center, unit * 0.27f, light);
+        line(0.42f, 0.46f, 0.72f, 0.78f, stroke, theme.cursor);
+        line(0.72f, 0.78f, 0.95f, 0.64f, stroke, theme.cursor);
         break;
     default:
         break;
