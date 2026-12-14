@@ -106,7 +106,8 @@ void lobbyEnter(ecs::World& w) {
     s.results = {};
     // A fresh event order every match.
     Pcg32 rng(s.seed, 0x6f72646572ull);
-    std::array<EventId, kEventCount> pool{EventId::Bridge, EventId::Ring, EventId::Heist, EventId::Sumo};
+    std::array<EventId, kEventCount> pool{EventId::Bridge, EventId::Ring, EventId::Heist, EventId::Sumo,
+                                          EventId::Hill};
     for (u32 i = kEventCount - 1; i > 0; --i) {
         std::swap(pool[i], pool[rng.nextBelow(i + 1)]);
     }
@@ -158,6 +159,7 @@ constexpr std::array<std::array<const char*, kBriefOptions>, kEventCount> kEvent
     {"bruiser", "blender", "prankster"}, // Ring
     {"rocket", "grabber", "speedster"},  // Heist
     {"bruiser", "crawler", "blender"},   // Sumo
+    {"magneto", "crawler", "rocket"},    // Hill
 }};
 
 const std::vector<Archetype>& templates() {
@@ -413,9 +415,9 @@ void tallyEvent(ecs::World& w, const GameEvent& e, u32 tick) {
     });
 }
 
-// Bridge: credits each rig's forward progress this tick to the driving parts that were on.
+// Races: credits each rig's forward progress this tick to the driving parts that were on.
 void tallyCarry(ecs::World& w, ecs::World& arena) {
-    if (eventClock(arena).id != EventId::Bridge || !eventLive(eventClock(arena))) {
+    if (!isRace(eventClock(arena).id) || !eventLive(eventClock(arena))) {
         return;
     }
     // Driving part types on per rig this tick, as a bit per PartType.

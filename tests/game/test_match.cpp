@@ -129,6 +129,7 @@ TEST_CASE("brief: round one offers three affordable templates for the event", "[
         {"bruiser", "blender", "prankster"},
         {"rocket", "grabber", "speedster"},
         {"bruiser", "crawler", "blender"},
+        {"magneto", "crawler", "rocket"},
     }};
     const auto& names = kExpected[static_cast<u32>(m.state().order[0])];
     for (u32 i = 0; i < o.count; ++i) {
@@ -609,10 +610,14 @@ TEST_CASE("awards: an early title goes elsewhere when that hands out more", "[ga
 
 TEST_CASE("match: a match still running at the tick limit says it timed out", "[game][match]") {
     Tuning t = defaultTuning();
-    t.physics.tickHz = 10.0f;                      // keeps the 30 minutes cheap to simulate
-    t.durations.event = 3600.0f;                   // the crown heist plays its full hour:
-    t.levels.heist.goalsToWin = 0.0f;              // no goal count ends it
-    const MatchSummary s = runHeadlessMatch(t, 1); // seed 1 plays the heist
+    t.physics.tickHz = 10.0f;         // keeps the 30 minutes cheap to simulate
+    t.durations.event = 3600.0f;      // the crown heist plays its full hour:
+    t.levels.heist.goalsToWin = 0.0f; // no goal count ends it
+    u64 seed = 1;                     // the first seed whose match opens with the heist
+    while (MatchFlow(t, MatchOptions{.seed = seed}).state().order[0] != EventId::Heist) {
+        ++seed;
+    }
+    const MatchSummary s = runHeadlessMatch(t, seed);
     REQUIRE(s.timedOut);
     REQUIRE(s.ticks == static_cast<u64>(30.0 * 60.0 * 10.0));
 }
@@ -800,8 +805,8 @@ TEST_CASE("design note: a part wins a tie with the core, the core wins when ahea
 TEST_CASE("match: results carry design notes that agree with the event", "[game][match][note]") {
     std::array<u32, 7> kinds{};
     u32 rows = 0;
-    u32 bridgeRows = 0;
-    u32 bridgeNotes = 0;
+    u32 raceRows = 0;
+    u32 raceNotes = 0;
     for (u64 seed = 1; seed <= 12; ++seed) {
         MatchOptions o;
         o.botsOnly = true;
@@ -810,15 +815,15 @@ TEST_CASE("match: results carry design notes that agree with the event", "[game]
         for (u32 round = 0; round < m.state().rounds; ++round) {
             REQUIRE(runUntil(m, MatchPhase::Results));
             const RoundResult& res = m.state().results[m.state().round];
-            const bool bridge = eventClock(m.stage().arena->world).id == EventId::Bridge;
+            const bool race = isRace(eventClock(m.stage().arena->world).id);
             for (u32 p = 0; p < m.players(); ++p) {
                 const DesignNote& note = res.notes[p];
                 ++kinds[static_cast<u32>(note.kind)];
                 ++rows;
-                bridgeRows += bridge ? 1u : 0u;
-                bridgeNotes += bridge && note.kind != NoteKind::None ? 1u : 0u;
+                raceRows += race ? 1u : 0u;
+                raceNotes += race && note.kind != NoteKind::None ? 1u : 0u;
                 if (note.kind == NoteKind::Carried) {
-                    REQUIRE(bridge); // only races credit the parts that carried you
+                    REQUIRE(race); // only races credit the parts that carried you
                     REQUIRE(note.metres >= kNoteMinCarry);
                     REQUIRE(note.metres < 400.0f); // metres driven, not summed positions
                 }
@@ -834,15 +839,19 @@ TEST_CASE("match: results carry design notes that agree with the event", "[game]
                     REQUIRE(note.seconds == c->longestAir);
                 }
             }
-            REQUIRE(runUntil(m, round + 1u < m.state().rounds ? MatchPhase::Market : MatchPhase::Awards));
+            if (round + 1u < m.state().rounds) {
+                REQUIRE(runUntil(m, MatchPhase::Market));
+            } else {
+                REQUIRE(runUntil(m, MatchPhase::Final)); // through the awards, if anyone won one
+            }
         }
     }
     std::printf(
         "design notes over %u rows: none %u, kos %u, hits %u, flight %u, carried %u, picks %u, battered %u; "
-        "bridge %u of %u rows\n",
-        rows, kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], kinds[5], kinds[6], bridgeNotes, bridgeRows);
+        "races %u of %u rows\n",
+        rows, kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], kinds[5], kinds[6], raceNotes, raceRows);
     REQUIRE(kinds[static_cast<u32>(NoteKind::Knockouts)] > 0);
     REQUIRE(kinds[static_cast<u32>(NoteKind::Hits)] > 0);
-    REQUIRE(bridgeRows > 0);
-    REQUIRE(bridgeNotes * 2u >= bridgeRows); // most racers now hear what carried them
+    REQUIRE(raceRows > 0);
+    REQUIRE(raceNotes * 2u >= raceRows); // most racers now hear what carried them
 }

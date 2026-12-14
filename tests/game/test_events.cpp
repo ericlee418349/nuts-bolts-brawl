@@ -130,6 +130,63 @@ TEST_CASE("events: crossing the bridge finish line places the rig", "[game][even
     REQUIRE_FALSE(eventOver(*arena)); // player 0 still racing
 }
 
+TEST_CASE("events: hill boulders roll down from the summit and are cleared at the foot", "[game][event]") {
+    const Tuning t = defaultTuning();
+    auto arena = createEventArena(t, setupFor(EventId::Hill, 1, false));
+    startEvent(*arena);
+    auto boulders = [&] {
+        u32 n = 0;
+        f32 lowest = 1e9f;
+        arena->world.query<Boulder, physics::Pose>().each(
+            [&](ecs::Entity, const Boulder&, const physics::Pose& p) {
+                ++n;
+                lowest = std::min(lowest, p.position.x);
+            });
+        return std::pair{n, lowest};
+    };
+    REQUIRE(boulders().first == 0);
+    run(*arena, static_cast<u32>((t.hill.firstBoulder + 0.1f) * 60.0f));
+    REQUIRE(boulders().first == 1);
+    REQUIRE(boulders().second > kHillSlopes.back().x); // on the summit
+    u32 most = 0;
+    f32 lowest = 1e9f;
+    for (int s = 0; s < 30; ++s) {
+        run(*arena, 60);
+        most = std::max(most, boulders().first);
+        lowest = std::min(lowest, boulders().second);
+    }
+    REQUIRE(lowest < kHillSlopes[1].x); // rolled all the way down the first slope
+    // Gone at the foot or when old: never more than life / shortest gap on the hill at once.
+    const f32 gap = t.hill.boulderInterval - t.hill.boulderJitter;
+    REQUIRE(most <= static_cast<u32>(t.hill.boulderLife / gap) + 1u);
+}
+
+TEST_CASE("events: crossing the hill's summit flag places the rig", "[game][event]") {
+    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Hill, 2, false));
+    startEvent(*arena);
+    teleport(*arena, 0, Vec2{kHillFinishX - 3.0f, kHillSlopes.back().y + 0.6f});
+    InputFrame right{};
+    right.moveX = kAxisMax;
+    bool sawFinish = false;
+    for (int i = 0; i < 240 && !sawFinish; ++i) {
+        run(*arena, 1, right);
+        sawFinish = hasEvent(*arena, GameEventType::Finish, 0);
+    }
+    REQUIRE(sawFinish);
+    REQUIRE(findContestant(arena->world, 0)->finishPlace == 1);
+    REQUIRE(rankEvent(*arena).order[0] == 0);
+}
+
+TEST_CASE("events: a fall on the hill respawns at the last landing reached", "[game][event]") {
+    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Hill, 1, false));
+    startEvent(*arena);
+    findContestant(arena->world, 0)->checkpoint = 2;
+    const SpawnPoint at =
+        eventRules(EventId::Hill).respawnPoint(arena->world, *findContestant(arena->world, 0));
+    REQUIRE(std::fabs(at.x - kHillCheckpoints[2].x) < 2.0f);
+    REQUIRE(at.groundY == kHillCheckpoints[2].y);
+}
+
 TEST_CASE("events: bridge ranking puts finishers first by time, then by progress", "[game][event]") {
     const EventRules& rules = eventRules(EventId::Bridge);
     Contestant a{}, b{}, c{};

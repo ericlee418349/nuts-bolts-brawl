@@ -17,22 +17,22 @@ constexpr f32 kCostSlack = 1e-4f;
 
 // How well each archetype does in each event: its win rate in percent against the other
 // archetypes (po_sim archetypes suite, 200 seeds x 4 mutators, docs/balance/2026-12-13-bot-budget.md),
-// in EventId order: bridge, ring, heist, sumo.
+// in EventId order: bridge, ring, heist, sumo, hill.
 struct Fit {
     std::string_view name;
     std::array<u8, kEventCount> winRate;
 };
 constexpr std::array<Fit, 10> kFits{{
-    {"blender", {27, 21, 29, 19}},
-    {"bruiser", {16, 28, 34, 33}},
-    {"crawler", {15, 30, 16, 15}},
-    {"grabber", {21, 24, 28, 19}},
-    {"magneto", {20, 26, 14, 14}}, // 2026-12-14, with the magnet, suction foot and tape roll
-    {"one-key", {19, 22, 30, 22}},
-    {"pogo", {16, 19, 29, 15}},
-    {"prankster", {19, 28, 27, 49}},
-    {"rocket", {69, 36, 27, 39}},
-    {"speedster", {27, 21, 24, 22}},
+    {"blender", {27, 21, 29, 19, 43}},
+    {"bruiser", {16, 28, 34, 33, 25}},
+    {"crawler", {15, 30, 16, 15, 8}},
+    {"grabber", {21, 24, 28, 19, 17}},
+    {"magneto", {20, 26, 14, 14, 28}}, // 2026-12-14, with the magnet, suction foot and tape roll
+    {"one-key", {19, 22, 30, 22, 26}},
+    {"pogo", {16, 19, 29, 15, 23}},
+    {"prankster", {19, 28, 27, 49, 30}},
+    {"rocket", {69, 36, 27, 39, 35}},
+    {"speedster", {27, 21, 24, 22, 28}},
 }};
 constexpr u8 kStarterWinRate = 20; // the dealt starter, never measured against the archetypes
 

@@ -88,6 +88,22 @@ void drawEventSketch(SDL_Renderer* r, Vec2 c, f32 angle, EventId id, const Theme
             line(Vec2{side * 63.0f, 13.0f}, tip, 3.0f, theme.textSoft);
         }
         break;
+    case EventId::Hill:
+        // Three slopes, each steeper, a boulder rolling down and the flag on top.
+        line(Vec2{-150.0f, 40.0f}, Vec2{-95.0f, 40.0f}, 6.0f, theme.terrainDark);
+        line(Vec2{-95.0f, 40.0f}, Vec2{-40.0f, 25.0f}, 6.0f, theme.terrainDark);
+        line(Vec2{-40.0f, 25.0f}, Vec2{-20.0f, 25.0f}, 6.0f, theme.terrainDark);
+        line(Vec2{-20.0f, 25.0f}, Vec2{35.0f, 2.0f}, 6.0f, theme.terrainDark);
+        line(Vec2{35.0f, 2.0f}, Vec2{55.0f, 2.0f}, 6.0f, theme.terrainDark);
+        line(Vec2{55.0f, 2.0f}, Vec2{105.0f, -27.0f}, 6.0f, theme.terrainDark);
+        line(Vec2{105.0f, -27.0f}, Vec2{150.0f, -27.0f}, 6.0f, theme.terrainDark);
+        dot(Vec2{70.0f, -18.0f}, 11.0f, theme.textSoft);
+        line(Vec2{52.0f, -14.0f}, Vec2{38.0f, -6.0f}, 3.0f, theme.textSoft);
+        line(Vec2{128.0f, -27.0f}, Vec2{128.0f, -62.0f}, 3.0f, theme.textSoft);
+        fillConvex(r,
+                   std::array{at(Vec2{129.0f, -63.0f}), at(Vec2{150.0f, -55.0f}), at(Vec2{129.0f, -47.0f})},
+                   theme.button);
+        break;
     case EventId::Count:
         break;
     }
@@ -153,8 +169,8 @@ void BriefView::render(SDL_Renderer* r, MatchFlow& m, SDL_FRect screen, const Th
         std::snprintf(line, sizeof line, "這一輪：%s", mutatorName(twist));
         drawText(r, onCard(c, angle, Vec2{-kEventW * 0.5f + 28.0f, -32.0f}), 22.0f, theme.hazard, line,
                  TextAlign::Left, angle);
-        drawText(r, onCard(c, angle, Vec2{-kEventW * 0.5f + 28.0f, 2.0f}), 17.0f, theme.text, mutatorBlurb(twist),
-                 TextAlign::Left, angle);
+        drawText(r, onCard(c, angle, Vec2{-kEventW * 0.5f + 28.0f, 2.0f}), 17.0f, theme.text,
+                 mutatorBlurb(twist), TextAlign::Left, angle);
     }
 
     const f32 left = screen.x + 24.0f + kEventW + 40.0f;

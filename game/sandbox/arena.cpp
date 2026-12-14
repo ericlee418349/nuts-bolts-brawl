@@ -46,6 +46,8 @@ void hashEventState(ecs::World& w, Fnv1a64& h) {
         h.value(c.edgeRoom);
         h.value(c.holdTime);
     });
+    w.query<HillState>().each([&](ecs::Entity, const HillState& s) { h.value(s.nextBoulder); });
+    w.query<Boulder>().each([&](ecs::Entity, const Boulder& b) { h.value(b.age); });
     w.query<Ghost>().each([&](ecs::Entity, const Ghost& g) {
         h.value(g.player);
         h.value(g.pos.x);
@@ -113,6 +115,8 @@ void registerSimulationComponents(ecs::World& w) {
     w.registerComponent<RingState>("RingState");
     w.registerComponent<SumoState>("SumoState");
     w.registerComponent<HeistState>("HeistState");
+    w.registerComponent<HillState>("HillState");
+    w.registerComponent<Boulder>("Boulder");
     w.registerComponent<Ghost>("Ghost");
     w.registerComponent<GhostHazard>("GhostHazard");
     w.registerComponent<InputLog>("InputLog");

@@ -19,7 +19,7 @@ namespace prosthetic::game {
 enum class TrialSuite : u8 { Archetypes, Floor, Random, Skill, Count };
 inline constexpr std::array<const char*, static_cast<u32>(TrialSuite::Count)> kSuiteNames{
     "archetypes", "floor", "random", "skill"};
-inline constexpr std::array<const char*, kEventCount> kEventKeys{"bridge", "ring", "heist", "sumo"};
+inline constexpr std::array<const char*, kEventCount> kEventKeys{"bridge", "ring", "heist", "sumo", "hill"};
 inline constexpr std::array<const char*, kMutatorCount> kMutatorKeys{"none", "lowgrav", "ice", "wind"};
 
 // designIds: an archetype index, or one of these.

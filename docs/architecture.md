@@ -175,7 +175,7 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 ```
 
 - **階段是一張表。** `kPhases[MatchPhase]` 是 `{name, enter, tick, exit}` 的函式指標，沒有 State 類別階層。tick 只設定 `MatchState::next`，系統在 tick 之後統一做 exit → enter，所以換階段只發生在一個地方。
-- **項目也是一張表。** `EventRules{name, intro, build, spawnPoint, spawnRoom, respawnPoint, tick, onFall, isOver, before, describe}`，四個項目共用同一套系統（`hazardMotionSystem`、`eventRulesSystem`、`eventLifeSystem`、`eventClockSystem`），差異只在表格裡的函式與 `levels` 數值。`rankEvent` 依項目的 `before` 排出順序，同分時用玩家編號決定先後（保證確定性），但兩人共用同一個名次。
+- **項目也是一張表。** `EventRules{name, intro, build, spawnPoint, spawnRoom, respawnPoint, tick, onFall, isOver, before, describe}`，五個項目共用同一套系統（`hazardMotionSystem`、`eventRulesSystem`、`eventLifeSystem`、`eventClockSystem`），差異只在表格裡的函式與 `levels` 數值。`rankEvent` 依項目的 `before` 排出順序，同分時用玩家編號決定先後（保證確定性），但兩人共用同一個名次。
 - **項目的狀態都是元件。** `Contestant`（設計、生命、進度、擊倒數、進球）跟著玩家走，機體掉落重生時不變；危險物是帶 `KinematicPath` 的運動學剛體；擂台與皇冠搶奪各有一個單例（`RingState`、`HeistState`）。所有 Arena 都註冊這些元件，元件 ID 因此不受「哪個 Arena 先建立」影響。
 - **機器人和玩家走同一條路。** `botThink` 只讀 Arena、輸出 `InputFrame`，和鍵盤輸入在 `MatchFrames` 合流，所以重播（M3）只要錄 `InputFrame`。
 - **項目卡與範本。** `briefOptions` 依項目從原型機體挑三台範本（第一回合）或「我的機體」加兩台範本（之後的回合），只留買得起的；`Choose` 選卡、`Ready` 把選的設計放上組裝台再進 `Build`。組裝時限 0 代表不限時，等玩家按準備好。

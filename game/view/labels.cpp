@@ -40,6 +40,8 @@ constexpr std::array<EventText, kEventCount> kEvents{{
      "重力很低，跳起來會飄很久", "夾子、噴射、輪子"},
     {"相撲", "把別人推出圈外", "兩條命，用完出局；10 秒後圈子開始縮小，縮到最小再過 10 秒，地板會整個消失",
      "秤砣、手臂、推桿"},
+    {"爬坡賽", "最先爬上坡頂、衝過終點旗的贏", "坡一段比一段陡，坡頂會一直滾下大石頭；被撞下去就從下面再爬",
+     "輪子、吸盤腳、噴射"},
 }};
 
 constexpr std::array<const char*, kMutatorCount> kMutators{"", "低重力", "冰面", "強風"};
@@ -356,13 +358,15 @@ std::string driveLegend(const Blueprint& design) {
 void statusLine(EventId id, const Contestant& c, char* out, std::size_t size) {
     const unsigned kos = c.kos;
     switch (id) {
-    case EventId::Bridge: {
+    case EventId::Bridge:
+    case EventId::Hill: {
         if (c.finished != 0) {
             std::snprintf(out, size, "第 %u 個到", static_cast<unsigned>(c.finishPlace));
             return;
         }
-        const f32 start = kBridgeCheckpoints[0].x;
-        const f32 done = std::clamp((c.progress - start) / (kBridgeFinishX - start), 0.0f, 1.0f);
+        const RaceCourse course = raceCourse(id);
+        const f32 start = course.checkpoints[0].x;
+        const f32 done = std::clamp((c.progress - start) / (course.finishX - start), 0.0f, 1.0f);
         std::snprintf(out, size, "%.0f%%", static_cast<double>(done * 100.0f));
         return;
     }

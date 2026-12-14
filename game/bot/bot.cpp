@@ -30,6 +30,8 @@ constexpr f32 kEdgeMargin = 1.2f;    // ring and sumo: closer than this to the e
 constexpr f32 kEdgeShare = 0.3f;     // ...or this share of the half width, on a small platform
 constexpr f32 kPusherHopNear = 0.6f; // bridge: jump when a pusher is this far ahead...
 constexpr f32 kPusherHopFar = 2.4f;  // ...up to this far
+constexpr f32 kBoulderBrace = 3.5f;  // hill: hold on when a boulder rolling down is this close...
+constexpr f32 kBoulderHop = 1.8f;    // ...and hop it from this close (without suction feet)
 
 struct PersonaTraits {
     f32 edge;   // times the edge margin
@@ -423,6 +425,24 @@ void thinkBridge(ecs::World& w, const BotView& me, InputFrame& f, Wish& wish) {
     });
 }
 
+// Hill: up the slopes, lifting while on one; a boulder rolling down at the rig is held out
+// against with suction feet, or hopped.
+void thinkHill(ecs::World& w, const BotView& me, InputFrame& f, Wish& wish) {
+    f.moveX = kAxisMax;
+    wish.rush = true;
+    wish.rise = me.pos.x > kHillSlopes.front().x - 1.0f && me.pos.x < kHillSlopes.back().x;
+    w.query<Boulder, physics::Pose>().each([&](ecs::Entity, const Boulder&, const physics::Pose& p) {
+        const f32 ahead = p.position.x - me.pos.x;
+        if (ahead < -0.5f || ahead > kBoulderBrace || p.position.y < me.pos.y - 1.0f) {
+            return;
+        }
+        wish.brace = true;
+        if (ahead < kBoulderHop && me.grounded) {
+            f.buttons |= kButtonJump;
+        }
+    });
+}
+
 // Ring: steps out from under the sweeper. Its low end passes near the middle of the platform;
 // if that end will be within reach of the rig in the next half second, hop it when it is about
 // to arrive, else walk away from it, unless away is over the edge of a platform half wide:
@@ -538,7 +558,7 @@ InputFrame thinkGhost(ecs::World& w, BotBrain& bot) {
     if (ghost == nullptr) {
         return f;
     }
-    const bool bridge = eventClock(w).id == EventId::Bridge;
+    const bool bridge = isRace(eventClock(w).id);
     struct Rival {
         f32 lead;
         Vec2 pos;
@@ -657,6 +677,9 @@ InputFrame thinkFor(ecs::World& w, BotBrain& bot, f32 dt) {
         break;
     case EventId::Heist:
         thinkHeist(w, bot, me, f, wish);
+        break;
+    case EventId::Hill:
+        thinkHill(w, me, f, wish);
         break;
     case EventId::Count:
         break;

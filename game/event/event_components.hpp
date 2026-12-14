@@ -13,7 +13,7 @@ namespace prosthetic::game {
 // Components of the events (see event/events.hpp). Every arena registers them (with the rest of
 // the simulation components) so component ids never depend on which arena was made first.
 
-enum class EventId : u8 { Bridge, Ring, Heist, Sumo, Count };
+enum class EventId : u8 { Bridge, Ring, Heist, Sumo, Hill, Count };
 inline constexpr u32 kEventCount = static_cast<u32>(EventId::Count);
 
 // A rule twist rolled per event (spec 1.6). Part of EventSetup, so replays keep it. Each one only
@@ -124,6 +124,16 @@ struct HeistState {
     u8 lastTouch;   // player who last touched the ball, or kNoPlayer
 };
 
+// Hill climb: a boulder rolling down the slope, gone once it reaches the foot or grows old.
+struct Boulder {
+    f32 age;
+};
+// Singleton of the hill climb: when the next boulder rolls off the summit.
+struct HillState {
+    Pcg32 rng;
+    f32 nextBoulder; // event clock time
+};
+
 // Layout facts shared with the view and the bots.
 inline constexpr f32 kBridgeFinishX = 96.0f;
 inline constexpr std::array<Vec2, 5> kBridgeCheckpoints{
@@ -131,6 +141,35 @@ inline constexpr std::array<Vec2, 5> kBridgeCheckpoints{
 // Gaps between bridge platforms (x ranges): hints for bots, no physics.
 inline constexpr std::array<std::array<f32, 2>, 3> kBridgeGaps{
     {{22.0f, 24.5f}, {42.0f, 44.5f}, {80.0f, 82.5f}}};
+
+// Hill climb: a flat start, then three slopes, each steeper (20, 28, 35 degrees), with a flat
+// landing between them, up to a flat summit. Points are where each slope starts and ends.
+inline constexpr std::array<Vec2, 6> kHillSlopes{
+    {{0.0f, 0.0f}, {16.0f, 5.82f}, {20.0f, 5.82f}, {36.0f, 14.33f}, {40.0f, 14.33f}, {54.0f, 24.13f}}};
+inline constexpr f32 kHillRoof = 4.0f; // clearance under the rock roof over each slope
+inline constexpr f32 kHillSummitEnd = 64.0f;
+inline constexpr f32 kHillFinishX = 58.0f;
+inline constexpr std::array<Vec2, 3> kHillCheckpoints{{{-4.0f, 0.0f}, {18.0f, 5.82f}, {38.0f, 14.33f}}};
+
+// A race (the bridge, the hill): first past finishX wins, the rest by how far they got;
+// falling off sends a rig back to its last checkpoint.
+struct RaceCourse {
+    const Vec2* checkpoints;
+    u32 count;
+    f32 finishX;
+    f32 finishY; // the ground at the finish line
+};
+constexpr bool isRace(EventId id) {
+    return id == EventId::Bridge || id == EventId::Hill;
+}
+constexpr RaceCourse raceCourse(EventId id) {
+    if (id == EventId::Hill) {
+        return RaceCourse{kHillCheckpoints.data(), static_cast<u32>(kHillCheckpoints.size()), kHillFinishX,
+                          kHillSlopes.back().y};
+    }
+    return RaceCourse{kBridgeCheckpoints.data(), static_cast<u32>(kBridgeCheckpoints.size()), kBridgeFinishX,
+                      1.3f};
+}
 
 // What an event is made from: everything a replay needs besides the tuning and the inputs.
 struct EventSetup {

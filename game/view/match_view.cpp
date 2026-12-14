@@ -83,6 +83,7 @@ std::string placeLine(u32 place) {
 const char* rankingRule(EventId id) {
     switch (id) {
     case EventId::Bridge:
+    case EventId::Hill:
         return "先比完賽時間；未完賽比最遠進度";
     case EventId::Ring:
         return "先比是否出局，再比剩餘命數、撞下次數；越晚出局越前面";
@@ -149,15 +150,18 @@ void drawEventDecor(SDL_Renderer* r, ArenaView& view, ecs::World& arena, const T
     drawGhosts(r, view, arena, theme);
     const EventClock& clock = eventClock(arena);
     switch (clock.id) {
-    case EventId::Bridge: {
+    case EventId::Bridge:
+    case EventId::Hill: {
         // A chequered finish band and paper flags on the checkpoints.
+        const RaceCourse course = raceCourse(clock.id);
         for (int i = 0; i < 10; ++i) {
-            const Vec2 a = view.toScreen(Vec2{kBridgeFinishX, 1.3f + static_cast<f32>(i) * 0.5f});
-            const Vec2 b = view.toScreen(Vec2{kBridgeFinishX + 0.5f, 1.3f + static_cast<f32>(i + 1) * 0.5f});
+            const Vec2 a = view.toScreen(Vec2{course.finishX, course.finishY + static_cast<f32>(i) * 0.5f});
+            const Vec2 b =
+                view.toScreen(Vec2{course.finishX + 0.5f, course.finishY + static_cast<f32>(i + 1) * 0.5f});
             fillRect(r, SDL_FRect{a.x, b.y, b.x - a.x, a.y - b.y}, i % 2 == 0 ? theme.paper : theme.text);
         }
-        for (std::size_t i = 1; i < kBridgeCheckpoints.size(); ++i) {
-            const Vec2 base = kBridgeCheckpoints[i] + Vec2{-2.0f, 0.0f};
+        for (u32 i = 1; i < course.count; ++i) {
+            const Vec2 base = course.checkpoints[i] + Vec2{-2.0f, 0.0f};
             const Vec2 foot = view.toScreen(base);
             const Vec2 top = view.toScreen(base + Vec2{0.0f, 2.2f});
             drawLine(r, foot, top, 3.0f, theme.textSoft);
