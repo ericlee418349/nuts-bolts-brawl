@@ -137,6 +137,7 @@ void drawPartIcon(SDL_Renderer* r, PartType type, SDL_FRect box, Color fill, con
             }
         }
     }
+    drawPartMark(r, type, c, Vec2{(hi.x - lo.x) * scale, (hi.y - lo.y) * scale}, 0.0f, fill, false, theme);
 }
 
 namespace {

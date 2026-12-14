@@ -237,6 +237,27 @@ void drawBody(SDL_Renderer* r, const ArenaCamera& cam, const Pose& pose, const B
             }
         }
     }
+    if ((v.kind == VisualKind::Part || v.kind == VisualKind::Debris) && v.type < PartType::Count) {
+        Vec2 lo{1e9f, 1e9f};
+        Vec2 hi{-1e9f, -1e9f};
+        for (const ShapeDesc& shape : shapes) {
+            if (shape.radius > 0.0f) {
+                const Vec2 p = cameraToScreen(cam, pose.position + rotateVec(shape.center, c, s));
+                const f32 radius = shape.radius * cam.pixelsPerUnit;
+                lo = Vec2{std::min(lo.x, p.x - radius), std::min(lo.y, p.y - radius)};
+                hi = Vec2{std::max(hi.x, p.x + radius), std::max(hi.y, p.y + radius)};
+            } else {
+                for (u32 k = 0; k < shape.count; ++k) {
+                    const Vec2 p = cameraToScreen(cam, pose.position + rotateVec(shape.points[k], c, s));
+                    lo = Vec2{std::min(lo.x, p.x), std::min(lo.y, p.y)};
+                    hi = Vec2{std::max(hi.x, p.x), std::max(hi.y, p.y)};
+                }
+            }
+        }
+        if (lo.x < hi.x && lo.y < hi.y) {
+            drawPartMark(r, v.type, (lo + hi) * 0.5f, hi - lo, -pose.angle, fill, v.active != 0, theme);
+        }
+    }
     if (v.kind == VisualKind::Core) {
         // Eyes look along the core's local +x so the player can see which way it is tipped.
         const f32 radius = 0.6f;

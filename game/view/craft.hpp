@@ -7,6 +7,7 @@
 #include "core/color.hpp"
 #include "core/math.hpp"
 #include "core/types.hpp"
+#include "parts/part_catalog.hpp"
 #include "theme.hpp"
 
 namespace prosthetic::game {
@@ -49,6 +50,9 @@ void drawStar(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, Color fill, c
 void drawCrownMark(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, const Theme& theme);
 // Highlight and tied neck on a balloon sticker, with the neck toward its rig socket.
 void drawBalloonMark(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, const Theme& theme);
+// A compact type cue drawn over a part's player-coloured silhouette.
+void drawPartMark(SDL_Renderer* r, PartType type, Vec2 center, Vec2 extent, f32 angle, Color fill,
+                  bool active, const Theme& theme);
 
 // Where to point at a screen point from inside area (shrunk by margin on every side): the point
 // itself when it is in there, else the nearest spot on that edge with the way to the point.
