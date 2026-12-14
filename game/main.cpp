@@ -35,6 +35,7 @@ int usage() {
         "                           bots-only match: prints scores and hash, saves input logs\n"
         "       prosthetic_olympics --verify-replay FILE.porec  re-simulate, compare every tick's hash\n"
         "       prosthetic_olympics --profile-match SEED    time a bots-only match tick by tick\n"
+        "       prosthetic_olympics --blueprint-codes       print the code of every built-in design\n"
         "       with --bots-only, --record DIR saves --frames N frames (default 480) from --frame on\n");
     return 2;
 }
@@ -112,7 +113,8 @@ HeadlessArgs withoutAssets(int argc, char** argv) {
 
 bool isHeadless(const char* a) {
     return std::strcmp(a, "--headless-ticks") == 0 || std::strcmp(a, "--headless-match") == 0 ||
-           std::strcmp(a, "--profile-match") == 0 || std::strcmp(a, "--verify-replay") == 0;
+           std::strcmp(a, "--profile-match") == 0 || std::strcmp(a, "--verify-replay") == 0 ||
+           std::strcmp(a, "--blueprint-codes") == 0;
 }
 
 } // namespace
@@ -147,6 +149,9 @@ int main(int rawArgc, char** rawArgv) {
     }
     if (argc == 3 && std::strcmp(argv[1], "--verify-replay") == 0) {
         return verifyReplay(argv[2]);
+    }
+    if (argc == 2 && std::strcmp(argv[1], "--blueprint-codes") == 0) {
+        return printBlueprintCodes();
     }
     WindowedOptions opt;
     for (int i = 1; i < argc; ++i) {

@@ -86,6 +86,27 @@ void applyBenchCommand(BenchPlayer& bp, BenchCommand command, const Tuning& t) {
         bp.trayPage = command.arg != 0 ? 1 : 0;
         return;
     }
+    if (command.kind == BenchCommandKind::Note) {
+        if (command.arg < static_cast<u8>(BenchMessage::Count)) {
+            say(bp, static_cast<BenchMessage>(command.arg));
+        }
+        return;
+    }
+    if (command.kind == BenchCommandKind::Load) {
+        Blueprint loaded = command.design;
+        for (u32 i = 0; i < loaded.count; ++i) {
+            loaded.nodes[i].flags = 0; // a shared design is bought in full
+        }
+        if (!validate(loaded, static_cast<u32>(t.maxParts))) {
+            say(bp, BenchMessage::BadCode);
+            return;
+        }
+        if (commit(bp, loaded, t, BenchMessage::Loaded)) {
+            bp.cursor = 0;
+            bp.selected = 0;
+        }
+        return;
+    }
     const SlotList slots = listSlots(bp.design);
     if (slots.count == 0) {
         return;
@@ -163,6 +184,8 @@ void applyBenchCommand(BenchPlayer& bp, BenchCommand command, const Tuning& t) {
     }
     case BenchCommandKind::Reset:
     case BenchCommandKind::ShowTray:
+    case BenchCommandKind::Load:
+    case BenchCommandKind::Note:
         return;
     }
 }

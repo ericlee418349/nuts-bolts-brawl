@@ -22,7 +22,20 @@ namespace prosthetic::game {
 // pick a part for it, set its keys, remove it, reset the test rig) and the keyboard always
 // drives the test rig with the same keys as an event. There is no mode to switch.
 
-enum class BenchMessage : u8 { None, Placed, Removed, Rebound, Replaced, OverBudget, Full, PickSocketFirst };
+enum class BenchMessage : u8 {
+    None,
+    Placed,
+    Removed,
+    Rebound,
+    Replaced,
+    OverBudget,
+    Full,
+    PickSocketFirst,
+    Loaded,  // a pasted blueprint code replaced the design
+    Copied,  // the design's code went to the clipboard
+    BadCode, // the clipboard held no blueprint code
+    Count
+};
 
 struct BenchPlayer {
     Blueprint design;
@@ -70,10 +83,13 @@ enum class BenchCommandKind : u8 {
     Remove,       // arg: socket index; its part and everything on it go (refunded)
     Reset,        // put the test rig back at the start
     ShowTray,     // arg: the part tray's tab, 0 common parts or 1 the rest
+    Load,         // design: replaces the whole design (a pasted blueprint code), if it fits the budget
+    Note,         // arg: a BenchMessage to show (the clipboard lives outside the bench)
 };
 struct BenchCommand {
     BenchCommandKind kind;
     u8 arg = 0;
+    Blueprint design{}; // Load
 };
 // Applies one command to a bench player (pure apart from bp; no physics). A part chosen before
 // any socket only asks for a socket (BenchMessage::PickSocketFirst).

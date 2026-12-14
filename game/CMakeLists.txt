@@ -1,6 +1,7 @@
 # Everything but main() lives in a library so the tests can link the game code too.
 add_library(prosthetic_game STATIC
     blueprint/blueprint.cpp
+    blueprint/blueprint_code.cpp
     bench/bench.cpp
     bot/bot.cpp
     bot/bot_design.cpp

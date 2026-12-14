@@ -260,7 +260,14 @@ const char* benchMessage(BenchMessage m) {
         return "這裡裝不下";
     case BenchMessage::PickSocketFirst:
         return "先點一個圓圈選位置";
+    case BenchMessage::Loaded:
+        return "照代碼裝好了！";
+    case BenchMessage::Copied:
+        return "代碼複製好了，貼給朋友吧";
+    case BenchMessage::BadCode:
+        return "剪貼簿裡不是機體代碼";
     case BenchMessage::None:
+    case BenchMessage::Count:
         break;
     }
     return "";

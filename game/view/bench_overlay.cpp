@@ -465,7 +465,8 @@ void BenchPane::render(SDL_Renderer* r, BuildBench& b, u32 player, SDL_FRect scr
     if (!hint.empty()) {
         drawText(r, hintAt, 17.0f, theme.text, hint);
     } else {
-        drawText(r, hintAt, 17.0f, theme.textSoft, "虛線圈是空插槽　實線圈有零件　右鍵或 Delete 可拆除");
+        drawText(r, hintAt, 17.0f, theme.textSoft,
+                 "虛線圈是空插槽　實線圈有零件　右鍵或 Delete 可拆除　Ctrl+C 複製代碼　Ctrl+V 照代碼組裝");
     }
     if (header.secondsLeft > 0.0f) {
         char line[32];

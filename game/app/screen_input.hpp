@@ -45,11 +45,13 @@ struct ScreenInput {
     bool remove = false;                    // Delete or Backspace: the selected part
     int browse = 0;                         // Left / right arrows: another card on the event card screen
     bool mute = false;                      // M: sound off / on
+    bool copy = false;                      // Ctrl+C: the design's blueprint code to the clipboard
+    bool paste = false;                     // Ctrl+V: build the blueprint code on the clipboard
 
     ScreenInput() { clicks.reserve(kMaxClicksPerFrame); }
     void reset() {
         clicks.clear();
-        confirm = remove = mute = false;
+        confirm = remove = mute = copy = paste = false;
         browse = 0;
     }
 };
