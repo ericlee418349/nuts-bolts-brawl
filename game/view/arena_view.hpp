@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include <SDL3/SDL.h>
 
 #include <array>
@@ -48,8 +50,14 @@ struct ArenaCamera {
     f32 pixelsPerUnit;
     ecs::Entity follow; // simulation entity to follow (null: stay)
     Vec2 followOffset;
-    f32 alpha; // interpolation between the last two ticks this frame
+    f32 alpha;                       // interpolation between the last two ticks this frame
+    f32 frameSeconds = 1.0f / 60.0f; // how long this frame shows: camera easing is per second, not per frame
 };
+
+// The share of the remaining distance an easing closes in `seconds`, given the share it
+// closes in one 60 Hz frame. A late frame then catches up as far as the frames it
+// replaced would have, so a dropped frame reads as a skip, not a lurch.
+f32 easeShare(f32 perFrameAt60, f32 seconds);
 
 // Shortest-way interpolation between two poses.
 physics::Pose lerpPose(const physics::Pose& a, const physics::Pose& b, f32 t);
@@ -82,8 +90,14 @@ struct ArenaView {
     // Stops following and eases the camera towards showing the world rectangle [lo, hi]
     // (snap: jump there at once). Zoom stays within [minPpu, maxPpu].
     void frame(Vec2 lo, Vec2 hi, f32 minPpu, f32 maxPpu, bool snap = false);
+    // Mirrors the arena's latest tick and sets this frame's interpolation and length. render
+    // calls it too; call it first when overlays need smoothPosition before drawing.
+    void sync(f32 alpha, f32 frameSeconds);
     // Syncs, then draws the arena into the pane with the given interpolation.
     void render(f32 alpha, const Theme& theme);
+    // Where a simulated body is drawn this frame (interpolated between its last two ticks),
+    // so overlays sit on the body instead of a tick ahead of it. Empty if not mirrored.
+    std::optional<Vec2> smoothPosition(ecs::Entity simulationEntity);
 
     ArenaCamera& camera();
     // World point to screen pixels for overlays.

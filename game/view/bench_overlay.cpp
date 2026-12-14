@@ -28,11 +28,13 @@ constexpr f32 kCardW = 224.0f;  // the chosen socket's index card
 constexpr f32 kCardH = 300.0f;
 constexpr f32 kTrayY = 500.0f; // the part tray's top, from the screen's top
 constexpr f32 kTrayH = 150.0f;
-constexpr f32 kSideW = 252.0f; // the sticky note and ready button column
-constexpr f32 kPartGap = 8.0f; // between part cards
-constexpr f32 kPreviewPpu = 72.0f;
+constexpr f32 kSideW = 252.0f;      // the sticky note and ready button column
+constexpr f32 kPartGap = 8.0f;      // between part cards
+constexpr f32 kPreviewPpu = 128.0f; // the most the design may be zoomed in; it shrinks to fit
 constexpr f32 kDrivePpu = 52.0f;
-constexpr f32 kSocketPixels = 26.0f; // side of a socket's click zone
+constexpr f32 kSocketPixels = 26.0f;    // side of a socket's click zone at full zoom...
+constexpr f32 kSocketMinPixels = 16.0f; // ...never smaller than this when a big design zooms out
+constexpr f32 kSocketPerUnit = 0.36f;   // zone side per pixel-per-metre: the core's 8 sockets stay apart
 constexpr f32 kKeyButton = 40.0f;
 constexpr f32 kLegendH = 58.0f; // the key legend under the test track
 constexpr f32 kBodyPx = 17.0f;  // ordinary text
@@ -171,6 +173,9 @@ void drawMatPanel(SDL_Renderer* r, RigPreview& preview, SDL_FRect mat, const Ben
     // Every socket: a circle to click (dashed when empty); the chosen one is highlighted with a
     // tick pointing the way a new part would go.
     const SlotList slots = listSlots(bp.design);
+    const f32 socketPx =
+        std::clamp(view.camera().pixelsPerUnit * kSocketPerUnit, kSocketMinPixels, kSocketPixels);
+    const f32 ringR = socketPx * 0.36f;
     for (u32 i = 0; i < slots.count; ++i) {
         const Slot slot = slots.slots[i];
         const ecs::Entity body = bodyOfNode(pw, preview.rig(), slot.parent);
@@ -179,18 +184,17 @@ void drawMatPanel(SDL_Renderer* r, RigPreview& preview, SDL_FRect mat, const Ben
         }
         const SocketPose sp = socketPose(pw, body, slot.socket);
         const Vec2 at = view.toScreen(sp.position);
-        const SDL_FRect zone{at.x - kSocketPixels * 0.5f, at.y - kSocketPixels * 0.5f, kSocketPixels,
-                             kSocketPixels};
+        const SDL_FRect zone{at.x - socketPx * 0.5f, at.y - socketPx * 0.5f, socketPx, socketPx};
         const bool occupied = childAt(bp.design, slot.parent, slot.socket) != kNoNode;
         const bool chosen = bp.selected != 0 && bp.cursor == i;
         const bool hover = zones.hovered(zone);
         if (chosen) {
-            fillDisc(r, at, 14.0f, withAlpha(theme.cursor, 0.75f));
+            fillDisc(r, at, ringR * 1.5f, withAlpha(theme.cursor, 0.75f));
             const Vec2 dir{std::cos(sp.angle), -std::sin(sp.angle)};
-            drawLine(r, at + dir * 14.0f, at + dir * 30.0f, 3.0f, theme.cursor);
+            drawLine(r, at + dir * (ringR * 1.5f), at + dir * (ringR * 3.2f), 3.0f, theme.cursor);
         }
         const Color ring = hover ? theme.button : (chosen ? theme.text : theme.outline);
-        drawRing(r, at, hover || chosen ? 11.0f : 9.0f, 2.5f, ring, !occupied);
+        drawRing(r, at, hover || chosen ? ringR * 1.2f : ringR, 2.5f, ring, !occupied);
         std::optional<MatchCommand> remove;
         if (occupied) {
             remove = benchCommand(BenchCommandKind::Remove, static_cast<u8>(i));
@@ -261,9 +265,10 @@ void drawTrackPanel(SDL_Renderer* r, ArenaView& drive, SDL_FRect panel, const Be
              wrapText(driveLegend(bp.design), 17.0f, legend.w - 20.0f));
 }
 
-// The part tray: a card per part type; a click puts it in the chosen socket.
-void drawTray(SDL_Renderer* r, SDL_FRect tray, const BenchPlayer& bp, const Tuning& tuning, Color mine,
-              const Theme& theme, ClickZones& zones) {
+// The part tray: a card per part type; a click puts it in the chosen socket. Returns the part
+// under the pointer, whose description goes on the hint line below the tray.
+std::optional<PartType> drawTray(SDL_Renderer* r, SDL_FRect tray, const BenchPlayer& bp, const Tuning& tuning,
+                                 Color mine, const Theme& theme, ClickZones& zones) {
     drawCard(r, centreOf(tray), Vec2{tray.w, tray.h}, 0.0f, theme.terrain, theme, 4.0f);
     // Two tabs: the common parts first, the rest a click away.
     constexpr u32 kCommonCount = static_cast<u32>(kCommonParts.size());
@@ -296,7 +301,6 @@ void drawTray(SDL_Renderer* r, SDL_FRect tray, const BenchPlayer& bp, const Tuni
         }
     }
     std::optional<u32> tooltip;
-    SDL_FRect tooltipCard{};
     for (u32 n = 0; n < shownCount; ++n) {
         const PartType type = shown[n];
         const u32 i = static_cast<u32>(type);
@@ -322,18 +326,9 @@ void drawTray(SDL_Renderer* r, SDL_FRect tray, const BenchPlayer& bp, const Tuni
         zones.add(card, benchCommand(BenchCommandKind::ChoosePart, static_cast<u8>(i)));
         if (hover) {
             tooltip = i;
-            tooltipCard = card;
         }
     }
-    if (tooltip.has_value()) {
-        const PartType type = static_cast<PartType>(*tooltip);
-        const std::string text = wrapText(partBlurb(type), 16.0f, 230.0f);
-        const SDL_FRect tip{std::clamp(tooltipCard.x - 70.0f, tray.x, tray.x + tray.w - 260.0f),
-                            tray.y - 92.0f, 260.0f, 84.0f};
-        drawCard(r, centreOf(tip), Vec2{tip.w, tip.h}, 0.0f, theme.sticky, theme, 3.0f);
-        drawText(r, Vec2{tip.x + 12.0f, tip.y + 8.0f}, 19.0f, theme.text, partName(type));
-        drawText(r, Vec2{tip.x + 12.0f, tip.y + 34.0f}, 16.0f, theme.textSoft, text);
-    }
+    return tooltip.has_value() ? std::optional<PartType>(static_cast<PartType>(*tooltip)) : std::nullopt;
 }
 
 // The sticky note with the budget, and the ready button.
@@ -343,14 +338,20 @@ void drawBudget(SDL_Renderer* r, SDL_FRect side, const BenchPlayer& bp, const Tu
     const SDL_FRect note{side.x, side.y, side.w, header.match ? 92.0f : side.h};
     const f32 angle = tilt(3u, 2.0f);
     drawCard(r, centreOf(note), Vec2{note.w, note.h}, angle, theme.sticky, theme, 3.0f);
+    // What is left to spend comes first: that is what decides the next part.
     char line[96];
-    std::snprintf(line, sizeof line, "預算 %.0f / %.0f", static_cast<double>(cost),
-                  static_cast<double>(bp.budget));
-    drawText(r, Vec2{note.x + 14.0f, note.y + 10.0f}, 24.0f, cost > bp.budget ? theme.hazard : theme.text,
-             line, TextAlign::Left, angle);
-    std::snprintf(line, sizeof line, "零件 %u / %.0f", static_cast<unsigned>(bp.design.count),
+    const f32 left = bp.budget - cost;
+    if (left < -1e-4f) {
+        std::snprintf(line, sizeof line, "超出預算 %.0f", static_cast<double>(-left));
+    } else {
+        std::snprintf(line, sizeof line, "還可以花 %.0f", static_cast<double>(std::max(0.0f, left)));
+    }
+    drawText(r, Vec2{note.x + 14.0f, note.y + 10.0f}, 24.0f, left < -1e-4f ? theme.hazard : theme.text, line,
+             TextAlign::Left, angle);
+    std::snprintf(line, sizeof line, "已用 %.0f / %.0f　零件 %u / %.0f", static_cast<double>(cost),
+                  static_cast<double>(bp.budget), static_cast<unsigned>(bp.design.count),
                   static_cast<double>(tuning.maxParts));
-    drawText(r, Vec2{note.x + 14.0f, note.y + 42.0f}, 18.0f, theme.textSoft, line, TextAlign::Left, angle);
+    drawText(r, Vec2{note.x + 14.0f, note.y + 42.0f}, 17.0f, theme.textSoft, line, TextAlign::Left, angle);
     if (bp.coupon.type < PartType::Count) {
         if (tuning.market.discount >= 1.0f) {
             std::snprintf(line, sizeof line, "市集優惠：送你一個%s", partName(bp.coupon.type));
@@ -420,15 +421,24 @@ void BenchPane::render(SDL_Renderer* r, BuildBench& b, u32 player, SDL_FRect scr
                          kTrayH};
     const SDL_FRect side{tray.x + tray.w + 12.0f, screen.y + kTrayY, kSideW, kTrayH};
     drawBudget(r, side, *bp, tuning, header, theme, zones);
-    drawText(r, Vec2{screen.x + kMargin + 4.0f, tray.y + tray.h + 14.0f}, 17.0f, theme.textSoft,
-             "小提示：滑鼠右鍵點圓圈可以直接拆掉；Delete 鍵拆掉選到的零件。");
+    const std::optional<PartType> hovered =
+        drawTray(r, tray, *bp, tuning, theme.players[player % theme.players.size()], theme, zones);
+    // The hint line: the hovered part's description, else how to remove parts. Below the tray,
+    // so it never covers the test track's key legend.
+    const Vec2 hintAt{screen.x + kMargin + 4.0f, tray.y + tray.h + 14.0f};
+    if (hovered.has_value()) {
+        const std::string hint = std::string(partName(*hovered)) + "：" + std::string(partBlurb(*hovered));
+        drawText(r, hintAt, 17.0f, theme.text, hint);
+    } else {
+        drawText(r, hintAt, 17.0f, theme.textSoft,
+                 "小提示：滑鼠右鍵點圓圈可以直接拆掉；Delete 鍵拆掉選到的零件。");
+    }
     if (header.secondsLeft > 0.0f) {
         char line[32];
         std::snprintf(line, sizeof line, "還剩 %d 秒", static_cast<int>(std::ceil(header.secondsLeft)));
         drawText(r, Vec2{side.x + side.w, tray.y + tray.h + 14.0f}, 18.0f,
                  header.secondsLeft <= 10.0f ? theme.hazard : theme.text, line, TextAlign::Right);
     }
-    drawTray(r, tray, *bp, tuning, theme.players[player % theme.players.size()], theme, zones);
     drawMessage(r, mat, *bp, theme);
 }
 

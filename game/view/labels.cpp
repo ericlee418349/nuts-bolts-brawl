@@ -93,6 +93,13 @@ const char* mutatorName(Mutator m) {
     return kMutators[static_cast<u32>(m) % kMutatorCount];
 }
 
+const char* mutatorBlurb(Mutator m) {
+    constexpr std::array<const char*, kMutatorCount> kBlurbs{"", "跳得更高、飛得更遠，掉下去也比較慢。",
+                                                             "地面很滑，停不下來，轉彎要提早。",
+                                                             "一陣一陣的風把機體往一邊吹，每隔幾秒換邊。"};
+    return kBlurbs[static_cast<u32>(m) % kMutatorCount];
+}
+
 const char* awardTitle(AwardKind kind) {
     return kAwards[static_cast<u32>(kind) % kAwardKinds];
 }

@@ -29,6 +29,8 @@ const EventText& eventText(EventId id);
 
 // Empty for Mutator::None.
 const char* mutatorName(Mutator m);
+// One line on what the mutator changes, for the event card.
+const char* mutatorBlurb(Mutator m);
 
 const char* awardTitle(AwardKind kind);
 // What earned the award, e.g. "在空中 3.2 秒".

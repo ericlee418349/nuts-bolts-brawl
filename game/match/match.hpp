@@ -74,7 +74,7 @@ struct MatchPlayer {
 
 // Market (spec 1.6): one part type on offer per seat, at a discount; players pick one each, lowest
 // total score first, until the offers run out.
-inline constexpr u32 kMarketOffers = 4; // one per seat: the leader still gets a pick
+inline constexpr u32 kMarketOffers = 4;          // one per seat: the leader still gets a pick
 inline constexpr f32 kMarketCloseSeconds = 2.0f; // the picks stay on screen this long
 struct MarketState {
     std::array<PartType, kMarketOffers> offers{};
@@ -92,6 +92,10 @@ std::array<u8, kMaxContestants> marketOrder(const std::array<u16, kMaxContestant
 
 // Final standings: total score, then points won in events (awards count less than winning);
 // seats still level share the better place, so the seat number never decides the match.
+// The mutator of a round: rolled from the match seed, so the event card can show it before
+// the event is built. Never one in the first round (kFirstMutatorRound).
+Mutator roundMutator(u64 matchSeed, u32 round, const Tuning& t);
+
 Ranking finalRanking(const std::array<u16, kMaxContestants>& scores,
                      const std::array<u16, kMaxContestants>& eventPoints, u32 players);
 

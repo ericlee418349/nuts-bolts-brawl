@@ -142,6 +142,7 @@ const Font::Glyph& Font::glyph(char32_t cp, u32 size) {
             // Full: start over. Glyphs already queued this frame may show the wrong pixels once.
             glyphs_.clear();
             clearAtlas(f.atlas);
+            ++stats_.atlasResets;
             f.penX = kPadding;
             f.penY = kPadding;
             f.rowHeight = 0;
@@ -158,6 +159,7 @@ const Font::Glyph& Font::glyph(char32_t cp, u32 size) {
         }
         const SDL_Rect rect{f.penX, f.penY, w, h};
         SDL_UpdateTexture(f.atlas, &rect, f.rgba.data(), w * kBytesPerPixel);
+        ++stats_.glyphsMade;
         constexpr f32 kInv = 1.0f / static_cast<f32>(kAtlasSize);
         g.u0 = static_cast<f32>(f.penX) * kInv;
         g.v0 = static_cast<f32>(f.penY) * kInv;
