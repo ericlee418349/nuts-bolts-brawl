@@ -31,6 +31,7 @@ enum class Sound : u8 {
     Paper,   // a screen change: a paper whoosh
     Fanfare, // you won the round or the match
     Oof,     // a rig's voice when hit (pitch = the player's voice)
+    Babble,  // a computer talking: gibberish syllables (pitch = its voice)
     Bass,    // music: pitch is the note in Hz
     Pluck,   // music: pitch is the note in Hz
     Shaker,  // music: a soft tick

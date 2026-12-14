@@ -22,6 +22,19 @@ namespace prosthetic::game {
 
 enum class BotKind : u8 { Masher, Utility, Sloppy };
 
+// A computer opponent's character, so the three rivals feel like people rather than one
+// program three times. It tilts how a Utility bot plays, never what it can do:
+//   Brute:     fights closer to the edge, swings from further away, hops at rivals more.
+//   Coward:    keeps well back from the edge, swings only up close, runs off for a moment
+//              after a hard hit.
+//   Prankster: picks on the person (seat 0) when they are about as near as anyone, and haunts
+//              them as a ghost.
+// Only match bots get one; the balance tools play plain bots.
+enum class Persona : u8 { None, Brute, Coward, Prankster, Count };
+inline constexpr u32 kPersonaCount = static_cast<u32>(Persona::Count);
+// The persona a match gives the computer in a seat: 1 Brute, 2 Coward, 3 Prankster, else None.
+Persona seatPersona(u8 seat);
+
 // A bot's memory between ticks. Lives in the match World, never in the arena.
 struct BotBrain {
     BotKind kind;
@@ -32,6 +45,9 @@ struct BotBrain {
     f32 actionTime; // seconds into the current strike pulse
     f32 moveTime;   // Masher: seconds left on the current random move; Sloppy: until it re-thinks
     InputFrame held;
+    Persona persona = Persona::None;
+    f32 retreat = 0.0f;  // Coward: seconds left running from the last hard hit
+    u64 lastHitTick = 0; // the rig's lastHitTick when last looked at
 };
 
 BotBrain makeBot(BotKind kind, u8 player, u64 seed);

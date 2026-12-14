@@ -1,5 +1,8 @@
 #include "view/click_zones.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 #include "view/craft.hpp"
 #include "view/draw2d.hpp"
 
@@ -8,6 +11,17 @@ namespace prosthetic::game {
 namespace {
 
 constexpr std::size_t kZoneCapacity = 128; // sockets, the part palette and a few buttons
+
+f32 luminance(Color color) {
+    const auto linear = [](f32 channel) {
+        return channel <= 0.04045f ? channel / 12.92f : std::pow((channel + 0.055f) / 1.055f, 2.4f);
+    };
+    return 0.2126f * linear(color.r) + 0.7152f * linear(color.g) + 0.0722f * linear(color.b);
+}
+
+f32 contrast(f32 a, f32 b) {
+    return (std::max(a, b) + 0.05f) / (std::min(a, b) + 0.05f);
+}
 
 } // namespace
 
@@ -49,8 +63,12 @@ void drawButton(SDL_Renderer* r, ClickZones& zones, SDL_FRect rect, std::string_
             drawLine(r, edge[i], edge[(i + 1) % edge.size()], hover ? 3.0f : 2.0f, accent);
         }
     }
-    drawText(r, Vec2{center.x, center.y - px * 0.62f}, px, on ? theme.paper : theme.text, label,
-             TextAlign::Center, angle);
+    const f32 background = luminance(on ? accent : theme.paper);
+    const Color ink =
+        contrast(background, luminance(theme.text)) >= contrast(background, luminance(theme.paper))
+            ? theme.text
+            : theme.paper;
+    drawText(r, Vec2{center.x, center.y - px * 0.62f}, px, ink, label, TextAlign::Center, angle);
     zones.add(rect, command);
 }
 

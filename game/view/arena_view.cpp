@@ -196,10 +196,18 @@ void drawBody(SDL_Renderer* r, const ArenaCamera& cam, const Pose& pose, const B
                     fillDisc(r, screen, radius + kStickerEdge, theme.outline);
                 }
             }
-            fillDisc(r, screen, radius, shapeFill);
-            // A spoke shows the wheel turning.
-            const Vec2 rim = cameraToScreen(cam, center + rotateVec(Vec2{shape.radius * 0.8f, 0.0f}, c, s));
-            drawLine(r, screen, rim, 2.0f, withAlpha(theme.text, 0.35f));
+            const bool balloon = v.type == PartType::Balloon;
+            fillDisc(r, screen, radius, balloon ? mixColor(shapeFill, theme.paper, 0.24f) : shapeFill);
+            if (v.kind == VisualKind::Ball) {
+                drawCrownMark(r, screen, radius, 0.0f, theme);
+            } else if (balloon) {
+                drawBalloonMark(r, screen, radius, -pose.angle, theme);
+            } else {
+                // A spoke shows the wheel turning.
+                const Vec2 rim =
+                    cameraToScreen(cam, center + rotateVec(Vec2{shape.radius * 0.8f, 0.0f}, c, s));
+                drawLine(r, screen, rim, 2.0f, withAlpha(theme.text, 0.35f));
+            }
             continue;
         }
         std::array<Vec2, kMaxShapePoints> pts{};

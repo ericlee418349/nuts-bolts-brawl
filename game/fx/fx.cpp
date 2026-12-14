@@ -5,12 +5,13 @@
 #include <cmath>
 
 #include "ecs/singleton.hpp"
+#include "fx/banter.hpp"
 
 namespace prosthetic::game {
 
 namespace {
 
-enum class FxPhase : u8 { Music, Voices, Juice, Mix, Count };
+enum class FxPhase : u8 { Banter, Music, Voices, Juice, Mix, Count };
 
 // Singleton: this frame's request and the mixed block (interleaved stereo).
 struct MixBlock {
@@ -20,7 +21,8 @@ struct MixBlock {
 };
 
 // Each player's voice: the rigs sound like four different little robots.
-constexpr std::array<f32, kMaxContestants> kVoicePitch{1.0f, 1.35f, 0.8f, 1.18f};
+// Seats 1-3 match their personas' babble (bot/bot.hpp): the brute low, the coward high.
+constexpr std::array<f32, kMaxContestants> kVoicePitch{1.0f, 0.75f, 1.4f, 1.15f};
 
 // Music: the chord roots of the four bars and the triads an octave up.
 constexpr std::array<f32, 4> kBassRoot{130.81f, 110.0f, 87.31f, 98.0f}; // C3, A2, F2, G2
@@ -199,6 +201,7 @@ bool involvesPerson(const GameEvent& e) {
 }
 
 void hear(ecs::World& fx, MatchEar& ear, const GameEvent& e) {
+    banterHear(fx, e);
     const bool mine = e.player == kHumanSeat;
     const f32 near = mine ? 1.0f : 0.7f;
     switch (e.type) {
@@ -272,6 +275,7 @@ u8 placeOf(const Ranking& r, u8 player) {
 }
 
 void enterPhase(ecs::World& fx, MatchFlow& match, MatchPhase phase) {
+    banterPhase(fx, match, phase);
     const MatchState& s = match.state();
     switch (phase) {
     case MatchPhase::Brief:
@@ -401,6 +405,8 @@ FxContext::FxContext() {
     world.spawnWith(MatchEar{});
     world.spawnWith(Juice{});
     world.spawnWith(MixBlock{});
+    registerBanter(world);
+    scheduler.add(FxPhase::Banter, "banter", &banterSystem);
     scheduler.add(FxPhase::Music, "music", &musicSystem);
     scheduler.add(FxPhase::Voices, "voices", &voiceSystem);
     scheduler.add(FxPhase::Juice, "juice", &juiceSystem);

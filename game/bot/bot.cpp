@@ -31,6 +31,24 @@ constexpr f32 kEdgeShare = 0.3f;     // ...or this share of the half width, on a
 constexpr f32 kPusherHopNear = 0.6f; // bridge: jump when a pusher is this far ahead...
 constexpr f32 kPusherHopFar = 2.4f;  // ...up to this far
 
+struct PersonaTraits {
+    f32 edge;   // times the edge margin
+    f32 reach;  // times the strike reach
+    u32 hopOne; // near a rival, hops on one tick in this many
+};
+constexpr std::array<PersonaTraits, kPersonaCount> kTraits{{
+    {1.0f, 1.0f, 30},  // None
+    {0.85f, 1.3f, 15}, // Brute
+    {1.0f, 0.85f, 45}, // Coward
+    {1.0f, 1.15f, 30}, // Prankster
+}};
+constexpr f32 kCowardRetreat = 0.4f; // seconds of running off after a hard hit
+constexpr u8 kPersonSeat = 0;        // the seat the person plays (match/match.hpp kHumanSeat)
+
+const PersonaTraits& traits(const BotBrain& bot) {
+    return kTraits[static_cast<u32>(bot.persona)];
+}
+
 i8 steer(f32 dx, f32 deadZone = 0.3f) {
     return dx > deadZone ? kAxisMax : (dx < -deadZone ? static_cast<i8>(-kAxisMax) : i8{0});
 }
@@ -153,7 +171,7 @@ void useParts(ecs::World& w, ecs::Entity rig, BotBrain& bot, const Wish& wish, I
             const f32 along = dot(use.push, want) / pushLen;
             score += along > kPushAlong ? 1.0f : (along < kPushAgainst ? -1.0f : 0.0f);
         }
-        if (use.strike != 0 && pulse && (wish.rivalDist < kStrikeReach || stuck)) {
+        if (use.strike != 0 && pulse && (wish.rivalDist < kStrikeReach * traits(bot).reach || stuck)) {
             score += 1.0f;
         }
         if (score > 0.0f) {
@@ -168,10 +186,14 @@ f32 edgeMargin(f32 half) {
     return std::min(kEdgeMargin, kEdgeShare * half);
 }
 
+f32 marginFor(const BotBrain& bot, f32 half) {
+    return edgeMargin(half) * traits(bot).edge;
+}
+
 // Jumps when it has not moved the way it is steering for a while, and backs up if that fails.
 // On a platform half wide (half > 0), never backs up over the edge it is near.
 void unstick(BotBrain& bot, const BotView& me, InputFrame& f, f32 dt, f32 half) {
-    const bool nearEdge = half > 0.0f && std::fabs(me.pos.x) > half - edgeMargin(half);
+    const bool nearEdge = half > 0.0f && std::fabs(me.pos.x) > half - marginFor(bot, half);
     const bool reverseOutwards =
         nearEdge && ((f.moveX > 0 && me.pos.x < 0.0f) || (f.moveX < 0 && me.pos.x > 0.0f));
     if (bot.reverse != 0 && reverseOutwards) {
@@ -222,7 +244,7 @@ void thinkBridge(ecs::World& w, const BotView& me, InputFrame& f, Wish& wish) {
 // if that end will be within reach of the rig in the next half second, hop it when it is about
 // to arrive, else walk away from it, unless away is over the edge of a platform half wide:
 // then it stands its ground and hops the arm instead.
-void dodgeSweeper(ecs::World& w, const BotView& me, InputFrame& f, f32 half) {
+void dodgeSweeper(ecs::World& w, const BotBrain& bot, const BotView& me, InputFrame& f, f32 half) {
     const RingTuning& r = ecs::singleton<ActiveTuning>(w).value.levels.ring;
     const f32 speed = sweepSpeed(r, eventClock(w).time);
     w.query<KinematicPath, physics::Pose>().each(
@@ -239,7 +261,7 @@ void dodgeSweeper(ecs::World& w, const BotView& me, InputFrame& f, f32 half) {
                     continue;
                 }
                 const f32 away = me.pos.x >= low.x ? 1.0f : -1.0f;
-                const bool awayIsOff = away * me.pos.x > half - edgeMargin(half);
+                const bool awayIsOff = away * me.pos.x > half - marginFor(bot, half);
                 if (ahead <= 0.15f && me.grounded) {
                     f.buttons |= kButtonJump;
                 } else if (!awayIsOff) {
@@ -252,9 +274,12 @@ void dodgeSweeper(ecs::World& w, const BotView& me, InputFrame& f, f32 half) {
 
 // Ring and sumo: push the nearest rival, back off the edge of a platform half wide.
 void thinkPush(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f, f32 half, Wish& wish) {
-    // Nearest standing rival.
+    // Nearest standing rival; a prankster goes for the person instead when they are not much
+    // further (within 1.5 times the distance).
     f32 best = 1e9f;
     Vec2 target = Vec2{0.0f, 0.0f};
+    f32 person = 1e9f;
+    Vec2 personAt = Vec2{0.0f, 0.0f};
     w.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
         if (c.player == bot.player || !w.alive(c.rig)) {
             return;
@@ -265,14 +290,30 @@ void thinkPush(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f, f
             best = d;
             target = p;
         }
+        if (c.player == kPersonSeat) {
+            person = d;
+            personAt = p;
+        }
     });
+    if (bot.persona == Persona::Prankster && person < 2.25f * best) {
+        best = person;
+        target = personAt;
+    }
     wish.rivalDist = std::sqrt(best);
-    if (std::fabs(me.pos.x) > half - edgeMargin(half)) {
+    if (std::fabs(me.pos.x) > half - marginFor(bot, half)) {
         f.moveX = steer(-me.pos.x); // back from the edge first
         return;
     }
+    if (bot.retreat > 0.0f) {
+        // A coward that was just hit runs from whoever is nearest, towards the middle.
+        const f32 away = me.pos.x >= target.x ? 1.0f : -1.0f;
+        const bool awayIsOff = away * me.pos.x > half - 2.0f * marginFor(bot, half);
+        f.moveX = steer(awayIsOff ? -me.pos.x : away * 3.0f);
+        wish.rivalDist = 1e9f; // and does not swing while it runs
+        return;
+    }
     f.moveX = steer(target.x - me.pos.x);
-    if (best < 9.0f && me.grounded && bot.rng.nextBelow(30) == 0) {
+    if (best < 9.0f && me.grounded && bot.rng.nextBelow(traits(bot).hopOne) == 0) {
         f.buttons |= kButtonJump;
     }
 }
@@ -333,7 +374,13 @@ InputFrame thinkGhost(ecs::World& w, BotBrain& bot) {
     // rank 1 by seat, while ghost ranks 0 and 1 split them.
     u32 rank = 0;
     w.query<Ghost>().each([&](ecs::Entity, const Ghost& g) { rank += g.player < bot.player ? 1u : 0u; });
-    const Vec2 target = rivals[rank % rivals.size()].pos;
+    Vec2 target = rivals[rank % rivals.size()].pos;
+    if (bot.persona == Persona::Prankster) {
+        if (const Contestant* person = findContestant(w, kPersonSeat);
+            person != nullptr && w.alive(person->rig)) {
+            target = w.get<physics::Pose>(person->rig)->position; // haunts the person, whoever leads
+        }
+    }
     const f32 lead = bridge ? 1.5f : 0.0f; // drop just ahead of a runner
     f.moveX = steer(target.x + lead - ghost->pos.x);
     f.moveY = steer(target.y + 4.0f - ghost->pos.y);
@@ -365,6 +412,19 @@ InputFrame thinkMasher(BotBrain& bot, f32 dt) {
 
 } // namespace
 
+Persona seatPersona(u8 seat) {
+    switch (seat) {
+    case 1:
+        return Persona::Brute;
+    case 2:
+        return Persona::Coward;
+    case 3:
+        return Persona::Prankster;
+    default:
+        return Persona::None;
+    }
+}
+
 BotBrain makeBot(BotKind kind, u8 player, u64 seed) {
     return BotBrain{kind, player, 0, Pcg32(seed, 0xb07u + player), 0.0f, 0.0f, 0.0f, InputFrame{}};
 }
@@ -383,8 +443,17 @@ InputFrame thinkFor(ecs::World& w, BotBrain& bot, f32 dt) {
         return thinkMasher(bot, dt);
     }
     const b2BodyId body = w.get<physics::RigidBody>(c->rig)->id;
+    const Rig& rig = *w.get<Rig>(c->rig);
     const BotView me{w.get<physics::Pose>(c->rig)->position, physics::toVec2(b2Body_GetLinearVelocity(body)),
-                     w.get<Rig>(c->rig)->grounded != 0};
+                     rig.grounded != 0};
+    // A coward runs off for a moment after each new hard hit.
+    bot.retreat = std::max(0.0f, bot.retreat - dt);
+    if (rig.lastHitTick != bot.lastHitTick) {
+        bot.lastHitTick = rig.lastHitTick;
+        if (bot.persona == Persona::Coward) {
+            bot.retreat = kCowardRetreat;
+        }
+    }
     InputFrame f{};
     Wish wish;
     f32 half = 0.0f; // the platform's half width, where there is an edge to fall off
@@ -395,7 +464,7 @@ InputFrame thinkFor(ecs::World& w, BotBrain& bot, f32 dt) {
     case EventId::Ring:
         half = ecs::singleton<RingState>(w).half;
         thinkPush(w, bot, me, f, half, wish);
-        dodgeSweeper(w, me, f, half);
+        dodgeSweeper(w, bot, me, f, half);
         break;
     case EventId::Sumo:
         half = ecs::singleton<SumoState>(w).half;

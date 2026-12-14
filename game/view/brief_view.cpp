@@ -26,22 +26,93 @@ Vec2 centreOf(SDL_FRect r) {
     return Vec2{r.x + r.w * 0.5f, r.y + r.h * 0.5f};
 }
 
+void drawEventSketch(SDL_Renderer* r, Vec2 c, f32 angle, EventId id, const Theme& theme) {
+    const auto at = [&](Vec2 p) { return onCard(c, angle, p); };
+    const auto box = [&](Vec2 p, Vec2 size, Color color) {
+        fillQuad(r, turnedRect(at(p), size, angle), color);
+    };
+    const auto line = [&](Vec2 a, Vec2 b, f32 width, Color color) {
+        drawLine(r, at(a), at(b), width, color);
+    };
+    const auto dot = [&](Vec2 p, f32 radius, Color color) { fillDisc(r, at(p), radius, color); };
+    const Color grid = mixColor(theme.paper, theme.paperLine, 0.60f);
+    box(Vec2{}, Vec2{336.0f, 116.0f}, mixColor(theme.paper, theme.paperLine, 0.23f));
+    for (f32 x = -144.0f; x <= 144.0f; x += 24.0f) {
+        line(Vec2{x, -57.0f}, Vec2{x, 57.0f}, 1.0f, grid);
+    }
+    for (f32 y = -36.0f; y <= 36.0f; y += 24.0f) {
+        line(Vec2{-167.0f, y}, Vec2{167.0f, y}, 1.0f, grid);
+    }
+
+    switch (id) {
+    case EventId::Bridge:
+        box(Vec2{-110.0f, 34.0f}, Vec2{76.0f, 12.0f}, theme.terrainDark);
+        box(Vec2{-9.0f, 34.0f}, Vec2{88.0f, 12.0f}, theme.terrainDark);
+        box(Vec2{104.0f, 22.0f}, Vec2{88.0f, 12.0f}, theme.terrainDark);
+        line(Vec2{-8.0f, -38.0f}, Vec2{15.0f, 2.0f}, 4.0f, theme.textSoft);
+        dot(Vec2{-8.0f, -38.0f}, 5.0f, theme.textSoft);
+        dot(Vec2{15.0f, 2.0f}, 11.0f, theme.hazard);
+        line(Vec2{126.0f, 17.0f}, Vec2{126.0f, -24.0f}, 3.0f, theme.textSoft);
+        fillConvex(r, std::array{at(Vec2{127.0f, -25.0f}), at(Vec2{149.0f, -17.0f}), at(Vec2{127.0f, -8.0f})},
+                   theme.button);
+        break;
+    case EventId::Ring:
+        box(Vec2{0.0f, 31.0f}, Vec2{160.0f, 15.0f}, theme.terrainDark);
+        line(Vec2{-86.0f, 31.0f}, Vec2{-139.0f, 31.0f}, 2.0f, theme.terrain);
+        line(Vec2{86.0f, 31.0f}, Vec2{139.0f, 31.0f}, 2.0f, theme.terrain);
+        line(Vec2{-49.0f, -32.0f}, Vec2{49.0f, 20.0f}, 8.0f, theme.hazard);
+        line(Vec2{-37.0f, 16.0f}, Vec2{36.0f, -29.0f}, 8.0f, theme.hazard);
+        dot(Vec2{0.0f, -6.0f}, 9.0f, theme.textSoft);
+        break;
+    case EventId::Heist:
+        box(Vec2{0.0f, 36.0f}, Vec2{284.0f, 11.0f}, theme.terrainDark);
+        for (const f32 side : {-1.0f, 1.0f}) {
+            const Color goal = theme.players[side < 0.0f ? 0 : 1];
+            line(Vec2{side * 137.0f, 30.0f}, Vec2{side * 137.0f, -15.0f}, 5.0f, goal);
+            line(Vec2{side * 137.0f, -15.0f}, Vec2{side * 96.0f, -15.0f}, 5.0f, goal);
+        }
+        dot(Vec2{0.0f, -5.0f}, 24.0f, theme.outline);
+        dot(Vec2{0.0f, -5.0f}, 21.0f, theme.cursor);
+        drawCrownMark(r, at(Vec2{0.0f, -5.0f}), 21.0f, angle, theme);
+        break;
+    case EventId::Sumo:
+        box(Vec2{0.0f, 32.0f}, Vec2{205.0f, 15.0f}, theme.terrainDark);
+        line(Vec2{-86.0f, 23.0f}, Vec2{-86.0f, -26.0f}, 3.0f, theme.hazard);
+        line(Vec2{86.0f, 23.0f}, Vec2{86.0f, -26.0f}, 3.0f, theme.hazard);
+        dot(Vec2{-16.0f, 5.0f}, 17.0f, theme.players[0]);
+        dot(Vec2{19.0f, 5.0f}, 17.0f, theme.players[1]);
+        for (const f32 side : {-1.0f, 1.0f}) {
+            const Vec2 tip{side * 72.0f, 5.0f};
+            line(Vec2{side * 47.0f, 5.0f}, tip, 3.0f, theme.textSoft);
+            line(Vec2{side * 63.0f, -3.0f}, tip, 3.0f, theme.textSoft);
+            line(Vec2{side * 63.0f, 13.0f}, tip, 3.0f, theme.textSoft);
+        }
+        break;
+    case EventId::Count:
+        break;
+    }
+}
+
 void drawEventCard(SDL_Renderer* r, Vec2 c, EventId id, const Theme& theme) {
     const EventText& e = eventText(id);
     const f32 angle = tilt(static_cast<u32>(id) + 11u, 1.5f);
-    drawNotebook(r, c, Vec2{kEventW, kEventH}, angle, 96.0f, 30.0f, theme);
+    drawNotebook(r, c, Vec2{kEventW, kEventH}, angle, kEventH, 30.0f, theme);
     drawTape(r, c + Vec2{0.0f, -kEventH * 0.5f}, Vec2{140.0f, 34.0f}, -angle * 3.0f, theme);
     const f32 left = -kEventW * 0.5f + 42.0f;
     const f32 wrapW = kEventW - 70.0f;
     const auto at = [&](f32 y) { return onCard(c, angle, Vec2{left, -kEventH * 0.5f + y}); };
+    for (const f32 y : {231.0f, 327.0f, 423.0f}) {
+        drawLine(r, at(y), onCard(c, angle, Vec2{-left, -kEventH * 0.5f + y}), 1.0f, theme.paperLine);
+    }
     drawText(r, at(28.0f), 18.0f, theme.textSoft, "下一場比賽", TextAlign::Left, angle);
     drawText(r, at(50.0f), 40.0f, theme.text, e.title, TextAlign::Left, angle);
-    drawText(r, at(122.0f), 20.0f, theme.hazard, "怎麼贏", TextAlign::Left, angle);
-    drawText(r, at(152.0f), 20.0f, theme.text, wrapText(e.goal, 20.0f, wrapW), TextAlign::Left, angle);
-    drawText(r, at(242.0f), 20.0f, theme.hazard, "小心", TextAlign::Left, angle);
-    drawText(r, at(272.0f), 20.0f, theme.text, wrapText(e.tip, 20.0f, wrapW), TextAlign::Left, angle);
-    drawText(r, at(392.0f), 20.0f, theme.hazard, "好用的零件", TextAlign::Left, angle);
-    drawText(r, at(422.0f), 20.0f, theme.text, wrapText(e.parts, 20.0f, wrapW), TextAlign::Left, angle);
+    drawEventSketch(r, onCard(c, angle, Vec2{left + 168.0f, -kEventH * 0.5f + 165.0f}), angle, id, theme);
+    drawText(r, at(239.0f), 20.0f, theme.hazard, "怎麼贏", TextAlign::Left, angle);
+    drawText(r, at(267.0f), 20.0f, theme.text, wrapText(e.goal, 20.0f, wrapW), TextAlign::Left, angle);
+    drawText(r, at(335.0f), 20.0f, theme.hazard, "小心", TextAlign::Left, angle);
+    drawText(r, at(363.0f), 20.0f, theme.text, wrapText(e.tip, 20.0f, wrapW), TextAlign::Left, angle);
+    drawText(r, at(431.0f), 20.0f, theme.hazard, "好用的零件", TextAlign::Left, angle);
+    drawText(r, at(459.0f), 20.0f, theme.text, wrapText(e.parts, 20.0f, wrapW), TextAlign::Left, angle);
 }
 
 } // namespace
@@ -61,7 +132,7 @@ void BriefView::render(SDL_Renderer* r, MatchFlow& m, SDL_FRect screen, const Th
     std::snprintf(line, sizeof line, "第 %u 輪／共 %u 輪", s.round + 1u, static_cast<unsigned>(s.rounds));
     drawText(r, Vec2{screen.x + 32.0f, screen.y + 17.0f}, 22.0f, theme.text, line);
     drawText(r, Vec2{screen.x + screen.w - 32.0f, screen.y + 17.0f}, 22.0f, theme.textSoft,
-             "先看看比賽，再挑一台機體開始改", TextAlign::Right);
+             "先看這輪規則，再挑一台機體", TextAlign::Right);
 
     drawEventCard(r, Vec2{screen.x + 24.0f + kEventW * 0.5f, screen.y + 72.0f + kEventH * 0.5f}, id, theme);
     // This round's twist, known before building so the rig can be made for it.
@@ -109,9 +180,16 @@ void BriefView::render(SDL_Renderer* r, MatchFlow& m, SDL_FRect screen, const Th
         y += 42.0f;
         drawText(r, Vec2{x, y}, 16.0f, theme.textSoft,
                  wrapText(templateBlurb(o.keep ? "" : o.name), 16.0f, card.w - 32.0f));
-        std::snprintf(line, sizeof line, "花費 %.0f／預算 %.0f",
-                      static_cast<double>(totalCost(o.design, tuning)), static_cast<double>(person.budget));
-        drawText(r, Vec2{x, card.y + card.h - 38.0f - rise}, 17.0f, theme.text, line);
+        const f32 remaining = person.budget - totalCost(o.design, tuning);
+        const bool overBudget = remaining < -1e-4f;
+        std::snprintf(line, sizeof line, overBudget ? "超出預算 %.0f" : "剩餘預算 %.0f",
+                      static_cast<double>(overBudget ? -remaining : remaining));
+        const f32 footerY = card.y + card.h - 38.0f - rise;
+        drawText(r, Vec2{x, footerY}, 19.0f, overBudget ? theme.hazard : theme.text, line);
+        if (chosen) {
+            drawText(r, Vec2{card.x + card.w - 16.0f, footerY}, 17.0f, theme.text, "已選取",
+                     TextAlign::Right);
+        }
         zones.add(card, MatchCommand{MatchCommandKind::Choose, static_cast<u8>(i)});
     }
     const SDL_FRect start{screen.x + screen.w - 24.0f - kStartW, screen.y + kOptionTop + kOptionH + 34.0f,
@@ -119,8 +197,7 @@ void BriefView::render(SDL_Renderer* r, MatchFlow& m, SDL_FRect screen, const Th
     drawButton(r, zones, start, "開始組裝！（Enter）", 26.0f, theme, theme.button, true,
                MatchCommand{MatchCommandKind::Ready});
     drawText(r, Vec2{left, start.y + 8.0f}, 17.0f, theme.textSoft,
-             wrapText("點一張卡片選一台，再按「開始組裝」。\n選好之後每個零件都還能改。", 17.0f,
-                      start.x - left - 24.0f));
+             wrapText("點卡片或按 ←／→ 切換機體。\n進組裝台後還可以換零件。", 17.0f, start.x - left - 24.0f));
 }
 
 } // namespace prosthetic::game

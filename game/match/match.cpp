@@ -116,7 +116,9 @@ void lobbyExit(ecs::World& w) {
         const MatchPlayer& mp = *w.get<MatchPlayer>(seats[i]);
         const bool bot = mp.human == 0;
         if (bot && !w.has<BotBrain>(seats[i])) {
-            w.add<BotBrain>(seats[i], makeBot(s.botKind, mp.player, s.seed));
+            BotBrain brain = makeBot(s.botKind, mp.player, s.seed);
+            brain.persona = seatPersona(mp.player); // the match's computers have characters
+            w.add<BotBrain>(seats[i], brain);
         } else if (!bot && w.has<BotBrain>(seats[i])) {
             w.remove<BotBrain>(seats[i]);
         }
