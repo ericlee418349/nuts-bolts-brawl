@@ -552,3 +552,26 @@ TEST_CASE("awards: Continue shows every title, then moves on", "[game][match]") 
     m.step(std::array<InputFrame, 4>{});
     REQUIRE(m.state().phase == MatchPhase::Final);
 }
+
+TEST_CASE("awards: titles spread out before anyone gets a second", "[game][match]") {
+    std::array<AwardStats, kMaxContestants> stats{};
+    AwardStats& top = stats[1]; // tops every list
+    top.breaks = 9;
+    top.falls = 9;
+    top.ghostDrops = 9;
+    top.kos = 9;
+    top.longestAir = 9.0f;
+    stats[0].falls = 1;
+    stats[2].kos = 1;
+    stats[3].longestAir = 0.5f;
+    const AwardState a = computeAwards(stats, {4, 4, 4, 4}, 4);
+    std::array<u32, kMaxContestants> titles{};
+    for (u32 i = 0; i < a.count; ++i) {
+        ++titles[a.awards[i].player];
+    }
+    REQUIRE(a.count == 5);
+    REQUIRE(titles[1] == 2); // the first title and the ones nobody else qualified for
+    REQUIRE(titles[0] == 1);
+    REQUIRE(titles[2] == 1);
+    REQUIRE(titles[3] == 1);
+}

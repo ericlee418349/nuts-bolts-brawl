@@ -43,6 +43,8 @@ struct Contestant {
     u8 finishPlace;     // bridge, 1-based
     u8 eliminated;      // ring
     u8 eliminatedOrder; // ring, 1 = first out
+    f32 edgeRoom;       // sumo: metres from the rig to the nearer edge (ranks those still in at time up)
+    f32 holdTime;       // heist: seconds as the crown's last toucher (ranks level goals)
     f32 airborne;       // seconds since the rig last touched anything
     f32 longestAir;     // longest flight that ended in a landing (for the awards)
     u16 knockouts;      // any event: rivals that fell soon after this rig hit them (for the awards)

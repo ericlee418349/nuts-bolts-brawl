@@ -32,6 +32,13 @@ void knockOut(Arena& arena, u8 player) {
     b2Body_SetTransform(body, b2Vec2{0.0f, -30.0f}, b2Rot_identity);
 }
 
+// Sumo with one life: a knocked-out player stays a ghost while the others play on.
+Tuning oneLifeSumo() {
+    Tuning t = defaultTuning();
+    t.sumo.lives = 1;
+    return t;
+}
+
 u32 hazards(Arena& arena) {
     return arena.world.query<GhostHazard>().count();
 }
@@ -66,11 +73,11 @@ TEST_CASE("ghosts: a rig-less player haunts until the rig comes back", "[game][g
 }
 
 TEST_CASE("ghosts: drops wait for the cooldown and hazards expire", "[game][ghost]") {
-    const Tuning t = defaultTuning();
+    const Tuning t = oneLifeSumo();
     auto arena = eventWith(EventId::Sumo, 4, t); // one out leaves the event running
     run(*arena, 0.2f);
     knockOut(*arena, 0);
-    run(*arena, 0.2f); // out for good: sumo has one life
+    run(*arena, 0.2f); // out for good: one life
     const InputFrame drop{0, 0, actionButton(0), 0};
     run(*arena, t.ghosts.dropCooldown * 0.5f - 0.5f, drop);
     REQUIRE(hazards(*arena) == 0);
@@ -86,7 +93,7 @@ TEST_CASE("ghosts: drops wait for the cooldown and hazards expire", "[game][ghos
 }
 
 TEST_CASE("ghosts: the oldest hazard goes when a drop passes the cap", "[game][ghost]") {
-    Tuning t = defaultTuning();
+    Tuning t = oneLifeSumo();
     t.ghosts.dropCooldown = 0.2f;
     t.ghosts.hazardLife = 100.0f;
     auto arena = eventWith(EventId::Sumo, 4, t); // one out leaves the event running
@@ -105,7 +112,7 @@ TEST_CASE("ghosts: the oldest hazard goes when a drop passes the cap", "[game][g
 }
 
 TEST_CASE("ghosts: bot ghosts find a target and drop on it", "[game][ghost]") {
-    const Tuning t = defaultTuning();
+    const Tuning t = oneLifeSumo();
     auto arena = eventWith(EventId::Sumo, 4, t); // one out leaves the event running
     BotBrain bot = makeBot(BotKind::Utility, 0, 1);
     run(*arena, 0.2f);

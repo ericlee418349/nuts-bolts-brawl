@@ -316,8 +316,9 @@ TEST_CASE("events: the same inputs replay to the same state", "[game][event][det
     }
 }
 
-TEST_CASE("events: sumo is one fall and out, last rig in the ring wins", "[game][event]") {
-    const Tuning t = defaultTuning();
+TEST_CASE("events: sumo with one life is one fall and out, last rig in the ring wins", "[game][event]") {
+    Tuning t = defaultTuning();
+    t.sumo.lives = 1;
     auto arena = createEventArena(t, setupFor(EventId::Sumo, 3, false));
     startEvent(*arena);
     run(*arena, 10);
@@ -463,4 +464,44 @@ TEST_CASE("events: a contested crown stays with its holder, else goes to a rando
     for (const u32 p : {0u, 1u, 3u}) {
         REQUIRE(wins[p] > 80); // about a third each, never the lowest seat by rule
     }
+}
+
+TEST_CASE("events: a sumo fall costs a life and comes back while lives last", "[game][event]") {
+    const Tuning t = defaultTuning();
+    REQUIRE(t.sumo.lives >= 2);
+    auto arena = createEventArena(t, setupFor(EventId::Sumo, 3, false));
+    startEvent(*arena);
+    run(*arena, 10);
+    teleport(*arena, 0, Vec2{0.0f, -20.0f});
+    run(*arena, static_cast<u32>(t.respawnDelay * 60.0f) + 10);
+    const Contestant* c = findContestant(arena->world, 0);
+    REQUIRE(c->eliminated == 0);
+    REQUIRE(c->lives == static_cast<u8>(t.sumo.lives) - 1);
+    REQUIRE(arena->world.alive(c->rig));
+}
+
+TEST_CASE("events: at time up, the sumo rig nearer the middle places first", "[game][event][fairness]") {
+    const Tuning t = defaultTuning();
+    auto arena = createEventArena(t, setupFor(EventId::Sumo, 2, false));
+    startEvent(*arena);
+    teleport(*arena, 0, Vec2{t.sumo.halfWidth - 1.0f, 0.6f});
+    teleport(*arena, 1, Vec2{0.5f, 0.6f});
+    run(*arena, 2);
+    const Ranking r = rankEvent(*arena);
+    REQUIRE(r.order[0] == 1);
+    REQUIRE(r.place == std::array<u8, kMaxContestants>{0, 1, 0, 0});
+}
+
+TEST_CASE("events: level heist goals go to the rig that held the crown longer", "[game][event][fairness]") {
+    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Heist, 3, false));
+    startEvent(*arena);
+    HeistState& h = ecs::singleton<HeistState>(arena->world);
+    h.lastTouch = 2;
+    run(*arena, 30);
+    REQUIRE(findContestant(arena->world, 2)->holdTime > 0.4f);
+    REQUIRE(findContestant(arena->world, 0)->holdTime == 0.0f);
+    const Ranking r = rankEvent(*arena);
+    REQUIRE(r.order[0] == 2);
+    REQUIRE(r.place[0] == 0);
+    REQUIRE(r.place[1] == 1); // 0:0 on goals, but seat 2 held it
 }

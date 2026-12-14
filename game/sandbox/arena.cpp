@@ -43,6 +43,8 @@ void hashEventState(ecs::World& w, Fnv1a64& h) {
         h.value(c.finishPlace);
         h.value(c.eliminated);
         h.value(c.eliminatedOrder);
+        h.value(c.edgeRoom);
+        h.value(c.holdTime);
     });
     w.query<Ghost>().each([&](ecs::Entity, const Ghost& g) {
         h.value(g.player);
