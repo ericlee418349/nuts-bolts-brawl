@@ -230,6 +230,13 @@ void rigMoveSystem(ecs::World& w, const ecs::TickContext& ctx) {
 
 namespace {
 
+// Whether the rig's core still goes slower than thrustTopSpeed x maxMoveSpeed along dir, so a
+// thruster or balloon pushing that way may add force.
+bool underTopSpeed(ecs::World& w, ecs::Entity core, b2Vec2 dir, const CoreTuning& c) {
+    const b2Vec2 v = b2Body_GetLinearVelocity(w.get<RigidBody>(core)->id);
+    return v.x * dir.x + v.y * dir.y < c.thrustTopSpeed * c.maxMoveSpeed;
+}
+
 void drivePunch(ecs::World& w, ecs::Entity e, RigPart& p, const RigidBody& rb, const PartStats& s,
                 const DriveInput& d, f32 mass, f32 dt, f32 multiplier) {
     Punch& punch = *w.get<Punch>(e);
@@ -272,8 +279,9 @@ void drivePunch(ecs::World& w, ecs::Entity e, RigPart& p, const RigidBody& rb, c
     });
 }
 
-void driveBalloon(Thruster& air, RigPart& p, const RigidBody& rb, const PartStats& s, const DriveInput& d,
-                  f32 mass, f32 dt, f32 multiplier) {
+void driveBalloon(ecs::World& w, Thruster& air, RigPart& p, const RigidBody& rb, const PartStats& s,
+                  const DriveInput& d, f32 mass, f32 dt, const Tuning& t) {
+    const f32 multiplier = t.motorMultiplier;
     if (air.locked != 0 && air.fuel >= s.lockoutFuel) {
         air.locked = 0;
     }
@@ -287,8 +295,10 @@ void driveBalloon(Thruster& air, RigPart& p, const RigidBody& rb, const PartStat
         }
         // Air rushes out of the knot, so the balloon pulls the rig the way it points.
         const b2Vec2 dir = b2Body_GetWorldVector(rb.id, b2Vec2{1.0f, 0.0f});
-        const f32 thrust = scaled(s.accel, s.thrustMax, mass, multiplier);
-        b2Body_ApplyForceToCenter(rb.id, b2Vec2{dir.x * thrust, dir.y * thrust}, true);
+        if (underTopSpeed(w, p.owner, dir, t.core)) {
+            const f32 thrust = scaled(s.accel, s.thrustMax, mass, multiplier);
+            b2Body_ApplyForceToCenter(rb.id, b2Vec2{dir.x * thrust, dir.y * thrust}, true);
+        }
     } else {
         air.fuel = std::min(s.fuel, air.fuel + s.regen * dt);
     }
@@ -360,8 +370,10 @@ void partDriveSystem(ecs::World& w, const ecs::TickContext& ctx) {
                 th.locked = 1;
             }
             const b2Vec2 back = b2Body_GetWorldVector(rb.id, b2Vec2{-1.0f, 0.0f});
-            const f32 thrust = scaled(s.accel, s.thrustMax, mass, t.motorMultiplier);
-            b2Body_ApplyForceToCenter(rb.id, b2Vec2{back.x * thrust, back.y * thrust}, true);
+            if (underTopSpeed(w, p.owner, back, t.core)) {
+                const f32 thrust = scaled(s.accel, s.thrustMax, mass, t.motorMultiplier);
+                b2Body_ApplyForceToCenter(rb.id, b2Vec2{back.x * thrust, back.y * thrust}, true);
+            }
             break;
         }
         case DriveKind::Grab: {
@@ -379,7 +391,7 @@ void partDriveSystem(ecs::World& w, const ecs::TickContext& ctx) {
             drivePunch(w, e, p, rb, s, d, mass, ctx.dt, t.motorMultiplier);
             break;
         case DriveKind::Buoyant:
-            driveBalloon(*w.get<Thruster>(e), p, rb, s, d, mass, ctx.dt, t.motorMultiplier);
+            driveBalloon(w, *w.get<Thruster>(e), p, rb, s, d, mass, ctx.dt, t);
             break;
         case DriveKind::Honk: {
             Horn& horn = *w.get<Horn>(e);

@@ -3,11 +3,14 @@
 #include <box2d/box2d.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
+#include "core/fixed_vector.hpp"
 #include "ecs/singleton.hpp"
 #include "event/events.hpp"
 #include "event/ghosts.hpp"
+#include "parts/part_catalog.hpp"
 #include "physics/physics_components.hpp"
 #include "rig/rig_components.hpp"
 
@@ -15,8 +18,11 @@ namespace prosthetic::game {
 
 namespace {
 
-constexpr f32 kRhythmOn = 0.45f;    // seconds an action key is held
-constexpr f32 kRhythmOff = 0.15f;   // pause before the next key
+constexpr f32 kPulseOn = 0.25f;     // strike keys: held this long...
+constexpr f32 kPulseEvery = 0.6f;   // ...once per this many seconds (a glove fires on the press)
+constexpr f32 kStrikeReach = 2.4f;  // a rival this close is worth swinging at
+constexpr f32 kPushAlong = 0.5f;    // a thruster helps when it pushes this much along the wish
+constexpr f32 kPushAgainst = -0.3f; // ...and hurts when it pushes this much against it
 constexpr f32 kStuckJump = 0.8f;    // stuck this long: jump
 constexpr f32 kStuckReverse = 2.2f; // stuck this long: back up
 constexpr f32 kReverseFor = 0.6f;
@@ -34,15 +40,102 @@ struct BotView {
     bool grounded = false;
 };
 
-// Holds each action key in turn so every bound part gets used.
-void rhythm(BotBrain& bot, InputFrame& f, f32 dt) {
-    bot.actionTime += dt;
-    if (bot.actionTime >= kRhythmOn + kRhythmOff) {
-        bot.actionTime = 0.0f;
-        bot.actionKey = static_cast<u8>((bot.actionKey + 1u) % kActionButtonCount);
+f32 length(Vec2 v) {
+    return std::sqrt(lengthSq(v));
+}
+
+// What the event logic wants this tick; the action keys are chosen to serve it.
+struct Wish {
+    bool rise = false;    // a gap or the crown is ahead and up
+    bool rush = false;    // a race: speed always helps
+    f32 rivalDist = 1e9f; // to the nearest standing rival rig
+};
+
+// What holding one action key does with the rig's parts as they are now (broken parts gone).
+struct KeyUse {
+    f32 roll = 0.0f; // wheels: > 0 rolls right, < 0 left (a motor turning clockwise rolls right)
+    Vec2 push{};     // thrusters and balloons: summed direction they pull the rig
+    u8 strike = 0;   // gloves, arms, pistons, horns: hit whatever is close
+};
+
+std::array<KeyUse, kActionButtonCount> keyUses(ecs::World& w, ecs::Entity rig) {
+    std::array<KeyUse, kActionButtonCount> uses{};
+    const RigDesign* design = w.get<RigDesign>(rig);
+    if (design == nullptr) {
+        return uses;
     }
-    if (bot.actionTime < kRhythmOn) {
-        f.buttons |= actionButton(bot.actionKey);
+    w.query<RigPart, physics::Pose>().each([&](ecs::Entity, const RigPart& p, const physics::Pose& pose) {
+        if (p.owner != rig || p.node < 0) {
+            return;
+        }
+        const PartNode& node = design->blueprint.nodes[static_cast<u32>(p.node)];
+        const Vec2 forward{std::cos(pose.angle), std::sin(pose.angle)};
+        for (u32 k = 0; k < kActionButtonCount; ++k) {
+            const f32 sign = static_cast<f32>(node.bind[k]);
+            if (sign == 0.0f) {
+                continue;
+            }
+            KeyUse& use = uses[k];
+            switch (partGeometry(p.type).drive) {
+            case DriveKind::Spin:
+                use.roll += sign;
+                break;
+            case DriveKind::Thrust: // the flame points along +x, so the rig goes the other way
+                use.push = use.push - forward;
+                break;
+            case DriveKind::Buoyant: // venting pulls the way the balloon points
+                use.push = use.push + forward;
+                break;
+            case DriveKind::Servo:
+            case DriveKind::Piston:
+            case DriveKind::Punch:
+            case DriveKind::Honk:
+                use.strike = 1;
+                break;
+            case DriveKind::Grab: // a toggle that can pin the rig to a wall: left alone
+            case DriveKind::None:
+                break;
+            }
+        }
+    });
+    return uses;
+}
+
+// Presses each action key whose parts help now: wheels the way it steers, thrusters and
+// balloons along the wish, and strikers in pulses while a rival is in reach (or to shake loose).
+void useParts(ecs::World& w, ecs::Entity rig, BotBrain& bot, const Wish& wish, InputFrame& f, f32 dt) {
+    bot.actionTime += dt;
+    if (bot.actionTime >= kPulseEvery) {
+        bot.actionTime -= kPulseEvery;
+    }
+    const bool pulse = bot.actionTime < kPulseOn;
+    const f32 dirX = f.moveX > 0 ? 1.0f : (f.moveX < 0 ? -1.0f : 0.0f);
+    Vec2 want{dirX, wish.rise ? 1.0f : 0.0f};
+    const f32 wantLen = length(want);
+    const bool pushWanted =
+        wantLen > 0.0f && (wish.rush || wish.rise || wish.rivalDist < 2.0f * kStrikeReach);
+    if (wantLen > 0.0f) {
+        want = want * (1.0f / wantLen);
+    }
+    const bool stuck = bot.stuckTime > kStuckJump;
+    const auto uses = keyUses(w, rig);
+    for (u32 k = 0; k < kActionButtonCount; ++k) {
+        const KeyUse& use = uses[k];
+        f32 score = 0.0f;
+        if (use.roll != 0.0f && dirX != 0.0f) {
+            score += use.roll * dirX > 0.0f ? 1.0f : -1.0f;
+        }
+        const f32 pushLen = length(use.push);
+        if (pushLen > 0.0f && pushWanted) {
+            const f32 along = dot(use.push, want) / pushLen;
+            score += along > kPushAlong ? 1.0f : (along < kPushAgainst ? -1.0f : 0.0f);
+        }
+        if (use.strike != 0 && pulse && (wish.rivalDist < kStrikeReach || stuck)) {
+            score += 1.0f;
+        }
+        if (score > 0.0f) {
+            f.buttons |= actionButton(static_cast<int>(k));
+        }
     }
 }
 
@@ -76,12 +169,15 @@ void unstick(BotBrain& bot, const BotView& me, InputFrame& f, f32 dt, f32 half) 
     }
 }
 
-void thinkBridge(ecs::World& w, const BotView& me, InputFrame& f) {
+void thinkBridge(ecs::World& w, const BotView& me, InputFrame& f, Wish& wish) {
     f.moveX = kAxisMax;
+    wish.rush = true;
     for (const auto& gap : kBridgeGaps) {
         if (me.pos.x > gap[0] - 2.4f && me.pos.x < gap[0] - 0.4f && me.grounded) {
             f.buttons |= kButtonJump; // hop the gap
         }
+        // Up to and over a gap, lift as well as push on.
+        wish.rise = wish.rise || (me.pos.x > gap[0] - 2.4f && me.pos.x < gap[1]);
     }
     // Hop a pusher just ahead instead of walking into it until it shoves the rig back.
     w.query<KinematicPath, physics::Pose>().each([&](ecs::Entity, const KinematicPath& path,
@@ -93,8 +189,37 @@ void thinkBridge(ecs::World& w, const BotView& me, InputFrame& f) {
     });
 }
 
+// Ring: steps out from under the sweeper. Its low end passes near the middle of the platform;
+// if that end will be within reach of the rig in the next half second, hop it when it is about
+// to arrive, else walk away from it.
+void dodgeSweeper(ecs::World& w, const BotView& me, InputFrame& f) {
+    const RingTuning& r = ecs::singleton<ActiveTuning>(w).value.levels.ring;
+    const f32 speed = sweepSpeed(r, eventClock(w).time);
+    w.query<KinematicPath, physics::Pose>().each(
+        [&](ecs::Entity, const KinematicPath& path, const physics::Pose& p) {
+            if (path.kind != PathKind::Sweeper) {
+                return;
+            }
+            constexpr std::array<f32, 4> kLook{0.0f, 0.15f, 0.3f, 0.5f}; // seconds ahead
+            for (const f32 ahead : kLook) {
+                const f32 a = p.angle + speed * ahead;
+                const Vec2 arm{std::cos(a) * r.sweeperHalfLength, std::sin(a) * r.sweeperHalfLength};
+                const Vec2 low = arm.y < 0.0f ? path.anchor + arm : path.anchor - arm; // the lower end
+                if (low.y > me.pos.y + 1.6f || std::fabs(low.x - me.pos.x) > 1.4f) {
+                    continue;
+                }
+                if (ahead <= 0.15f && me.grounded) {
+                    f.buttons |= kButtonJump;
+                } else {
+                    f.moveX = steer(me.pos.x - low.x, 0.0f); // away from where it will sweep
+                }
+                return;
+            }
+        });
+}
+
 // Ring and sumo: push the nearest rival, back off the edge of a platform half wide.
-void thinkPush(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f, f32 half) {
+void thinkPush(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f, f32 half, Wish& wish) {
     // Nearest standing rival.
     f32 best = 1e9f;
     Vec2 target = Vec2{0.0f, 0.0f};
@@ -109,6 +234,7 @@ void thinkPush(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f, f
             target = p;
         }
     });
+    wish.rivalDist = std::sqrt(best);
     if (std::fabs(me.pos.x) > half - kEdgeMargin) {
         f.moveX = steer(-me.pos.x); // back from the edge first
         return;
@@ -119,7 +245,7 @@ void thinkPush(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f, f
     }
 }
 
-void thinkHeist(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f) {
+void thinkHeist(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f, Wish& wish) {
     const HeistState& h = ecs::singleton<HeistState>(w);
     const Vec2 ball = w.get<physics::Pose>(h.ball)->position;
     // Any goal pays the last toucher, so push the crown towards the nearer one.
@@ -137,10 +263,17 @@ void thinkHeist(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f) 
     if (ball.y > me.pos.y + 1.5f && std::fabs(ball.x - me.pos.x) < 2.5f && me.grounded) {
         f.buttons |= kButtonJump;
     }
+    wish.rise = ball.y > me.pos.y + 1.5f && std::fabs(ball.x - me.pos.x) < 4.0f;
+    w.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
+        if (c.player != bot.player && w.alive(c.rig)) {
+            wish.rivalDist = std::min(wish.rivalDist, length(w.get<physics::Pose>(c.rig)->position - me.pos));
+        }
+    });
 }
 
-// A bot ghost floats over the rival in the lead (furthest on the bridge, else the nearest
-// rig to the middle) and drops whenever it is above them.
+// A bot ghost floats over a rival and drops whenever it is above them. Rivals are ranked by
+// lead (furthest on the bridge, else nearest the middle); each ghost takes a different rank, so
+// three ghosts do not all chase the leader.
 InputFrame thinkGhost(ecs::World& w, BotBrain& bot) {
     InputFrame f{};
     const Ghost* ghost = findGhost(w, bot.player);
@@ -148,19 +281,23 @@ InputFrame thinkGhost(ecs::World& w, BotBrain& bot) {
         return f;
     }
     const bool bridge = eventClock(w).id == EventId::Bridge;
-    f32 best = -1e9f;
-    Vec2 target = ghost->pos;
+    struct Rival {
+        f32 lead;
+        Vec2 pos;
+    };
+    FixedVector<Rival, kMaxContestants> rivals;
     w.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
-        if (c.player == bot.player || !w.alive(c.rig)) {
+        if (c.player == bot.player || !w.alive(c.rig) || rivals.full()) {
             return;
         }
         const Vec2 p = w.get<physics::Pose>(c.rig)->position;
-        const f32 score = bridge ? p.x : -std::fabs(p.x);
-        if (score > best) {
-            best = score;
-            target = p;
-        }
+        rivals.push_back(Rival{bridge ? p.x : -std::fabs(p.x), p});
     });
+    if (rivals.empty()) {
+        return f;
+    }
+    std::sort(rivals.begin(), rivals.end(), [](const Rival& a, const Rival& b) { return a.lead > b.lead; });
+    const Vec2 target = rivals[bot.player % rivals.size()].pos;
     const f32 lead = bridge ? 1.5f : 0.0f; // drop just ahead of a runner
     f.moveX = steer(target.x + lead - ghost->pos.x);
     f.moveY = steer(target.y + 4.0f - ghost->pos.y);
@@ -193,7 +330,7 @@ InputFrame thinkMasher(BotBrain& bot, f32 dt) {
 } // namespace
 
 BotBrain makeBot(BotKind kind, u8 player, u64 seed) {
-    return BotBrain{kind, player, 0, 0, Pcg32(seed, 0xb07u + player), 0.0f, 0.0f, 0.0f, InputFrame{}};
+    return BotBrain{kind, player, 0, Pcg32(seed, 0xb07u + player), 0.0f, 0.0f, 0.0f, InputFrame{}};
 }
 
 InputFrame botThink(ecs::World& w, BotBrain& bot, f32 dt) {
@@ -211,27 +348,29 @@ InputFrame botThink(ecs::World& w, BotBrain& bot, f32 dt) {
     const BotView me{w.get<physics::Pose>(c->rig)->position, physics::toVec2(b2Body_GetLinearVelocity(body)),
                      w.get<Rig>(c->rig)->grounded != 0};
     InputFrame f{};
+    Wish wish;
     f32 half = 0.0f; // the platform's half width, where there is an edge to fall off
     switch (eventClock(w).id) {
     case EventId::Bridge:
-        thinkBridge(w, me, f);
+        thinkBridge(w, me, f, wish);
         break;
     case EventId::Ring:
         half = ecs::singleton<RingState>(w).half;
-        thinkPush(w, bot, me, f, half);
+        thinkPush(w, bot, me, f, half, wish);
+        dodgeSweeper(w, me, f);
         break;
     case EventId::Sumo:
         half = ecs::singleton<ActiveTuning>(w).value.sumo.halfWidth;
-        thinkPush(w, bot, me, f, half);
+        thinkPush(w, bot, me, f, half, wish);
         break;
     case EventId::Heist:
-        thinkHeist(w, bot, me, f);
+        thinkHeist(w, bot, me, f, wish);
         break;
     case EventId::Count:
         break;
     }
     unstick(bot, me, f, dt, half);
-    rhythm(bot, f, dt);
+    useParts(w, c->rig, bot, wish, f, dt);
     return f;
 }
 

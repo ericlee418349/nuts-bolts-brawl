@@ -26,6 +26,9 @@ struct HitScaleTuning {
 struct CoreTuning {
     f32 radius = 0, density = 0, friction = 0, moveAccel = 0, speedMassRef = 0, airAccelRatio = 0;
     f32 maxMoveSpeed = 0, jumpSpeed = 0, jumpCooldown = 0, selfRightAngle = 0, selfRightSpeed = 0;
+    // Thrusters and balloons stop pushing a rig that already goes this many times maxMoveSpeed
+    // the way they push, so they lift and launch but do not race forever.
+    f32 thrustTopSpeed = 0;
 };
 
 // Stats of one part type. Each drive reads only its own fields (see game/parts/part_catalog.hpp).

@@ -21,11 +21,10 @@ enum class BotKind : u8 { Masher, Utility };
 struct BotBrain {
     BotKind kind;
     u8 player;
-    u8 actionKey; // key the rhythm is on
-    u8 reverse;   // backing up to get unstuck
+    u8 reverse; // backing up to get unstuck
     Pcg32 rng;
     f32 stuckTime;  // seconds without moving the way it wants
-    f32 actionTime; // seconds into the current rhythm step
+    f32 actionTime; // seconds into the current strike pulse
     f32 moveTime;   // Masher: seconds left on the current random move
     InputFrame held;
 };

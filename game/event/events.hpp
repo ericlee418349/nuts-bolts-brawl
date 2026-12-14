@@ -71,6 +71,9 @@ Ranking rankEvent(Arena& arena);
 // Start positions for an event: a permutation of the slots drawn from the event seed.
 std::array<u8, kMaxContestants> startSlots(u64 seed);
 
+// The ring sweeper's angular speed (radians per second) at this many seconds into the event.
+f32 sweepSpeed(const RingTuning& r, f32 time);
+
 // Who gets credit for a ball touched by the players in touchMask (bit p = player p) this step:
 // the current holder keeps a contested ball, otherwise a random toucher (never by seat number).
 u8 pickToucher(u32 touchMask, u8 holder, Pcg32& rng);

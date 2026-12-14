@@ -44,6 +44,7 @@ void visitTuning(Tuning& t, V&& v) {
     v("core.jumpCooldown", t.core.jumpCooldown);
     v("core.selfRightAngle", t.core.selfRightAngle);
     v("core.selfRightSpeed", t.core.selfRightSpeed);
+    v("core.thrustTopSpeed", t.core.thrustTopSpeed);
     v("durations.build", t.durations.build);
     v("durations.rebuild", t.durations.rebuild);
     v("durations.event", t.durations.event);

@@ -429,6 +429,39 @@ TEST_CASE("venting a balloon dashes the rig the way the balloon points", "[rig][
     CHECK(air.fuel < defaultTuning().parts[static_cast<u32>(PartType::Balloon)].fuel);
 }
 
+TEST_CASE("a thruster stops pushing once the rig goes faster than its top speed", "[rig][L3]") {
+    const Tuning& t = defaultTuning();
+    const f32 top = t.core.thrustTopSpeed * t.core.maxMoveSpeed;
+    // How much faster the rig goes along the flame's push after a short burst from startSpeed.
+    auto gain = [&](f32 startSpeed) {
+        Sandbox s;
+        const ecs::Entity r = s.rig(coreWith({{4, PartType::Thruster, 1}}));
+        s.run(1.0f);
+        const f32 a = s.arena.world.get<Pose>(s.partOf(r, PartType::Thruster))->angle;
+        const Vec2 push{-std::cos(a), -std::sin(a)}; // the flame points along the part's +x
+        s.arena.world.query<RigPart, RigidBody>().each(
+            [&](ecs::Entity, const RigPart& p, const RigidBody& rb) {
+                if (p.owner == r) {
+                    b2Body_SetLinearVelocity(rb.id, b2Vec2{push.x * startSpeed, push.y * startSpeed});
+                }
+            });
+        const b2BodyId core = s.arena.world.get<RigidBody>(r)->id;
+        auto along = [&] {
+            const b2Vec2 v = b2Body_GetLinearVelocity(core);
+            return v.x * push.x + v.y * push.y;
+        };
+        const f32 before = along();
+        s.input[0] = keys(kButtonAction1);
+        s.run(0.1f);
+        return along() - before;
+    };
+    const f32 slow = gain(0.0f);
+    const f32 fast = gain(top * 1.5f);
+    INFO("slow " << slow << " fast " << fast);
+    CHECK(slow > 0.5f);
+    CHECK(fast < 0.0f); // only friction and drag left
+}
+
 TEST_CASE("a horn blast shoves the rigs around it, not its own rig or rigs out of reach", "[rig][L3]") {
     Sandbox s;
     const ecs::Entity honker = s.rig(coreWith({{2, PartType::Horn, 1}}), 0, 0.0f);

@@ -126,3 +126,36 @@ TEST_CASE("ghosts: bot ghosts find a target and drop on it", "[game][ghost]") {
     REQUIRE(findGhost(arena->world, 0) != nullptr);
     REQUIRE(findGhost(arena->world, 0)->drops >= 1);
 }
+
+TEST_CASE("ghosts: bot ghosts spread over the rivals instead of all chasing the leader", "[game][ghost]") {
+    const Tuning t = oneLifeSumo();
+    auto arena = eventWith(EventId::Sumo, 4, t);
+    std::array<BotBrain, 2> bots{makeBot(BotKind::Utility, 0, 1), makeBot(BotKind::Utility, 1, 1)};
+    run(*arena, 0.2f);
+    knockOut(*arena, 0);
+    knockOut(*arena, 1);
+    std::array<InputFrame, 4> frames{};
+    for (int i = 0; i < 60 * 5; ++i) {
+        for (u8 p = 0; p < 2; ++p) {
+            frames[p] = botThink(arena->world, bots[p], 1.0f / 60.0f);
+        }
+        arena->step(frames); // players 2 and 3 stand still
+    }
+    // The standing rig each ghost hovers over.
+    auto hovered = [&](u8 ghostPlayer) {
+        const Ghost* g = findGhost(arena->world, ghostPlayer);
+        REQUIRE(g != nullptr);
+        u8 best = kNoPlayer;
+        f32 bestDx = 1e9f;
+        for (u8 p = 2; p < 4; ++p) {
+            const Contestant* c = findContestant(arena->world, p);
+            const f32 dx = std::fabs(arena->world.get<physics::Pose>(c->rig)->position.x - g->pos.x);
+            if (dx < bestDx) {
+                bestDx = dx;
+                best = p;
+            }
+        }
+        return best;
+    };
+    CHECK(hovered(0) != hovered(1));
+}
