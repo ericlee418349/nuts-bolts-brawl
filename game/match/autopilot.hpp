@@ -8,7 +8,7 @@
 #include <array>
 #include <vector>
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Plays every person's seat by itself, for demo recordings (--demo). It stays on each screen
 // long enough to read it: on the event card it points at another template before taking the
@@ -33,4 +33,4 @@ Autopilot makeAutopilot(u64 seed);
 // people play mean anything).
 std::array<InputFrame, kMaxContestants> autopilotThink(Autopilot& pilot, MatchFlow& m, f32 dt);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

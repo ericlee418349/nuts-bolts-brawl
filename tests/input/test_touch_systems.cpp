@@ -10,14 +10,14 @@
 #include "input/player_input.hpp"
 #include "input/touch_systems.hpp"
 
-using prosthetic::InputFrame;
-using prosthetic::Vec2;
-using prosthetic::ecs::Entity;
-using prosthetic::ecs::Phase;
-using prosthetic::ecs::Scheduler;
-using prosthetic::ecs::TickContext;
-using prosthetic::ecs::World;
-using namespace prosthetic::input;
+using nuts_bolts::InputFrame;
+using nuts_bolts::Vec2;
+using nuts_bolts::ecs::Entity;
+using nuts_bolts::ecs::Phase;
+using nuts_bolts::ecs::Scheduler;
+using nuts_bolts::ecs::TickContext;
+using nuts_bolts::ecs::World;
+using namespace nuts_bolts::input;
 
 namespace {
 
@@ -27,9 +27,9 @@ struct TouchFixture {
     World w;
     Scheduler s;
     TouchLayout layout = TouchLayout::standard(1280.0f, 720.0f);
-    prosthetic::u64 frame = 0;
+    nuts_bolts::u64 frame = 0;
 
-    explicit TouchFixture(prosthetic::u32 players = 1) {
+    explicit TouchFixture(nuts_bolts::u32 players = 1) {
         registerInputComponents(w);
         spawnTouchControls(w, layout);
         spawnLocalPlayers(w, players, 0);
@@ -50,7 +50,7 @@ struct TouchFixture {
         return out;
     }
 
-    prosthetic::u32 fingers() { return w.query<Finger>().count(); }
+    nuts_bolts::u32 fingers() { return w.query<Finger>().count(); }
 
     std::array<InputFrame, kMaxLocalPlayers> players() {
         std::array<InputFrame, kMaxLocalPlayers> out{};
@@ -72,8 +72,8 @@ TEST_CASE("standard layout keeps every button on screen and off the stick zone",
     // Hit areas must not overlap, or one thumb would press two buttons.
     for (std::size_t i = 0; i < l.buttons.size(); ++i) {
         for (std::size_t j = i + 1; j < l.buttons.size(); ++j) {
-            const prosthetic::f32 reach = (l.buttons[i].radius + l.buttons[j].radius) * l.hitScale;
-            REQUIRE(prosthetic::lengthSq(l.buttons[i].center - l.buttons[j].center) > reach * reach);
+            const nuts_bolts::f32 reach = (l.buttons[i].radius + l.buttons[j].radius) * l.hitScale;
+            REQUIRE(nuts_bolts::lengthSq(l.buttons[i].center - l.buttons[j].center) > reach * reach);
         }
     }
 }
@@ -108,7 +108,7 @@ TEST_CASE("each finger is an entity for as long as it touches the screen", "[inp
     touchFingerMove(f.w, 42, Vec2{});
     REQUIRE(f.fingers() == 1);
 
-    for (prosthetic::u64 id = 100; id < 120; ++id) {
+    for (nuts_bolts::u64 id = 100; id < 120; ++id) {
         touchFingerDown(f.w, id, Vec2{700.0f, 100.0f});
     }
     REQUIRE(f.fingers() == kMaxFingers);
@@ -118,7 +118,7 @@ TEST_CASE("each finger is an entity for as long as it touches the screen", "[inp
 
 TEST_CASE("a finger on the left becomes a floating stick", "[input][touch]") {
     TouchFixture f;
-    const prosthetic::f32 r = f.layout.stickRadius;
+    const nuts_bolts::f32 r = f.layout.stickRadius;
     const Vec2 base{200.0f, 500.0f};
     touchFingerDown(f.w, 7, base);
     REQUIRE(f.run() == InputFrame{}); // no deflection yet
@@ -164,13 +164,13 @@ TEST_CASE("buttons are held while a finger is on them", "[input][touch]") {
     const auto& b = f.layout.buttons;
     touchFingerDown(f.w, 1, b[0].center);
     touchFingerDown(f.w, 2, b[3].center + Vec2{b[3].radius * 1.1f, 0.0f}); // just outside, within hitScale
-    REQUIRE(f.run().buttons == (prosthetic::kButtonJump | prosthetic::kButtonAction2));
+    REQUIRE(f.run().buttons == (nuts_bolts::kButtonJump | nuts_bolts::kButtonAction2));
 
     // Sliding off a button releases it; sliding onto another presses that one.
     touchFingerMove(f.w, 1, b[1].center);
-    REQUIRE(f.run().buttons == (prosthetic::kButtonPick | prosthetic::kButtonAction2));
+    REQUIRE(f.run().buttons == (nuts_bolts::kButtonPick | nuts_bolts::kButtonAction2));
     touchFingerUp(f.w, 2);
-    REQUIRE(f.run().buttons == prosthetic::kButtonPick);
+    REQUIRE(f.run().buttons == nuts_bolts::kButtonPick);
 }
 
 TEST_CASE("stick and buttons work together, and the stick finger never presses buttons", "[input][touch]") {
@@ -178,11 +178,11 @@ TEST_CASE("stick and buttons work together, and the stick finger never presses b
     const auto& b = f.layout.buttons;
     touchFingerDown(f.w, 1, Vec2{150.0f, 550.0f});
     touchFingerDown(f.w, 2, b[0].center);
-    REQUIRE(f.run().buttons == prosthetic::kButtonJump);
+    REQUIRE(f.run().buttons == nuts_bolts::kButtonJump);
 
     touchFingerMove(f.w, 1, b[2].center); // the stick finger drags across a button
     const InputFrame frame = f.run();
-    REQUIRE(frame.buttons == prosthetic::kButtonJump);
+    REQUIRE(frame.buttons == nuts_bolts::kButtonJump);
     REQUIRE(frame.moveX == 127);
 }
 
@@ -205,7 +205,7 @@ TEST_CASE("only players with a TouchBinding receive touch input", "[input][touch
     touchFingerDown(f.w, 1, f.layout.buttons[0].center);
     (void)f.run();
     auto frames = f.players();
-    REQUIRE(frames[0].buttons == prosthetic::kButtonJump);
+    REQUIRE(frames[0].buttons == nuts_bolts::kButtonJump);
     REQUIRE(frames[1] == InputFrame{});
     REQUIRE(frames[2] == InputFrame{});
 
@@ -221,7 +221,7 @@ TEST_CASE("only players with a TouchBinding receive touch input", "[input][touch
     (void)f.run();
     frames = f.players();
     REQUIRE(frames[0] == InputFrame{});
-    REQUIRE(frames[2].buttons == prosthetic::kButtonJump);
+    REQUIRE(frames[2].buttons == nuts_bolts::kButtonJump);
 }
 
 TEST_CASE("readPlayerInputSystem copies each tick's input into PlayerInput", "[input][ecs]") {
@@ -230,7 +230,7 @@ TEST_CASE("readPlayerInputSystem copies each tick's input into PlayerInput", "[i
     const Entity a = w.spawnWith(PlayerInput{0, {}, {}});
     const Entity b = w.spawnWith(PlayerInput{3, {}, {}}); // no input for player 3 this tick
 
-    const std::array<InputFrame, 2> tick1{InputFrame{10, 0, prosthetic::kButtonJump, 0}, InputFrame{}};
+    const std::array<InputFrame, 2> tick1{InputFrame{10, 0, nuts_bolts::kButtonJump, 0}, InputFrame{}};
     readPlayerInputSystem(w, TickContext{0, 0.1f, tick1});
     REQUIRE(w.get<PlayerInput>(a)->now == tick1[0]);
     REQUIRE(w.get<PlayerInput>(b)->now == InputFrame{});
@@ -240,23 +240,23 @@ TEST_CASE("readPlayerInputSystem copies each tick's input into PlayerInput", "[i
     const PlayerInput& in = *w.get<PlayerInput>(a);
     REQUIRE(in.prev == tick1[0]);
     REQUIRE(in.now == InputFrame{});
-    REQUIRE_FALSE(prosthetic::pressed(in.now, in.prev, prosthetic::kButtonJump));
+    REQUIRE_FALSE(nuts_bolts::pressed(in.now, in.prev, nuts_bolts::kButtonJump));
 }
 
 TEST_CASE("touch input never allocates once warmed up", "[input][touch][ecs]") {
     TouchFixture f;
-    auto step = [&](prosthetic::u64 i) {
-        touchFingerDown(f.w, i % 12, Vec2{static_cast<prosthetic::f32>(i % 1280), 500.0f});
-        touchFingerMove(f.w, i % 12, Vec2{static_cast<prosthetic::f32>((i * 7) % 1280), 400.0f});
+    auto step = [&](nuts_bolts::u64 i) {
+        touchFingerDown(f.w, i % 12, Vec2{static_cast<nuts_bolts::f32>(i % 1280), 500.0f});
+        touchFingerMove(f.w, i % 12, Vec2{static_cast<nuts_bolts::f32>((i * 7) % 1280), 400.0f});
         (void)f.run();
         if (i % 3 == 0) touchFingerUp(f.w, (i + 5) % 12);
         if (i % 97 == 0) touchClearFingers(f.w);
     };
-    for (prosthetic::u64 i = 0; i < 200; ++i) {
+    for (nuts_bolts::u64 i = 0; i < 200; ++i) {
         step(i); // warm-up: the Finger archetype, its chunk and every query cache entry exist
     }
-    prosthetic::test::AllocScope scope;
-    for (prosthetic::u64 i = 200; i < 1200; ++i) {
+    nuts_bolts::test::AllocScope scope;
+    for (nuts_bolts::u64 i = 200; i < 1200; ++i) {
         step(i);
     }
     REQUIRE(scope.count() == 0);

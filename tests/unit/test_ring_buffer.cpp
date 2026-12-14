@@ -5,7 +5,7 @@
 #include "core/ring_buffer.hpp"
 
 TEST_CASE("RingBuffer overwrites oldest when full", "[core][ring]") {
-    prosthetic::RingBuffer<int, 4> r;
+    nuts_bolts::RingBuffer<int, 4> r;
     for (int i = 0; i < 6; ++i) r.push(i);
     REQUIRE(r.size() == 4);
     REQUIRE(r.full());
@@ -15,7 +15,7 @@ TEST_CASE("RingBuffer overwrites oldest when full", "[core][ring]") {
 }
 
 TEST_CASE("RingBuffer clear resets", "[core][ring]") {
-    prosthetic::RingBuffer<int, 4> r;
+    nuts_bolts::RingBuffer<int, 4> r;
     r.push(1);
     r.push(2);
     r.clear();
@@ -27,8 +27,8 @@ TEST_CASE("RingBuffer clear resets", "[core][ring]") {
 }
 
 TEST_CASE("RingBuffer push never allocates", "[core][ring][alloc]") {
-    prosthetic::RingBuffer<int, 1024> r;
-    prosthetic::test::AllocScope scope;
+    nuts_bolts::RingBuffer<int, 1024> r;
+    nuts_bolts::test::AllocScope scope;
     for (int i = 0; i < 5000; ++i) r.push(i);
     const auto n = scope.count();
     REQUIRE(n == 0);
@@ -39,7 +39,7 @@ void* volatile g_sink = nullptr; // defeats allocation elision
 }
 
 TEST_CASE("AllocScope counts new/delete forms", "[core][alloc]") {
-    prosthetic::test::AllocScope scope;
+    nuts_bolts::test::AllocScope scope;
     int* a = new int(1);
     int* b = new int[4];
     int* c = new (std::nothrow) int(2);

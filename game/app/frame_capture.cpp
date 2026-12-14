@@ -4,7 +4,7 @@
 
 #include "app/app_config.hpp"
 
-namespace prosthetic::app {
+namespace nuts_bolts::app {
 
 bool saveScreenshot(SDL_Renderer* r, const char* path) {
     SDL_Surface* surface = SDL_RenderReadPixels(r, nullptr);
@@ -50,4 +50,4 @@ bool writeVideoFrame(SDL_Renderer* r, std::ofstream& out) {
     return ok;
 }
 
-} // namespace prosthetic::app
+} // namespace nuts_bolts::app

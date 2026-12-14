@@ -14,8 +14,8 @@
 #include "sandbox/sandbox_level.hpp"
 #include <box2d/box2d.h>
 
-using namespace prosthetic;
-using namespace prosthetic::game;
+using namespace nuts_bolts;
+using namespace nuts_bolts::game;
 
 namespace {
 

@@ -7,7 +7,7 @@
 
 #include "core/types.hpp"
 
-namespace prosthetic {
+namespace nuts_bolts {
 
 // 64-bit FNV-1a hasher used for simulation state hashing.
 class Fnv1a64 {
@@ -49,4 +49,4 @@ public:
     u64 digest() const { return state; }
 };
 
-} // namespace prosthetic
+} // namespace nuts_bolts

@@ -1,6 +1,6 @@
 include(FetchContent)
 
-if(PROSTHETIC_BUILD_TESTS)
+if(NUTS_BOLTS_BUILD_TESTS)
     FetchContent_Declare(
         Catch2
         GIT_REPOSITORY https://github.com/catchorg/Catch2.git
@@ -10,7 +10,7 @@ if(PROSTHETIC_BUILD_TESTS)
     list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 endif()
 
-# SDL3 (static). Warnings are not applied to SDL targets; prosthetic_set_warnings is only
+# SDL3 (static). Warnings are not applied to SDL targets; nuts_bolts_set_warnings is only
 # called on our own targets. SYSTEM makes SDL's include directories system includes, so SDL
 # headers cannot trip -Werror -Wconversion -Wshadow in our code (CMake 3.25+).
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
@@ -56,7 +56,7 @@ FetchContent_MakeAvailable(nlohmann_json)
 
 # nanobench (header-only). SOURCE_SUBDIR points at a directory without a CMakeLists.txt so
 # FetchContent only downloads the sources; bench/CMakeLists.txt adds the include path.
-if(PROSTHETIC_BUILD_BENCH)
+if(NUTS_BOLTS_BUILD_BENCH)
     FetchContent_Declare(
         nanobench
         GIT_REPOSITORY https://github.com/martinus/nanobench.git
@@ -68,13 +68,13 @@ endif()
 
 # stb_truetype (one header, public domain or MIT) rasterises the UI font. Only that file is
 # downloaded, from a pinned commit, and checked by hash; its implementation is compiled once in
-# prosthetic_stb, without our warning flags.
-set(PROSTHETIC_STB_COMMIT 9f755b604db3492df2cbeb39bf84b81e3e3932e3)
-set(PROSTHETIC_STB_DIR ${CMAKE_BINARY_DIR}/_deps/stb)
+# nuts_bolts_stb, without our warning flags.
+set(NUTS_BOLTS_STB_COMMIT 9f755b604db3492df2cbeb39bf84b81e3e3932e3)
+set(NUTS_BOLTS_STB_DIR ${CMAKE_BINARY_DIR}/_deps/stb)
 file(DOWNLOAD
-    https://raw.githubusercontent.com/nothings/stb/${PROSTHETIC_STB_COMMIT}/stb_truetype.h
-    ${PROSTHETIC_STB_DIR}/stb_truetype.h
+    https://raw.githubusercontent.com/nothings/stb/${NUTS_BOLTS_STB_COMMIT}/stb_truetype.h
+    ${NUTS_BOLTS_STB_DIR}/stb_truetype.h
     EXPECTED_HASH SHA256=428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f
     TLS_VERIFY ON)
-add_library(prosthetic_stb STATIC ${PROJECT_SOURCE_DIR}/third_party/stb/stb_truetype.cpp)
-target_include_directories(prosthetic_stb SYSTEM PUBLIC ${PROSTHETIC_STB_DIR})
+add_library(nuts_bolts_stb STATIC ${PROJECT_SOURCE_DIR}/third_party/stb/stb_truetype.cpp)
+target_include_directories(nuts_bolts_stb SYSTEM PUBLIC ${NUTS_BOLTS_STB_DIR})

@@ -8,7 +8,7 @@
 #include "replay/replay_components.hpp"
 #include "sandbox/arena.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 inline constexpr u32 kNoMismatch = ~0u;
 inline constexpr u16 kInputLogVersion = 15; // 2: mutator; 3: rules state in the hash; 4: no replay tuning;
@@ -47,9 +47,9 @@ struct ReplayCheck {
 // Re-simulates the whole log and compares every tick's hash with the recorded one.
 ReplayCheck verifyInputLog(const InputLog& log);
 
-// Binary file: "POREC", version, setup, tuning (every field in visit order and its hash),
+// Binary file: "NBREC", version, setup, tuning (every field in visit order and its hash),
 // play start, ticks. Loading checks every length, the blueprints and the tuning hash.
 bool saveInputLog(const char* path, const InputLog& log, std::string& error);
 bool loadInputLog(const char* path, InputLog& log, std::string& error);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

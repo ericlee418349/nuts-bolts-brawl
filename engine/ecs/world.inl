@@ -9,7 +9,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 
 namespace detail {
 
@@ -111,7 +111,7 @@ Entity World::spawnWith(Ts&&... comps) {
 template <class T, class... A>
 T& World::add(Entity e, A&&... args) {
     assertNotIterating();
-    PROSTHETIC_ASSERT(alive(e), "World::add: entity is not alive");
+    NUTS_BOLTS_ASSERT(alive(e), "World::add: entity is not alive");
     const ComponentId id = types_.id<T>();
     if constexpr (kComponentStorage<T> == Storage::Sparse) {
         return sparseOf<T>(id).emplace(e, detail::makeComponent<T>(std::forward<A>(args)...));
@@ -133,7 +133,7 @@ T& World::add(Entity e, A&&... args) {
 template <class T>
 void World::remove(Entity e) {
     assertNotIterating();
-    PROSTHETIC_ASSERT(alive(e), "World::remove: entity is not alive");
+    NUTS_BOLTS_ASSERT(alive(e), "World::remove: entity is not alive");
     if (!alive(e)) {
         return;
     }
@@ -181,8 +181,8 @@ bool World::has(Entity e) const {
 
 template <class T>
 SparseSet<T>& World::sparseOf(ComponentId id) {
-    PROSTHETIC_ASSERT(sparse_[id] != nullptr, "World: sparse storage missing for component");
+    NUTS_BOLTS_ASSERT(sparse_[id] != nullptr, "World: sparse storage missing for component");
     return static_cast<SparseSet<T>&>(*sparse_[id]);
 }
 
-} // namespace prosthetic::ecs
+} // namespace nuts_bolts::ecs

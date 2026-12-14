@@ -11,8 +11,8 @@
 #include "tuning/tuning.hpp"
 #include "view/arena_view.hpp"
 
-using namespace prosthetic;
-using namespace prosthetic::game;
+using namespace nuts_bolts;
+using namespace nuts_bolts::game;
 
 TEST_CASE("camera: easing is per second, so frame length does not change the path", "[game][view]") {
     // At 60 Hz it is exactly the per-frame share it always was.

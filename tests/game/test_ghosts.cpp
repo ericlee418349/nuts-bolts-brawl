@@ -11,8 +11,8 @@
 #include "event/ghosts.hpp"
 #include "rig/rig_components.hpp"
 
-using namespace prosthetic;
-using namespace prosthetic::game;
+using namespace nuts_bolts;
+using namespace nuts_bolts::game;
 
 namespace {
 

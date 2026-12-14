@@ -3,7 +3,7 @@
 #include "core/assert.hpp"
 #include "ecs/world.hpp"
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 
 // The one T in the World: singleton resources are entities carrying a single resource
 // component (docs/coding-standards.md 3.2). Asserts unless exactly one entity has a T.
@@ -16,7 +16,7 @@ T& singleton(World& w) {
         found = &value;
         ++count;
     });
-    PROSTHETIC_ASSERT(count == 1, "expected exactly one singleton of this type");
+    NUTS_BOLTS_ASSERT(count == 1, "expected exactly one singleton of this type");
     return *found;
 }
 
@@ -29,8 +29,8 @@ T* findSingleton(World& w) {
         found = &value;
         ++count;
     });
-    PROSTHETIC_ASSERT(count <= 1, "more than one singleton of this type");
+    NUTS_BOLTS_ASSERT(count <= 1, "more than one singleton of this type");
     return found;
 }
 
-} // namespace prosthetic::ecs
+} // namespace nuts_bolts::ecs

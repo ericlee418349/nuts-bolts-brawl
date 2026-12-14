@@ -9,7 +9,7 @@
 #include "theme.hpp"
 #include "tuning/tuning.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Asset component holding the tuning file's values. Arenas copy it when they are created,
 // so editing the file changes the next sandbox respawn or event, never a running one
@@ -50,4 +50,4 @@ private:
 // development builds, else assets/ next to the executable.
 std::filesystem::path findAssetDirectory(const char* overrideDir);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

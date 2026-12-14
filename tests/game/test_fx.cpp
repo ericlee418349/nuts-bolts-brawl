@@ -10,8 +10,8 @@
 #include "fx/synth.hpp"
 #include "tuning/tuning.hpp"
 
-using namespace prosthetic;
-using namespace prosthetic::game;
+using namespace nuts_bolts;
+using namespace nuts_bolts::game;
 
 namespace {
 

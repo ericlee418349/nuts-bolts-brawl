@@ -12,7 +12,7 @@
 #include "input/input_components.hpp"
 #include "input/touch_systems.hpp"
 
-namespace prosthetic::platform {
+namespace nuts_bolts::platform {
 
 using ecs::Entity;
 using ecs::TickContext;
@@ -230,4 +230,4 @@ void closeGamepads(World& w) {
     }
 }
 
-} // namespace prosthetic::platform
+} // namespace nuts_bolts::platform

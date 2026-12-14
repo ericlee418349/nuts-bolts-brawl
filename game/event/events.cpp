@@ -14,7 +14,7 @@
 #include "rig/rig_spawn.hpp"
 #include "rig/rig_systems.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -1054,4 +1054,4 @@ void windSystem(ecs::World& w, const ecs::TickContext&) {
     });
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

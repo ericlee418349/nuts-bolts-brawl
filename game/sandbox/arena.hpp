@@ -11,7 +11,7 @@
 #include "physics/physics_systems.hpp"
 #include "tuning/tuning.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // One place where rigs play: an ECS World, its Scheduler and the Box2D world it simulates.
 // The build bench gives every player one (a test-drive sandbox); a match event uses one.
@@ -59,4 +59,4 @@ ecs::Entity addStaticBox(Arena& arena, Vec2 center, Vec2 halfSize, f32 friction 
 // translation unit runs first).
 void registerSimulationComponents(ecs::World& w);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

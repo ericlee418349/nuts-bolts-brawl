@@ -7,7 +7,7 @@
 
 #include "view/utf8.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -138,4 +138,4 @@ Color mixColor(Color a, Color b, f32 t) {
     return Color{a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t};
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

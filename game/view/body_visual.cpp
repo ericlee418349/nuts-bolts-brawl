@@ -7,7 +7,7 @@
 #include "rig/rig_components.hpp"
 #include "sandbox/arena.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 BodyVisual describeBody(ecs::World& sim, ecs::Entity e, b2BodyId body) {
     BodyVisual v{VisualKind::Prop, PartType::Count, 0, 0, 0.0f, 0};
@@ -85,4 +85,4 @@ u32 captureShapes(b2BodyId body, std::span<ShapeDesc> out) {
     return count;
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

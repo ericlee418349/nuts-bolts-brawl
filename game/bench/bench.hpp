@@ -12,7 +12,7 @@
 #include "sandbox/arena.hpp"
 #include "tuning/tuning.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // The build bench (spec 1.4): every player edits a design and tries it at once in a private
 // sandbox. A flow World: one entity per player with BenchPlayer and BenchSandbox; systems step
@@ -124,4 +124,4 @@ private:
     std::array<ecs::Entity, 4> players_{};
 };
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

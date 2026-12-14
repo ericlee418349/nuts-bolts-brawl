@@ -4,7 +4,7 @@
 #include "bot/bot.hpp"
 #include "event/event_components.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // What a bot seat builds before an event. Each bot draws from a small pool of designs (its
 // dealt starter plus two archetypes, kBotPools) and builds the one that does best in the coming
@@ -33,4 +33,4 @@ f32 costWithCoupon(const Blueprint& bp, const Tuning& t, const Coupon& coupon);
 // more than budget.
 Blueprint trimToBudget(Blueprint bp, f32 budget, const Tuning& t, const Coupon& coupon);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

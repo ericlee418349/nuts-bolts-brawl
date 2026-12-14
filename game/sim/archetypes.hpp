@@ -5,7 +5,7 @@
 
 #include "blueprint/blueprint.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Hand-made representative rigs for the batch simulator (spec 3.3): one per play style
 // plus two baselines (no parts at all; everything on one key).
@@ -25,4 +25,4 @@ bool parseArchetypes(const std::string& text, std::vector<Archetype>& out, std::
 // The contents of assets/archetypes.json, compiled in (used when the file cannot be read).
 std::vector<Archetype> builtinArchetypes();
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

@@ -4,14 +4,14 @@
 
 // The command-line modes without a window. None of them reads data files: they must print the
 // same hashes on every machine.
-namespace prosthetic::app {
+namespace nuts_bolts::app {
 
 // Runs the test-drive sandbox with every player's starter rig and a fixed input script on the
 // built-in tuning, and prints the final state hash. Two runs must print the same line.
 int runHeadless(u64 ticks);
 
 // Plays a whole bots-only match on the built-in tuning and prints the scores and state hash.
-// With a record directory, also saves every event's input log there (one .porec per event),
+// With a record directory, also saves every event's input log there (one .nbrec per event),
 // creating the directory if needed.
 int runHeadlessMatch(u64 seed, const char* recordDir);
 
@@ -25,4 +25,4 @@ int verifyReplay(const char* path);
 // Prints the blueprint code of every built-in design, one "name code" line each.
 int printBlueprintCodes();
 
-} // namespace prosthetic::app
+} // namespace nuts_bolts::app

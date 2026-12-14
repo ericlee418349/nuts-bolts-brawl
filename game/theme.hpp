@@ -8,7 +8,7 @@
 #include "ecs/scheduler.hpp"
 #include "input/input_components.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // How the game looks (a workshop: kraft paper, cardboard, tape and stickers), loaded from
 // assets/theme.json and reloaded when the file is saved. Purely visual: the simulation never
@@ -47,4 +47,4 @@ bool parseTheme(const std::string& text, Theme& theme, std::string& error);
 // Asset World Parse phase: re-parses changed Theme files.
 void parseThemeSystem(ecs::World& w, const ecs::TickContext& ctx);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

@@ -12,7 +12,7 @@
 #include "match/match.hpp"
 #include "theme.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // The clickable parts of the screen drawn this frame. Views add a zone wherever they draw a
 // control; a click then finds the command under the pointer. Rebuilt every frame, so what can
@@ -42,4 +42,4 @@ bool contains(SDL_FRect rect, Vec2 p);
 void drawButton(SDL_Renderer* r, ClickZones& zones, SDL_FRect rect, std::string_view label, f32 px,
                 const Theme& theme, Color accent, bool on, MatchCommand command);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

@@ -8,11 +8,11 @@
 #include "core/types.hpp"
 #include "ecs/entity.hpp"
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 class World;
 }
 
-namespace prosthetic::physics {
+namespace nuts_bolts::physics {
 
 // Components of the physics layer. Box2D v3 identifies bodies, shapes and joints by small
 // value ids, which fits the handle-based design: components hold ids, never pointers, and
@@ -70,4 +70,4 @@ inline b2Vec2 toB2(Vec2 v) {
     return b2Vec2{v.x, v.y};
 }
 
-} // namespace prosthetic::physics
+} // namespace nuts_bolts::physics

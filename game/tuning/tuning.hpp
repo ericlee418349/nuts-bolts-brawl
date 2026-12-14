@@ -7,7 +7,7 @@
 
 #include "core/types.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Every number that shapes how the game plays, in one place (the C++ side of the
 // prototype's js/tuning.js). Loaded from assets/tuning.json; defaultTuning() holds the same
@@ -182,6 +182,6 @@ std::string describeChanges(const Tuning& t, const Tuning& base);
 // replayed with the numbers it was made with.
 u64 hashTuning(const Tuning& t);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game
 
 #include "tuning/tuning.inl"

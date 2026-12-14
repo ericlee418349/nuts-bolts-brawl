@@ -24,8 +24,8 @@
       "name": "windows-msvc-bench",
       "inherits": "windows-msvc-release",
       "cacheVariables": {
-        "PROSTHETIC_ENABLE_ASSERTS": "OFF",
-        "PROSTHETIC_BUILD_TESTS": "OFF"
+        "NUTS_BOLTS_ENABLE_ASSERTS": "OFF",
+        "NUTS_BOLTS_BUILD_TESTS": "OFF"
       }
     },
     {
@@ -53,7 +53,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_CXX_COMPILER": "clang++",
-        "PROSTHETIC_ENABLE_ASAN": "ON"
+        "NUTS_BOLTS_ENABLE_ASAN": "ON"
       }
     },
     {
@@ -65,8 +65,8 @@
         "CMAKE_SYSTEM_NAME": "iOS",
         "CMAKE_OSX_DEPLOYMENT_TARGET": "15.0",
         "CMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED": "NO",
-        "PROSTHETIC_BUILD_TESTS": "OFF",
-        "PROSTHETIC_BUILD_BENCH": "OFF"
+        "NUTS_BOLTS_BUILD_TESTS": "OFF",
+        "NUTS_BOLTS_BUILD_BENCH": "OFF"
       },
       "condition": {
         "type": "equals",
@@ -108,7 +108,7 @@
       "configurePreset": "ios",
       "configuration": "Release",
       "targets": [
-        "prosthetic_olympics"
+        "nuts_bolts"
       ],
       "nativeToolOptions": [
         "-sdk",
@@ -120,7 +120,7 @@
       "configurePreset": "ios",
       "configuration": "Release",
       "targets": [
-        "prosthetic_olympics"
+        "nuts_bolts"
       ],
       "nativeToolOptions": [
         "-sdk",

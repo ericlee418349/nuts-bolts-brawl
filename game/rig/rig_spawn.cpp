@@ -10,7 +10,7 @@
 #include "input/player_input.hpp"
 #include "physics/physics_systems.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -170,7 +170,7 @@ void spawnRigNodes(ecs::World& w, ecs::Entity rig, i32 firstNode) {
         const PartNode& node = bp.nodes[i];
         const ecs::Entity parentEntity =
             node.parent == kCoreParent ? bodies.core : bodies.parts[static_cast<u32>(node.parent)];
-        PROSTHETIC_ASSERT(!parentEntity.isNull(), "parent body must exist before its child");
+        NUTS_BOLTS_ASSERT(!parentEntity.isNull(), "parent body must exist before its child");
         const b2BodyId parentBody = w.get<RigidBody>(parentEntity)->id;
         const SocketPose sp = socketPose(w, parentEntity, node.socket);
         const PartGeometry& g = partGeometry(node.type);
@@ -320,4 +320,4 @@ void destroyAssembly(ecs::World& w, ecs::Entity owner) {
     }
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

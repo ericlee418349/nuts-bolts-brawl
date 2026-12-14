@@ -11,7 +11,7 @@
 #include "parts/part_catalog.hpp"
 #include "rig/rig_components.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Every word the player reads, in Traditional Chinese. The simulation keeps its English names
 // for the tools and tests; only the view asks for these.
@@ -77,4 +77,4 @@ void statusLine(EventId id, const Contestant& c, char* out, std::size_t size);
 void announcementLine(GameEventType type, const char* who, const char* other, u32 place, char* out,
                       std::size_t size, bool trap = false);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

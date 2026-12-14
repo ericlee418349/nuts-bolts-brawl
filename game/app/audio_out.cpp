@@ -4,7 +4,7 @@
 #include <array>
 #include <cmath>
 
-namespace prosthetic::app {
+namespace nuts_bolts::app {
 
 namespace {
 
@@ -97,4 +97,4 @@ void WavFile::write(std::span<const f32> interleaved) {
     bytes_ += static_cast<u32>(interleaved.size() * 2);
 }
 
-} // namespace prosthetic::app
+} // namespace nuts_bolts::app

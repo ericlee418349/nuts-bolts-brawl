@@ -20,6 +20,6 @@
 
 ## 後果
 
-- `.porec` 很小（數十 KB），`--verify-replay` 可以指出第一個不一致的 tick。
+- `.nbrec` 很小（數十 KB），`--verify-replay` 可以指出第一個不一致的 tick。
 - 任何會影響模擬的改動（例如 M5 加變異）都要提高 `kInputLogVersion`，舊檔會被明確拒絕。
-- 機器人與玩家都只產生 `InputFrame`，所以機器人的比賽也能重播；`po_sim` 把可疑場次存成 `.porec` 給人看。
+- 機器人與玩家都只產生 `InputFrame`，所以機器人的比賽也能重播；`nb_sim` 把可疑場次存成 `.nbrec` 給人看。

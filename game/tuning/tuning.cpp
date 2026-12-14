@@ -13,7 +13,7 @@
 
 #include "core/hash.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -489,4 +489,4 @@ u64 hashTuning(const Tuning& t) {
     return h.digest();
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

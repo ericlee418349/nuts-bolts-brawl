@@ -4,7 +4,7 @@
 
 #include "parts/part_catalog.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -125,4 +125,4 @@ Blueprint randomBlueprint(Pcg32& rng, BlueprintStyle style, const Tuning& t) {
     return bp;
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

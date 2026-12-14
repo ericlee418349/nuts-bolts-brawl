@@ -14,7 +14,7 @@
 #include "physics/physics_components.hpp"
 #include "rig/rig_components.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -718,4 +718,4 @@ InputFrame botThink(ecs::World& w, BotBrain& bot, f32 dt) {
     return bot.kind == BotKind::Sloppy ? thinkSloppy(w, bot, dt) : thinkFor(w, bot, dt);
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

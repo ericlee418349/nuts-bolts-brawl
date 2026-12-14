@@ -1,4 +1,4 @@
-# 《義肢奧運會》C++ 重製：遊戲規格、引擎框架與驗證流程設計
+# 《螺絲大亂鬥》C++ 重製：遊戲規格、引擎框架與驗證流程設計
 
 日期：2026-12-11
 狀態：草稿，已經過實作者視角審閱，待使用者核准
@@ -161,7 +161,7 @@
   - 比賽狀態為每位玩家保存一份「目前藍圖」：比賽中斷掉的整個子樹，會從目前藍圖中移除。
   - 撿到的別人零件會接到目前藍圖上，並保留下去。
   - 重組階段從目前藍圖開始，可以用預算補回零件或重新設計。
-  - `po_sim` 因此有兩種模式：單項模式（用全新機體）和整場模式（損傷延續，用來量測翻盤率等整場指標）。
+  - `nb_sim` 因此有兩種模式：單項模式（用全新機體）和整場模式（損傷延續，用來量測翻盤率等整場指標）。
 - **新手輔助**（大廳可以為個別玩家開啟）：自動穩定（翻倒時更快轉正）、斷肢門檻 ×1.3。
 
 ---
@@ -171,7 +171,7 @@
 ### 2.1 Repo 佈局
 
 ```
-prosthetic-olympics/
+nuts-bolts-brawl/
 ├─ CMakeLists.txt            根專案；FetchContent 釘版本
 ├─ CMakePresets.json         windows-msvc / linux-clang / asan / release
 ├─ engine/                   靜態函式庫 po_engine（不認識任何遊戲概念）
@@ -189,8 +189,8 @@ prosthetic-olympics/
 │  ├─ bots/        ui/
 │  └─ main.cpp               執行檔 po_game
 ├─ tools/
-│  ├─ po_sim/                無畫面批次模擬器（第 3 部）
-│  └─ balance_report/        把 po_sim 的輸出整理成 HTML/Markdown 報告
+│  ├─ nb_sim/                無畫面批次模擬器（第 3 部）
+│  └─ balance_report/        把 nb_sim 的輸出整理成 HTML/Markdown 報告
 ├─ data/                     parts.json、events/*.json、mutators.json、tuning.json、balance_targets.json
 ├─ tests/                    Catch2：unit/、determinism/、physics/、balance/
 ├─ bench/                    效能基準
@@ -217,7 +217,7 @@ while running:
   input.sample() → InputFrame（每位玩家：移動、跳、撿、4 動作鍵）
   accumulator += frameDt
   while accumulator >= TICK and steps < 5:
-      sim.tick(inputFrames)        ← po_sim 只呼叫這一行
+      sim.tick(inputFrames)        ← nb_sim 只呼叫這一行
       accumulator -= TICK
   render(sim.state, alpha = accumulator / TICK)
 ```
@@ -300,7 +300,7 @@ ECS 是本作品集最主要的「記憶體與資料結構」展示點。做法�
   5. `Rules`：比賽項目規則、計分
   6. `Record`：重播快照、精彩事件偵測、遙測
   7. `CommandFlush`
-- 呈現系統（`Render`、`Audio`、`UI`）另外註冊，`po_sim` 不會執行它們。
+- 呈現系統（`Render`、`Audio`、`UI`）另外註冊，`nb_sim` 不會執行它們。
 
 不做：多執行緒、執行期反射、元件繼承。
 
@@ -410,14 +410,14 @@ Boot → Lobby → Match{
 | L1 單元測試 | Catch2 | 每次 push | 容器、handle 失效、ECS（archetype 轉換與圖快取、chunk 填滿與釋放、swap-remove 後 `EntityRecord` 正確、查詢快取的增量更新、sparse 與 archetype 混合查詢、非 trivial 元件的建構與解構次數）、藍圖合法性與序列化、巨集模式和延遲 |
 | L2 確定性測試 | Catch2 加輸入紀錄 | 每次 push | 同一份紀錄在同一組建置設定下跑兩次，每 tick 雜湊相同（硬性要求）；比賽中自己的程式碼堆積配置次數為 0。跨 Debug/Release 和跨平台的一致性只報告、不擋 CI（設計者決定，理由見 3.7） |
 | L3 物理穩定測試 | Catch2（移植 `smoke-test.js`） | 每次 push | 每種零件靜置 10 秒不爆炸、按住驅動不自斷、5 公尺落地不斷、擺錘能打斷零件、撿零件流程正常、質量比限制有效 |
-| L4 平衡批次測試 | `po_sim` 加 `balance_report` | 每晚（縮小版）和手動（完整版） | 第 3.4 節的難度與自由度指標 |
+| L4 平衡批次測試 | `nb_sim` 加 `balance_report` | 每晚（縮小版）和手動（完整版） | 第 3.4 節的難度與自由度指標 |
 | L5 真人試玩 | 試玩協定加遊戲內遙測 | 每個里程碑 | 第 3.5 節 |
 | 效能 | `bench/` | 手動與每晚 | 4 台 × 16 零件加 24 個殘骸時，單一 tick 少於 2 ms（Release、桌機） |
 
-### 3.2 `po_sim` 批次模擬器
+### 3.2 `nb_sim` 批次模擬器
 
 ```
-po_sim --events bridge,ring,... --mutators none,lowgrav \
+nb_sim --events bridge,ring,... --mutators none,lowgrav \
        --population archetypes.json --random-blueprints 500 \
        --bots utility,masher --seeds 1..50 --threads 8 \
        --out results/2026-12-11/
@@ -503,7 +503,7 @@ po_sim --events bridge,ring,... --mutators none,lowgrav \
 ### 3.6 調整流程
 
 ```
-改數值（data/*.json）→ 跑 po_sim 縮小版（約 5 分鐘）→ 看 balance_report 的差異
+改數值（data/*.json）→ 跑 nb_sim 縮小版（約 5 分鐘）→ 看 balance_report 的差異
  → 在目標範圍內就提交；超出範圍則打開可疑場次的輸入紀錄，在遊戲內重播找原因
 ```
 
@@ -517,7 +517,7 @@ po_sim --events bridge,ring,... --mutators none,lowgrav \
 | M1 機體與沙盒 | 8 種零件、藍圖、RigBuilder、巨集、斷肢、撿零件、組裝介面、試駕 | 和原型的組裝與試駕功能對等；L3 通過 |
 | M2 比賽流程 | 3 個原型項目、狀態機、計分、本機 4 人加機器人補位 | 可以完整打完一場 |
 | M3 確定性與重播 | 輸入紀錄、狀態雜湊、快照重播、精彩片段、投票 | L2 通過；4 格同時播放精彩片段 |
-| M4 驗證工具 | `po_sim`、原型機體庫、隨機藍圖、`balance_report`、每晚 CI | 產出第一份平衡報告 |
+| M4 驗證工具 | `nb_sim`、原型機體庫、隨機藍圖、`balance_report`、每晚 CI | 產出第一份平衡報告 |
 | M5 精簡內容切片 | 2 種新零件（拳擊手套、氣球）、1 個新項目（相撲）、1 種變異（低重力）、市集（半價 3 選）、鬼魂搗蛋、頒獎稱號（5 種） | 平衡報告在目標範圍內，或差距已記錄 |
 | M6 作品集包裝 | README、架構圖、決策紀錄（ADR）、效能數據、展示影片 | 面試官 10 分鐘內看懂 |
 

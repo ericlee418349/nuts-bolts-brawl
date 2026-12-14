@@ -2,7 +2,7 @@
 
 #include <cstddef>
 
-namespace prosthetic {
+namespace nuts_bolts {
 
 // Makes room for one more element with geometric growth, so the push_back that follows cannot
 // throw. reserve(size() + 1) would allocate exactly that much (libstdc++ and MSVC both do),
@@ -15,4 +15,4 @@ void reserveOneMore(Vector& v) {
     }
 }
 
-} // namespace prosthetic
+} // namespace nuts_bolts

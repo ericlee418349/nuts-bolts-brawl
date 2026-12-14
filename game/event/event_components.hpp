@@ -8,7 +8,7 @@
 #include "core/types.hpp"
 #include "ecs/entity.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Components of the events (see event/events.hpp). Every arena registers them (with the rest of
 // the simulation components) so component ids never depend on which arena was made first.
@@ -180,4 +180,4 @@ struct EventSetup {
     Mutator mutator = Mutator::None;
 };
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

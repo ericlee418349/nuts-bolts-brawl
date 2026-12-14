@@ -12,9 +12,9 @@
 #include "event/event_components.hpp"
 #include "tuning/tuning.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
-// Turns po_sim's JSON lines into the metrics of spec 3.4 and renders the balance report.
+// Turns nb_sim's JSON lines into the metrics of spec 3.4 and renders the balance report.
 // samples == 0 means the run had no data for the metric ("no data", never a division by 0).
 
 // Reference designs that are meant to be weak (assets/archetypes.json): they still play in the
@@ -95,4 +95,4 @@ std::string renderReport(const BalanceMetrics& m, const BalanceTargets& targets,
 std::string renderMutatorSection(const std::array<BalanceMetrics, kMutatorCount>& byMutator,
                                  const BalanceTargets& targets);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

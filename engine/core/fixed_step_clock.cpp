@@ -4,18 +4,18 @@
 
 #include "core/assert.hpp"
 
-namespace prosthetic {
+namespace nuts_bolts {
 
 FixedStepClock::FixedStepClock(f64 tickSeconds, int maxStepsPerFrame)
     : tickSeconds_(tickSeconds), maxSteps_(maxStepsPerFrame) {
-    PROSTHETIC_ASSERT(tickSeconds > 0.0, "tickSeconds must be positive");
-    PROSTHETIC_ASSERT(maxStepsPerFrame >= 1, "maxStepsPerFrame must be at least 1");
+    NUTS_BOLTS_ASSERT(tickSeconds > 0.0, "tickSeconds must be positive");
+    NUTS_BOLTS_ASSERT(maxStepsPerFrame >= 1, "maxStepsPerFrame must be at least 1");
 }
 
 int FixedStepClock::advance(f64 frameSeconds) {
     // NaN or infinity would poison the accumulator (and static_cast<int>(NaN) is UB).
     // With asserts disabled such a frame counts as zero time.
-    PROSTHETIC_ASSERT(std::isfinite(frameSeconds), "FixedStepClock::advance: frame time must be finite");
+    NUTS_BOLTS_ASSERT(std::isfinite(frameSeconds), "FixedStepClock::advance: frame time must be finite");
     if (std::isfinite(frameSeconds) && frameSeconds > 0.0) {
         accumulator_ += frameSeconds;
     }
@@ -37,4 +37,4 @@ int FixedStepClock::advance(f64 frameSeconds) {
     return steps;
 }
 
-} // namespace prosthetic
+} // namespace nuts_bolts

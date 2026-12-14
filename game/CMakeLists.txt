@@ -1,5 +1,5 @@
 # Everything but main() lives in a library so the tests can link the game code too.
-add_library(prosthetic_game STATIC
+add_library(nuts_bolts_game STATIC
     blueprint/blueprint.cpp
     blueprint/blueprint_code.cpp
     bench/bench.cpp
@@ -42,27 +42,27 @@ add_library(prosthetic_game STATIC
     draw.cpp
     game_assets.cpp
     theme.cpp)
-target_include_directories(prosthetic_game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(prosthetic_game PUBLIC prosthetic_engine PRIVATE prosthetic_stb)
-prosthetic_set_warnings(prosthetic_game)
+target_include_directories(nuts_bolts_game PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(nuts_bolts_game PUBLIC nuts_bolts_engine PRIVATE nuts_bolts_stb)
+nuts_bolts_set_warnings(nuts_bolts_game)
 
-set(PROSTHETIC_ASSET_DIR ${PROJECT_SOURCE_DIR}/assets)
-file(GLOB PROSTHETIC_ASSET_FILES CONFIGURE_DEPENDS ${PROSTHETIC_ASSET_DIR}/*.json)
+set(NUTS_BOLTS_ASSET_DIR ${PROJECT_SOURCE_DIR}/assets)
+file(GLOB NUTS_BOLTS_ASSET_FILES CONFIGURE_DEPENDS ${NUTS_BOLTS_ASSET_DIR}/*.json)
 
 # The UI font, Iansui (OFL-1.1), downloaded from a pinned commit and checked by hash. Its
 # licence ships next to it; the game reads fonts/ beside the executable (or in the iOS bundle).
-set(PROSTHETIC_FONT_COMMIT 9d9a8e68bf1e138dd91e562eeff28d95bca33196)
-set(PROSTHETIC_FONT_URL https://raw.githubusercontent.com/ButTaiwan/iansui/${PROSTHETIC_FONT_COMMIT})
-set(PROSTHETIC_FONT_DIR ${CMAKE_BINARY_DIR}/fonts)
-file(DOWNLOAD ${PROSTHETIC_FONT_URL}/fonts/ttf/Iansui-Regular.ttf ${PROSTHETIC_FONT_DIR}/Iansui-Regular.ttf
+set(NUTS_BOLTS_FONT_COMMIT 9d9a8e68bf1e138dd91e562eeff28d95bca33196)
+set(NUTS_BOLTS_FONT_URL https://raw.githubusercontent.com/ButTaiwan/iansui/${NUTS_BOLTS_FONT_COMMIT})
+set(NUTS_BOLTS_FONT_DIR ${CMAKE_BINARY_DIR}/fonts)
+file(DOWNLOAD ${NUTS_BOLTS_FONT_URL}/fonts/ttf/Iansui-Regular.ttf ${NUTS_BOLTS_FONT_DIR}/Iansui-Regular.ttf
     EXPECTED_HASH SHA256=7f1aa62e9dcbf40d0ce41a5d3f1e5ea602e66c295778ac6fefb6b84d8ed08bd5
     TLS_VERIFY ON)
-file(DOWNLOAD ${PROSTHETIC_FONT_URL}/OFL.txt ${PROSTHETIC_FONT_DIR}/OFL.txt
+file(DOWNLOAD ${NUTS_BOLTS_FONT_URL}/OFL.txt ${NUTS_BOLTS_FONT_DIR}/OFL.txt
     EXPECTED_HASH SHA256=912ffe9248119b16385be59859bf709e0f221ca82a1bc89f5bac2a78ab0cb5ae
     TLS_VERIFY ON)
-set(PROSTHETIC_FONT_FILES ${PROSTHETIC_FONT_DIR}/Iansui-Regular.ttf ${PROSTHETIC_FONT_DIR}/OFL.txt)
+set(NUTS_BOLTS_FONT_FILES ${NUTS_BOLTS_FONT_DIR}/Iansui-Regular.ttf ${NUTS_BOLTS_FONT_DIR}/OFL.txt)
 
-add_executable(prosthetic_olympics
+add_executable(nuts_bolts
     main.cpp
     app/audio_out.cpp
     app/cli_modes.cpp
@@ -70,34 +70,34 @@ add_executable(prosthetic_olympics
     app/game_screen.cpp
     app/screen_input.cpp
     app/window_loop.cpp
-    ${PROSTHETIC_ASSET_FILES}
-    ${PROSTHETIC_FONT_FILES})
-target_link_libraries(prosthetic_olympics PRIVATE prosthetic_game)
-prosthetic_set_warnings(prosthetic_olympics)
+    ${NUTS_BOLTS_ASSET_FILES}
+    ${NUTS_BOLTS_FONT_FILES})
+target_link_libraries(nuts_bolts PRIVATE nuts_bolts_game)
+nuts_bolts_set_warnings(nuts_bolts)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     # Data files ship inside the bundle: <app>/assets/*.json (SDL_GetBasePath is the bundle).
-    set_source_files_properties(${PROSTHETIC_ASSET_FILES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/assets)
-    set_source_files_properties(${PROSTHETIC_FONT_FILES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/fonts)
+    set_source_files_properties(${NUTS_BOLTS_ASSET_FILES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/assets)
+    set_source_files_properties(${NUTS_BOLTS_FONT_FILES} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/fonts)
     # An iOS app is a bundle with an Info.plist. SDL3 supplies the UIApplication entry point
     # through SDL_main.h, which main.cpp includes.
-    set_target_properties(prosthetic_olympics PROPERTIES
+    set_target_properties(nuts_bolts PROPERTIES
         MACOSX_BUNDLE TRUE
         MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in
-        MACOSX_BUNDLE_GUI_IDENTIFIER "${PROSTHETIC_IOS_BUNDLE_ID}"
-        MACOSX_BUNDLE_BUNDLE_NAME "ProstheticOlympics"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "${NUTS_BOLTS_IOS_BUNDLE_ID}"
+        MACOSX_BUNDLE_BUNDLE_NAME "NutsBolts"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "0.1.0"
         MACOSX_BUNDLE_BUNDLE_VERSION "1"
-        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${PROSTHETIC_IOS_BUNDLE_ID}"
+        XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${NUTS_BOLTS_IOS_BUNDLE_ID}"
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2") # iPhone and iPad
 endif()
 
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     # Development builds read the source tree's assets/ directly, so saving a file there
     # reloads it in the running game. A copy next to the executable serves packaged builds.
-    target_compile_definitions(prosthetic_game PRIVATE PROSTHETIC_SOURCE_ASSET_DIR="${PROSTHETIC_ASSET_DIR}")
-    add_custom_command(TARGET prosthetic_olympics POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROSTHETIC_ASSET_DIR} $<TARGET_FILE_DIR:prosthetic_olympics>/assets
-        COMMAND ${CMAKE_COMMAND} -E copy_directory ${PROSTHETIC_FONT_DIR} $<TARGET_FILE_DIR:prosthetic_olympics>/fonts
+    target_compile_definitions(nuts_bolts_game PRIVATE NUTS_BOLTS_SOURCE_ASSET_DIR="${NUTS_BOLTS_ASSET_DIR}")
+    add_custom_command(TARGET nuts_bolts POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${NUTS_BOLTS_ASSET_DIR} $<TARGET_FILE_DIR:nuts_bolts>/assets
+        COMMAND ${CMAKE_COMMAND} -E copy_directory ${NUTS_BOLTS_FONT_DIR} $<TARGET_FILE_DIR:nuts_bolts>/fonts
         VERBATIM)
 endif()

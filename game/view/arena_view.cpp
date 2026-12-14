@@ -13,7 +13,7 @@
 #include "view/craft.hpp"
 #include "view/draw2d.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -395,4 +395,4 @@ void ArenaView::render(f32 alpha, const Theme& theme) {
     SDL_SetRenderClipRect(r, nullptr);
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

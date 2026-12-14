@@ -2,8 +2,8 @@
 
 #include "core/handle.hpp"
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 
 using Entity = Handle<struct EntityTag>;
 
-} // namespace prosthetic::ecs
+} // namespace nuts_bolts::ecs

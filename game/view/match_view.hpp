@@ -16,7 +16,7 @@
 #include "view/impact_layer.hpp"
 #include "view/transition.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Event marks drawn over the arena: the bridge's finish band and flags, the heist goals,
 // the ring's hub.
@@ -59,4 +59,4 @@ private:
     void renderEvent(MatchFlow& match, const Theme& theme, f32 alpha, f32 frameSeconds);
 };
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

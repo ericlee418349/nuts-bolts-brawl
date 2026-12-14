@@ -3,7 +3,7 @@
 #include <array>
 #include <vector>
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -17,7 +17,7 @@ constexpr u32 kBindBits = 2;
 constexpr u32 kChecksumBits = 10;
 constexpr u32 kCharBits = 5;
 constexpr u32 kGroup = 4; // characters between dashes
-constexpr std::string_view kPrefix = "PO-";
+constexpr std::string_view kPrefix = "NB-";
 constexpr std::string_view kAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
 static_assert(kMaxParts < (1u << kCountBits));
@@ -118,13 +118,17 @@ std::string encodeBlueprint(const Blueprint& bp) {
 
 DecodedBlueprint decodeBlueprint(std::string_view code, u32 maxParts) {
     DecodedBlueprint out;
-    // The prefix is optional when pasting: "PO" and anything that is not a code character go.
+    // The prefix is optional when pasting: "NB" (or the older "PO") and anything that is not a
+    // code character go. Data groups are four characters, so a two-letter first group is a prefix.
     std::size_t start = 0;
     while (start < code.size() && skippable(code[start])) {
         ++start;
     }
-    if (code.size() - start >= 2 && (code[start] == 'P' || code[start] == 'p') &&
-        (code[start + 1] == 'O' || code[start + 1] == 'o') &&
+    const auto isPrefix = [&](char a, char b) {
+        const auto upper = [](char c) { return (c >= 'a' && c <= 'z') ? static_cast<char>(c - 'a' + 'A') : c; };
+        return upper(code[start]) == a && upper(code[start + 1]) == b;
+    };
+    if (code.size() - start >= 2 && (isPrefix('N', 'B') || isPrefix('P', 'O')) &&
         (code.size() - start == 2 || skippable(code[start + 2]))) {
         start += 2;
     }
@@ -217,4 +221,4 @@ DecodedBlueprint decodeBlueprint(std::string_view code, u32 maxParts) {
     return out;
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

@@ -5,18 +5,18 @@
 #include "ecs/world.hpp"
 #include "test_components.hpp"
 
-using prosthetic::u32;
-using prosthetic::u64;
-using prosthetic::ecs::Entity;
-using prosthetic::ecs::Without;
-using prosthetic::ecs::World;
-using prosthetic::test::AllocScope;
-using prosthetic::test::AssertFailure;
-using prosthetic::test::Big;
-using prosthetic::test::Pos;
-using prosthetic::test::ScopedThrowingAsserts;
-using prosthetic::test::Stunned;
-using prosthetic::test::Vel;
+using nuts_bolts::u32;
+using nuts_bolts::u64;
+using nuts_bolts::ecs::Entity;
+using nuts_bolts::ecs::Without;
+using nuts_bolts::ecs::World;
+using nuts_bolts::test::AllocScope;
+using nuts_bolts::test::AssertFailure;
+using nuts_bolts::test::Big;
+using nuts_bolts::test::Pos;
+using nuts_bolts::test::ScopedThrowingAsserts;
+using nuts_bolts::test::Stunned;
+using nuts_bolts::test::Vel;
 
 namespace {
 

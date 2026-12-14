@@ -8,7 +8,7 @@
 #include "core/input_frame.hpp"
 #include "core/types.hpp"
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 
 class World;
 
@@ -72,4 +72,4 @@ private:
     std::vector<SystemStat> stats_;
 };
 
-} // namespace prosthetic::ecs
+} // namespace nuts_bolts::ecs

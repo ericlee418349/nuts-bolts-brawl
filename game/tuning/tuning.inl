@@ -5,7 +5,7 @@
 
 #include <string>
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 template <class V>
 void visitTuning(Tuning& t, V&& v) {
@@ -185,4 +185,4 @@ void visitTuning(Tuning& t, V&& v) {
     v("autoPickupRadius", t.autoPickupRadius);
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

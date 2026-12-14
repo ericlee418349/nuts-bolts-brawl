@@ -8,8 +8,8 @@
 #include "rig/rig_components.hpp"
 #include "tuning/tuning.hpp"
 
-using namespace prosthetic;
-using namespace prosthetic::game;
+using namespace nuts_bolts;
+using namespace nuts_bolts::game;
 
 namespace {
 

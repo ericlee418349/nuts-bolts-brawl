@@ -39,7 +39,7 @@
 
 **Files:** Create `docs/performance.md`
 
-- [x] 比賽成本表（3 個種子）、系統占比表、po_sim 1 與 8 執行緒的耗時與輸出一致性、記憶體規則對應的測試、重現指令。
+- [x] 比賽成本表（3 個種子）、系統占比表、nb_sim 1 與 8 執行緒的耗時與輸出一致性、記憶體規則對應的測試、重現指令。
 
 ### Task 3: 決策紀錄與待辦清單
 
@@ -52,6 +52,6 @@
 
 **Files:** Modify `docs/architecture.md`、`README.md`；Create `docs/media/demo.mp4`、`docs/media/demo-sheet.jpg`
 
-- [x] 架構文件開頭加「一張圖看懂」：輸入 → 比賽 → Arena → 畫面的資料流，以及工具（po_sim、balance_report）怎麼重用同一個 Arena；加比賽階段的狀態圖。
+- [x] 架構文件開頭加「一張圖看懂」：輸入 → 比賽 → Arena → 畫面的資料流，以及工具（nb_sim、balance_report）怎麼重用同一個 Arena；加比賽階段的狀態圖。
 - [x] 展示影片：Release 版、種子 3，建造台 → 相撲 → 投票 → 市集 → 窄橋（低重力）→ 皇冠搶奪 → 頒獎 → 總結算，約 50 秒。
 - [x] README 第一個畫面：一句話介紹、影片、「10 分鐘導覽」（三個最值得看的地方與對應的程式碼）、進度加 M6。

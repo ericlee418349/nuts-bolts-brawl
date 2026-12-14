@@ -6,7 +6,7 @@
 #include "ecs/world.hpp"
 #include "physics/physics_systems.hpp"
 
-using namespace prosthetic;
+using namespace nuts_bolts;
 using physics::Pose;
 using physics::RigidBody;
 

@@ -1,6 +1,6 @@
-// po_sim: runs many bot-only events in parallel and writes one JSON line per trial (spec 3.2).
+// nb_sim: runs many bot-only events in parallel and writes one JSON line per trial (spec 3.2).
 //
-//   po_sim --out results/today [--suites archetypes,floor,random,skill,match]
+//   nb_sim --out results/today [--suites archetypes,floor,random,skill,match]
 //          [--events bridge,ring,heist,sumo] [--mutators none,lowgrav,ice,wind] [--seeds 1..20]
 //          [--match-seeds 1..500] [--random-blueprints 400]
 //          [--threads 8] [--assets assets]
@@ -31,12 +31,12 @@
 #include "sim/trial.hpp"
 #include "tuning/tuning.hpp"
 
-#ifndef PROSTHETIC_DEFAULT_ASSET_DIR
-#define PROSTHETIC_DEFAULT_ASSET_DIR "assets"
+#ifndef NUTS_BOLTS_DEFAULT_ASSET_DIR
+#define NUTS_BOLTS_DEFAULT_ASSET_DIR "assets"
 #endif
 
-using namespace prosthetic;
-using namespace prosthetic::game;
+using namespace nuts_bolts;
+using namespace nuts_bolts::game;
 
 namespace {
 
@@ -45,7 +45,7 @@ constexpr f32 kRandomSeconds = 10.0f; // spec 3.4: "moves 5 m within 10 seconds"
 
 struct Options {
     std::filesystem::path out;
-    std::filesystem::path assets = PROSTHETIC_DEFAULT_ASSET_DIR;
+    std::filesystem::path assets = NUTS_BOLTS_DEFAULT_ASSET_DIR;
     std::vector<std::string> suites{"archetypes", "floor", "random", "skill", "match"};
     std::vector<EventId> events{EventId::Bridge, EventId::Ring, EventId::Heist, EventId::Sumo, EventId::Hill};
     std::vector<Mutator> mutators{Mutator::None};
@@ -358,7 +358,7 @@ int run(int argc, char** argv) {
     Options o;
     if (!parseArgs(argc, argv, o)) {
         std::fprintf(stderr,
-                     "usage: po_sim --out DIR [--suites archetypes,floor,random,skill,match]\n"
+                     "usage: nb_sim --out DIR [--suites archetypes,floor,random,skill,match]\n"
                      "              [--events bridge,ring,heist,sumo] [--mutators none,lowgrav,ice,wind]\n"
                      "              [--seeds A..B] [--match-seeds A..B] [--random-blueprints N]\n"
                      "              [--threads N] [--assets DIR]\n");
@@ -459,7 +459,7 @@ int run(int argc, char** argv) {
             o.out / "suspicious" /
             (std::string(kSuiteNames[static_cast<u32>(spec.suite)]) + "_" +
              kEventKeys[static_cast<u32>(spec.event)] + "_seed" + std::to_string(spec.seed) + "_trial" +
-             std::to_string(i) + ".porec");
+             std::to_string(i) + ".nbrec");
         if (!saveInputLog(path.string().c_str(), log, error)) {
             std::fprintf(stderr, "%s\n", error.c_str());
             continue;
@@ -477,7 +477,7 @@ int run(int argc, char** argv) {
     std::snprintf(hash, sizeof hash, "%016llx", static_cast<unsigned long long>(hashTuning(tuning)));
     run["tuningHash"] = hash;
     std::ofstream(o.out / "run.json") << run.dump(2) << '\n';
-    std::printf("po_sim: %zu trials on %u threads in %.1f s, %u suspicious saved -> %s\n", jobs.size(),
+    std::printf("nb_sim: %zu trials on %u threads in %.1f s, %u suspicious saved -> %s\n", jobs.size(),
                 threads, seconds, saved, (o.out / "results.jsonl").string().c_str());
     return 0;
 }

@@ -10,7 +10,7 @@
 #include "core/fixed_vector.hpp"
 #include "core/types.hpp"
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 
 using ComponentId = u16;
 inline constexpr ComponentId kMaxComponents = 64;
@@ -43,7 +43,7 @@ consteval Storage resolveStorage() {
 } // namespace detail
 
 // The storage the engine uses for T. Declaring
-//     static constexpr prosthetic::ecs::Storage kStorage = prosthetic::ecs::Storage::Sparse;
+//     static constexpr nuts_bolts::ecs::Storage kStorage = nuts_bolts::ecs::Storage::Sparse;
 // inside T is preferred: it travels with the type, so every translation unit agrees.
 // Without that member, kStorageOf<T> is used.
 template <class T>
@@ -63,15 +63,15 @@ struct ComponentMask {
     u64 bits = 0;
 
     void set(ComponentId id) {
-        PROSTHETIC_ASSERT(id < kMaxComponents, "component id out of range");
+        NUTS_BOLTS_ASSERT(id < kMaxComponents, "component id out of range");
         bits |= (u64{1} << id);
     }
     void reset(ComponentId id) {
-        PROSTHETIC_ASSERT(id < kMaxComponents, "component id out of range");
+        NUTS_BOLTS_ASSERT(id < kMaxComponents, "component id out of range");
         bits &= ~(u64{1} << id);
     }
     bool test(ComponentId id) const {
-        PROSTHETIC_ASSERT(id < kMaxComponents, "component id out of range");
+        NUTS_BOLTS_ASSERT(id < kMaxComponents, "component id out of range");
         return (bits >> id) & 1u;
     }
     bool containsAll(ComponentMask other) const { return (bits & other.bits) == other.bits; }
@@ -115,8 +115,8 @@ public:
         static_assert(std::is_nothrow_move_constructible_v<T>,
                       "components must be nothrow move constructible");
         const u32 typeIndex = detail::typeIndex<T>();
-        PROSTHETIC_ASSERT(lookup(typeIndex) == kInvalidComponent, "component type registered twice");
-        PROSTHETIC_ASSERT(infos_.size() < kMaxComponents, "too many component types");
+        NUTS_BOLTS_ASSERT(lookup(typeIndex) == kInvalidComponent, "component type registered twice");
+        NUTS_BOLTS_ASSERT(infos_.size() < kMaxComponents, "too many component types");
         const ComponentId id = static_cast<ComponentId>(infos_.size());
         // Registration happens at World setup, so growing the lookup table here is fine.
         if (byTypeIndex_.size() <= typeIndex) {
@@ -133,9 +133,9 @@ public:
     template <class T>
     ComponentId id() const {
         const ComponentId found = lookup(detail::typeIndex<T>());
-        PROSTHETIC_ASSERT(found != kInvalidComponent, "component type not registered");
+        NUTS_BOLTS_ASSERT(found != kInvalidComponent, "component type not registered");
         // Catches a kStorageOf specialization that was visible at registration but not here.
-        PROSTHETIC_ASSERT(
+        NUTS_BOLTS_ASSERT(
             found == kInvalidComponent || infos_[found].storage == kComponentStorage<T>,
             "component storage differs from its registration (kStorageOf specialization not visible?)");
         return found;
@@ -155,4 +155,4 @@ private:
     std::vector<ComponentId> byTypeIndex_;
 };
 
-} // namespace prosthetic::ecs
+} // namespace nuts_bolts::ecs

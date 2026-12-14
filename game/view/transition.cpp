@@ -5,7 +5,7 @@
 #include "view/craft.hpp"
 #include "view/draw2d.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 f32 transitionSlide(f32 age) {
     const f32 t = std::clamp((age - kTransitionHold) / kTransitionSlide, 0.0f, 1.0f);
@@ -40,4 +40,4 @@ void Transition::draw(SDL_Renderer* r, SDL_FRect screen, const Theme& theme, f32
     age += frameSeconds;
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

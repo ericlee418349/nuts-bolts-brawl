@@ -19,21 +19,21 @@
 #include "sandbox/sandbox_level.hpp"
 #include "sim/archetypes.hpp"
 
-namespace prosthetic::app {
+namespace nuts_bolts::app {
 
-int runHeadless(prosthetic::u64 ticks) {
-    const prosthetic::u64 digest = prosthetic::game::runScriptedSandbox(ticks, kPlayers);
+int runHeadless(nuts_bolts::u64 ticks) {
+    const nuts_bolts::u64 digest = nuts_bolts::game::runScriptedSandbox(ticks, kPlayers);
     std::printf("ticks=%llu hash=%016llx\n", static_cast<unsigned long long>(ticks),
                 static_cast<unsigned long long>(digest));
     return 0;
 }
 
-int runHeadlessMatch(prosthetic::u64 seed, const char* recordDir) {
-    const prosthetic::game::MatchSummary m =
-        prosthetic::game::runHeadlessMatch(prosthetic::game::defaultTuning(), seed);
+int runHeadlessMatch(nuts_bolts::u64 seed, const char* recordDir) {
+    const nuts_bolts::game::MatchSummary m =
+        nuts_bolts::game::runHeadlessMatch(nuts_bolts::game::defaultTuning(), seed);
     std::printf("seed=%llu events=", static_cast<unsigned long long>(seed));
-    for (prosthetic::u32 r = 0; r < m.rounds; ++r) {
-        std::printf("%s%s", r == 0 ? "" : ",", prosthetic::game::eventRules(m.order[r]).name);
+    for (nuts_bolts::u32 r = 0; r < m.rounds; ++r) {
+        std::printf("%s%s", r == 0 ? "" : ",", nuts_bolts::game::eventRules(m.order[r]).name);
     }
     std::printf(" scores=%u,%u,%u,%u ticks=%llu hash=%016llx\n", m.scores[0], m.scores[1], m.scores[2],
                 m.scores[3], static_cast<unsigned long long>(m.ticks),
@@ -51,15 +51,15 @@ int runHeadlessMatch(prosthetic::u64 seed, const char* recordDir) {
         std::fprintf(stderr, "cannot create %s: %s\n", recordDir, made.message().c_str());
         return 1;
     }
-    for (prosthetic::u32 r = 0; r < m.rounds; ++r) {
+    for (nuts_bolts::u32 r = 0; r < m.rounds; ++r) {
         if (m.logs[r] == nullptr) {
             continue;
         }
         char path[512];
-        std::snprintf(path, sizeof path, "%s/seed%llu_round%u.porec", recordDir,
+        std::snprintf(path, sizeof path, "%s/seed%llu_round%u.nbrec", recordDir,
                       static_cast<unsigned long long>(seed), r + 1);
         std::string error;
-        if (!prosthetic::game::saveInputLog(path, *m.logs[r], error)) {
+        if (!nuts_bolts::game::saveInputLog(path, *m.logs[r], error)) {
             std::fprintf(stderr, "%s\n", error.c_str());
             return 1;
         }
@@ -68,13 +68,13 @@ int runHeadlessMatch(prosthetic::u64 seed, const char* recordDir) {
     return status;
 }
 
-int runProfileMatch(prosthetic::u64 seed) {
+int runProfileMatch(nuts_bolts::u64 seed) {
     using Clock = std::chrono::steady_clock;
-    prosthetic::game::MatchOptions o;
+    nuts_bolts::game::MatchOptions o;
     o.botsOnly = true;
     o.seed = seed;
-    prosthetic::game::MatchFlow m(prosthetic::game::defaultTuning(), o);
-    const std::array<prosthetic::InputFrame, 4> none{};
+    nuts_bolts::game::MatchFlow m(nuts_bolts::game::defaultTuning(), o);
+    const std::array<nuts_bolts::InputFrame, 4> none{};
     std::vector<double> playMs;
     playMs.reserve(std::size_t{60} * 60 * 6);
     struct Share {
@@ -83,17 +83,17 @@ int runProfileMatch(prosthetic::u64 seed) {
     };
     std::vector<Share> shares;
     double totalMs = 0.0;
-    constexpr prosthetic::u64 kLimit = 60ULL * 60ULL * 30ULL;
-    while (m.state().phase != prosthetic::game::MatchPhase::Final && m.tick < kLimit) {
+    constexpr nuts_bolts::u64 kLimit = 60ULL * 60ULL * 30ULL;
+    while (m.state().phase != nuts_bolts::game::MatchPhase::Final && m.tick < kLimit) {
         const auto t0 = Clock::now();
         m.step(none);
         const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
         totalMs += ms;
-        if (m.state().phase != prosthetic::game::MatchPhase::Play || m.stage().arena == nullptr) {
+        if (m.state().phase != nuts_bolts::game::MatchPhase::Play || m.stage().arena == nullptr) {
             continue;
         }
         playMs.push_back(ms);
-        for (const prosthetic::ecs::SystemStat& st : m.stage().arena->scheduler.stats()) {
+        for (const nuts_bolts::ecs::SystemStat& st : m.stage().arena->scheduler.stats()) {
             auto it = std::find_if(shares.begin(), shares.end(),
                                    [&](const Share& sh) { return std::strcmp(sh.name, st.name) == 0; });
             if (it == shares.end()) {
@@ -127,14 +127,14 @@ int runProfileMatch(prosthetic::u64 seed) {
 }
 
 int verifyReplay(const char* path) {
-    prosthetic::game::InputLog log;
+    nuts_bolts::game::InputLog log;
     std::string error;
-    if (!prosthetic::game::loadInputLog(path, log, error)) {
+    if (!nuts_bolts::game::loadInputLog(path, log, error)) {
         std::fprintf(stderr, "%s: %s\n", path, error.c_str());
         return 1;
     }
-    const prosthetic::game::ReplayCheck check = prosthetic::game::verifyInputLog(log);
-    if (check.firstMismatch != prosthetic::game::kNoMismatch) {
+    const nuts_bolts::game::ReplayCheck check = nuts_bolts::game::verifyInputLog(log);
+    if (check.firstMismatch != nuts_bolts::game::kNoMismatch) {
         std::printf("replay mismatch tick=%u of %u\n", check.firstMismatch, check.ticks);
         return 1;
     }
@@ -150,4 +150,4 @@ int printBlueprintCodes() {
     return 0;
 }
 
-} // namespace prosthetic::app
+} // namespace nuts_bolts::app

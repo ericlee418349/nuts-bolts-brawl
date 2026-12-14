@@ -7,7 +7,7 @@
 #include "ecs/singleton.hpp"
 #include "parts/part_catalog.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -171,4 +171,4 @@ std::array<InputFrame, kMaxContestants> autopilotThink(Autopilot& pilot, MatchFl
     return frames;
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

@@ -8,7 +8,7 @@
 #include "view/draw2d.hpp"
 #include "view/labels.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -225,4 +225,4 @@ void BriefView::render(SDL_Renderer* r, MatchFlow& m, SDL_FRect screen, const Th
              wrapText("點卡片或按 ←／→ 切換機體。\n進組裝台後還可以換零件。", 17.0f, start.x - left - 24.0f));
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

@@ -2,8 +2,8 @@
 
 #include "blueprint/blueprint.hpp"
 
-using namespace prosthetic;
-using namespace prosthetic::game;
+using namespace nuts_bolts;
+using namespace nuts_bolts::game;
 
 TEST_CASE("parts attach to free sockets only", "[blueprint]") {
     Blueprint bp;

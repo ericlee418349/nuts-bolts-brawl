@@ -8,7 +8,7 @@
 #include "ecs/scheduler.hpp"
 #include "ecs/world.hpp"
 
-namespace prosthetic::asset {
+namespace nuts_bolts::asset {
 
 // Spawns an asset entity for path with a default-constructed T; the file is read on the next
 // poll. T keeps its default value until the file parses, so a missing file is not an error
@@ -56,4 +56,4 @@ void parseChangedAssets(ecs::World& w, ParseFn&& parse) {
         });
 }
 
-} // namespace prosthetic::asset
+} // namespace nuts_bolts::asset

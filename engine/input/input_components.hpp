@@ -5,11 +5,11 @@
 #include "core/types.hpp"
 #include "ecs/entity.hpp"
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 class World;
 }
 
-namespace prosthetic::input {
+namespace nuts_bolts::input {
 
 // Components of the client-side input World. Input devices, on-screen controls and local
 // players are entities; the systems in touch_systems.hpp and platform/input_devices.hpp
@@ -89,4 +89,4 @@ struct TouchButton {
 // Registers every component above, in a fixed order.
 void registerInputComponents(ecs::World& w);
 
-} // namespace prosthetic::input
+} // namespace nuts_bolts::input

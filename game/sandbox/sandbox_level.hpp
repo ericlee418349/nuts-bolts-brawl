@@ -5,7 +5,7 @@
 #include "core/types.hpp"
 #include "sandbox/arena.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // The test-drive level of the build bench: a wide floor, a ramp, a step and two loose crates
 // to push and hit. Rigs spawn at kSandboxSpawn.
@@ -25,4 +25,4 @@ InputFrame scriptedDriveInput(u64 tick, u32 player);
 // on the built-in tuning; returns Arena::stateHash(). Used by --headless-ticks.
 u64 runScriptedSandbox(u64 ticks, u32 players);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

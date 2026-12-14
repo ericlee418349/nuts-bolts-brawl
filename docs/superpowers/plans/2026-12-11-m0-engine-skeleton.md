@@ -908,7 +908,7 @@ TEST_CASE("FixedStepClock caps catch-up after a long stall", "[core][clock]") {
     - 只能 move；解構時依序呼叫 `SDL_DestroyRenderer`、`SDL_DestroyWindow`。
   - `po_game` 的命令列參數：
     - `--headless-ticks N`：不建立視窗，用 `FixedStepClock` 和 `Scheduler` 直接跑 N 個 tick，印出 `ticks=<N> hash=<16 位十六進位>` 後結束，回傳碼 0。
-    - 沒有參數時：開啟 1280×720 的視窗，標題為「義肢奧運會」，每秒在標題列更新 tick 數，背景色 `#1b1f2a`。
+    - 沒有參數時：開啟 1280×720 的視窗，標題為「螺絲大亂鬥」，每秒在標題列更新 tick 數，背景色 `#1b1f2a`。
   - `game/main.cpp` 的示範系統 `demoIntegrate`（Physics 階段）：
     - 啟動時用 `Pcg32(2026, 12)` 生成 256 個 `{Pos, Vel}`。
     - 每個 tick 執行 `pos += vel * dt`。

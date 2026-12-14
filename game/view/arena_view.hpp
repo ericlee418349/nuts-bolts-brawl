@@ -16,7 +16,7 @@
 #include "theme.hpp"
 #include "view/body_visual.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 struct Arena;
 
@@ -104,4 +104,4 @@ struct ArenaView {
     Vec2 toScreen(Vec2 world);
 };
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

@@ -8,7 +8,7 @@
 #include "ecs/singleton.hpp"
 #include "ecs/world.hpp"
 
-namespace prosthetic::physics {
+namespace nuts_bolts::physics {
 
 void registerPhysicsComponents(ecs::World& w) {
     w.registerComponent<PhysicsWorld>("PhysicsWorld");
@@ -124,4 +124,4 @@ void destroyBodyEntity(ecs::World& w, ecs::Entity e) {
     w.destroy(e);
 }
 
-} // namespace prosthetic::physics
+} // namespace nuts_bolts::physics

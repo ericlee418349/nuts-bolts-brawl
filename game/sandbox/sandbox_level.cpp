@@ -6,7 +6,7 @@
 #include "physics/physics_components.hpp"
 #include "rig/rig_spawn.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -115,4 +115,4 @@ u64 runScriptedSandbox(u64 ticks, u32 players) {
     return arena.stateHash();
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

@@ -11,13 +11,13 @@
 #include "ecs/scheduler.hpp"
 #include "ecs/world.hpp"
 
-using prosthetic::Color;
-using prosthetic::f32;
-using prosthetic::ecs::Entity;
-using prosthetic::ecs::Scheduler;
-using prosthetic::ecs::TickContext;
-using prosthetic::ecs::World;
-using namespace prosthetic::asset;
+using nuts_bolts::Color;
+using nuts_bolts::f32;
+using nuts_bolts::ecs::Entity;
+using nuts_bolts::ecs::Scheduler;
+using nuts_bolts::ecs::TickContext;
+using nuts_bolts::ecs::World;
+using namespace nuts_bolts::asset;
 namespace fs = std::filesystem;
 
 namespace {
@@ -44,7 +44,7 @@ struct TempDir {
     fs::path path;
     TempDir() {
         path = fs::temp_directory_path() /
-               ("prosthetic_asset_test_" +
+               ("nuts_bolts_asset_test_" +
                 std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         fs::create_directories(path);
     }
@@ -69,7 +69,7 @@ void touchLater(const fs::path& p, int seconds) {
 struct AssetFixture {
     World w;
     Scheduler s;
-    prosthetic::u64 frame = 0;
+    nuts_bolts::u64 frame = 0;
 
     AssetFixture() {
         registerAssetComponents(w);

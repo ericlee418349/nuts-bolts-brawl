@@ -1,6 +1,6 @@
-# 義肢奧運會 (Prosthetic Olympics)
+# 螺絲大亂鬥 (Nuts & Bolts Brawl)
 
-2D 物理派對遊戲：你和三台電腦各自用零件拼出一台「義肢機器人」，再拿它去比窄橋競速、旋轉擂台、皇冠搶奪與相撲，零件會被打斷、撿回來接上。建造台用滑鼠點選，比賽用鍵盤或手把開。
+2D 物理派對遊戲：你和三台電腦各自用零件拼出一台「拼裝機器人」，再拿它去比窄橋競速、旋轉擂台、皇冠搶奪與相撲，零件會被打斷、撿回來接上。建造台用滑鼠點選，比賽用鍵盤或手把開。
 這個分支是以 **C++20 從零重製**的 gameplay programmer 作品集：自寫 archetype ECS、確定性模擬與逐 tick 重播、機器人加批次模擬的平衡工具。
 
 [![展示影片：項目卡、組裝台、窄橋、市集、皇冠搶奪、頒獎、總結算](docs/media/demo-sheet.jpg)](docs/media/demo.mp4)
@@ -14,7 +14,7 @@
 | 2 分 | **ECS 與資料佈局**：16 KiB chunk 的 SoA archetype、可選 sparse 儲存、CommandBuffer、分階段排程；附與 sparse-set、OOP 的基準比較 | [engine/ecs/world.hpp](engine/ecs/world.hpp)、[docs/benchmarks.md](docs/benchmarks.md)、[ADR 0001](docs/adr/0001-archetype-ecs.md) |
 | 3 分 | **確定性與重播**：只錄輸入加每 tick 狀態 hash；`--verify-replay` 指出第一個不一致的 tick；`--replay` 開視窗看重跑 | [game/replay/input_log.hpp](game/replay/input_log.hpp)、[ADR 0004](docs/adr/0004-determinism-by-input-log.md) |
 | 3 分 | **玩法系統全是表格與元件**：比賽 11 個階段是一張函式表，5 個項目是另一張；零件是元件 + `DriveKind`，市集、頒獎、鬼魂都在 M5 以「加一列」的方式加入 | [game/match/match.cpp](game/match/match.cpp)、[game/event/events.cpp](game/event/events.cpp)、[ADR 0005](docs/adr/0005-phase-and-rule-tables.md) |
-| 2 分 | **用工具做平衡**：`po_sim` 在 8 個執行緒上 2.6 秒跑 480 場（輸出與執行緒數無關），`balance_report` 對照目標產生報告，每週 CI 自動跑 | [tools/po_sim/main.cpp](tools/po_sim/main.cpp)、[docs/balance/README.md](docs/balance/README.md) |
+| 2 分 | **用工具做平衡**：`nb_sim` 在 8 個執行緒上 2.6 秒跑 480 場（輸出與執行緒數無關），`balance_report` 對照目標產生報告，每週 CI 自動跑 | [tools/nb_sim/main.cpp](tools/nb_sim/main.cpp)、[docs/balance/README.md](docs/balance/README.md) |
 
 其他文件：
 
@@ -37,7 +37,7 @@
 - **M3 確定性與重播：** 每個項目留下輸入紀錄（種子、藍圖、數值、每 tick 的輸入與狀態 hash），可以存檔、重跑並逐 tick 比對；
   20 Hz 快照環形緩衝；自動偵測精彩片段（擊倒、自己掉下去、連續斷肢、長時間滯空、進球、搶先到終點）並依字幕檔產生字幕；
   比賽後四格同時播放、三類投票（最好笑、最帥、最慘），每票 1 分（快照、精彩片段與投票在單人版移除）。
-- **M4 驗證工具：** `po_sim` 用機器人平行跑上百場比賽（每個執行緒一個 World，輸出與執行緒數無關），
+- **M4 驗證工具：** `nb_sim` 用機器人平行跑上百場比賽（每個執行緒一個 World，輸出與執行緒數無關），
   10 台原型機體（[assets/archetypes.json](assets/archetypes.json)）加隨機藍圖（隨便拼／合理拼）；
   `balance_report` 依 [assets/balance_targets.json](assets/balance_targets.json) 算出規格 3.4 的指標，
   第一份報告在 [docs/balance/2026-12-11.md](docs/balance/2026-12-11.md)；每週 CI 跑四種變異，擋的指標超出範圍就失敗。
@@ -84,26 +84,26 @@ ctest --preset linux-clang-debug
 執行遊戲（直接進入組裝，`Esc` 關閉）：
 
 ```
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe                        # 視窗模式：你對三台電腦，組裝 → 三個項目 → 頒獎 → 總結算
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --bots-only            # 四個機器人一場接一場打
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --bench                # 只開建造台（試駕場）
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --touch                # 顯示觸控介面，滑鼠可當手指測試
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --headless-ticks 600   # 無畫面跑試駕場的固定腳本，印出狀態 hash
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --headless-match 7     # 無畫面跑完一整場機器人比賽，印出分數與 hash
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --headless-match 7 --save-records out  # 同上，並把每個項目的輸入紀錄存成 out/*.porec
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --verify-replay out/seed7_round1.porec  # 重跑紀錄，逐 tick 比對 hash
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --replay out/seed7_round1.porec         # 開視窗看紀錄重跑
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --screenshot out.bmp --frame 600  # 機器人比賽跑到第 600 幀存成 BMP
-build/windows-msvc-debug/game/Debug/prosthetic_olympics.exe --assets D:/my-assets   # 指定資料檔資料夾
-build/windows-msvc-release/game/Release/prosthetic_olympics.exe --profile-match 1   # 無畫面打一場，逐 tick 計時並依系統分攤（用 Release 版）
-build/windows-msvc-release/game/Release/prosthetic_olympics.exe --bots-only --seed 3 --record out --frame 2200 --frames 420  # 錄下第 2200 幀起的 7 秒（BMP）
-build/windows-msvc-release/game/Release/prosthetic_olympics.exe --demo   # 遊戲自己玩你的座位：看項目卡、改組裝台、試走、比賽、逛市集
+build/windows-msvc-debug/game/Debug/nuts_bolts.exe                        # 視窗模式：你對三台電腦，組裝 → 三個項目 → 頒獎 → 總結算
+build/windows-msvc-debug/game/Debug/nuts_bolts.exe --bots-only            # 四個機器人一場接一場打
+build/windows-msvc-debug/game/Debug/nuts_bolts.exe --bench                # 只開建造台（試駕場）
+build/windows-msvc-debug/game/Debug/nuts_bolts.exe --touch                # 顯示觸控介面，滑鼠可當手指測試
+build/windows-msvc-debug/game/Debug/nuts_bolts.exe --headless-ticks 600   # 無畫面跑試駕場的固定腳本，印出狀態 hash
+build/windows-msvc-debug/game/Debug/nuts_bolts.exe --headless-match 7     # 無畫面跑完一整場機器人比賽，印出分數與 hash
+build/windows-msvc-debug/game/Debug/nuts_bolts.exe --headless-match 7 --save-records out  # 同上，並把每個項目的輸入紀錄存成 out/*.nbrec
+build/windows-msvc-debug/game/Debug/nuts_bolts.exe --verify-replay out/seed7_round1.nbrec  # 重跑紀錄，逐 tick 比對 hash
+build/windows-msvc-debug/game/Debug/nuts_bolts.exe --replay out/seed7_round1.nbrec         # 開視窗看紀錄重跑
+build/windows-msvc-debug/game/Debug/nuts_bolts.exe --screenshot out.bmp --frame 600  # 機器人比賽跑到第 600 幀存成 BMP
+build/windows-msvc-debug/game/Debug/nuts_bolts.exe --assets D:/my-assets   # 指定資料檔資料夾
+build/windows-msvc-release/game/Release/nuts_bolts.exe --profile-match 1   # 無畫面打一場，逐 tick 計時並依系統分攤（用 Release 版）
+build/windows-msvc-release/game/Release/nuts_bolts.exe --bots-only --seed 3 --record out --frame 2200 --frames 420  # 錄下第 2200 幀起的 7 秒（BMP）
+build/windows-msvc-release/game/Release/nuts_bolts.exe --demo   # 遊戲自己玩你的座位：看項目卡、改組裝台、試走、比賽、逛市集
 ```
 
 批次模擬與平衡報告（說明見 [docs/balance/README.md](docs/balance/README.md)）：
 
 ```
-build/windows-msvc-debug/tools/Debug/po_sim.exe --out results --seeds 1..20 --random-blueprints 400 --threads 8
+build/windows-msvc-debug/tools/Debug/nb_sim.exe --out results --seeds 1..20 --random-blueprints 400 --threads 8
 build/windows-msvc-debug/tools/Debug/balance_report.exe --in results/results.jsonl --out report.md --title today
 ```
 
@@ -145,7 +145,7 @@ build/windows-msvc-debug/tools/Debug/balance_report.exe --in results/results.jso
 | Ctrl+V | 照剪貼簿裡的機體代碼組裝（要付得起；撿來的零件照原價算） |
 | 「準備好了！」或 Enter | 開始比賽 |
 
-機體代碼像 `PO-990M-180W-1R0G-4R0R-G828-0200`（內建的 rocket），可以貼給朋友。每個零件 22 位元（種類、接在哪、哪個插槽、四個鍵的綁定），最後 10 位元是檢查碼，用 Crockford base32 寫成四字一組；打錯字幾乎都會被擋下（檢查碼漏掉的機率約千分之一），大小寫、空白、把 0 打成 O 或 1 打成 l 都沒關係。`prosthetic_olympics --blueprint-codes` 會列出所有內建設計的代碼。
+機體代碼像 `NB-990M-180W-1R0G-4R0R-G828-0200`（內建的 rocket），可以貼給朋友。每個零件 22 位元（種類、接在哪、哪個插槽、四個鍵的綁定），最後 10 位元是檢查碼，用 Crockford base32 寫成四字一組；打錯字幾乎都會被擋下（檢查碼漏掉的機率約千分之一），大小寫、空白、把 0 打成 O 或 1 打成 l 都沒關係。`nuts_bolts --blueprint-codes` 會列出所有內建設計的代碼。
 
 比賽流程：
 
@@ -166,19 +166,19 @@ build/windows-msvc-debug/tools/Debug/balance_report.exe --in results/results.jso
 
 ```
 cmake --preset ios
-cmake --build --preset ios-simulator   # 產生 build/ios/game/Release-iphonesimulator/prosthetic_olympics.app
+cmake --build --preset ios-simulator   # 產生 build/ios/game/Release-iphonesimulator/nuts_bolts.app
 cmake --build --preset ios-device      # 未簽章的實機版本
 ```
 
-模擬器版本可以直接拖進已開機的 iOS Simulator 執行。實機版本需要用自己的 Apple 開發者帳號簽章：在 Xcode 開啟 `build/ios/ProstheticOlympics.xcodeproj`，於 Signing & Capabilities 選擇 Team，並把 bundle id 換成自己的（configure 時加 `-DPROSTHETIC_IOS_BUNDLE_ID=com.yourname.prosthetic`）。
+模擬器版本可以直接拖進已開機的 iOS Simulator 執行。實機版本需要用自己的 Apple 開發者帳號簽章：在 Xcode 開啟 `build/ios/NutsBolts.xcodeproj`，於 Signing & Capabilities 選擇 Team，並把 bundle id 換成自己的（configure 時加 `-DNUTS_BOLTS_IOS_BUNDLE_ID=com.yourname.nuts_bolts`）。
 
 其他 preset：`windows-msvc-release`、`windows-msvc-bench`（關閉 assert，量測用）、`linux-clang-release`、`linux-clang-asan`（ASan + UBSan）。
-常用選項：`PROSTHETIC_BUILD_TESTS`、`PROSTHETIC_BUILD_BENCH`、`PROSTHETIC_WARNINGS_AS_ERRORS`、`PROSTHETIC_ENABLE_ASSERTS`、`PROSTHETIC_ENABLE_ASAN`。
+常用選項：`NUTS_BOLTS_BUILD_TESTS`、`NUTS_BOLTS_BUILD_BENCH`、`NUTS_BOLTS_WARNINGS_AS_ERRORS`、`NUTS_BOLTS_ENABLE_ASSERTS`、`NUTS_BOLTS_ENABLE_ASAN`。
 
 ## 架構摘要
 
-- `engine/`（靜態函式庫 `prosthetic_engine`，不認識任何遊戲概念）：`core/` 基礎型別與容器、`ecs/` 實體元件系統、`input/` 輸入元件與觸控系統、`physics/` Box2D 包裝、`asset/` 資料檔 World、`platform/` SDL3 包裝與繪圖系統。
-- `game/`：函式庫 `prosthetic_game` 與執行檔 `prosthetic_olympics`（`rig/` 機體、`bench/` 建造台、`event/` 五個項目與鬼魂、`bot/` 機器人、`match/` 比賽流程、`replay/` 輸入紀錄與重播、`sim/` 批次模擬與平衡指標、`view/` 繪圖）；`tools/` 是 `po_sim` 與 `balance_report` 兩個命令列工具；`prosthetic_engine` 不能 include 任何 `game/` 的東西。
+- `engine/`（靜態函式庫 `nuts_bolts_engine`，不認識任何遊戲概念）：`core/` 基礎型別與容器、`ecs/` 實體元件系統、`input/` 輸入元件與觸控系統、`physics/` Box2D 包裝、`asset/` 資料檔 World、`platform/` SDL3 包裝與繪圖系統。
+- `game/`：函式庫 `nuts_bolts_game` 與執行檔 `nuts_bolts`（`rig/` 機體、`bench/` 建造台、`event/` 五個項目與鬼魂、`bot/` 機器人、`match/` 比賽流程、`replay/` 輸入紀錄與重播、`sim/` 批次模擬與平衡指標、`view/` 繪圖）；`tools/` 是 `nb_sim` 與 `balance_report` 兩個命令列工具；`nuts_bolts_engine` 不能 include 任何 `game/` 的東西。
 - 五個 World：模擬（固定 60 Hz，唯一參與確定性 hash）、輸入、畫面、資料檔，加上音效與打擊感的 FX World（[ADR 0011](docs/adr/0011-sound-and-hit-feel.md)）。模擬 World 不知道畫面存在，畫面與 FX World 唯讀地看著它。
 - 固定步長 60 Hz 模擬，模擬與呈現分離；模擬使用明確種子的 PCG32，不開 fast-math，目標是可重播、可無畫面批次模擬。
 - ECS：預設把元件以 SoA 存在 16 KiB 的 chunk（archetype），常常加上／拿掉的元件可標成 `Storage::Sparse`。結構變更在遍歷期間寫進 `CommandBuffer`，tick 結束時統一套用。
@@ -188,7 +188,7 @@ cmake --build --preset ios-device      # 未簽章的實機版本
 
 ## ECS 效能（摘要）
 
-`prosthetic_bench` 以同一份工作量比較本引擎的 archetype ECS、純 sparse-set baseline 與 OOP（GameObject + 虛擬元件）。
+`nuts_bolts_bench` 以同一份工作量比較本引擎的 archetype ECS、純 sparse-set baseline 與 OOP（GameObject + 虛擬元件）。
 以下為 Windows 11 / MSVC 19.44 / Ryzen 7 7700、Release 的結果（3 次執行的中位數，完整條件與變異見 [docs/benchmarks.md](docs/benchmarks.md)）：
 
 - **線性遍歷較快：** 遍歷 2～4 種元件時，比 sparse-set baseline 快約 1.7～2.2 倍，比 OOP 快約 6～9 倍（每個實體約 0.5～0.9 ns）。
@@ -207,5 +207,5 @@ Release 版（assert 開啟）無畫面打完整場機器人比賽：項目中�
 
 `.github/workflows/ci.yml`：Windows（MSVC Debug 與 Release）、Linux（Clang Debug）、Linux（Clang ASan + UBSan）建置並執行 ctest（含 `headless_determinism`），另有 clang-format 檢查與 iOS 建置（macOS runner，不跑測試）。
 為了省 Actions 額度，CI 不會自動跑每個 PR：PR 要加上 `ci` 標籤才跑 MSVC Debug、Clang Debug 與格式檢查（新提交後要重跑，就拿掉標籤再加回去）；合併進 main 時跑同樣三項；Release、ASan、clang-tidy 與 iOS 只在手動執行（Run workflow）時跑。只改文件的提交不觸發。
-`.github/workflows/nightly-balance.yml`：每週一（台北 02:00）、而且 main 這一週有新提交時，用 Release 版跑 `po_sim`（50 個種子、1000 個隨機藍圖）並產生平衡報告，報告貼在該次執行的摘要頁，結果與可疑場次的紀錄上傳成 `balance-report` artifact；擋的指標超出範圍就讓它失敗。
-手動執行會上傳兩個 artifact：`prosthetic_olympics-windows-x64`（Release 版 `prosthetic_olympics.exe` 與 `assets/` 資料夾）與 `prosthetic_olympics-ios`（未簽章的實機 `.app` 與模擬器 `.app`，各自壓成 zip），可在 GitHub Actions 該次執行的頁面下載。
+`.github/workflows/nightly-balance.yml`：每週一（台北 02:00）、而且 main 這一週有新提交時，用 Release 版跑 `nb_sim`（50 個種子、1000 個隨機藍圖）並產生平衡報告，報告貼在該次執行的摘要頁，結果與可疑場次的紀錄上傳成 `balance-report` artifact；擋的指標超出範圍就讓它失敗。
+手動執行會上傳兩個 artifact：`nuts_bolts-windows-x64`（Release 版 `nuts_bolts.exe` 與 `assets/` 資料夾）與 `nuts_bolts-ios`（未簽章的實機 `.app` 與模擬器 `.app`，各自壓成 zip），可在 GitHub Actions 該次執行的頁面下載。

@@ -11,7 +11,7 @@
 #include "core/math.hpp"
 #include "core/types.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 enum class TextAlign : u8 { Left, Center, Right };
 inline constexpr f32 kTextLineSpacing = 1.25f; // line advance as a multiple of the font size
@@ -65,4 +65,4 @@ private:
 // Font size actually rasterised for a requested line height in pixels.
 u32 fontSizeStep(f32 px);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

@@ -11,7 +11,7 @@
 #include "ecs/world.hpp"
 #include "parts/part_catalog.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // How the view draws a simulated body: what it is (from its components) and its collision
 // shapes (read from Box2D, never written).
@@ -44,4 +44,4 @@ BodyVisual describeBody(ecs::World& sim, ecs::Entity e, b2BodyId body);
 // Copies the body's shapes into out (at most out.size()); returns how many.
 u32 captureShapes(b2BodyId body, std::span<ShapeDesc> out);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

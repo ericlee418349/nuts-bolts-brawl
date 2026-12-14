@@ -10,17 +10,17 @@
 #include "lifetime_tracker.hpp"
 #include "test_components.hpp"
 
-using prosthetic::u32;
-using prosthetic::ecs::Entity;
-using prosthetic::ecs::World;
-using prosthetic::test::AllocScope;
-using prosthetic::test::AssertFailure;
-using prosthetic::test::Big;
-using prosthetic::test::LifetimeTracker;
-using prosthetic::test::Pos;
-using prosthetic::test::ScopedThrowingAsserts;
-using prosthetic::test::Stunned;
-using prosthetic::test::Vel;
+using nuts_bolts::u32;
+using nuts_bolts::ecs::Entity;
+using nuts_bolts::ecs::World;
+using nuts_bolts::test::AllocScope;
+using nuts_bolts::test::AssertFailure;
+using nuts_bolts::test::Big;
+using nuts_bolts::test::LifetimeTracker;
+using nuts_bolts::test::Pos;
+using nuts_bolts::test::ScopedThrowingAsserts;
+using nuts_bolts::test::Stunned;
+using nuts_bolts::test::Vel;
 
 namespace {
 
@@ -33,7 +33,7 @@ struct Named {
 // Sparse component whose move assignment can be made to throw; overwriting an existing
 // value through the buffer then fails in the middle of a flush.
 struct Fragile {
-    static constexpr prosthetic::ecs::Storage kStorage = prosthetic::ecs::Storage::Sparse;
+    static constexpr nuts_bolts::ecs::Storage kStorage = nuts_bolts::ecs::Storage::Sparse;
     static inline bool throwOnAssign = false;
     LifetimeTracker tracker;
     int v = 0;

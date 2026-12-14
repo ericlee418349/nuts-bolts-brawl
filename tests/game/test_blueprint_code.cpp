@@ -10,8 +10,8 @@
 #include "sim/archetypes.hpp"
 #include "sim/random_blueprint.hpp"
 
-using namespace prosthetic;
-using namespace prosthetic::game;
+using namespace nuts_bolts;
+using namespace nuts_bolts::game;
 
 namespace {
 
@@ -39,7 +39,7 @@ TEST_CASE("blueprint codes: every built-in design survives a round trip", "[blue
     for (const Archetype& a : builtinArchetypes()) {
         const std::string code = encodeBlueprint(a.blueprint);
         INFO(a.name << " " << code);
-        CHECK(code.rfind("PO-", 0) == 0);
+        CHECK(code.rfind("NB-", 0) == 0);
         CHECK(code.size() < 60); // short enough to read out or type
         const DecodedBlueprint back = decodeBlueprint(code, maxParts());
         REQUIRE(back.error == CodeError::None);
@@ -93,6 +93,17 @@ TEST_CASE("blueprint codes: pasting forgives case, spaces, look-alikes and a mis
     const DecodedBlueprint back = decodeBlueprint("  " + sloppy + "\n", maxParts());
     REQUIRE(back.error == CodeError::None);
     CHECK(sameDesign(back.design, bp));
+}
+
+TEST_CASE("blueprint codes: a lowercase prefix or the old PO- prefix still decodes", "[blueprint][code]") {
+    const Blueprint bp = builtinArchetypes().front().blueprint;
+    const std::string body = encodeBlueprint(bp).substr(3);
+    for (const std::string prefix : {"nb-", "PO-", "po "}) {
+        INFO(prefix);
+        const DecodedBlueprint back = decodeBlueprint(prefix + body, maxParts());
+        REQUIRE(back.error == CodeError::None);
+        CHECK(sameDesign(back.design, bp));
+    }
 }
 
 TEST_CASE("blueprint codes: a mistyped, cut or foreign code is refused", "[blueprint][code]") {

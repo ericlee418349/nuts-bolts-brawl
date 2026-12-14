@@ -4,7 +4,7 @@
 #include "core/rng.hpp"
 #include "tuning/tuning.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Random designs for the batch simulator (spec 3.2). Wild: any legal tree, any bindings, the
 // way someone mashing the build screen would make it. Sensible: something a first-timer
@@ -15,4 +15,4 @@ enum class BlueprintStyle : u8 { Wild, Sensible };
 // Always valid (validate) and within budget.initial; just the core if nothing fits.
 Blueprint randomBlueprint(Pcg32& rng, BlueprintStyle style, const Tuning& tuning);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

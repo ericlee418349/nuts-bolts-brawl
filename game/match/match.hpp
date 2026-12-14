@@ -18,7 +18,7 @@
 #include "rig/rig_components.hpp"
 #include "tuning/tuning.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // The match (spec 1.2, 2.6 MatchFlow): a state machine over phases, each a row of
 // {enter, tick, exit} function pointers. All match state is components of the match World:
@@ -415,4 +415,4 @@ MatchSummary runHeadlessMatch(const Tuning& tuning, u64 seed, BotKind bots = Bot
 
 const char* phaseName(MatchPhase phase);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

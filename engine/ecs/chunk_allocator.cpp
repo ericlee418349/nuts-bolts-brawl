@@ -7,7 +7,7 @@
 #include "core/assert.hpp"
 #include "core/vector_growth.hpp"
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 
 ChunkAllocator::~ChunkAllocator() {
     freeAll();
@@ -54,21 +54,21 @@ std::byte* ChunkAllocator::acquire() {
 }
 
 void ChunkAllocator::release(std::byte* chunk) {
-    PROSTHETIC_ASSERT(chunk != nullptr, "ChunkAllocator::release(nullptr)");
+    NUTS_BOLTS_ASSERT(chunk != nullptr, "ChunkAllocator::release(nullptr)");
     if (chunk == nullptr) {
         return;
     }
     const bool owned = std::find(all_.begin(), all_.end(), chunk) != all_.end();
-    PROSTHETIC_ASSERT(owned, "ChunkAllocator::release: chunk not owned by this allocator");
+    NUTS_BOLTS_ASSERT(owned, "ChunkAllocator::release: chunk not owned by this allocator");
     if (!owned) {
         return;
     }
     const bool alreadyPooled = std::find(free_.begin(), free_.end(), chunk) != free_.end();
-    PROSTHETIC_ASSERT(!alreadyPooled, "ChunkAllocator::release: double release");
+    NUTS_BOLTS_ASSERT(!alreadyPooled, "ChunkAllocator::release: double release");
     if (alreadyPooled) {
         return;
     }
     free_.push_back(chunk);
 }
 
-} // namespace prosthetic::ecs
+} // namespace nuts_bolts::ecs

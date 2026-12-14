@@ -8,7 +8,7 @@
 #include "ecs/component.hpp"
 #include "ecs/entity.hpp"
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 
 class World;
 
@@ -77,7 +77,7 @@ private:
     ComponentMask excludeSparse_;
 };
 
-} // namespace prosthetic::ecs
+} // namespace nuts_bolts::ecs
 
 // QueryView's member templates need the complete World; world.hpp includes query.inl.
 #include "ecs/world.hpp"

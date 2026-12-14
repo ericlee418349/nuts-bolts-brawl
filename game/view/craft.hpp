@@ -10,7 +10,7 @@
 #include "parts/part_catalog.hpp"
 #include "theme.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // The workshop look in screen pixels: kraft paper, a cutting mat, cards with drop shadows,
 // masking tape, notebook paper, pins and star stickers. Angles are radians, clockwise on screen.
@@ -66,4 +66,4 @@ PointerSpot pointerSpot(SDL_FRect area, Vec2 target, f32 margin);
 void drawPlayerPointer(SDL_Renderer* r, const PointerSpot& spot, Color color, const Theme& theme,
                        const char* label = "你");
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

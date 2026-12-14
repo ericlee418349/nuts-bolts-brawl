@@ -12,7 +12,7 @@
 #include "physics/physics_systems.hpp"
 #include "rig/rig_spawn.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 void pushGameEvent(ecs::World& w, const GameEvent& e) {
     GameEvents& ev = ecs::singleton<GameEvents>(w);
@@ -793,7 +793,7 @@ ecs::Entity detachPart(ecs::World& w, ecs::Entity part) {
     const Tuning& t = tuningOf(w);
     ArenaState& arena = ecs::singleton<ArenaState>(w);
     const RigPart start = *w.get<RigPart>(part);
-    PROSTHETIC_ASSERT(start.node != kCoreParent, "the core cannot break off");
+    NUTS_BOLTS_ASSERT(start.node != kCoreParent, "the core cannot break off");
     const ecs::Entity rig = start.owner;
     const u8 player = w.get<Rig>(rig)->player;
     if (const PartJoint* j = w.get<PartJoint>(part); j != nullptr && b2Joint_IsValid(j->id)) {
@@ -1061,4 +1061,4 @@ void registerRigComponents(ecs::World& w) {
     w.registerComponent<TapedTo>("TapedTo");
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

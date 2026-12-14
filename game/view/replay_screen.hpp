@@ -8,7 +8,7 @@
 #include "theme.hpp"
 #include "view/arena_view.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Watches an input log re-simulate (layer 1 replay), checking every tick's state hash
 // against the recording. Starts over a moment after the end.
@@ -30,4 +30,4 @@ private:
     void restart();
 };
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

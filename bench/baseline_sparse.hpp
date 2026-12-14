@@ -17,7 +17,7 @@
 // the others, which is the classic EnTT-style "no groups" iteration strategy.
 // Component types are fixed at compile time (a tuple of sets) so there is no type-erasure
 // overhead; this is deliberately the best case for a sparse-set registry of this size.
-namespace prosthetic::bench::sparse {
+namespace nuts_bolts::bench::sparse {
 
 using Entity = u32;
 
@@ -167,4 +167,4 @@ private:
     Entity next_ = 0;
 };
 
-} // namespace prosthetic::bench::sparse
+} // namespace nuts_bolts::bench::sparse

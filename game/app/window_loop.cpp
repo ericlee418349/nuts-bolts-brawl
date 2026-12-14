@@ -29,7 +29,7 @@
 #include "view/draw2d.hpp"
 #include "view/font.hpp"
 
-namespace prosthetic::app {
+namespace nuts_bolts::app {
 
 namespace {
 
@@ -296,4 +296,4 @@ int runWindowed(const WindowedOptions& opt) {
     return 0;
 }
 
-} // namespace prosthetic::app
+} // namespace nuts_bolts::app

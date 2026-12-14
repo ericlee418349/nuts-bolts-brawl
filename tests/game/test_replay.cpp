@@ -17,8 +17,8 @@
 #include "sandbox/arena.hpp"
 #include "sandbox/sandbox_level.hpp"
 
-using namespace prosthetic;
-using namespace prosthetic::game;
+using namespace nuts_bolts;
+using namespace nuts_bolts::game;
 
 namespace {
 
@@ -72,7 +72,7 @@ TEST_CASE("replay: a changed input is caught at the tick it changes", "[game][re
 
 TEST_CASE("replay: input logs survive a save and load", "[game][replay]") {
     const InputLog& log = recordedEvent();
-    const std::string path = tempPath("po_test_roundtrip.porec");
+    const std::string path = tempPath("nb_test_roundtrip.nbrec");
     std::string error;
     REQUIRE(saveInputLog(path.c_str(), log, error));
     InputLog loaded;
@@ -90,7 +90,7 @@ TEST_CASE("replay: input logs survive a save and load", "[game][replay]") {
 
 TEST_CASE("replay: damaged input log files are rejected", "[game][replay]") {
     const InputLog& log = recordedEvent();
-    const std::string path = tempPath("po_test_damaged.porec");
+    const std::string path = tempPath("nb_test_damaged.nbrec");
     std::string error;
     REQUIRE(saveInputLog(path.c_str(), log, error));
     std::vector<char> bytes;
@@ -116,7 +116,7 @@ TEST_CASE("replay: damaged input log files are rejected", "[game][replay]") {
     REQUIRE_FALSE(writeAndLoad(headerOnly));
     REQUIRE(writeAndLoad(bytes));
     std::vector<char> oldVersion = bytes;
-    oldVersion[5] = 1; // the u16 version right after "POREC"
+    oldVersion[5] = 1; // the u16 version right after "NBREC"
     oldVersion[6] = 0;
     REQUIRE_FALSE(writeAndLoad(oldVersion));
     {
@@ -128,13 +128,13 @@ TEST_CASE("replay: damaged input log files are rejected", "[game][replay]") {
     REQUIRE(error.find("version 1") != std::string::npos);
     std::filesystem::remove(path);
     InputLog none;
-    REQUIRE_FALSE(loadInputLog(tempPath("po_test_missing.porec").c_str(), none, error));
+    REQUIRE_FALSE(loadInputLog(tempPath("nb_test_missing.nbrec").c_str(), none, error));
 }
 
 TEST_CASE("replay: the event's mutator is saved with the log", "[game][replay]") {
     InputLog log = recordedEvent();
     log.setup.mutator = Mutator::LowGravity;
-    const std::string path = tempPath("po_test_mutator.porec");
+    const std::string path = tempPath("nb_test_mutator.nbrec");
     std::string error;
     REQUIRE(saveInputLog(path.c_str(), log, error));
     InputLog loaded;

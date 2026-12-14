@@ -11,7 +11,7 @@
 #include "view/click_zones.hpp"
 #include "view/rig_preview.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // A part drawn from its shapes as a sticker in fill, fitted into box (the tray, the market).
 void drawPartIcon(SDL_Renderer* r, PartType type, SDL_FRect box, Color fill, const Theme& theme);
@@ -43,4 +43,4 @@ struct BenchPane {
                 const Theme& theme, ClickZones& zones, const BenchHeader& header);
 };
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

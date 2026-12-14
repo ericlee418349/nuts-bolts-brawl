@@ -1,4 +1,4 @@
-// balance_report: reads po_sim's results.jsonl and writes the Markdown balance report
+// balance_report: reads nb_sim's results.jsonl and writes the Markdown balance report
 // (spec 3.4), with the main metrics split by mutator. Exit codes: 0 written, 1 cannot read or
 // write, 2 usage; with --strict, 3 when a gated metric is out of range (the report is still
 // written, and the failing keys are printed).
@@ -20,12 +20,12 @@
 #include "sim/balance.hpp"
 #include "tuning/tuning.hpp"
 
-#ifndef PROSTHETIC_DEFAULT_ASSET_DIR
-#define PROSTHETIC_DEFAULT_ASSET_DIR "assets"
+#ifndef NUTS_BOLTS_DEFAULT_ASSET_DIR
+#define NUTS_BOLTS_DEFAULT_ASSET_DIR "assets"
 #endif
 
-using namespace prosthetic;
-using namespace prosthetic::game;
+using namespace nuts_bolts;
+using namespace nuts_bolts::game;
 
 namespace {
 
@@ -41,7 +41,7 @@ bool readFile(const std::filesystem::path& p, std::string& out) {
 }
 
 int run(int argc, char** argv) {
-    std::filesystem::path in, out, assets = PROSTHETIC_DEFAULT_ASSET_DIR;
+    std::filesystem::path in, out, assets = NUTS_BOLTS_DEFAULT_ASSET_DIR;
     std::string title = "（未命名）";
     bool strict = false;
     bool usage = false;

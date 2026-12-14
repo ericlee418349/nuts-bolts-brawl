@@ -41,13 +41,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Configure
-        run: cmake --preset windows-msvc-release -DPROSTHETIC_BUILD_BENCH=OFF -DPROSTHETIC_BUILD_TESTS=OFF
+        run: cmake --preset windows-msvc-release -DNUTS_BOLTS_BUILD_BENCH=OFF -DNUTS_BOLTS_BUILD_TESTS=OFF
       - name: Build tools
-        run: cmake --build --preset windows-msvc-release --target po_sim balance_report
+        run: cmake --build --preset windows-msvc-release --target nb_sim balance_report
       - name: Simulate
         shell: bash
         run: |
-          build/windows-msvc-release/tools/Release/po_sim.exe --out results --seeds 1..50 --match-seeds 1..500 \
+          build/windows-msvc-release/tools/Release/nb_sim.exe --out results --seeds 1..50 --match-seeds 1..500 \
             --mutators none,lowgrav,ice,wind --random-blueprints 1000 --threads 4
       - name: Report
         id: report

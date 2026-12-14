@@ -4,7 +4,7 @@
 
 #include "parts/part_catalog.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -142,4 +142,4 @@ std::vector<Archetype> builtinArchetypes() {
     return out;
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

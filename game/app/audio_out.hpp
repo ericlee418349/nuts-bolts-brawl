@@ -7,7 +7,7 @@
 
 #include "core/types.hpp"
 
-namespace prosthetic::app {
+namespace nuts_bolts::app {
 
 // The sound card: an SDL audio stream fed from the main thread each frame. Keeps about
 // kAudioLeadSeconds queued, so a late frame does not starve it and a cue is heard within
@@ -47,4 +47,4 @@ private:
     u32 bytes_ = 0;
 };
 
-} // namespace prosthetic::app
+} // namespace nuts_bolts::app

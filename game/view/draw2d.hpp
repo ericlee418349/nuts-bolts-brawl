@@ -11,7 +11,7 @@
 #include "core/types.hpp"
 #include "view/font.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // Immediate-mode 2D helpers in screen pixels. Vertex data lives on the stack.
 
@@ -37,4 +37,4 @@ std::string wrapText(std::string_view text, f32 px, f32 width);
 Color scaleColor(Color c, f32 k);
 Color mixColor(Color a, Color b, f32 t);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

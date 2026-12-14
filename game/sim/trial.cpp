@@ -11,7 +11,7 @@
 #include "replay/input_log.hpp"
 #include "rig/rig_components.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -181,4 +181,4 @@ std::string trialJson(const TrialSpec& spec, const TrialResult& r, std::span<con
     return j.dump();
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

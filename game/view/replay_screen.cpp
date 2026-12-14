@@ -6,7 +6,7 @@
 #include "view/draw2d.hpp"
 #include "view/match_view.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 constexpr f32 kHoldSeconds = 2.0f;
@@ -69,4 +69,4 @@ void ReplayScreen::render(const Theme& theme, f32 alpha) {
     }
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

@@ -10,7 +10,7 @@
 #include "tuning/tuning.hpp"
 #include "view/arena_view.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // A design drawn on its own, standing still: a view-owned arena without gravity that holds
 // only the rig and is stepped once, so the rig sits where it was spawned. The bench's
@@ -50,4 +50,4 @@ RigBounds rigBounds(ecs::World& w, ecs::Entity rig, f32 coreRadius);
 // Where a part's middle is (its shapes' average centre), from its body pose.
 Vec2 partMiddle(PartType type, Vec2 position, f32 angle);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

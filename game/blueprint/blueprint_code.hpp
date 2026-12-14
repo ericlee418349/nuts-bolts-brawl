@@ -5,9 +5,9 @@
 
 #include "blueprint/blueprint.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
-// Blueprint codes: a design as a short text to copy, paste and share, e.g. "PO-1A2B-3C4D-...".
+// Blueprint codes: a design as a short text to copy, paste and share, e.g. "NB-1A2B-3C4D-...".
 //
 // Bits, least significant first: a 3-bit format version and a 5-bit part count, then per part
 // its type (4 bits), parent + 1 (5), socket (3) and the four key bindings (2 bits each: off,
@@ -26,4 +26,4 @@ std::string encodeBlueprint(const Blueprint& bp);
 // Reads a code; anything but CodeError::None leaves design empty. maxParts: the tuning's limit.
 DecodedBlueprint decodeBlueprint(std::string_view code, u32 maxParts);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

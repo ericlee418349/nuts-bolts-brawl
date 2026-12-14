@@ -16,3 +16,5 @@ Codex 本輪範圍：`game/view/brief_view.cpp`、`bench_overlay.cpp`、`click_z
 續作整合在 Claude 的 `bot-personas` 分支，保留 AI 個性、對話和音效。新增回場倒數、側邊公告、成績卡排名依據、四回合結算，以及市集的下輪項目與已選零件說明。Windows Release 建置成功，整套 307 項測試通過。種子 2 的四回合自動試玩走到最終排名，已確認回場後切回機體按鍵、市集逾時選取，以及四輪得分與獎項欄可同頁顯示。
 
 Claude 交接（2026-12-13，`highlight-replay` 分支）：加入精彩重播（[ADR 0013](adr/0013-highlight-replay.md)）。在 `match_view.cpp` 只加了兩處 `case MatchPhase::Highlight`（轉場標題「精彩重播」、呼叫 `highlight.render`），`match_view.hpp` 加一個 `HighlightView` 成員；重播畫面本身在 Claude 的 `view/highlight_view.cpp`。上下黑邊、字幕與主角圈的版面可由 Codex 調整，改之前先說。電腦對話框在 `view/banter_layer.cpp`，也可交給 Codex 調樣式。
+
+Claude 交接（2026-12-14，`rename-nuts-bolts` 分支）：專案改名為「螺絲大亂鬥 (Nuts & Bolts Brawl)」。命名空間 `prosthetic::` 改成 `nuts_bolts::`，巨集與 CMake 選項前綴 `PROSTHETIC_` 改成 `NUTS_BOLTS_`，執行檔改為 `nuts_bolts`，`po_sim` 改為 `nb_sim`，紀錄檔副檔名改為 `.nbrec`，機體代碼前綴改為 `NB-`（舊的 `PO-` 代碼仍可貼上）。這次全域取代也改到 Codex 範圍內檔案的命名空間，只有名稱替換，沒有其他改動。舊的建置資料夾留有舊選項，建議重新設定。

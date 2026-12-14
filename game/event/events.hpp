@@ -12,7 +12,7 @@
 #include "sandbox/arena.hpp"
 #include "tuning/tuning.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // The three events of the prototype (spec 1.6): race over a bridge of hazards, last rig
 // standing on a shrinking ring, low-gravity football with a crown ball.
@@ -103,4 +103,4 @@ void eventClockSystem(ecs::World& w, const ecs::TickContext& ctx);
 // PreSim, only with the wind mutator: pushes every dynamic body sideways in gusts.
 void windSystem(ecs::World& w, const ecs::TickContext& ctx);
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

@@ -7,7 +7,7 @@
 #include "rig/rig_spawn.hpp"
 #include "sandbox/sandbox_level.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 namespace {
 
@@ -256,4 +256,4 @@ void BuildBench::setDesign(u32 p, const Blueprint& design) {
     }
 }
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

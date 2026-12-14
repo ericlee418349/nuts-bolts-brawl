@@ -10,7 +10,7 @@
 #include "view/click_zones.hpp"
 #include "view/rig_preview.hpp"
 
-namespace prosthetic::game {
+namespace nuts_bolts::game {
 
 // The event card before each build: the coming event, how it is won, what to watch out for
 // and which parts help; beside it the ways to start (templates for the event, or last round's
@@ -22,4 +22,4 @@ struct BriefView {
     void render(SDL_Renderer* r, MatchFlow& match, SDL_FRect screen, const Theme& theme, ClickZones& zones);
 };
 
-} // namespace prosthetic::game
+} // namespace nuts_bolts::game

@@ -2,10 +2,10 @@
 
 #include <atomic>
 
-namespace prosthetic::ecs {
+namespace nuts_bolts::ecs {
 
 const ComponentInfo& ComponentTypes::info(ComponentId id) const {
-    PROSTHETIC_ASSERT(id < infos_.size(), "component id not registered");
+    NUTS_BOLTS_ASSERT(id < infos_.size(), "component id not registered");
     return infos_[id];
 }
 
@@ -22,4 +22,4 @@ u32 nextTypeIndex() {
 
 } // namespace detail
 
-} // namespace prosthetic::ecs
+} // namespace nuts_bolts::ecs
