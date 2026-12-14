@@ -185,6 +185,115 @@ void drawBalloonMark(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, const 
     fillDisc(r, center + Vec2{-0.54f, -0.12f} * radius, 0.10f * radius, withAlpha(theme.outline, 0.70f));
 }
 
+void drawPartMark(SDL_Renderer* r, PartType type, Vec2 center, Vec2 extent, f32 angle, Color fill,
+                  bool active, const Theme& theme) {
+    const f32 unit = std::clamp(std::min(extent.x, extent.y) * 0.42f, 3.0f, 18.0f);
+    const auto at = [&](f32 x, f32 y) { return onCard(center, angle, Vec2{x * unit, y * unit}); };
+    const Color ink = withAlpha(theme.text, fill.a);
+    const Color light = withAlpha(theme.paper, std::min(1.0f, fill.a));
+    const f32 stroke = std::clamp(unit * 0.25f, 3.0f, 4.0f);
+    auto line = [&](f32 x0, f32 y0, f32 x1, f32 y1, f32 width, Color c) {
+        drawLine(r, at(x0, y0), at(x1, y1), width, c);
+    };
+    switch (type) {
+    case PartType::Arm:
+        line(-0.85f, 0.0f, 0.85f, 0.0f, stroke, light);
+        fillDisc(r, at(-0.42f, 0.0f), unit * 0.18f, ink);
+        fillDisc(r, at(0.42f, 0.0f), unit * 0.18f, ink);
+        break;
+    case PartType::Wheel:
+        for (int i = 0; i < 4; ++i) {
+            const f32 a = static_cast<f32>(i) * kPi * 0.5f;
+            line(0.0f, 0.0f, std::cos(a) * 0.72f, std::sin(a) * 0.72f, stroke, ink);
+        }
+        fillDisc(r, center, unit * 0.13f, light);
+        break;
+    case PartType::Piston:
+        line(-0.75f, 0.0f, 0.75f, 0.0f, stroke, light);
+        line(-0.15f, -0.48f, -0.15f, 0.48f, stroke * 1.4f, ink);
+        break;
+    case PartType::Thruster:
+        fillConvex(r, std::array<Vec2, 4>{at(-0.55f, -0.48f), at(0.25f, -0.30f), at(0.25f, 0.30f),
+                                          at(-0.55f, 0.48f)}, ink);
+        line(-0.35f, -0.28f, 0.15f, -0.18f, stroke * 0.7f, light);
+        line(-0.35f, 0.0f, 0.15f, 0.0f, stroke * 0.7f, light);
+        line(-0.35f, 0.28f, 0.15f, 0.18f, stroke * 0.7f, light);
+        line(0.28f, -0.2f, 0.72f, 0.0f, stroke, theme.hazard);
+        line(0.28f, 0.2f, 0.72f, 0.0f, stroke, theme.hazard);
+        break;
+    case PartType::Paddle:
+        line(-0.7f, 0.0f, 0.2f, 0.0f, stroke, light);
+        line(0.2f, -0.55f, 0.2f, 0.55f, stroke * 1.4f, ink);
+        break;
+    case PartType::Claw:
+        line(-0.1f, 0.0f, 0.62f, -0.55f, stroke, light);
+        line(-0.1f, 0.0f, 0.62f, 0.55f, stroke, light);
+        line(0.58f, -0.55f, 0.82f, -0.35f, stroke, ink);
+        line(0.58f, 0.55f, 0.82f, 0.35f, stroke, ink);
+        break;
+    case PartType::Spinner:
+        line(-0.9f, 0.0f, 0.9f, 0.0f, stroke * 1.3f, light);
+        line(0.0f, -0.5f, 0.0f, 0.5f, stroke * 0.8f, light);
+        fillDisc(r, center, unit * 0.22f, ink);
+        break;
+    case PartType::Anchor:
+        fillConvex(r, std::array<Vec2, 4>{at(-0.58f, 0.0f), at(0.58f, 0.0f), at(0.38f, 0.62f),
+                                          at(-0.38f, 0.62f)}, ink);
+        line(0.0f, -0.72f, 0.0f, 0.05f, stroke, light);
+        line(-0.62f, 0.0f, 0.62f, 0.0f, stroke * 1.2f, theme.hazard);
+        break;
+    case PartType::Glove:
+        fillDisc(r, at(0.0f, 0.08f), unit * 0.48f, ink);
+        for (int i = -1; i <= 1; ++i) {
+            line(-0.25f + i * 0.23f, -0.28f, -0.25f + i * 0.23f, -0.62f, stroke, light);
+        }
+        break;
+    case PartType::Balloon:
+        line(-0.35f, 0.25f, -0.65f, 0.48f, stroke, ink);
+        fillDisc(r, at(-0.35f, -0.25f), unit * 0.12f, light);
+        break;
+    case PartType::Horn:
+        line(-0.72f, 0.0f, -0.18f, 0.0f, stroke, light);
+        fillConvex(r, std::array<Vec2, 4>{at(-0.18f, -0.28f), at(0.28f, -0.62f), at(0.28f, 0.62f),
+                                          at(-0.18f, 0.28f)}, ink);
+        line(0.42f, -0.38f, 0.78f, -0.58f, stroke * 0.75f, ink);
+        line(0.48f, 0.0f, 0.9f, 0.0f, stroke * 0.75f, ink);
+        line(0.42f, 0.38f, 0.78f, 0.58f, stroke * 0.75f, ink);
+        break;
+    case PartType::Magnet:
+        fillConvex(r, std::array<Vec2, 4>{at(-0.68f, -0.5f), at(-0.28f, -0.5f), at(-0.28f, 0.38f),
+                                          at(-0.68f, 0.38f)}, ink);
+        fillConvex(r, std::array<Vec2, 4>{at(-0.28f, 0.12f), at(0.28f, 0.12f), at(0.28f, 0.5f),
+                                          at(-0.28f, 0.5f)}, ink);
+        fillConvex(r, std::array<Vec2, 4>{at(0.28f, -0.5f), at(0.68f, -0.5f), at(0.68f, 0.38f),
+                                          at(0.28f, 0.38f)}, ink);
+        fillDisc(r, at(-0.48f, -0.5f), unit * 0.19f, theme.hazard);
+        fillDisc(r, at(0.48f, -0.5f), unit * 0.19f, light);
+        if (active) {
+            line(-0.9f, 0.7f, -0.7f, 0.82f, stroke * 0.7f, theme.cursor);
+            line(0.9f, 0.7f, 0.7f, 0.82f, stroke * 0.7f, theme.cursor);
+        }
+        break;
+    case PartType::Suction:
+        fillConvex(r, std::array<Vec2, 4>{at(-0.78f, -0.2f), at(0.78f, -0.2f), at(0.5f, 0.58f),
+                                          at(-0.5f, 0.58f)}, ink);
+        line(-0.82f, -0.2f, 0.82f, -0.2f, stroke * 1.2f, light);
+        line(-0.42f, 0.58f, 0.42f, 0.58f, stroke * 0.8f, theme.textSoft);
+        if (active) {
+            line(-0.35f, 0.76f, 0.35f, 0.76f, stroke * 0.7f, theme.cursor);
+        }
+        break;
+    case PartType::Tape:
+        drawRing(r, center, unit * 0.58f, stroke * 1.2f, ink, false);
+        fillDisc(r, center, unit * 0.27f, light);
+        line(0.42f, 0.46f, 0.72f, 0.78f, stroke, theme.cursor);
+        line(0.72f, 0.78f, 0.95f, 0.64f, stroke, theme.cursor);
+        break;
+    default:
+        break;
+    }
+}
+
 PointerSpot pointerSpot(SDL_FRect area, Vec2 target, f32 margin) {
     const f32 x0 = area.x + margin;
     const f32 x1 = area.x + area.w - margin;

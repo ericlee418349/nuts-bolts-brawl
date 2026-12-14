@@ -115,7 +115,11 @@ void drawPartIcon(SDL_Renderer* r, PartType type, SDL_FRect box, Color fill, con
     if (lo.x >= hi.x || lo.y >= hi.y) {
         return;
     }
-    const f32 scale = std::min({box.w / (hi.x - lo.x), box.h / (hi.y - lo.y), 60.0f});
+    // Scale each silhouette against its own card. Long parts use the limiting dimension;
+    // compact heads get the same readable presence without changing their physics geometry.
+    constexpr f32 kIconMargin = 8.0f;
+    const f32 scale = std::min((box.w - 2.0f * kIconMargin) / (hi.x - lo.x),
+                               (box.h - 2.0f * kIconMargin) / (hi.y - lo.y));
     const Vec2 mid = (lo + hi) * 0.5f;
     const Vec2 c = centreOf(box);
     const auto place = [&](Vec2 p) { return Vec2{c.x + (p.x - mid.x) * scale, c.y - (p.y - mid.y) * scale}; };
@@ -137,6 +141,7 @@ void drawPartIcon(SDL_Renderer* r, PartType type, SDL_FRect box, Color fill, con
             }
         }
     }
+    drawPartMark(r, type, c, Vec2{(hi.x - lo.x) * scale, (hi.y - lo.y) * scale}, 0.0f, fill, false, theme);
 }
 
 namespace {
