@@ -63,6 +63,14 @@ struct MatchEar {
     std::array<f32, kMaxContestants> oofCooldown{};
 };
 
+// Singleton: how far the highlight replay's sound feed has been heard.
+struct ReplayEar {
+    u32 serial = 0;
+    bool listening = false; // a highlight is on; when one starts the ear skips what came before
+};
+// The highlight replays at half speed; its sounds play this much lower.
+inline constexpr f32 kReplayPitch = 0.72f;
+
 // Singleton: the hit feel. Trauma eases off; the shake is trauma squared, so small hits barely
 // move the screen and big ones shake it hard.
 inline constexpr f32 kShakePixels = 10.0f;
@@ -82,6 +90,9 @@ void kick(ecs::World& fx, f32 trauma, f32 hitstop);
 
 // Reads the match's sound feed and phase changes since last call and cues what they sound like.
 void listenMatch(ecs::World& fx, MatchFlow& match);
+// Reads a highlight replay's events since last call and cues them in slow motion: lower,
+// quieter, no trash talk or freeze. The feed's serial only ever grows.
+void listenReplay(ecs::World& fx, const SoundFeed& feed);
 
 struct FxContext {
     ecs::World world;
@@ -93,9 +104,10 @@ struct FxContext {
     FxContext(const FxContext&) = delete;
     FxContext& operator=(const FxContext&) = delete;
 
-    // After the frame's steps: listens to the match (if any), runs the music and the juice for
-    // `seconds` of presentation time, and mixes `frames` stereo frames into mix.
-    std::span<const f32> update(MatchFlow* match, f32 seconds, u32 frames);
+    // After the frame's steps: listens to the match (if any) and to a highlight replay's feed
+    // (if one is playing), runs the music and the juice for `seconds` of presentation time, and
+    // mixes `frames` stereo frames into mix.
+    std::span<const f32> update(MatchFlow* match, f32 seconds, u32 frames, const SoundFeed* replay = nullptr);
     // True while a hitstop holds the simulation.
     bool frozen();
     // This frame's screen shake, in render pixels.

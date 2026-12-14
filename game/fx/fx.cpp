@@ -202,67 +202,89 @@ bool involvesPerson(const GameEvent& e) {
     return e.player == kHumanSeat || e.other == kHumanSeat;
 }
 
-void hear(ecs::World& fx, MatchEar& ear, const GameEvent& e) {
-    banterHear(fx, e);
+// How an event is heard: live, or in the highlight's slow motion (lower, a little quieter,
+// no trash talk, no freeze, half the shake).
+struct Hearing {
+    bool live = true;
+    f32 pitch = 1.0f;
+    f32 gain = 1.0f;
+};
+constexpr Hearing kLive{};
+constexpr Hearing kSlowMotion{false, kReplayPitch, 0.85f};
+
+void hear(ecs::World& fx, MatchEar& ear, const GameEvent& e, const Hearing& how = kLive) {
+    if (how.live) {
+        banterHear(fx, e);
+    }
+    const auto play = [&](Sound sound, f32 gain, f32 pitch = 1.0f, bool exact = false) {
+        cue(fx, sound, gain * how.gain, pitch * how.pitch, exact);
+    };
+    const auto shakeBy = [&](f32 trauma, f32 hitstop) {
+        if (how.live) {
+            kick(fx, trauma, hitstop);
+        } else {
+            kick(fx, 0.5f * trauma, 0.0f);
+        }
+    };
     const bool mine = e.player == kHumanSeat;
     const f32 near = mine ? 1.0f : 0.7f;
     switch (e.type) {
     case GameEventType::Jump:
-        cue(fx, Sound::Jump, mine ? 0.55f : 0.25f);
+        play(Sound::Jump, mine ? 0.55f : 0.25f);
         break;
     case GameEventType::Piston:
         if (e.part == static_cast<u8>(PartType::Glove)) {
-            cue(fx, Sound::Punch, 0.8f * near);
+            play(Sound::Punch, 0.8f * near);
         } else if (e.part == static_cast<u8>(PartType::Horn)) {
-            cue(fx, Sound::Honk, 0.9f * near);
+            play(Sound::Honk, 0.9f * near);
         } else {
-            cue(fx, Sound::Spring, 0.55f * near);
+            play(Sound::Spring, 0.55f * near);
         }
         break;
     case GameEventType::Grab:
-        cue(fx, Sound::Clamp, 0.8f * near);
+        play(Sound::Clamp, 0.8f * near);
         break;
     case GameEventType::Hit:
-        cue(fx, Sound::Thud, involvesPerson(e) ? 1.0f : 0.7f);
+        play(Sound::Thud, involvesPerson(e) ? 1.0f : 0.7f);
         if (e.player < kMaxContestants && ear.oofCooldown[e.player] <= 0.0f) {
             ear.oofCooldown[e.player] = 0.3f;
-            cue(fx, Sound::Oof, mine ? 0.9f : 0.6f, kVoicePitch[e.player]);
+            play(Sound::Oof, mine ? 0.9f : 0.6f, kVoicePitch[e.player]);
         }
-        kick(fx, involvesPerson(e) ? 0.3f : 0.18f, 0.0f);
+        shakeBy(involvesPerson(e) ? 0.3f : 0.18f, 0.0f);
         break;
     case GameEventType::Break:
-        cue(fx, e.part == static_cast<u8>(PartType::Balloon) ? Sound::Pop : Sound::Snap, mine ? 1.0f : 0.8f);
-        kick(fx, mine ? 0.5f : 0.35f, 0.05f);
+        play(e.part == static_cast<u8>(PartType::Balloon) ? Sound::Pop : Sound::Snap, mine ? 1.0f : 0.8f);
+        shakeBy(mine ? 0.5f : 0.35f, 0.05f);
         break;
     case GameEventType::Attach:
-        cue(fx, Sound::Tape, 0.8f * near);
+        play(Sound::Tape, 0.8f * near);
         break;
     case GameEventType::Respawn:
-        cue(fx, Sound::Respawn, 0.7f * near);
+        play(Sound::Respawn, 0.7f * near);
         break;
     case GameEventType::Fall:
-        cue(fx, Sound::Whistle, mine ? 0.9f : 0.6f, kVoicePitch[e.player % kMaxContestants]);
+        play(Sound::Whistle, mine ? 0.9f : 0.6f, kVoicePitch[e.player % kMaxContestants]);
         if (e.other != kNoPlayer) {
-            kick(fx, 0.7f, 0.09f); // a knockout
+            shakeBy(0.7f, 0.09f); // a knockout
         }
         break;
     case GameEventType::Eliminated:
-        cue(fx, Sound::Wah, mine ? 1.0f : 0.55f, 1.0f, true);
+        play(Sound::Wah, mine ? 1.0f : 0.55f, 1.0f, true);
         break;
     case GameEventType::Finish:
         // other is the place (1-based): first rings highest.
-        cue(fx, Sound::Ding, mine ? 1.0f : 0.6f, 1.0f / (1.0f + 0.12f * static_cast<f32>(e.other - 1)), true);
+        play(Sound::Ding, mine ? 1.0f : 0.6f, 1.0f / (1.0f + 0.12f * static_cast<f32>(e.other - 1)), true);
         break;
     case GameEventType::Goal:
-        cue(fx, Sound::Goal, 1.0f, 1.0f, true);
-        kick(fx, 0.5f, 0.07f);
+        play(Sound::Goal, 1.0f, 1.0f, true);
+        shakeBy(0.5f, 0.07f);
         break;
     case GameEventType::OwnGoal:
-        cue(fx, Sound::OwnGoal, 1.0f, 1.0f, true);
-        kick(fx, 0.4f, 0.0f);
+        play(Sound::OwnGoal, 1.0f, 1.0f, true);
+        shakeBy(0.4f, 0.0f);
         break;
     case GameEventType::GhostDrop:
-        cue(fx, Sound::Spook, mine ? 0.9f : 0.5f);
+        play(Sound::Spook, mine ? 0.9f : 0.5f);
         break;
     }
 }
@@ -328,6 +350,28 @@ void kick(ecs::World& fx, f32 trauma, f32 hitstop) {
         j.hitstop = hitstop;
         j.cooldown = kHitstopCooldown;
     }
+}
+
+void listenReplay(ecs::World& fx, const SoundFeed& feed) {
+    MatchEar& ear = ecs::singleton<MatchEar>(fx);
+    ReplayEar& replay = ecs::singleton<ReplayEar>(fx);
+    if (!replay.listening) {
+        replay.listening = true; // a new highlight: anything left from the last one is stale
+        replay.serial = feed.serial;
+        return;
+    }
+    const u32 size = static_cast<u32>(feed.items.size());
+    u32 from = replay.serial + 1;
+    if (feed.serial >= size && from + size <= feed.serial) {
+        from = feed.serial - size + 1;
+    }
+    for (u32 serial = from; serial <= feed.serial && serial != 0; ++serial) {
+        const SoundEvent& item = feed.items[serial % size];
+        if (item.serial == serial) {
+            hear(fx, ear, item.event, kSlowMotion);
+        }
+    }
+    replay.serial = feed.serial;
 }
 
 void listenMatch(ecs::World& fx, MatchFlow& match) {
@@ -403,11 +447,13 @@ FxContext::FxContext() {
     world.registerComponent<Mixer>("Mixer");
     world.registerComponent<Music>("Music");
     world.registerComponent<MatchEar>("MatchEar");
+    world.registerComponent<ReplayEar>("ReplayEar");
     world.registerComponent<Juice>("Juice");
     world.registerComponent<MixBlock>("MixBlock");
     world.spawnWith(Mixer{});
     world.spawnWith(Music{});
     world.spawnWith(MatchEar{});
+    world.spawnWith(ReplayEar{});
     world.spawnWith(Juice{});
     world.spawnWith(MixBlock{});
     registerBanter(world);
@@ -418,13 +464,18 @@ FxContext::FxContext() {
     scheduler.add(FxPhase::Mix, "mix", &mixSystem);
 }
 
-std::span<const f32> FxContext::update(MatchFlow* match, f32 seconds, u32 frames) {
+std::span<const f32> FxContext::update(MatchFlow* match, f32 seconds, u32 frames, const SoundFeed* replay) {
     MatchEar& ear = ecs::singleton<MatchEar>(world);
     for (f32& c : ear.oofCooldown) {
         c -= seconds;
     }
     if (match != nullptr) {
         listenMatch(world, *match);
+        if (replay != nullptr) {
+            listenReplay(world, *replay);
+        } else {
+            ecs::singleton<ReplayEar>(world).listening = false;
+        }
     } else {
         ecs::singleton<Music>(world).level = 0.0f;
     }
