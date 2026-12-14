@@ -80,7 +80,9 @@ ReplayCheck verifyInputLog(const InputLog& log) {
 namespace {
 
 constexpr std::array<char, 5> kMagic{'P', 'O', 'R', 'E', 'C'};
-constexpr u32 kMaxFileTicks = 60u * 60u * 30u; // half an hour at 60 Hz: anything longer is corrupt
+// Half an hour at 60 Hz. A file may also be as long as its own tuning lets one event record
+// (a fast tick rate or a long event), so the loader takes whichever is larger.
+constexpr u32 kMaxFileTicks = 60u * 60u * 30u;
 
 struct Writer {
     std::vector<u8> bytes;
@@ -222,7 +224,8 @@ bool loadInputLog(const char* path, InputLog& out, std::string& error) {
     log.playStart = r.get<u32>();
     log.truncated = r.get<u8>();
     const u32 count = r.get<u32>();
-    if (!r.ok || count > kMaxFileTicks || (log.playStart != kNotStarted && log.playStart >= count)) {
+    const u32 maxTicks = std::max(kMaxFileTicks, eventTickBudget(t));
+    if (!r.ok || count > maxTicks || (log.playStart != kNotStarted && log.playStart >= count)) {
         error = "bad tick count";
         return false;
     }

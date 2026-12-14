@@ -243,8 +243,13 @@ bool validate(const Blueprint& bp, u32 maxParts) {
         if (n.type >= PartType::Count || n.parent >= static_cast<i32>(i) || n.parent < kCoreParent) {
             return false;
         }
-        if (n.socket >= socketCount(bp, n.parent)) {
+        if (n.socket >= socketCount(bp, n.parent) || (n.flags & ~kNodeFlagsKnown) != 0) {
             return false;
+        }
+        for (const i8 b : n.bind) {
+            if (b < -1 || b > 1) {
+                return false;
+            }
         }
         for (u32 j = 0; j < i; ++j) {
             if (bp.nodes[j].parent == n.parent && bp.nodes[j].socket == n.socket) {

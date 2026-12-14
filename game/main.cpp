@@ -1,6 +1,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include <array>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -21,10 +22,10 @@ using namespace prosthetic::app;
 int usage() {
     std::fprintf(
         stderr,
-        "usage: prosthetic_olympics [--assets DIR] [--bots-only | --bench] [--seed N] [--rounds 1-3] "
+        "usage: prosthetic_olympics [--assets DIR] [--bots-only | --bench] [--seed N] [--rounds 1-4] "
         "[--touch]\n"
         "                           [--screenshot FILE.bmp [--frame N] [--brief] | --record DIR]\n"
-        "       prosthetic_olympics --demo [--video FILE] [--seed N] [--rounds 1-3]\n"
+        "       prosthetic_olympics --demo [--video FILE] [--seed N] [--rounds 1-4]\n"
         "                           the person's match played by itself; --video writes raw RGB24\n"
         "                           1280x720 frames at 30 fps (for ffmpeg) and exits after the match\n"
         "       prosthetic_olympics --headless-ticks N     sandbox script, prints the state hash\n"
@@ -37,12 +38,36 @@ int usage() {
     return 2;
 }
 
-// usage() after saying which argument was wrong: numbers are whole and 1 or more (seed 0 is not
-// a seed), and the flags that take a value need one.
-int badArgument(const char* arg) {
-    std::fprintf(stderr, "bad argument: %s (numbers are whole and 1 or more)\n",
-                 arg != nullptr ? arg : "(missing)");
+// usage() after saying which argument was wrong and why.
+int badArgument(const char* arg, const char* why = "expected a whole number of 1 or more") {
+    std::fprintf(stderr, "bad argument: %s (%s)\n", arg != nullptr ? arg : "(missing)", why);
     return usage();
+}
+
+// What an option that takes a value accepts, for the error message; null for an unknown option.
+// Options without a value never fail, so they are not listed.
+const char* valueRule(const char* option) {
+    struct Rule {
+        const char* option;
+        const char* rule;
+    };
+    static constexpr std::array<Rule, 9> kRules{{
+        {"--seed", "a whole number of 1 or more"},
+        {"--rounds", "1 to 4"},
+        {"--frames", "1 to 36000"},
+        {"--frame", "1 to 99999"},
+        {"--assets", "a folder"},
+        {"--record", "a folder"},
+        {"--video", "a file"},
+        {"--screenshot", "a file"},
+        {"--replay", "a file"},
+    }};
+    for (const Rule& r : kRules) {
+        if (std::strcmp(option, r.option) == 0) {
+            return r.rule;
+        }
+    }
+    return nullptr;
 }
 
 bool parsePositive(const char* s, prosthetic::u64& out) {
@@ -126,8 +151,15 @@ int main(int argc, char** argv) {
             opt.screenshotFrame = static_cast<int>(n);
             ++i;
         } else {
-            return badArgument(
-                hasValue && a[0] == '-' && a[1] == '-' ? (std::string(a) + " " + argv[i + 1]).c_str() : a);
+            const char* rule = valueRule(a);
+            if (rule == nullptr) {
+                return badArgument(a, "unknown option");
+            }
+            if (!hasValue) {
+                return badArgument(a, "needs a value");
+            }
+            const std::string why = std::string("expected ") + rule;
+            return badArgument((std::string(a) + " " + argv[i + 1]).c_str(), why.c_str());
         }
     }
     if (opt.videoPath != nullptr && !opt.demo) {

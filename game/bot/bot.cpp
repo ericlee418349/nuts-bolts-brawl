@@ -213,8 +213,9 @@ void thinkBridge(ecs::World& w, const BotView& me, InputFrame& f, Wish& wish) {
 
 // Ring: steps out from under the sweeper. Its low end passes near the middle of the platform;
 // if that end will be within reach of the rig in the next half second, hop it when it is about
-// to arrive, else walk away from it.
-void dodgeSweeper(ecs::World& w, const BotView& me, InputFrame& f) {
+// to arrive, else walk away from it, unless away is over the edge of a platform half wide:
+// then it stands its ground and hops the arm instead.
+void dodgeSweeper(ecs::World& w, const BotView& me, InputFrame& f, f32 half) {
     const RingTuning& r = ecs::singleton<ActiveTuning>(w).value.levels.ring;
     const f32 speed = sweepSpeed(r, eventClock(w).time);
     w.query<KinematicPath, physics::Pose>().each(
@@ -230,9 +231,11 @@ void dodgeSweeper(ecs::World& w, const BotView& me, InputFrame& f) {
                 if (low.y > me.pos.y + 1.6f || std::fabs(low.x - me.pos.x) > 1.4f) {
                     continue;
                 }
+                const f32 away = me.pos.x >= low.x ? 1.0f : -1.0f;
+                const bool awayIsOff = away * me.pos.x > half - kEdgeMargin;
                 if (ahead <= 0.15f && me.grounded) {
                     f.buttons |= kButtonJump;
-                } else {
+                } else if (!awayIsOff) {
                     f.moveX = steer(me.pos.x - low.x, 0.0f); // away from where it will sweep
                 }
                 return;
@@ -294,8 +297,8 @@ void thinkHeist(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f, 
 }
 
 // A bot ghost floats over a rival and drops whenever it is above them. Rivals are ranked by
-// lead (furthest on the bridge, else nearest the middle); each ghost takes a different rank, so
-// three ghosts do not all chase the leader.
+// lead (furthest on the bridge, else nearest the middle); each ghost takes a different rank (by
+// its order among the ghosts), so three ghosts do not all chase the leader.
 InputFrame thinkGhost(ecs::World& w, BotBrain& bot) {
     InputFrame f{};
     const Ghost* ghost = findGhost(w, bot.player);
@@ -319,7 +322,11 @@ InputFrame thinkGhost(ecs::World& w, BotBrain& bot) {
         return f;
     }
     std::sort(rivals.begin(), rivals.end(), [](const Rival& a, const Rival& b) { return a.lead > b.lead; });
-    const Vec2 target = rivals[bot.player % rivals.size()].pos;
+    // Rank among the ghosts, not the seat: with two rivals left, seats 1 and 3 would both take
+    // rank 1 by seat, while ghost ranks 0 and 1 split them.
+    u32 rank = 0;
+    w.query<Ghost>().each([&](ecs::Entity, const Ghost& g) { rank += g.player < bot.player ? 1u : 0u; });
+    const Vec2 target = rivals[rank % rivals.size()].pos;
     const f32 lead = bridge ? 1.5f : 0.0f; // drop just ahead of a runner
     f.moveX = steer(target.x + lead - ghost->pos.x);
     f.moveY = steer(target.y + 4.0f - ghost->pos.y);
@@ -379,7 +386,7 @@ InputFrame botThink(ecs::World& w, BotBrain& bot, f32 dt) {
     case EventId::Ring:
         half = ecs::singleton<RingState>(w).half;
         thinkPush(w, bot, me, f, half, wish);
-        dodgeSweeper(w, me, f);
+        dodgeSweeper(w, me, f, half);
         break;
     case EventId::Sumo:
         half = ecs::singleton<ActiveTuning>(w).value.sumo.halfWidth;

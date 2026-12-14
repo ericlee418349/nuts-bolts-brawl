@@ -189,7 +189,7 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 ```
 
 - **重播就是重跑。** 輸入紀錄：`EventSetup`（項目、人數、藍圖、種子）＋ 當時的 `Tuning` ＋ 每 tick 的輸入，`verifyInputLog` 重建同一個 Arena 再跑一次，逐 tick 比對 hash，回報第一個不一致的 tick；`--replay` 開視窗看重跑。M3 另有一層 20 Hz 的快照環形緩衝給賽後的精彩片段投票用，單人版連同投票一起移除了（[ADR 0009](adr/0009-single-player.md)）。
-- **紀錄檔（.porec）。** `"POREC"`、版本、EventSetup、Tuning（依 `visitTuning` 的順序寫出每個欄位，再附上 `hashTuning`）、開始的 tick、每 tick 的輸入與 hash。讀檔時檢查版本、長度、藍圖合法性與數值 hash，任何一項不對就回報錯誤，不會讀超出範圍。`Tuning` 新增欄位一律加在最後，欄位數不同的紀錄會被明確拒絕；拿掉欄位時升版本（版本 4 拿掉了重播與投票的數值）。
+- **紀錄檔（.porec）。** `"POREC"`、版本、EventSetup、Tuning（依 `visitTuning` 的順序寫出每個欄位，再附上 `hashTuning`）、開始的 tick、每 tick 的輸入與 hash。讀檔時檢查版本、長度、藍圖合法性與數值 hash，任何一項不對就回報錯誤，不會讀超出範圍。欄位數不同的紀錄會被明確拒絕，所以 `Tuning` 不論新增、拿掉或調換欄位，舊紀錄都讀不進來；改動欄位時一併升版本，錯誤訊息才會是「版本不同」而不是「欄位不同」（版本 4 拿掉了重播與投票的數值）。讀檔的 tick 上限取「60 Hz 半小時」和「這份紀錄自己的 Tuning 一個項目最多錄幾 tick」兩者較大的，合法但極端的 Tuning（高 tick 頻率、很長的項目）錄下的檔案也讀得回來。
 - **不在比賽中配置記憶體。** 輸入紀錄在掛上時一次配置好，滿了就標記 `truncated` 並停止。測試以「這個 tick 有沒有讓 World 長大」區分暖機：archetype、chunk、實體槽位或查詢快取的新增都算暖機，其餘的 tick 必須 0 次配置。
 - **外觀在模擬端描述。** `describeBody` 與 `captureShapes`（`view/body_visual`）把剛體的種類、顏色與形狀整理成 `BodyVisual` / `ShapeDesc`，`drawBody` 依這些資料畫圖。
 

@@ -4,10 +4,12 @@
 #include <algorithm>
 
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <optional>
 #include <string>
+#include <system_error>
 
 #include "app/frame_capture.hpp"
 #include "app/game_screen.hpp"
@@ -70,7 +72,16 @@ int runWindowed(const WindowedOptions& opt) {
         opt.screenshotPath != nullptr || opt.recordDir != nullptr || opt.videoPath != nullptr;
     SDL_SetRenderVSync(window->renderer(), unthrottled ? 0 : 1);
 
-    game::GameAssets assets(game::findAssetDirectory(opt.assetDir));
+    const std::filesystem::path assetDir = game::findAssetDirectory(opt.assetDir);
+    if (std::error_code ec; !std::filesystem::is_directory(assetDir, ec)) {
+        if (opt.assetDir != nullptr) {
+            std::fprintf(stderr, "--assets %s: no such folder\n", opt.assetDir);
+            return 2;
+        }
+        // Found no data folder: say so rather than quietly playing on the built-in values.
+        SDL_Log("no asset folder at %s; using the built-in tuning and theme", assetDir.string().c_str());
+    }
+    game::GameAssets assets(assetDir);
     assets.update(); // read the data files before the match copies the tuning
     GameScreen screen(window->renderer(), opt, assets.currentTuning(), assets.tuningVersion());
     if (opt.replayPath != nullptr && screen.replay == nullptr) {
