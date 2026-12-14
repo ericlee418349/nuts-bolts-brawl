@@ -89,6 +89,13 @@ void hashRigState(ecs::World& w, Fnv1a64& h) {
         h.value(g.cooldown);
         h.value(g.closed);
     });
+    w.query<Magnet>().each([&](ecs::Entity, const Magnet& m) { h.value(m.on); });
+    w.query<Suction>().each([&](ecs::Entity, const Suction& s) {
+        h.value(s.stuck);
+        h.value(s.rest);
+        h.value(static_cast<u8>(B2_IS_NON_NULL(s.joint) ? 1 : 0));
+    });
+    w.query<Tape>().each([&](ecs::Entity, const Tape& t) { h.value(t.count); });
 }
 
 } // namespace

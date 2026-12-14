@@ -17,7 +17,7 @@ namespace prosthetic::game {
 // Every field is an f32 so one visitor (visitTuning) can load, override, print and hash
 // all of them without a reflection system.
 
-inline constexpr u32 kPartTypeCount = 11;
+inline constexpr u32 kPartTypeCount = 14;
 
 struct HitScaleTuning {
     f32 rig = 0, hazard = 0, hazardJoint = 0, ball = 0, debris = 0, ownDebris = 0;
@@ -44,6 +44,12 @@ struct PartStats {
     f32 lift = 0;                     // balloon: upward m/s^2 given to the whole rig when full
     // horn: reach of a blast in metres (knockback is its strength at the horn); seconds between blasts
     f32 honkRadius = 0, honkCooldown = 0;
+    // magnet: reach in metres and the pull in m/s^2 at the magnet (half that at the edge)
+    f32 reach = 0, pull = 0;
+    // suction foot: seconds it stays stuck before it lets go (then rests regrabDelay seconds)
+    f32 holdTime = 0;
+    // tape roll: how many loose pieces it holds at once
+    f32 slots = 0;
 };
 
 struct DurationTuning {
@@ -136,7 +142,8 @@ struct Tuning {
 
 // JSON key of each part type, in PartType order.
 inline constexpr std::array<const char*, kPartTypeCount> kPartKeys{
-    "arm", "wheel", "piston", "thruster", "paddle", "claw", "spinner", "anchor", "glove", "balloon", "horn"};
+    "arm",    "wheel", "piston",  "thruster", "paddle", "claw",    "spinner",
+    "anchor", "glove", "balloon", "horn",     "magnet", "suction", "tape"};
 
 // Calls v(path, field) for every field, in a fixed order. path is dotted like the JSON,
 // e.g. "core.radius", "parts.wheel.speed", "placementPoints.2".

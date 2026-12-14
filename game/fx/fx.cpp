@@ -246,7 +246,13 @@ void hear(ecs::World& fx, MatchEar& ear, const GameEvent& e, const Hearing& how 
         }
         break;
     case GameEventType::Grab:
-        play(Sound::Clamp, 0.8f * near);
+        if (e.part == static_cast<u8>(PartType::Tape)) {
+            play(Sound::Tape, 0.8f * near); // a piece stuck to the tape roll
+        } else if (e.part == static_cast<u8>(PartType::Suction)) {
+            play(Sound::Spring, 0.5f * near, 1.6f); // a high, short thwop
+        } else {
+            play(Sound::Clamp, 0.8f * near);
+        }
         break;
     case GameEventType::Hit:
         play(Sound::Thud, involvesPerson(ear, e) ? 1.0f : 0.7f);

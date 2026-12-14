@@ -85,6 +85,30 @@ struct Horn {
     u8 fired;
 };
 
+// Magnet state: set by the drive while its key is held, read by magnetPullSystem.
+struct Magnet {
+    u8 on;
+};
+
+// Suction foot: weld to the level surface it is stuck to, or null.
+struct Suction {
+    b2JointId joint;
+    f32 stuck; // seconds stuck so far
+    f32 rest;  // seconds until it can stick again
+    u8 want;   // its key is held: stick to the next surface it touches
+};
+
+// Tape roll: loose pieces it holds right now (counted each tick from their TapedTo).
+struct Tape {
+    u8 count;
+};
+
+// On a debris body stuck to a tape roll: the roll and the weld holding it.
+struct TapedTo {
+    ecs::Entity tape;
+    b2JointId joint;
+};
+
 struct Grip {
     b2JointId joint; // weld to whatever the claw holds, or null
     f32 cooldown;    // after being torn loose

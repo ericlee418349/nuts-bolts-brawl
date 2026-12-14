@@ -22,11 +22,12 @@ struct Fit {
     std::string_view name;
     std::array<u8, kEventCount> winRate;
 };
-constexpr std::array<Fit, 9> kFits{{
+constexpr std::array<Fit, 10> kFits{{
     {"blender", {27, 21, 29, 19}},
     {"bruiser", {16, 28, 34, 33}},
     {"crawler", {15, 30, 16, 15}},
     {"grabber", {21, 24, 28, 19}},
+    {"magneto", {20, 26, 14, 14}}, // 2026-12-14, with the magnet, suction foot and tape roll
     {"one-key", {19, 22, 30, 22}},
     {"pogo", {16, 19, 29, 15}},
     {"prankster", {19, 28, 27, 49}},
@@ -42,7 +43,7 @@ constexpr u8 kStarterWinRate = 20; // the dealt starter, never measured against 
 constexpr std::array<std::array<std::string_view, 2>, kBotPools> kPools{{
     {"crawler", "speedster"},
     {"bruiser", "grabber"},
-    {"blender", "one-key"},
+    {"blender", "magneto"},
     {"prankster", "pogo"},
 }};
 

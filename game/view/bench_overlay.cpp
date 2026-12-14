@@ -293,8 +293,8 @@ std::string drawTray(SDL_Renderer* r, SDL_FRect tray, const BenchPlayer& bp, con
             shown[shownCount++] = type;
         }
     }
-    const f32 w =
-        (tray.w - 24.0f - kPartGap * static_cast<f32>(kCommonCount - 1)) / static_cast<f32>(kCommonCount);
+    const u32 columns = std::max(kCommonCount, shownCount); // the more page may hold more cards
+    const f32 w = (tray.w - 24.0f - kPartGap * static_cast<f32>(columns - 1)) / static_cast<f32>(columns);
     const f32 spent = totalCost(bp.design, tuning) - couponDiscount(bp.design, tuning, bp.coupon);
     const SlotList slots = listSlots(bp.design);
     const bool selected = bp.selected != 0 && bp.cursor < slots.count;
