@@ -18,6 +18,7 @@ add_executable(prosthetic_tests
     game/test_theme.cpp
     game/test_bench.cpp
     game/test_events.cpp
+    game/test_rollback_spike.cpp
     game/test_bots.cpp
     game/test_match.cpp
     game/test_replay.cpp
