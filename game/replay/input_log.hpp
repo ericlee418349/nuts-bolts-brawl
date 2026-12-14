@@ -11,14 +11,15 @@
 namespace prosthetic::game {
 
 inline constexpr u32 kNoMismatch = ~0u;
-inline constexpr u16 kInputLogVersion = 14; // 2: mutator; 3: rules state in the hash; 4: no replay tuning;
+inline constexpr u16 kInputLogVersion = 15; // 2: mutator; 3: rules state in the hash; 4: no replay tuning;
                                             // 5: shuffled start slots; 6: sumo edge room, heist crown time;
                                             // 7: thrust top speed; 8: rig timers in the hash;
                                             // 9: shrinking sumo ring; 10: it snaps to minHalf;
                                             // 11: sumo lips slide in before physics;
                                             // 12: heist ends at goalsToWin, tighter sumo shrink;
                                             // 13: bridge ramp, gentler hazards, thrust cap 0.7;
-                                            // 14: ghost traps credit falls, faster drops when out
+                                            // 14: ghost traps credit falls, faster drops when out;
+                                            // 15: sumo sudden death
 
 // Ticks an event can last with this tuning (countdown, event, outro) plus a margin: the
 // size to reserve so recording never allocates.

@@ -133,7 +133,7 @@ Tuning defaultTuning() {
     t.placementPoints[1] = 3.0f;
     t.placementPoints[2] = 2.0f;
     t.placementPoints[3] = 0.0f;
-    t.sumo = SumoTuning{10.0f, 0.1f, 2.0f, 0.9f, 1.8f, 10.0f, 0.4f};
+    t.sumo = SumoTuning{10.0f, 0.1f, 2.0f, 0.9f, 1.8f, 10.0f, 0.4f, 10.0f, 0.0f};
     t.mutators = MutatorTuning{0.3f, 0.6f, 0.02f, 4.0f, 6.0f};
     t.market = MarketTuning{6.0f, 1.0f}; // the first part of the coupon's type is free
     t.awardPoints = 1.0f;
@@ -346,7 +346,7 @@ bool validateTuning(const Tuning& t, std::string& error) {
     }
     constexpr f32 kLongest = 3600.0f; // seconds: an hour is longer than any phase should be
     const DurationTuning& d = t.durations;
-    const std::array<Range, 20> ranges{{
+    const std::array<Range, 22> ranges{{
         {"physics.tickHz", t.physics.tickHz, 10.0f, 480.0f},
         {"physics.subSteps", t.physics.subSteps, 1.0f, 16.0f},
         {"maxParts", t.maxParts, 0.0f, 255.0f},
@@ -367,6 +367,8 @@ bool validateTuning(const Tuning& t, std::string& error) {
         {"sumo.minHalf", t.sumo.minHalf, 1.0f, t.sumo.halfWidth},
         {"sumo.shrinkDelay", t.sumo.shrinkDelay, 0.0f, kLongest},
         {"sumo.shrinkRate", t.sumo.shrinkRate, 0.0f, 10.0f},
+        {"sumo.suddenDeath", t.sumo.suddenDeath, 0.0f, kLongest},
+        {"sumo.finalHalf", t.sumo.finalHalf, 0.0f, t.sumo.minHalf},
     }};
     for (const Range& r : ranges) {
         if (r.value < r.min || r.value > r.max) {

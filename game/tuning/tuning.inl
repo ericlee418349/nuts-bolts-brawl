@@ -153,6 +153,8 @@ void visitTuning(Tuning& t, V&& v) {
     v("sumo.minHalf", t.sumo.minHalf);
     v("sumo.shrinkDelay", t.sumo.shrinkDelay);
     v("sumo.shrinkRate", t.sumo.shrinkRate);
+    v("sumo.suddenDeath", t.sumo.suddenDeath);
+    v("sumo.finalHalf", t.sumo.finalHalf);
     v("mutators.chance", t.mutators.chance);
     v("mutators.lowGravity", t.mutators.lowGravity);
     v("mutators.iceFriction", t.mutators.iceFriction);
