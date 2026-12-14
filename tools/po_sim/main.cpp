@@ -342,6 +342,7 @@ std::string matchJson(u64 seed, const MatchSummary& m) {
     j["scoreAfter"] = std::move(after);
     j["budget"] = std::move(budget); // per round, per seat: the build budget
     j["spent"] = std::move(spent);   // and what the design cost (coupon taken off)
+    j["pool"] = m.pool;              // each seat's dealt design pool (bot/bot_design.cpp kPools)
     j["scores"] = m.scores;
     nlohmann::json titles = nlohmann::json::array();
     for (u32 i = 0; i < m.awards; ++i) {

@@ -35,6 +35,9 @@ struct ArchetypeStats {
 struct EventBalance {
     std::map<std::string, ArchetypeStats> archetypes; // by name, sorted for stable output
     Metric topArchetypeShare;                         // wins of the best archetype / trials
+    // Its wins / the trials it entered. The share above can never pass the archetype's share of
+    // the entries (1/4 to 2/5), so only this one shows a design that wins most of its races.
+    Metric topArchetypeWinRate;
     std::string topArchetype;
     Metric viableArchetypes; // archetypes with a win rate above the mean win rate
     Metric partEntropy;      // normalised entropy of part types on winning rigs

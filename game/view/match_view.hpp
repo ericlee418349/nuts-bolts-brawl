@@ -9,10 +9,10 @@
 #include "match/match.hpp"
 #include "theme.hpp"
 #include "view/arena_view.hpp"
-#include "view/highlight_view.hpp"
 #include "view/bench_overlay.hpp"
 #include "view/brief_view.hpp"
 #include "view/click_zones.hpp"
+#include "view/highlight_view.hpp"
 #include "view/impact_layer.hpp"
 #include "view/transition.hpp"
 
@@ -22,7 +22,9 @@ namespace prosthetic::game {
 // the ring's hub.
 void drawEventDecor(SDL_Renderer* r, ArenaView& view, ecs::World& arena, const Theme& theme);
 // Where the camera looks: the whole field for the ring and heist, the pack on the bridge.
-void frameEvent(ArenaView& view, ecs::World& arena, bool snap);
+// Points the camera at an event. On the bridge, with a focus seat whose rig is on the field,
+// only rigs within kFocusReach of it are framed, so the person's rig stays big enough to read.
+void frameEvent(ArenaView& view, ecs::World& arena, bool snap, std::optional<u8> focus = std::nullopt);
 
 // Draws whatever the match is doing in the workshop style: the event card, the person's bench,
 // the event with its HUD and announcements, round results, the market, the awards and the

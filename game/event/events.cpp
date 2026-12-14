@@ -534,8 +534,17 @@ void heistTick(ecs::World& w, const ecs::TickContext& ctx) {
     }
 }
 
-bool neverOver(ecs::World&) {
-    return false;
+// Over when someone reaches goalsToWin (once the ball is back after the goal, so the moment
+// is seen); otherwise the clock decides.
+bool heistOver(ecs::World& w) {
+    const f32 target = tuningOf(w).levels.heist.goalsToWin;
+    if (target <= 0.0f || ecs::singleton<HeistState>(w).resetTimer > 0.0f) {
+        return false;
+    }
+    bool won = false;
+    w.query<Contestant>().each(
+        [&](ecs::Entity, const Contestant& c) { won = won || static_cast<f32>(c.goals) >= target; });
+    return won;
 }
 
 bool heistBefore(const Contestant& a, const Contestant& b) {
@@ -555,8 +564,9 @@ constexpr std::array<EventRules, kEventCount> kRules{{
      &bridgeDescribe},
     {"SPIN RING", "Knock the others off. The arm spins faster and the ring shrinks!", &buildRing, &ringSpawn,
      &ringRoom, &ringRespawn, &ringTick, &ringFall, &ringOver, &ringBefore, &ringDescribe},
-    {"CROWN HEIST", "Low-gravity football: the last rig to touch the crown scores.", &buildHeist, &heistSpawn,
-     &heistRoom, &heistRespawn, &heistTick, &alwaysRespawn, &neverOver, &heistBefore, &heistDescribe},
+    {"CROWN HEIST", "Low-gravity football: the last rig to touch the crown scores. First to 3 wins!",
+     &buildHeist, &heistSpawn, &heistRoom, &heistRespawn, &heistTick, &alwaysRespawn, &heistOver,
+     &heistBefore, &heistDescribe},
     {"SUMO", "Push the others out of the ring. It shrinks, and out of lives is out!", &buildSumo, &sumoSpawn,
      &sumoRoom, &sumoRespawn, &sumoTick, &ringFall, &ringOver, &sumoBefore, &sumoDescribe},
 }};

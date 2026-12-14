@@ -6,6 +6,7 @@
   "breaksPerMinute": { "min": 1.0, "max": 3.0 },
   "skillGap": { "min": 0.6, "max": 0.8 },
   "topArchetypeShare": { "max": 0.4 },
+  "topArchetypeWinRate": { "max": 0.45, "gate": false },
   "viableArchetypes": { "min": 3 },
   "rotation": { "min": 1.0, "gate": false },
   "partEntropy": { "min": 0.6 },

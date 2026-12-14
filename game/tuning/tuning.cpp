@@ -133,7 +133,7 @@ Tuning defaultTuning() {
     t.placementPoints[1] = 3.0f;
     t.placementPoints[2] = 2.0f;
     t.placementPoints[3] = 0.0f;
-    t.sumo = SumoTuning{10.0f, 0.1f, 2.0f, 0.9f, 3.0f, 10.0f, 0.3f};
+    t.sumo = SumoTuning{10.0f, 0.1f, 2.0f, 0.9f, 1.8f, 10.0f, 0.4f};
     t.mutators = MutatorTuning{0.3f, 0.6f, 0.02f, 4.0f, 6.0f};
     t.market = MarketTuning{6.0f, 1.0f}; // the first part of the coupon's type is free
     t.awardPoints = 1.0f;
@@ -283,7 +283,7 @@ Tuning defaultTuning() {
     lv.bridge.conveyorSpeed = -3.0f;
     lv.bridge.finalConveyorSpeed = -3.5f;
     lv.ring = RingTuning{3.0f, 11.0f, 4.5f, 12.0f, 0.16f, 4.6f, 4.4f, 0.22f, 0.9f, 0.035f};
-    lv.heist = HeistTuning{8.0f, 16.6f, 3.6f, 8.0f, 0.8f, 0.25f, 0.5f, 0.55f, 0.1f, 0.3f, 1.2f, 4.0f};
+    lv.heist = HeistTuning{8.0f, 16.6f, 3.6f, 8.0f, 0.8f, 0.25f, 0.5f, 0.55f, 0.1f, 0.3f, 1.2f, 4.0f, 3.0f};
     return t;
 }
 

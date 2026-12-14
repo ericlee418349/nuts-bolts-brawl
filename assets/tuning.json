@@ -255,7 +255,8 @@
       "ballLinearDamping": 0.1,
       "ballAngularDamping": 0.3,
       "goalResetSeconds": 1.2,
-      "ballResetKick": 4
+      "ballResetKick": 4,
+      "goalsToWin": 3
     }
   },
   "sumo": {
@@ -263,9 +264,9 @@
     "lipHeight": 0.1,
     "lives": 2,
     "friction": 0.9,
-    "minHalf": 3,
+    "minHalf": 1.8,
     "shrinkDelay": 10,
-    "shrinkRate": 0.3
+    "shrinkRate": 0.4
   },
   "mutators": {
     "chance": 0.3,

@@ -218,7 +218,7 @@ void frameField(ArenaView& view, ecs::World& arena, Vec2 lo, Vec2 hi, bool snap)
 
 } // namespace
 
-void frameEvent(ArenaView& view, ecs::World& arena, bool snap) {
+void frameEvent(ArenaView& view, ecs::World& arena, bool snap, std::optional<u8> focus) {
     const EventId id = eventClock(arena).id;
     if (id == EventId::Ring) {
         frameField(view, arena, Vec2{-12.5f, -3.0f}, Vec2{12.5f, 9.5f}, snap);
@@ -234,10 +234,22 @@ void frameEvent(ArenaView& view, ecs::World& arena, bool snap) {
     }
     Vec2 lo{1e9f, 1e9f};
     Vec2 hi{-1e9f, -1e9f};
+    constexpr f32 kFocusReach = 20.0f; // metres either side of the focus rig still framed
+    std::optional<f32> focusX;
+    if (focus) {
+        const Contestant* mine = findContestant(arena, *focus);
+        if (const std::optional<Vec2> p =
+                mine != nullptr && arena.alive(mine->rig) ? view.smoothPosition(mine->rig) : std::nullopt) {
+            focusX = p->x;
+        }
+    }
     // Where the rigs are drawn this frame, not where the last tick left them: framing on tick
     // positions moves the camera in steps whenever a frame runs zero or two ticks.
     arena.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
         if (const std::optional<Vec2> p = arena.alive(c.rig) ? view.smoothPosition(c.rig) : std::nullopt) {
+            if (focusX && std::fabs(p->x - *focusX) > kFocusReach) {
+                return; // far ahead or behind: the edge of the screen is enough
+            }
             lo = Vec2{std::min(lo.x, p->x), std::min(lo.y, p->y)};
             hi = Vec2{std::max(hi.x, p->x), std::max(hi.y, p->y)};
         }
@@ -603,7 +615,8 @@ void MatchView::renderEvent(MatchFlow& m, const Theme& theme, f32 alpha, f32 fra
         impacts.reset(ecs::singleton<EffectFeed>(m.world));
     }
     event->sync(alpha, frameSeconds);
-    frameEvent(*event, arena->world, fresh);
+    frameEvent(*event, arena->world, fresh,
+               m.player(kHumanSeat).human != 0 ? std::optional<u8>{kHumanSeat} : std::nullopt);
     event->render(alpha, theme);
     drawEventDecor(r, *event, arena->world, theme);
     impacts.take(ecs::singleton<EffectFeed>(m.world));
