@@ -97,6 +97,18 @@ TEST_CASE("events: the bridge conveyor carries a resting rig backwards", "[game]
     REQUIRE(corePos(*arena, 0).x < x0 - 1.0f);
 }
 
+TEST_CASE("events: a bare core rolls up to the bridge's high section", "[game][event]") {
+    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Bridge, 1, false));
+    startEvent(*arena);
+    teleport(*arena, 0, Vec2{58.5f, 0.6f});
+    InputFrame right{};
+    right.moveX = kAxisMax;
+    run(*arena, 3 * 60, right);
+    // A sheer 1.3 m step held ground rigs up for ten seconds or more; the ramp takes two.
+    REQUIRE(corePos(*arena, 0).x > 63.0f);
+    REQUIRE(corePos(*arena, 0).y > 1.3f);
+}
+
 TEST_CASE("events: crossing the bridge finish line places the rig", "[game][event]") {
     auto arena = createEventArena(defaultTuning(), setupFor(EventId::Bridge, 2, false));
     startEvent(*arena);

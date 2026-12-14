@@ -37,7 +37,7 @@
     "jumpCooldown": 1.5,
     "selfRightAngle": 1.2,
     "selfRightSpeed": 4,
-    "thrustTopSpeed": 1
+    "thrustTopSpeed": 0.7
   },
   "durations": {
     "build": 0,
@@ -218,15 +218,15 @@
   "levels": {
     "bridge": {
       "pendulums": [
-        { "x": 12, "pivotY": 7.2, "length": 6.4, "amplitude": 1, "period": 4.5, "phase": 0 },
-        { "x": 67, "pivotY": 8.5, "length": 6.4, "amplitude": 1, "period": 4.2, "phase": 0 },
-        { "x": 74, "pivotY": 8.5, "length": 6.4, "amplitude": 1, "period": 4.2, "phase": 1.5707963 }
+        { "x": 12, "pivotY": 7.2, "length": 5, "amplitude": 1, "period": 4.5, "phase": 0 },
+        { "x": 67, "pivotY": 8.5, "length": 5, "amplitude": 1, "period": 4.2, "phase": 0 },
+        { "x": 74, "pivotY": 8.5, "length": 5, "amplitude": 1, "period": 4.2, "phase": 1.5707963 }
       ],
       "pendulumBobRadius": 0.75,
       "pendulumFriction": 0.1,
       "pushers": [
-        { "x": 50, "y": 0.62, "halfW": 0.5, "halfH": 0.55, "amplitude": 3.5, "period": 2.6, "phase": 0 },
-        { "x": 57, "y": 0.62, "halfW": 0.5, "halfH": 0.55, "amplitude": 3, "period": 2.2, "phase": 3.1415927 }
+        { "x": 50, "y": 0.455, "halfW": 0.5, "halfH": 0.385, "amplitude": 2, "period": 3.6, "phase": 0 },
+        { "x": 57, "y": 0.455, "halfW": 0.5, "halfH": 0.385, "amplitude": 1.5, "period": 3.2, "phase": 3.1415927 }
       ],
       "conveyorSpeed": -3,
       "finalConveyorSpeed": -3.5
