@@ -709,52 +709,78 @@ Ranking finalRanking(const std::array<u16, kMaxContestants>& scores,
     return r;
 }
 
-AwardState computeAwards(const std::array<AwardStats, kMaxContestants>& stats,
-                         const std::array<u16, kMaxContestants>& scores, u32 players) {
+namespace {
+
+// How much player p earned award kind k (0: not eligible).
+f32 awardValue(const AwardStats& a, AwardKind kind) {
+    switch (kind) {
+    case AwardKind::MostBroken:
+        return a.breaks;
+    case AwardKind::FrequentFlyer:
+        return a.longestAir;
+    case AwardKind::BestSupporting:
+        return a.wins == 0 ? static_cast<f32>(a.kos) : 0.0f;
+    case AwardKind::Poltergeist:
+        return a.ghostDrops;
+    case AwardKind::Daredevil:
+        return a.falls;
+    case AwardKind::Count:
+        break;
+    }
+    return 0.0f;
+}
+
+// Hands out titles kind by kind in the given order, one title per player at most: each goes to
+// the best value, then the lower total.
+AwardState awardInOrder(const std::array<AwardStats, kMaxContestants>& stats,
+                        const std::array<u16, kMaxContestants>& scores, u32 n,
+                        const std::array<u8, kAwardKinds>& order) {
     AwardState out;
-    const u32 n = std::min(players, kMaxContestants);
-    std::array<u32, kMaxContestants> titles{};
-    for (u32 k = 0; k < kAwardKinds; ++k) {
+    std::array<u8, kMaxContestants> titled{};
+    for (const u8 k : order) {
         const AwardKind kind = static_cast<AwardKind>(k);
         u8 best = kNoPlayer;
         f32 bestValue = 0.0f;
         for (u32 p = 0; p < n; ++p) {
-            const AwardStats& a = stats[p];
-            f32 v = 0.0f;
-            switch (kind) {
-            case AwardKind::MostBroken:
-                v = a.breaks;
-                break;
-            case AwardKind::FrequentFlyer:
-                v = a.longestAir;
-                break;
-            case AwardKind::BestSupporting:
-                v = a.wins == 0 ? static_cast<f32>(a.kos) : 0.0f;
-                break;
-            case AwardKind::Poltergeist:
-                v = a.ghostDrops;
-                break;
-            case AwardKind::Daredevil:
-                v = a.falls;
-                break;
-            case AwardKind::Count:
-                break;
-            }
-            // One title each at most: awards are a laugh, worth a point, never a way from last
-            // to second. Then the value, then the lower total.
+            const f32 v = awardValue(stats[p], kind);
             const bool better =
                 best == kNoPlayer || v > bestValue || (v == bestValue && scores[p] < scores[best]);
-            if (v > 0.0f && titles[p] == 0 && better) {
+            if (v > 0.0f && titled[p] == 0 && better) {
                 best = static_cast<u8>(p);
                 bestValue = v;
             }
         }
         if (best != kNoPlayer) {
             out.awards[out.count++] = Award{kind, best, bestValue};
-            ++titles[best];
+            titled[best] = 1;
         }
     }
     return out;
+}
+
+} // namespace
+
+// One title each at most: awards are a laugh worth a point, never a way from last to second.
+// Kind by kind in the listed order, unless another order hands out more titles (a player who
+// tops an early list may be the only one eligible for a later one); there are 5! orders, so
+// all are tried, and the first with the most titles wins. Shown in the listed order.
+AwardState computeAwards(const std::array<AwardStats, kMaxContestants>& stats,
+                         const std::array<u16, kMaxContestants>& scores, u32 players) {
+    const u32 n = std::min(players, kMaxContestants);
+    std::array<u8, kAwardKinds> order{};
+    for (u32 k = 0; k < kAwardKinds; ++k) {
+        order[k] = static_cast<u8>(k);
+    }
+    AwardState best = awardInOrder(stats, scores, n, order);
+    while (std::next_permutation(order.begin(), order.end())) {
+        AwardState tryIt = awardInOrder(stats, scores, n, order);
+        if (tryIt.count > best.count) {
+            best = tryIt;
+        }
+    }
+    std::sort(best.awards.begin(), best.awards.begin() + best.count,
+              [](const Award& x, const Award& y) { return x.kind < y.kind; });
+    return best;
 }
 
 BriefOptions briefOptions(ecs::World& w, u8 player) {

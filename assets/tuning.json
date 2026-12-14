@@ -269,7 +269,7 @@
   },
   "mutators": {
     "chance": 0.3,
-    "lowGravity": 0.45,
+    "lowGravity": 0.6,
     "iceFriction": 0.02,
     "windAccel": 4,
     "windPeriod": 6

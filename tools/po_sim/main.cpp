@@ -145,10 +145,17 @@ bool parseArgs(int argc, char** argv, Options& o) {
             }
         } else if (a == "--seeds") {
             if (!parseRange(v, o.seedFirst, o.seedLast)) {
+                std::fprintf(stderr, "--seeds %s: expected A or A..B with A <= B\n", v.c_str());
                 return false;
             }
         } else if (a == "--match-seeds") {
             if (!parseRange(v, o.matchFirst, o.matchLast)) {
+                std::fprintf(stderr, "--match-seeds %s: expected A or A..B with A <= B\n", v.c_str());
+                return false;
+            }
+            if (o.matchFirst == 0) {
+                // The game's --headless-match has no seed 0, so such a match could not be replayed.
+                std::fprintf(stderr, "--match-seeds %s: match seeds start at 1\n", v.c_str());
                 return false;
             }
             o.matchRange = true;

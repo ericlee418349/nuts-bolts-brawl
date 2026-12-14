@@ -134,7 +134,7 @@ Tuning defaultTuning() {
     t.placementPoints[2] = 2.0f;
     t.placementPoints[3] = 0.0f;
     t.sumo = SumoTuning{10.0f, 0.1f, 2.0f, 0.9f, 3.0f, 10.0f, 0.3f};
-    t.mutators = MutatorTuning{0.3f, 0.45f, 0.02f, 4.0f, 6.0f};
+    t.mutators = MutatorTuning{0.3f, 0.6f, 0.02f, 4.0f, 6.0f};
     t.market = MarketTuning{6.0f, 1.0f}; // the first part of the coupon's type is free
     t.awardPoints = 1.0f;
     t.ghosts = GhostTuning{9.0f, 8.0f, 10.0f, 0.02f, 1.1f};

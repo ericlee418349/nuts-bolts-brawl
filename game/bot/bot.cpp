@@ -27,6 +27,7 @@ constexpr f32 kStuckJump = 0.8f;    // stuck this long: jump
 constexpr f32 kStuckReverse = 2.2f; // stuck this long: back up
 constexpr f32 kReverseFor = 0.6f;
 constexpr f32 kEdgeMargin = 1.2f;    // ring and sumo: closer than this to the edge, head back in
+constexpr f32 kEdgeShare = 0.3f;     // ...or this share of the half width, on a small platform
 constexpr f32 kPusherHopNear = 0.6f; // bridge: jump when a pusher is this far ahead...
 constexpr f32 kPusherHopFar = 2.4f;  // ...up to this far
 
@@ -161,10 +162,16 @@ void useParts(ecs::World& w, ecs::Entity rig, BotBrain& bot, const Wish& wish, I
     }
 }
 
+// How close to the edge of a platform half wide a bot lets itself get. A fixed 1.2 m on a
+// shrunk 3 m ring left only the middle to fight in, and bots shoved to a standstill there.
+f32 edgeMargin(f32 half) {
+    return std::min(kEdgeMargin, kEdgeShare * half);
+}
+
 // Jumps when it has not moved the way it is steering for a while, and backs up if that fails.
 // On a platform half wide (half > 0), never backs up over the edge it is near.
 void unstick(BotBrain& bot, const BotView& me, InputFrame& f, f32 dt, f32 half) {
-    const bool nearEdge = half > 0.0f && std::fabs(me.pos.x) > half - kEdgeMargin;
+    const bool nearEdge = half > 0.0f && std::fabs(me.pos.x) > half - edgeMargin(half);
     const bool reverseOutwards =
         nearEdge && ((f.moveX > 0 && me.pos.x < 0.0f) || (f.moveX < 0 && me.pos.x > 0.0f));
     if (bot.reverse != 0 && reverseOutwards) {
@@ -232,7 +239,7 @@ void dodgeSweeper(ecs::World& w, const BotView& me, InputFrame& f, f32 half) {
                     continue;
                 }
                 const f32 away = me.pos.x >= low.x ? 1.0f : -1.0f;
-                const bool awayIsOff = away * me.pos.x > half - kEdgeMargin;
+                const bool awayIsOff = away * me.pos.x > half - edgeMargin(half);
                 if (ahead <= 0.15f && me.grounded) {
                     f.buttons |= kButtonJump;
                 } else if (!awayIsOff) {
@@ -260,7 +267,7 @@ void thinkPush(ecs::World& w, BotBrain& bot, const BotView& me, InputFrame& f, f
         }
     });
     wish.rivalDist = std::sqrt(best);
-    if (std::fabs(me.pos.x) > half - kEdgeMargin) {
+    if (std::fabs(me.pos.x) > half - edgeMargin(half)) {
         f.moveX = steer(-me.pos.x); // back from the edge first
         return;
     }

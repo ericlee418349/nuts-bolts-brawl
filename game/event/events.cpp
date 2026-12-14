@@ -394,7 +394,8 @@ void sumoTick(ecs::World& w, const ecs::TickContext&) {
     SumoState& sumo = ecs::singleton<SumoState>(w);
     const f32 target =
         std::max(s.minHalf, s.halfWidth - std::max(0.0f, eventClock(w).time - s.shrinkDelay) * s.shrinkRate);
-    if (sumo.half - target > 0.25f) {
+    // In 0.25 m steps (each one rebuilds the floor), and the last step lands exactly on minHalf.
+    if (sumo.half - target > 0.25f || (target <= s.minHalf && sumo.half > target)) {
         setSumoRing(w, sumo, target);
     }
     const f32 half = sumo.half;
