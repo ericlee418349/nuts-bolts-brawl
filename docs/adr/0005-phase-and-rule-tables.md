@@ -10,7 +10,7 @@
 ## 決定
 
 - 階段：`kPhases[MatchPhase]` 是 `{name, enter, tick, exit}`。`tick` 只設定 `MatchState::next`，系統在 tick 之後統一 exit → enter。
-- 項目：`EventRules{name, intro, build, spawnPoint, respawnPoint, tick, onFall, isOver, before, describe}`。相撲（M5）直接重用擂台的 `onFall`、`isOver`、`before`，只換場地與命數。
+- 項目：`EventRules{name, intro, build, spawnPoint, spawnRoom, respawnPoint, tick, onFall, isOver, before, describe}`。相撲（M5）直接重用擂台的 `onFall`、`isOver`、`before`，只換場地與命數。
 - 狀態都在 ECS 的元件與單例裡（`MatchState`、`MarketState`、`AwardState`），函式本身沒有狀態。
 
 ## 考慮過的做法

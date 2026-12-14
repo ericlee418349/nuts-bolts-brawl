@@ -259,10 +259,13 @@
     }
   },
   "sumo": {
-    "halfWidth": 6.5,
-    "lipHeight": 0.25,
+    "halfWidth": 10,
+    "lipHeight": 0.1,
     "lives": 2,
-    "friction": 0.9
+    "friction": 0.9,
+    "minHalf": 3,
+    "shrinkDelay": 10,
+    "shrinkRate": 0.3
   },
   "mutators": {
     "chance": 0.3,

@@ -12,6 +12,7 @@
 #include "rig/rig_systems.hpp"
 #include "sandbox/arena.hpp"
 #include "sandbox/sandbox_level.hpp"
+#include "sim/archetypes.hpp"
 
 using namespace prosthetic;
 using namespace prosthetic::game;
@@ -428,8 +429,8 @@ TEST_CASE("events: start slots are a seeded shuffle, not the seat order", "[game
             ++seen[c->slot];
             ++slotCount[p][c->slot];
             // The rig stands on its slot's spawn point.
-            REQUIRE(std::fabs(corePos(*arena, p).x - eventRules(EventId::Bridge).spawnPoint(arena->world, c->slot).x) <
-                    0.5f);
+            REQUIRE(std::fabs(corePos(*arena, p).x -
+                              eventRules(EventId::Bridge).spawnPoint(arena->world, c->slot).x) < 0.5f);
         }
         REQUIRE(seen == std::array<u8, kMaxContestants>{1, 1, 1, 1}); // a permutation
     }
@@ -504,4 +505,46 @@ TEST_CASE("events: level heist goals go to the rig that held the crown longer", 
     REQUIRE(r.order[0] == 2);
     REQUIRE(r.place[0] == 0);
     REQUIRE(r.place[1] == 1); // 0:0 on goals, but seat 2 held it
+}
+
+namespace {
+
+// Left and right edge of every body of a rig, from Box2D's shape bounds.
+std::array<f32, 2> rigSpan(Arena& arena, ecs::Entity core) {
+    std::array<f32, 2> span{1e9f, -1e9f};
+    arena.world.query<RigPart, physics::RigidBody>().each(
+        [&](ecs::Entity, const RigPart& part, const physics::RigidBody& rb) {
+            if (part.owner != core) {
+                return;
+            }
+            const b2AABB box = b2Body_ComputeBounds(rb.id);
+            span[0] = std::min(span[0], box.lowerBound.x);
+            span[1] = std::max(span[1], box.upperBound.x);
+        });
+    return span;
+}
+
+} // namespace
+
+TEST_CASE("events: four of the widest designs start apart, with room between them", "[game][event]") {
+    const Tuning t = defaultTuning();
+    for (const Archetype& a : builtinArchetypes()) {
+        for (u32 id = 0; id < kEventCount; ++id) {
+            EventSetup s;
+            s.id = static_cast<EventId>(id);
+            s.players = 4;
+            s.designs.fill(a.blueprint);
+            s.seed = 3;
+            auto arena = createEventArena(t, s);
+            std::array<std::array<f32, 2>, 4> spans{};
+            for (u8 p = 0; p < 4; ++p) {
+                spans[p] = rigSpan(*arena, findContestant(arena->world, p)->rig);
+            }
+            std::sort(spans.begin(), spans.end());
+            for (u32 i = 1; i < 4; ++i) {
+                INFO(a.name << " in " << eventRules(s.id).name);
+                CHECK(spans[i][0] - spans[i - 1][1] > 0.1f);
+            }
+        }
+    }
 }

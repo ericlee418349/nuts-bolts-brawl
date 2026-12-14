@@ -149,6 +149,9 @@ void visitTuning(Tuning& t, V&& v) {
     v("sumo.lipHeight", t.sumo.lipHeight);
     v("sumo.lives", t.sumo.lives);
     v("sumo.friction", t.sumo.friction);
+    v("sumo.minHalf", t.sumo.minHalf);
+    v("sumo.shrinkDelay", t.sumo.shrinkDelay);
+    v("sumo.shrinkRate", t.sumo.shrinkRate);
     v("mutators.chance", t.mutators.chance);
     v("mutators.lowGravity", t.mutators.lowGravity);
     v("mutators.iceFriction", t.mutators.iceFriction);

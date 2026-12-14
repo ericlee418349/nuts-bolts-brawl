@@ -31,11 +31,12 @@ constexpr std::array<PartText, kPartTypeCount> kParts{{
 constexpr std::array<EventText, kEventCount> kEvents{{
     {"窄橋競速", "最先衝過終點旗的贏", "小心擺錘、推板和倒著走的輸送帶；掉下去會回到上一面旗子",
      "輪子、噴射、氣球"},
-    {"旋轉擂台", "把別人撞下擂台，留到最後的贏", "中間的旋臂越轉越快，擂台會越縮越小；每個人有幾條命",
-     "秤砣、旋刀、槳板"},
+    {"旋轉擂台", "把別人撞下擂台，留到最後的贏",
+     "旋臂越轉越快，擂台越縮越小；先比誰撐得久，命一樣多再比撞下幾人", "秤砣、旋刀、槳板"},
     {"搶皇冠", "把皇冠推進球門，最後碰到皇冠的人得分；同分時拿著皇冠比較久的贏", "重力很低，跳起來會飄很久",
      "夾子、噴射、輪子"},
-    {"相撲", "把別人推出圈外", "每個人兩條命，用完就出局；時間到時離圈邊越遠越前面", "秤砣、手臂、推桿"},
+    {"相撲", "把別人推出圈外", "兩條命，用完出局；10 秒後圈子開始縮小；時間到時離圈邊遠的前面",
+     "秤砣、手臂、推桿"},
 }};
 
 constexpr std::array<const char*, kMutatorCount> kMutators{"", "低重力", "冰面", "強風"};
@@ -155,7 +156,7 @@ const char* templateTitle(const char* name) {
 
 const char* templateBlurb(const char* name) {
     const TemplateText* t = findTemplate(name);
-    return t != nullptr ? t->blurb : "上一輪用的機體，壞掉的零件不會回來";
+    return t != nullptr ? t->blurb : "上一輪用的機體：項目結束時沒撿回的零件就沒了";
 }
 
 const char* benchMessage(BenchMessage m) {
@@ -211,7 +212,7 @@ std::string driveLegend(const Blueprint& design) {
             out += parts;
         }
     }
-    out += "　撞到掉下的零件會接回"; // your own, on touch (holding Shift grabs anyone's)
+    out += "　碰到自己掉的零件會接回"; // your own, on touch (holding Shift grabs anyone's)
     return out;
 }
 

@@ -51,7 +51,7 @@ const char* templateBlurb(const char* name);
 // What the last bench edit did, e.g. "先點一個圓圈選位置".
 const char* benchMessage(BenchMessage m);
 
-// The test drive's keys for a design: "A D 移動　空白鍵 跳　J 輪子　K 噴射　撞到掉下的零件會接回".
+// The test drive's keys for a design: "A D 移動　空白鍵 跳　J 輪子　K 噴射　碰到自己掉的零件會接回".
 // Each used action key appears once, with the names of the parts on it.
 std::string driveLegend(const Blueprint& design);
 

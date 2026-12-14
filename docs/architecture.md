@@ -173,7 +173,7 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 ```
 
 - **階段是一張表。** `kPhases[MatchPhase]` 是 `{name, enter, tick, exit}` 的函式指標，沒有 State 類別階層。tick 只設定 `MatchState::next`，系統在 tick 之後統一做 exit → enter，所以換階段只發生在一個地方。
-- **項目也是一張表。** `EventRules{name, intro, build, spawnPoint, respawnPoint, tick, onFall, isOver, before, describe}`，三個項目共用同一套系統（`hazardMotionSystem`、`eventRulesSystem`、`eventLifeSystem`、`eventClockSystem`），差異只在表格裡的函式與 `levels` 數值。`rankEvent` 依項目的 `before` 排出順序，同分時用玩家編號決定先後（保證確定性），但兩人共用同一個名次。
+- **項目也是一張表。** `EventRules{name, intro, build, spawnPoint, spawnRoom, respawnPoint, tick, onFall, isOver, before, describe}`，四個項目共用同一套系統（`hazardMotionSystem`、`eventRulesSystem`、`eventLifeSystem`、`eventClockSystem`），差異只在表格裡的函式與 `levels` 數值。`rankEvent` 依項目的 `before` 排出順序，同分時用玩家編號決定先後（保證確定性），但兩人共用同一個名次。
 - **項目的狀態都是元件。** `Contestant`（設計、生命、進度、擊倒數、進球）跟著玩家走，機體掉落重生時不變；危險物是帶 `KinematicPath` 的運動學剛體；擂台與皇冠搶奪各有一個單例（`RingState`、`HeistState`）。所有 Arena 都註冊這些元件，元件 ID 因此不受「哪個 Arena 先建立」影響。
 - **機器人和玩家走同一條路。** `botThink` 只讀 Arena、輸出 `InputFrame`，和鍵盤輸入在 `MatchFrames` 合流，所以重播（M3）只要錄 `InputFrame`。
 - **項目卡與範本。** `briefOptions` 依項目從原型機體挑三台範本（第一回合）或「我的機體」加兩台範本（之後的回合），只留買得起的；`Choose` 選卡、`Ready` 把選的設計放上組裝台再進 `Build`。組裝時限 0 代表不限時，等玩家按準備好。
@@ -203,7 +203,8 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 ## 精簡內容切片（M5）
 
 - **新零件只是目錄多兩列。** 幾何放 `part_catalog.cpp`，數值放 `Tuning::parts`，行為是 `partDriveSystem` 的兩個新 `DriveKind`（`Punch`、`Buoyant`）。氣球沿用噴射器的 `Thruster` 元件存空氣量；手套多一個 `Punch` 元件記出拳時間與「這一拳已經打中」。
-- **相撲沿用擂台的規則函式**（`ringFall`、`ringOver`、`ringBefore`），只換場地與命數：規則表的設計讓新項目大多是組合既有函式。
+- **相撲沿用擂台的規則函式**（`ringFall`、`ringOver`、`ringBefore`），只換場地與命數：規則表的設計讓新項目大多是組合既有函式。相撲台和擂台一樣會縮（`SumoState` 記目前寬度，`sumoTick` 重建地板形狀並把兩條擋條移進來）。
+- **出生不重疊。** 每個項目的 `spawnRoom` 給出生範圍；建場時依每台機體所有剛體的實際寬度，把重疊的機體往兩邊推開（保留左右順序、留 0.3 公尺），超出範圍的再推回來。
 - **變異是 `EventSetup` 的一部分**，所以輸入紀錄能重播（紀錄格式因此升到版本 2）。比賽替每個項目擲一次骰，種子來自比賽種子與回合。
 - **市集與頒獎是比賽狀態機的兩列。** 打折用「優惠券」表示：組裝時第一個該種零件打折，組裝結束時把省下的錢加進預算，之後的回合照原價算也不會超支。頒獎的統計（斷肢、摔落、擊倒、滯空、鬼魂丟的次數）在比賽過程中從每 tick 的 `GameEvents` 與 `Contestant` 累計：滯空時間由 `eventLifeSystem` 依機體是否著地計算（落地時超過 1.2 秒才算一次飛行），擊倒數在任何項目裡「被打後不久掉下去」就記給出手的人。最佳配角是「沒贏過項目、擊倒最多」的人。
 - **鬼魂在模擬 World 裡。** 鬼魂的位置用座位的輸入移動，所以輸入紀錄會自動包含鬼魂的行為，重播結果相同；丟出的干擾物是普通的物理物體，最多 6 個，超過時最舊的消失。鬼魂本身不是物理物體，畫面直接讀 `Ghost` 元件畫在剛體上面。

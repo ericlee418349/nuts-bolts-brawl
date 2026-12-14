@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "core/fixed_vector.hpp"
 #include "ecs/singleton.hpp"
 #include "event/ghosts.hpp"
 #include "physics/physics_components.hpp"
@@ -158,6 +159,11 @@ SpawnPoint bridgeSpawn(ecs::World&, u8 slot) {
     return SpawnPoint{-7.0f + static_cast<f32>(slot) * 3.4f, 0.0f};
 }
 
+// From the back wall to short of the first pendulum's swing.
+SpawnRoom bridgeRoom(ecs::World&) {
+    return SpawnRoom{-10.0f, 9.0f};
+}
+
 SpawnPoint bridgeRespawn(ecs::World&, const Contestant& c) {
     const Vec2 cp = kBridgeCheckpoints[c.checkpoint];
     return SpawnPoint{cp.x + (static_cast<f32>(c.slot) - 1.5f) * 0.9f, cp.y};
@@ -232,7 +238,7 @@ void setRingPlatform(ecs::World& w, RingState& ring, f32 half) {
     for (int i = 0; i < n; ++i) {
         b2DestroyShape(shapes[static_cast<std::size_t>(i)], false);
     }
-    addBox(body, Vec2{half, 0.5f}, Vec2{}, 0.9f, false);
+    addBox(body, Vec2{half, 0.5f}, Vec2{}, groundFriction(w, 0.9f), false);
     w.get<StaticBox>(ring.platform)->halfSize = Vec2{half, 0.5f};
 }
 
@@ -250,6 +256,11 @@ void buildRing(Arena& arena, const Tuning& t, u64) {
 SpawnPoint ringSpawn(ecs::World&, u8 slot) {
     constexpr std::array<f32, 4> kXs{-8.0f, 8.0f, -5.5f, 5.5f};
     return SpawnPoint{kXs[slot % kXs.size()], 0.0f};
+}
+
+SpawnRoom ringRoom(ecs::World& w) {
+    const f32 half = ecs::singleton<RingState>(w).half - 0.3f;
+    return SpawnRoom{-half, half};
 }
 
 SpawnPoint ringRespawn(ecs::World& w, const Contestant& c) {
@@ -321,30 +332,72 @@ void ringDescribe(const Contestant& c, char* out, std::size_t size) {
 
 // ---- sumo ----
 
+constexpr f32 kLipHalfWidth = 0.2f;
+
 void buildSumo(Arena& arena, const Tuning& t, u64) {
     const SumoTuning& s = t.sumo;
-    levelBox(arena, Vec2{0.0f, -0.5f}, Vec2{s.halfWidth, 0.5f}, s.friction);
+    SumoState state{};
+    state.half = s.halfWidth;
+    state.floor = levelBox(arena, Vec2{0.0f, -0.5f}, Vec2{s.halfWidth, 0.5f}, s.friction);
     // The lip (tawara) at each edge: a rig has to be pushed over it, not just nudged.
-    for (const f32 side : {-1.0f, 1.0f}) {
-        levelBox(arena, Vec2{side * (s.halfWidth - 0.2f), s.lipHeight * 0.5f}, Vec2{0.2f, s.lipHeight * 0.5f},
-                 s.friction);
+    for (u32 i = 0; i < 2; ++i) {
+        const f32 side = i == 0 ? -1.0f : 1.0f;
+        state.lips[i] = levelBox(arena, Vec2{side * (s.halfWidth - kLipHalfWidth), s.lipHeight * 0.5f},
+                                 Vec2{kLipHalfWidth, s.lipHeight * 0.5f}, s.friction);
     }
+    arena.world.spawnWith(state);
     eventClock(arena.world).killY = -8.0f;
 }
 
+// Narrows the ring: a new floor shape, and both lips moved in to the new edge.
+void setSumoRing(ecs::World& w, SumoState& sumo, f32 half) {
+    const SumoTuning& s = tuningOf(w).sumo;
+    sumo.half = half;
+    const b2BodyId body = w.get<RigidBody>(sumo.floor)->id;
+    std::array<b2ShapeId, 4> shapes{};
+    const int n = b2Body_GetShapes(body, shapes.data(), static_cast<int>(shapes.size()));
+    for (int i = 0; i < n; ++i) {
+        b2DestroyShape(shapes[static_cast<std::size_t>(i)], false);
+    }
+    addBox(body, Vec2{half, 0.5f}, Vec2{}, groundFriction(w, s.friction), false);
+    w.get<StaticBox>(sumo.floor)->halfSize = Vec2{half, 0.5f};
+    for (u32 i = 0; i < 2; ++i) {
+        const f32 side = i == 0 ? -1.0f : 1.0f;
+        b2Body_SetTransform(w.get<RigidBody>(sumo.lips[i])->id,
+                            physics::toB2(Vec2{side * (half - kLipHalfWidth), s.lipHeight * 0.5f}),
+                            b2Rot_identity);
+    }
+}
+
 SpawnPoint sumoSpawn(ecs::World&, u8 slot) {
-    constexpr std::array<f32, 4> kXs{-4.2f, 4.2f, -1.6f, 1.6f};
+    constexpr std::array<f32, 4> kXs{-6.5f, 6.5f, -2.2f, 2.2f};
     return SpawnPoint{kXs[slot % kXs.size()], 0.0f};
 }
 
+// Inside the lips.
+SpawnRoom sumoRoom(ecs::World& w) {
+    const f32 half = ecs::singleton<SumoState>(w).half - 2.0f * kLipHalfWidth;
+    return SpawnRoom{-half, half};
+}
+
+// Back where it started, pulled in if the ring has narrowed past that spot.
 SpawnPoint sumoRespawn(ecs::World& w, const Contestant& c) {
-    return sumoSpawn(w, c.slot);
+    const SpawnPoint start = sumoSpawn(w, c.slot);
+    const f32 room = std::max(0.5f, ecs::singleton<SumoState>(w).half - 1.2f);
+    return SpawnPoint{std::clamp(start.x, -room, room), start.groundY};
 }
 
 void noTick(ecs::World&, const ecs::TickContext&) {}
 
 void sumoTick(ecs::World& w, const ecs::TickContext&) {
-    const f32 half = tuningOf(w).sumo.halfWidth;
+    const SumoTuning& s = tuningOf(w).sumo;
+    SumoState& sumo = ecs::singleton<SumoState>(w);
+    const f32 target =
+        std::max(s.minHalf, s.halfWidth - std::max(0.0f, eventClock(w).time - s.shrinkDelay) * s.shrinkRate);
+    if (sumo.half - target > 0.25f) {
+        setSumoRing(w, sumo, target);
+    }
+    const f32 half = sumo.half;
     w.query<Contestant>().each([&](ecs::Entity, Contestant& c) {
         const physics::Pose* pose = w.alive(c.rig) ? w.get<physics::Pose>(c.rig) : nullptr;
         c.edgeRoom = pose != nullptr ? std::max(0.0f, half - std::fabs(pose->position.x)) : 0.0f;
@@ -409,6 +462,12 @@ void buildHeist(Arena& arena, const Tuning& t, u64 seed) {
 SpawnPoint heistSpawn(ecs::World&, u8 slot) {
     constexpr std::array<f32, 4> kXs{-10.0f, 10.0f, -5.0f, 5.0f};
     return SpawnPoint{kXs[slot % kXs.size()], 0.0f};
+}
+
+// Short of both goal mouths.
+SpawnRoom heistRoom(ecs::World& w) {
+    const f32 line = tuningOf(w).levels.heist.goalLine - 2.0f;
+    return SpawnRoom{-line, line};
 }
 
 SpawnPoint heistRespawn(ecs::World& w, const Contestant& c) {
@@ -490,13 +549,14 @@ void heistDescribe(const Contestant& c, char* out, std::size_t size) {
 
 constexpr std::array<EventRules, kEventCount> kRules{{
     {"NARROW BRIDGE", "Race to the flag. Mind the pendulums, pushers and backward belts!", &buildBridge,
-     &bridgeSpawn, &bridgeRespawn, &bridgeTick, &alwaysRespawn, &bridgeOver, &bridgeBefore, &bridgeDescribe},
+     &bridgeSpawn, &bridgeRoom, &bridgeRespawn, &bridgeTick, &alwaysRespawn, &bridgeOver, &bridgeBefore,
+     &bridgeDescribe},
     {"SPIN RING", "Knock the others off. The arm spins faster and the ring shrinks!", &buildRing, &ringSpawn,
-     &ringRespawn, &ringTick, &ringFall, &ringOver, &ringBefore, &ringDescribe},
+     &ringRoom, &ringRespawn, &ringTick, &ringFall, &ringOver, &ringBefore, &ringDescribe},
     {"CROWN HEIST", "Low-gravity football: the last rig to touch the crown scores.", &buildHeist, &heistSpawn,
-     &heistRespawn, &heistTick, &alwaysRespawn, &neverOver, &heistBefore, &heistDescribe},
-    {"SUMO", "Push the others out of the ring. Out of lives, out of the match!", &buildSumo, &sumoSpawn,
-     &sumoRespawn, &sumoTick, &ringFall, &ringOver, &sumoBefore, &sumoDescribe},
+     &heistRoom, &heistRespawn, &heistTick, &alwaysRespawn, &neverOver, &heistBefore, &heistDescribe},
+    {"SUMO", "Push the others out of the ring. It shrinks, and out of lives is out!", &buildSumo, &sumoSpawn,
+     &sumoRoom, &sumoRespawn, &sumoTick, &ringFall, &ringOver, &sumoBefore, &sumoDescribe},
 }};
 
 const EventRules& rulesOf(ecs::World& w) {
@@ -516,6 +576,70 @@ EventClock& eventClock(ecs::World& w) {
 f32 sweepSpeed(const RingTuning& r, f32 time) {
     return r.sweepBaseSpeed + r.sweepSpeedGain * time;
 }
+
+namespace {
+
+// Pushes overlapping rigs apart, keeping each inside room where it fits: every rig keeps its
+// spawn order, and a pair closer than kSpawnGap moves apart by half the shortfall each.
+void spreadRigs(ecs::World& w, SpawnRoom room) {
+    constexpr f32 kSpawnGap = 0.3f;
+    constexpr u32 kPasses = 32;
+    struct Item {
+        ecs::Entity rig;
+        f32 left, right, shift;
+        u8 slot;
+    };
+    FixedVector<Item, kMaxContestants> items;
+    w.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
+        if (!items.full()) {
+            items.push_back(Item{c.rig, 1e9f, -1e9f, 0.0f, c.slot});
+        }
+    });
+    w.query<RigPart, RigidBody>().each([&](ecs::Entity, const RigPart& part, const RigidBody& rb) {
+        for (Item& it : items) {
+            if (it.rig == part.owner) {
+                const b2AABB box = b2Body_ComputeBounds(rb.id);
+                it.left = std::min(it.left, box.lowerBound.x);
+                it.right = std::max(it.right, box.upperBound.x);
+            }
+        }
+    });
+    std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
+        const f32 ca = a.left + a.right;
+        const f32 cb = b.left + b.right;
+        return ca != cb ? ca < cb : a.slot < b.slot;
+    });
+    for (u32 pass = 0; pass < kPasses; ++pass) {
+        for (u32 i = 1; i < items.size(); ++i) {
+            const f32 lack =
+                kSpawnGap - (items[i].left + items[i].shift - items[i - 1].right - items[i - 1].shift);
+            if (lack > 0.0f) {
+                items[i - 1].shift -= lack * 0.5f;
+                items[i].shift += lack * 0.5f;
+            }
+        }
+        for (Item& it : items) {
+            it.shift += std::max(0.0f, room.left - (it.left + it.shift));
+            it.shift -= std::max(0.0f, it.right + it.shift - room.right);
+        }
+    }
+    for (const Item& it : items) {
+        if (it.shift == 0.0f) {
+            continue;
+        }
+        w.query<RigPart, RigidBody, physics::Pose>().each(
+            [&](ecs::Entity, const RigPart& part, const RigidBody& rb, physics::Pose& pose) {
+                if (part.owner != it.rig) {
+                    return;
+                }
+                const Vec2 at{pose.position.x + it.shift, pose.position.y};
+                b2Body_SetTransform(rb.id, physics::toB2(at), b2Body_GetRotation(rb.id));
+                pose = physics::readPose(rb.id);
+            });
+    }
+}
+
+} // namespace
 
 std::array<u8, kMaxContestants> startSlots(u64 seed) {
     std::array<u8, kMaxContestants> slots{0, 1, 2, 3};
@@ -579,6 +703,7 @@ std::unique_ptr<Arena> createEventArena(const Tuning& tuning, const EventSetup& 
         c.rig = rig;
         w.spawnWith(c);
     }
+    spreadRigs(w, rules.spawnRoom(w));
 
     ecs::Scheduler& s = arena->scheduler;
     s.add(ecs::Phase::PreSim, "hazardMotion", &hazardMotionSystem);

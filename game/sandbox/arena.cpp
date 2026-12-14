@@ -57,6 +57,7 @@ void hashEventState(ecs::World& w, Fnv1a64& h) {
         h.value(r.half);
         h.value(r.sweepAngle);
     });
+    w.query<SumoState>().each([&](ecs::Entity, const SumoState& s) { h.value(s.half); });
     w.query<HeistState>().each([&](ecs::Entity, const HeistState& s) {
         h.value(s.resetTimer);
         h.value(s.lastTouch);
@@ -103,6 +104,7 @@ void registerSimulationComponents(ecs::World& w) {
     w.registerComponent<KinematicPath>("KinematicPath");
     w.registerComponent<Ball>("Ball");
     w.registerComponent<RingState>("RingState");
+    w.registerComponent<SumoState>("SumoState");
     w.registerComponent<HeistState>("HeistState");
     w.registerComponent<Ghost>("Ghost");
     w.registerComponent<GhostHazard>("GhostHazard");

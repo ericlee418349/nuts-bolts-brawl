@@ -70,13 +70,13 @@ TEST_CASE("legend: lists each used key once with the parts on it") {
     bp.nodes[static_cast<u32>(n)].bind[0] = -1;
     REQUIRE(addPart(bp, kCoreParent, 4, PartType::Thruster, &n) == EditResult::Ok);
     bp.nodes[static_cast<u32>(n)].bind[2] = 1;
-    REQUIRE(driveLegend(bp) == "A D 移動　空白鍵 跳　J 輪子　L 噴射　撞到掉下的零件會接回");
-    REQUIRE(driveLegend(Blueprint{}) == "A D 移動　空白鍵 跳　撞到掉下的零件會接回");
+    REQUIRE(driveLegend(bp) == "A D 移動　空白鍵 跳　J 輪子　L 噴射　碰到自己掉的零件會接回");
+    REQUIRE(driveLegend(Blueprint{}) == "A D 移動　空白鍵 跳　碰到自己掉的零件會接回");
     Blueprint arm;
     REQUIRE(addPart(arm, kCoreParent, 1, PartType::Arm, &n) == EditResult::Ok);
     arm.nodes[static_cast<u32>(n)].bind[1] = 1;
     arm.nodes[static_cast<u32>(n)].bind[2] = -1;
-    REQUIRE(driveLegend(arm) == "A D 移動　空白鍵 跳　K 手臂　L 手臂反向　撞到掉下的零件會接回");
+    REQUIRE(driveLegend(arm) == "A D 移動　空白鍵 跳　K 手臂　L 手臂反向　碰到自己掉的零件會接回");
 }
 
 TEST_CASE("labels: every part, event and key has words") {
