@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "bot/bot_design.hpp"
 #include "core/hash.hpp"
 #include "ecs/singleton.hpp"
 #include "parts/part_catalog.hpp"
@@ -189,15 +190,22 @@ f32 buildLimit(const MatchState& s, const Tuning& t) {
     return s.round == 0 ? t.durations.build : t.durations.rebuild;
 }
 
-// Which starter design a bot seat rebuilds this round. The designs are dealt to seats from a
-// shuffle of the match seed, so no seat always skips the same (weakest) design across matches.
-u32 botStarterVariant(const MatchState& s, u8 player) {
+// Which hand a bot seat was dealt: its starter design and its design pool (botDesign). Dealt
+// from a shuffle of the match seed, so no seat always gets the same (weakest) designs.
+u32 botDeal(const MatchState& s, u8 player) {
     std::array<u8, kMaxContestants> deal{0, 1, 2, 3};
     Pcg32 rng(s.seed, 0x626f7473ull); // "bots"
     for (u32 i = kMaxContestants - 1; i > 0; --i) {
         std::swap(deal[i], deal[rng.nextBelow(i + 1)]);
     }
-    return deal[player % kMaxContestants] + s.round;
+    return deal[player % kMaxContestants];
+}
+
+// What a bot builds for round `round` on its budget and coupon.
+BotDesign botBuild(const MatchState& s, u8 player, u32 round, f32 budget, const Coupon& coupon,
+                   const Tuning& t) {
+    const u32 deal = botDeal(s, player);
+    return botDesign(deal, deal + round, s.order[std::min<u32>(round, kMaxRounds - 1u)], budget, coupon, t);
 }
 
 void buildEnter(ecs::World& w) {
@@ -208,11 +216,7 @@ void buildEnter(ecs::World& w) {
     forSeats(w, [&](MatchPlayer& mp) {
         const Coupon coupon{mp.coupon, static_cast<u8>(paidParts(mp.design, mp.coupon))};
         if (mp.human == 0) {
-            // Bots rebuild their starter design whenever they can afford it.
-            const Blueprint starter = starterBlueprint(botStarterVariant(s, mp.player));
-            if (totalCost(starter, t) - couponDiscount(starter, t, coupon) <= mp.budget) {
-                mp.design = starter;
-            }
+            mp.design = botBuild(s, mp.player, s.round, mp.budget, coupon, t).design;
         }
         mp.ready = mp.human == 0 ? 1 : 0;
         bench->setDesign(mp.player, mp.design);
@@ -263,6 +267,9 @@ void buildExit(ecs::World& w) {
     forSeats(w, [&](MatchPlayer& mp) {
         const BenchPlayer& bp = *bench.world.get<BenchPlayer>(bench.playerEntity(mp.player));
         mp.design = bp.design;
+        RoundResult& round = stateOf(w).results[stateOf(w).round];
+        round.budget[mp.player] = mp.budget;
+        round.spent[mp.player] = costWithCoupon(mp.design, t, bp.coupon);
         // A used coupon becomes budget, so later builds can count the part at full price.
         mp.budget += couponDiscount(mp.design, t, bp.coupon);
         mp.coupon = PartType::Count;
@@ -563,11 +570,18 @@ void marketTick(ecs::World& w, const ecs::TickContext& ctx) {
             } else {
                 m.botDelay -= ctx.dt;
                 if (m.botDelay <= 0.0f) {
-                    // Bots take the dearest part on offer: the discount is worth the most there.
+                    // Bots take the part that lets them build the best design for the next event;
+                    // on a tie the dearest, where the discount is worth the most.
+                    const f32 budget = mp.budget + t.budget.perRound;
+                    auto worth = [&](u8 o) {
+                        const Coupon c{m.offers[o], static_cast<u8>(paidParts(mp.design, m.offers[o]))};
+                        const BotDesign d = botBuild(s, mp.player, s.round + 1u, budget, c, t);
+                        return (d.trimmed ? 0 : 1000) + d.winRate * 10 +
+                               static_cast<i32>(partStats(t, m.offers[o]).cost);
+                    };
                     u8 best = firstOpenOffer(m, 0, 1);
                     for (u8 o = 0; o < kMarketOffers; ++o) {
-                        if (m.takenBy[o] == kNoPlayer &&
-                            partStats(t, m.offers[o]).cost > partStats(t, m.offers[best]).cost) {
+                        if (m.takenBy[o] == kNoPlayer && worth(o) > worth(best)) {
                             best = o;
                         }
                     }
@@ -1112,6 +1126,8 @@ MatchSummary runHeadlessMatch(const Tuning& tuning, u64 seed, BotKind bots) {
             running[p] = static_cast<u16>(running[p] + res.gains[p]);
         }
         out.scoreAfter[r] = running;
+        out.budget[r] = res.budget;
+        out.spent[r] = res.spent;
     }
     return out;
 }

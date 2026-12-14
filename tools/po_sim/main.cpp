@@ -330,12 +330,18 @@ std::string matchJson(u64 seed, const MatchSummary& m) {
     j["hash"] = hash;
     nlohmann::json events = nlohmann::json::array();
     nlohmann::json after = nlohmann::json::array();
+    nlohmann::json budget = nlohmann::json::array();
+    nlohmann::json spent = nlohmann::json::array();
     for (u32 r = 0; r < m.rounds; ++r) {
         events.push_back(kEventKeys[static_cast<u32>(m.order[r])]);
         after.push_back(m.scoreAfter[r]);
+        budget.push_back(m.budget[r]);
+        spent.push_back(m.spent[r]);
     }
     j["events"] = std::move(events);
     j["scoreAfter"] = std::move(after);
+    j["budget"] = std::move(budget); // per round, per seat: the build budget
+    j["spent"] = std::move(spent);   // and what the design cost (coupon taken off)
     j["scores"] = m.scores;
     nlohmann::json titles = nlohmann::json::array();
     for (u32 i = 0; i < m.awards; ++i) {

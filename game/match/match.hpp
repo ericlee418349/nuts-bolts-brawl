@@ -188,6 +188,8 @@ struct RoundResult {
     Ranking ranking;
     std::array<u16, kMaxContestants> gains{};                   // points by player
     std::array<std::array<char, 24>, kMaxContestants> detail{}; // HUD line by player
+    std::array<f32, kMaxContestants> budget{};                  // build: each seat's budget
+    std::array<f32, kMaxContestants> spent{};                   // build: what its design cost
 };
 
 struct MatchState {
@@ -340,6 +342,8 @@ struct MatchSummary {
     u32 awards = 0;                                                        // titles handed out
     std::array<Award, kAwardKinds> titles{};                               // the first `awards` of them
     std::array<std::array<u16, kMaxContestants>, kMaxRounds> scoreAfter{}; // standings after each round
+    std::array<std::array<f32, kMaxContestants>, kMaxRounds> budget{};     // each round's build budget
+    std::array<std::array<f32, kMaxContestants>, kMaxRounds> spent{};      // and what the design cost
 };
 
 // Plays a whole bots-only match on the given tuning and seed, without a window.
