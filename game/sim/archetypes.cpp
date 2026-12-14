@@ -110,7 +110,7 @@ std::vector<Archetype> builtinArchetypes() {
  {"type":"thruster","parent":-1,"socket":4,"bind":[0,1,0,0]},{"type":"thruster","parent":-1,"socket":6,"bind":[0,0,1,0]},
  {"type":"balloon","parent":-1,"socket":2,"bind":[0,0,0,1]}]},
 {"name":"pogo","kind":"bouncy","parts":[
- {"type":"piston","parent":-1,"socket":5,"bind":[0,1,0,0]},{"type":"piston","parent":-1,"socket":7,"bind":[0,1,0,0]},
+ {"type":"piston","parent":-1,"socket":5,"bind":[1,0,0,0]},{"type":"piston","parent":-1,"socket":7,"bind":[1,0,0,0]},
  {"type":"wheel","parent":0,"socket":0,"bind":[1,0,0,0]},{"type":"wheel","parent":1,"socket":0,"bind":[1,0,0,0]}]},
 {"name":"grabber","kind":"grab","parts":[
  {"type":"wheel","parent":-1,"socket":5,"bind":[1,0,0,0]},{"type":"wheel","parent":-1,"socket":7,"bind":[1,0,0,0]},

@@ -9,6 +9,7 @@
 // in trial order, so the output does not depend on the thread count.
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -16,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -48,6 +50,10 @@ struct Options {
     std::vector<EventId> events{EventId::Bridge, EventId::Ring, EventId::Heist, EventId::Sumo};
     std::vector<Mutator> mutators{Mutator::None};
     u64 seedFirst = 1, seedLast = 20;
+    // Whole bot matches have their own range: match-level metrics need hundreds of matches,
+    // far more than the event suites. Unset: the same range as --seeds.
+    u64 matchFirst = 0, matchLast = 0;
+    bool matchRange = false;
     u32 randomBlueprints = 400;
     u32 threads = std::max(1u, std::thread::hardware_concurrency());
 };
@@ -64,6 +70,36 @@ std::vector<std::string> split(const std::string& s) {
     return out;
 }
 
+constexpr std::array<const char*, 5> kSuites{"archetypes", "floor", "random", "skill", "match"};
+
+// A whole number: digits only, so "-1" and "abc" are refused instead of wrapping around.
+bool parseCount(const std::string& v, u64& out) {
+    const bool digits =
+        !v.empty() && v.size() <= 20 && v.find_first_not_of("0123456789") == std::string::npos;
+    if (digits) {
+        try {
+            out = std::stoull(v);
+            return true;
+        } catch (const std::out_of_range&) { // 20 digits past the largest u64
+        }
+    }
+    std::fprintf(stderr, "not a whole number: '%s'\n", v.c_str());
+    return false;
+}
+
+// "A..B" or "A"; B may not be below A.
+bool parseRange(const std::string& v, u64& first, u64& last) {
+    const std::size_t dots = v.find("..");
+    if (!parseCount(v.substr(0, dots), first)) {
+        return false;
+    }
+    last = first;
+    if (dots != std::string::npos && !parseCount(v.substr(dots + 2), last)) {
+        return false;
+    }
+    return last >= first;
+}
+
 bool parseArgs(int argc, char** argv, Options& o) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -78,6 +114,12 @@ bool parseArgs(int argc, char** argv, Options& o) {
             o.assets = v;
         } else if (a == "--suites") {
             o.suites = split(v);
+            for (const std::string& s : o.suites) {
+                if (std::find(kSuites.begin(), kSuites.end(), s) == kSuites.end()) {
+                    std::fprintf(stderr, "unknown suite '%s'\n", s.c_str());
+                    return false;
+                }
+            }
         } else if (a == "--events") {
             o.events.clear();
             for (const std::string& e : split(v)) {
@@ -102,16 +144,26 @@ bool parseArgs(int argc, char** argv, Options& o) {
                 return false;
             }
         } else if (a == "--seeds") {
-            const std::size_t dots = v.find("..");
-            o.seedFirst = std::stoull(v.substr(0, dots));
-            o.seedLast = dots == std::string::npos ? o.seedFirst : std::stoull(v.substr(dots + 2));
-            if (o.seedLast < o.seedFirst) {
+            if (!parseRange(v, o.seedFirst, o.seedLast)) {
                 return false;
             }
+        } else if (a == "--match-seeds") {
+            if (!parseRange(v, o.matchFirst, o.matchLast)) {
+                return false;
+            }
+            o.matchRange = true;
         } else if (a == "--random-blueprints") {
-            o.randomBlueprints = static_cast<u32>(std::stoul(v));
+            u64 n = 0;
+            if (!parseCount(v, n) || n > 1'000'000u) {
+                return false;
+            }
+            o.randomBlueprints = static_cast<u32>(n);
         } else if (a == "--threads") {
-            o.threads = std::max(1u, static_cast<u32>(std::stoul(v)));
+            u64 n = 0;
+            if (!parseCount(v, n) || n > 256u) {
+                return false;
+            }
+            o.threads = std::max(1u, static_cast<u32>(n));
         } else {
             return false;
         }
@@ -149,7 +201,7 @@ std::array<u32, kMaxContestants> drawFour(Pcg32& rng, u32 n) {
     return out;
 }
 
-// A job is either one event trial or one whole bot match (spec == nullopt).
+// A job is either one event trial or one whole bot match (match set; spec.seed only).
 struct Job {
     TrialSpec spec;
     bool match = false;
@@ -166,7 +218,9 @@ std::vector<Job> buildJobs(const Options& o, const Tuning& t, const std::vector<
         }
         return i16{-3};
     }();
-    for (u64 seed = o.seedFirst; seed <= o.seedLast; ++seed) {
+    // Counted, so a range ending at the largest u64 still ends.
+    for (u64 k = 0; k <= o.seedLast - o.seedFirst; ++k) {
+        const u64 seed = o.seedFirst + k;
         for (const EventId e : o.events) {
             for (const Mutator mut : o.mutators) {
                 // One stream per suite: running a suite alone draws what it draws in a full run.
@@ -224,10 +278,14 @@ std::vector<Job> buildJobs(const Options& o, const Tuning& t, const std::vector<
             j.spec.bots[0] = BotKind::Utility;
             jobs.push_back(j);
         }
-        if (wants(o, "match")) {
+    }
+    if (wants(o, "match")) {
+        const u64 first = o.matchRange ? o.matchFirst : o.seedFirst;
+        const u64 last = o.matchRange ? o.matchLast : o.seedLast;
+        for (u64 k = 0; k <= last - first; ++k) {
             Job j;
             j.match = true;
-            j.spec.seed = seed;
+            j.spec.seed = first + k;
             jobs.push_back(j);
         }
     }
@@ -280,15 +338,23 @@ int run(int argc, char** argv) {
         std::fprintf(stderr,
                      "usage: po_sim --out DIR [--suites archetypes,floor,random,skill,match]\n"
                      "              [--events bridge,ring,heist,sumo] [--mutators none,lowgrav,ice,wind]\n"
-                     "              [--seeds A..B] [--random-blueprints N] [--threads N] [--assets DIR]\n");
+                     "              [--seeds A..B] [--match-seeds A..B] [--random-blueprints N]\n"
+                     "              [--threads N] [--assets DIR]\n");
         return 2;
     }
 
+    if (!std::filesystem::is_directory(o.assets)) {
+        std::fprintf(stderr, "no asset directory at %s\n", o.assets.string().c_str());
+        return 1;
+    }
     Tuning tuning = defaultTuning();
     std::string error;
     if (const std::string text = readFile(o.assets / "tuning.json"); !text.empty()) {
         const nlohmann::json json = nlohmann::json::parse(text, nullptr, false);
-        if (json.is_discarded() || !parseTuning(json, tuning, error)) {
+        if (json.is_discarded()) {
+            error = "not valid JSON";
+        }
+        if (!error.empty() || !parseTuning(json, tuning, error)) {
             std::fprintf(stderr, "tuning.json: %s\n", error.c_str());
             return 1;
         }
@@ -307,6 +373,10 @@ int run(int argc, char** argv) {
     }
 
     const std::vector<Job> jobs = buildJobs(o, tuning, lib);
+    if (jobs.empty()) {
+        std::fprintf(stderr, "nothing to run: the suites, events and mutators chosen make no trials\n");
+        return 1;
+    }
     std::vector<std::string> lines(jobs.size());
     std::vector<u8> suspicious(jobs.size(), 0);
     std::atomic<std::size_t> next{0};

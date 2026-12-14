@@ -56,6 +56,11 @@ struct KeyUse {
     f32 roll = 0.0f; // wheels: > 0 rolls right, < 0 left (a motor turning clockwise rolls right)
     Vec2 push{};     // thrusters and balloons: summed direction they pull the rig
     u8 strike = 0;   // gloves, arms, pistons, horns: hit whatever is close
+    // Joints this key swings both ways at once (one leg forward, the other back): a gait key.
+    // Pressed with its partner it cancels out, so it is pressed in turn with the others.
+    u8 swingUp = 0;
+    u8 swingDown = 0;
+    bool gait() const { return swingUp != 0 && swingDown != 0; }
 };
 
 std::array<KeyUse, kActionButtonCount> keyUses(ecs::World& w, ecs::Entity rig) {
@@ -87,6 +92,9 @@ std::array<KeyUse, kActionButtonCount> keyUses(ecs::World& w, ecs::Entity rig) {
                 use.push = use.push + forward;
                 break;
             case DriveKind::Servo:
+                (sign > 0.0f ? use.swingUp : use.swingDown) = 1;
+                use.strike = 1;
+                break;
             case DriveKind::Piston:
             case DriveKind::Punch:
             case DriveKind::Honk:
@@ -119,8 +127,22 @@ void useParts(ecs::World& w, ecs::Entity rig, BotBrain& bot, const Wish& wish, I
     }
     const bool stuck = bot.stuckTime > kStuckJump;
     const auto uses = keyUses(w, rig);
+    // Walking: the gait keys take turns, one per half pulse, so the legs swing back and forth
+    // instead of holding still against each other.
+    const bool walking = dirX != 0.0f && wish.rivalDist >= kStrikeReach;
+    const u32 step = bot.actionTime < kPulseEvery * 0.5f ? 0u : 1u;
+    u32 gaitIndex = 0;
     for (u32 k = 0; k < kActionButtonCount; ++k) {
         const KeyUse& use = uses[k];
+        if (use.gait()) {
+            if (walking && gaitIndex % 2u == step) {
+                f.buttons |= actionButton(static_cast<int>(k));
+            }
+            ++gaitIndex;
+            if (walking) {
+                continue;
+            }
+        }
         f32 score = 0.0f;
         if (use.roll != 0.0f && dirX != 0.0f) {
             score += use.roll * dirX > 0.0f ? 1.0f : -1.0f;

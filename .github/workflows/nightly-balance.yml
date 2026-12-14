@@ -47,7 +47,7 @@ jobs:
       - name: Simulate
         shell: bash
         run: |
-          build/windows-msvc-release/tools/Release/po_sim.exe --out results --seeds 1..50 \
+          build/windows-msvc-release/tools/Release/po_sim.exe --out results --seeds 1..50 --match-seeds 1..500 \
             --mutators none,lowgrav,ice,wind --random-blueprints 1000 --threads 4
       - name: Report
         id: report
