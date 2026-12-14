@@ -163,7 +163,7 @@ Structure structureOf(const ecs::World& w) {
 
 TEST_CASE("replay: event ticks allocate only while the World grows", "[game][replay][alloc]") {
     EventSetup setup;
-    setup.id = GENERATE(EventId::Bridge, EventId::Ring, EventId::Heist);
+    setup.id = GENERATE(EventId::Bridge, EventId::Ring, EventId::Heist, EventId::Hill);
     for (u32 p = 0; p < kMaxContestants; ++p) {
         setup.designs[p] = starterBlueprint(p);
     }

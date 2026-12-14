@@ -1,13 +1,13 @@
 name: Nightly balance
 
-# Runs the batch simulator every night, under every mutator, and publishes the balance report
+# Runs the batch simulator once a week, under every mutator, and publishes the balance report
 # as an artifact. The report step runs with --strict: a gated metric outside its target range
 # (assets/balance_targets.json) fails the workflow after the report is uploaded. Metrics marked
 # "gate": false are known gaps that are reported only.
 
 on:
   schedule:
-    - cron: "0 18 * * *" # 02:00 Taipei
+    - cron: "0 18 * * 0" # Monday 02:00 Taipei
   workflow_dispatch:
 
 concurrency:
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   changes:
-    # A night with no new commits on main has nothing new to measure: the Windows run (2x
+    # A week with no new commits on main has nothing new to measure: the Windows run (2x
     # minutes) only starts when something changed, or when started by hand.
     runs-on: ubuntu-24.04
     outputs:
@@ -27,7 +27,7 @@ jobs:
           fetch-depth: 0
       - id: check
         run: |
-          if [ -n "$(git log --since='25 hours ago' --format=%H -n 1)" ]; then
+          if [ -n "$(git log --since='8 days ago' --format=%H -n 1)" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
           else
             echo "changed=false" >> "$GITHUB_OUTPUT"
@@ -55,7 +55,7 @@ jobs:
         run: |
           set +e
           build/windows-msvc-release/tools/Release/balance_report.exe --in results/results.jsonl \
-            --out results/balance-report.md --title "$(date -u +%Y-%m-%d) nightly" --strict
+            --out results/balance-report.md --title "$(date -u +%Y-%m-%d) weekly" --strict
           code=$?
           cat results/balance-report.md >> "$GITHUB_STEP_SUMMARY"
           echo "code=$code" >> "$GITHUB_OUTPUT"

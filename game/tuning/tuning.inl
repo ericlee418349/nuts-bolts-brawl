@@ -159,6 +159,15 @@ void visitTuning(Tuning& t, V&& v) {
     v("sumo.shrinkRate", t.sumo.shrinkRate);
     v("sumo.suddenDeath", t.sumo.suddenDeath);
     v("sumo.finalHalf", t.sumo.finalHalf);
+    v("hill.boulderRadius", t.hill.boulderRadius);
+    v("hill.boulderDensity", t.hill.boulderDensity);
+    v("hill.boulderFriction", t.hill.boulderFriction);
+    v("hill.boulderBounce", t.hill.boulderBounce);
+    v("hill.firstBoulder", t.hill.firstBoulder);
+    v("hill.boulderInterval", t.hill.boulderInterval);
+    v("hill.boulderJitter", t.hill.boulderJitter);
+    v("hill.boulderKick", t.hill.boulderKick);
+    v("hill.boulderLife", t.hill.boulderLife);
     v("mutators.chance", t.mutators.chance);
     v("mutators.lowGravity", t.mutators.lowGravity);
     v("mutators.iceFriction", t.mutators.iceFriction);

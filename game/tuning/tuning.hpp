@@ -90,6 +90,13 @@ struct SumoTuning {
     f32 minHalf = 0, shrinkDelay = 0, shrinkRate = 0;
     f32 suddenDeath = 0, finalHalf = 0;
 };
+// Hill climb: a boulder rolls off the summit firstBoulder seconds in, then every boulderInterval
+// seconds give or take boulderJitter, pushed downhill at boulderKick m/s. It is gone after
+// boulderLife seconds or once it reaches the foot of the hill.
+struct HillTuning {
+    f32 boulderRadius = 0, boulderDensity = 0, boulderFriction = 0, boulderBounce = 0;
+    f32 firstBoulder = 0, boulderInterval = 0, boulderJitter = 0, boulderKick = 0, boulderLife = 0;
+};
 // Rule mutators (spec 1.6): chance per event, then what each one changes. Low gravity scales
 // gravity; ice caps the friction of the level's ground; wind pushes every body sideways at
 // windAccel m/s^2 in gusts that swap sides every half windPeriod seconds.
@@ -131,6 +138,7 @@ struct Tuning {
     std::array<PartStats, kPartTypeCount> parts{};
     LevelTuning levels;
     SumoTuning sumo;
+    HillTuning hill;
     MutatorTuning mutators;
     MarketTuning market;
     f32 awardPoints = 0; // points per title at the awards

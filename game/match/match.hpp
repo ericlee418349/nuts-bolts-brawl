@@ -110,7 +110,7 @@ struct PartTally {
     u8 picks = 0;                               // loose parts picked up and attached
     u8 breaks = 0;                              // own parts lost
     std::array<u32, kMaxContestants> lastHit{}; // by victim: recorded tick + 1 of the last Hit, 0 = none
-    // Bridge: metres of forward progress made while each driving part was working (the core
+    // Races: metres of forward progress made while each driving part was working (the core
     // slot: while none was). Every driving part that was on that tick gets the metres.
     std::array<f32, kPartSlots> carried{};
     f32 lastX = 0.0f;      // the core's x last tick

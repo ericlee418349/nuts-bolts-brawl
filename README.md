@@ -13,8 +13,8 @@
 |---|---|---|
 | 2 分 | **ECS 與資料佈局**：16 KiB chunk 的 SoA archetype、可選 sparse 儲存、CommandBuffer、分階段排程；附與 sparse-set、OOP 的基準比較 | [engine/ecs/world.hpp](engine/ecs/world.hpp)、[docs/benchmarks.md](docs/benchmarks.md)、[ADR 0001](docs/adr/0001-archetype-ecs.md) |
 | 3 分 | **確定性與重播**：只錄輸入加每 tick 狀態 hash；`--verify-replay` 指出第一個不一致的 tick；`--replay` 開視窗看重跑 | [game/replay/input_log.hpp](game/replay/input_log.hpp)、[ADR 0004](docs/adr/0004-determinism-by-input-log.md) |
-| 3 分 | **玩法系統全是表格與元件**：比賽 11 個階段是一張函式表，4 個項目是另一張；零件是元件 + `DriveKind`，市集、頒獎、鬼魂都在 M5 以「加一列」的方式加入 | [game/match/match.cpp](game/match/match.cpp)、[game/event/events.cpp](game/event/events.cpp)、[ADR 0005](docs/adr/0005-phase-and-rule-tables.md) |
-| 2 分 | **用工具做平衡**：`po_sim` 在 8 個執行緒上 2.6 秒跑 480 場（輸出與執行緒數無關），`balance_report` 對照目標產生報告，每晚 CI 自動跑 | [tools/po_sim/main.cpp](tools/po_sim/main.cpp)、[docs/balance/README.md](docs/balance/README.md) |
+| 3 分 | **玩法系統全是表格與元件**：比賽 11 個階段是一張函式表，5 個項目是另一張；零件是元件 + `DriveKind`，市集、頒獎、鬼魂都在 M5 以「加一列」的方式加入 | [game/match/match.cpp](game/match/match.cpp)、[game/event/events.cpp](game/event/events.cpp)、[ADR 0005](docs/adr/0005-phase-and-rule-tables.md) |
+| 2 分 | **用工具做平衡**：`po_sim` 在 8 個執行緒上 2.6 秒跑 480 場（輸出與執行緒數無關），`balance_report` 對照目標產生報告，每週 CI 自動跑 | [tools/po_sim/main.cpp](tools/po_sim/main.cpp)、[docs/balance/README.md](docs/balance/README.md) |
 
 其他文件：
 
@@ -40,7 +40,7 @@
 - **M4 驗證工具：** `po_sim` 用機器人平行跑上百場比賽（每個執行緒一個 World，輸出與執行緒數無關），
   10 台原型機體（[assets/archetypes.json](assets/archetypes.json)）加隨機藍圖（隨便拼／合理拼）；
   `balance_report` 依 [assets/balance_targets.json](assets/balance_targets.json) 算出規格 3.4 的指標，
-  第一份報告在 [docs/balance/2026-12-11.md](docs/balance/2026-12-11.md)；每晚 CI 跑四種變異，擋的指標超出範圍就失敗。
+  第一份報告在 [docs/balance/2026-12-11.md](docs/balance/2026-12-11.md)；每週 CI 跑四種變異，擋的指標超出範圍就失敗。
 - **M5 精簡內容切片：** 拳擊手套（一按出拳、大擊退低傷害）與氣球（被動浮力、放氣衝刺、一撞就破）；
   第 4 個項目「相撲」（兩條命，圈子會越縮越小）；每個項目 30% 機率的變異（低重力，之後加入冰面與強風）；項目之間的市集（3 種零件打 5 折，總分最低的先挑）；
   沒有機體的玩家變成鬼魂在場上飛、每 8 秒丟香蕉皮或彈簧墊；最後的頒獎（最常斷肢、飛最久、最佳配角、最愛搗蛋的鬼、最常摔），每個 +1 分。
@@ -178,7 +178,7 @@ cmake --build --preset ios-device      # 未簽章的實機版本
 ## 架構摘要
 
 - `engine/`（靜態函式庫 `prosthetic_engine`，不認識任何遊戲概念）：`core/` 基礎型別與容器、`ecs/` 實體元件系統、`input/` 輸入元件與觸控系統、`physics/` Box2D 包裝、`asset/` 資料檔 World、`platform/` SDL3 包裝與繪圖系統。
-- `game/`：函式庫 `prosthetic_game` 與執行檔 `prosthetic_olympics`（`rig/` 機體、`bench/` 建造台、`event/` 四個項目與鬼魂、`bot/` 機器人、`match/` 比賽流程、`replay/` 輸入紀錄與重播、`sim/` 批次模擬與平衡指標、`view/` 繪圖）；`tools/` 是 `po_sim` 與 `balance_report` 兩個命令列工具；`prosthetic_engine` 不能 include 任何 `game/` 的東西。
+- `game/`：函式庫 `prosthetic_game` 與執行檔 `prosthetic_olympics`（`rig/` 機體、`bench/` 建造台、`event/` 五個項目與鬼魂、`bot/` 機器人、`match/` 比賽流程、`replay/` 輸入紀錄與重播、`sim/` 批次模擬與平衡指標、`view/` 繪圖）；`tools/` 是 `po_sim` 與 `balance_report` 兩個命令列工具；`prosthetic_engine` 不能 include 任何 `game/` 的東西。
 - 五個 World：模擬（固定 60 Hz，唯一參與確定性 hash）、輸入、畫面、資料檔，加上音效與打擊感的 FX World（[ADR 0011](docs/adr/0011-sound-and-hit-feel.md)）。模擬 World 不知道畫面存在，畫面與 FX World 唯讀地看著它。
 - 固定步長 60 Hz 模擬，模擬與呈現分離；模擬使用明確種子的 PCG32，不開 fast-math，目標是可重播、可無畫面批次模擬。
 - ECS：預設把元件以 SoA 存在 16 KiB 的 chunk（archetype），常常加上／拿掉的元件可標成 `Storage::Sparse`。結構變更在遍歷期間寫進 `CommandBuffer`，tick 結束時統一套用。
@@ -206,5 +206,6 @@ Release 版（assert 開啟）無畫面打完整場機器人比賽：項目中�
 ## CI
 
 `.github/workflows/ci.yml`：Windows（MSVC Debug 與 Release）、Linux（Clang Debug）、Linux（Clang ASan + UBSan）建置並執行 ctest（含 `headless_determinism`），另有 clang-format 檢查與 iOS 建置（macOS runner，不跑測試）。
-`.github/workflows/nightly-balance.yml`：每晚（台北 02:00）用 Release 版跑 `po_sim`（50 個種子、1000 個隨機藍圖）並產生平衡報告，報告貼在該次執行的摘要頁，結果與可疑場次的紀錄上傳成 `balance-report` artifact；指標超出範圍不會讓它失敗。
-每次執行會上傳兩個 artifact：`prosthetic_olympics-windows-x64`（Release 版 `prosthetic_olympics.exe` 與 `assets/` 資料夾）與 `prosthetic_olympics-ios`（未簽章的實機 `.app` 與模擬器 `.app`，各自壓成 zip），可在 GitHub Actions 該次執行的頁面下載。
+為了省 Actions 額度，CI 不會自動跑每個 PR：PR 要加上 `ci` 標籤才跑 MSVC Debug、Clang Debug 與格式檢查（新提交後要重跑，就拿掉標籤再加回去）；合併進 main 時跑同樣三項；Release、ASan、clang-tidy 與 iOS 只在手動執行（Run workflow）時跑。只改文件的提交不觸發。
+`.github/workflows/nightly-balance.yml`：每週一（台北 02:00）、而且 main 這一週有新提交時，用 Release 版跑 `po_sim`（50 個種子、1000 個隨機藍圖）並產生平衡報告，報告貼在該次執行的摘要頁，結果與可疑場次的紀錄上傳成 `balance-report` artifact；擋的指標超出範圍就讓它失敗。
+手動執行會上傳兩個 artifact：`prosthetic_olympics-windows-x64`（Release 版 `prosthetic_olympics.exe` 與 `assets/` 資料夾）與 `prosthetic_olympics-ios`（未簽章的實機 `.app` 與模擬器 `.app`，各自壓成 zip），可在 GitHub Actions 該次執行的頁面下載。

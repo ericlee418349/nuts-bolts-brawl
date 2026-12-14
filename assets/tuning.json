@@ -303,6 +303,17 @@
     "suddenDeath": 10,
     "finalHalf": 0
   },
+  "hill": {
+    "boulderRadius": 0.9,
+    "boulderDensity": 1.5,
+    "boulderFriction": 0.6,
+    "boulderBounce": 0.4,
+    "firstBoulder": 2,
+    "boulderInterval": 4,
+    "boulderJitter": 1,
+    "boulderKick": 3,
+    "boulderLife": 14
+  },
   "mutators": {
     "chance": 0.3,
     "lowGravity": 0.6,

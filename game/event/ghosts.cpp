@@ -55,6 +55,8 @@ GhostArea ghostArea(EventId id) {
         return GhostArea{Vec2{-12.0f, 2.0f}, Vec2{12.0f, 9.0f}};
     case EventId::Heist:
         return GhostArea{Vec2{-19.0f, 3.0f}, Vec2{19.0f, 13.0f}};
+    case EventId::Hill:
+        return GhostArea{Vec2{-18.0f, 4.0f}, Vec2{kHillFinishX, kHillSlopes.back().y + 6.0f}};
     case EventId::Sumo:
     case EventId::Count:
         break;
@@ -88,7 +90,7 @@ void ghostSystem(ecs::World& w, const ecs::TickContext& ctx) {
         if (c.player < kMaxContestants) {
             haunting[c.player] = w.alive(c.rig) ? 0 : 1;
             out[c.player] = c.eliminated;
-            startX[c.player] = clock.id == EventId::Bridge ? c.progress : 0.0f;
+            startX[c.player] = isRace(clock.id) ? c.progress : 0.0f;
         }
     });
     std::array<ecs::Entity, kMaxContestants> ghosts{};

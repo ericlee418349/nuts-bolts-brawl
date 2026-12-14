@@ -47,7 +47,7 @@ struct Options {
     std::filesystem::path out;
     std::filesystem::path assets = PROSTHETIC_DEFAULT_ASSET_DIR;
     std::vector<std::string> suites{"archetypes", "floor", "random", "skill", "match"};
-    std::vector<EventId> events{EventId::Bridge, EventId::Ring, EventId::Heist, EventId::Sumo};
+    std::vector<EventId> events{EventId::Bridge, EventId::Ring, EventId::Heist, EventId::Sumo, EventId::Hill};
     std::vector<Mutator> mutators{Mutator::None};
     u64 seedFirst = 1, seedLast = 20;
     // Whole bot matches have their own range: match-level metrics need hundreds of matches,
