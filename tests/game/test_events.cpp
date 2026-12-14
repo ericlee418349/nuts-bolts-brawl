@@ -574,3 +574,31 @@ TEST_CASE("events: the sumo ring narrows to its minimum, lips and respawns follo
     const SpawnPoint back = eventRules(EventId::Sumo).respawnPoint(w, *findContestant(w, 1));
     REQUIRE(std::fabs(back.x) < t.sumo.minHalf - 0.5f);
 }
+
+TEST_CASE("events: the narrowing sumo lips push a rig at the edge inwards", "[game][event]") {
+    const Tuning t = defaultTuning();
+    auto arena = createEventArena(t, setupFor(EventId::Sumo, 2, false));
+    startEvent(*arena);
+    ecs::World& w = arena->world;
+    // Rig 1 waits right at the lip; rig 0 is held in the middle, out of the way.
+    teleport(*arena, 1, Vec2{t.sumo.halfWidth - 0.9f, 0.6f});
+    const f32 seconds = t.sumo.shrinkDelay + (t.sumo.halfWidth - t.sumo.minHalf) / t.sumo.shrinkRate + 1.0f;
+    f32 fastest = 0.0f;
+    f32 widestGap = 0.0f;
+    for (u32 i = 0; i < static_cast<u32>(seconds * t.physics.tickHz) && !eventEnded(*arena); ++i) {
+        teleport(*arena, 0, Vec2{-0.5f, 0.6f});
+        run(*arena, 1);
+        const Contestant* c = findContestant(w, 1);
+        REQUIRE(w.alive(c->rig));
+        const f32 x = w.get<physics::Pose>(c->rig)->position.x;
+        const f32 lip = w.get<physics::Pose>(ecs::singleton<SumoState>(w).lips[1])->position.x;
+        fastest =
+            std::max(fastest, std::fabs(b2Body_GetLinearVelocity(w.get<physics::RigidBody>(c->rig)->id).x));
+        widestGap = std::max(widestGap, lip - x);
+    }
+    REQUIRE(findContestant(w, 1)->lives == findContestant(w, 0)->lives); // never fell out
+    // Carried along at the ring's own pace, never kicked ahead of it by a lip that jumps into it
+    // (a teleported lip launched it at twice the shrink speed, metres ahead of the edge).
+    REQUIRE(fastest < 1.3f * t.sumo.shrinkRate);
+    REQUIRE(widestGap < 1.0f);
+}

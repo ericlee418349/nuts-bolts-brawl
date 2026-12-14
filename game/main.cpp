@@ -85,10 +85,47 @@ bool parsePositive(const char* s, prosthetic::u64& out) {
     return true;
 }
 
+// The arguments without any "--assets DIR" pair, for the headless modes, which never read data
+// files (they must hash the same on every machine) but should not reject a run because the
+// folder came first.
+struct HeadlessArgs {
+    std::array<char*, 8> argv{};
+    int argc = 0;
+    bool droppedAssets = false;
+};
+HeadlessArgs withoutAssets(int argc, char** argv) {
+    HeadlessArgs out;
+    for (int i = 0; i < argc; ++i) {
+        if (i > 0 && std::strcmp(argv[i], "--assets") == 0 && i + 1 < argc) {
+            out.droppedAssets = true;
+            ++i;
+            continue;
+        }
+        if (out.argc == static_cast<int>(out.argv.size())) {
+            out.argc = -1; // too many to be a headless run: let the windowed parser complain
+            return out;
+        }
+        out.argv[static_cast<std::size_t>(out.argc++)] = argv[i];
+    }
+    return out;
+}
+
+bool isHeadless(const char* a) {
+    return std::strcmp(a, "--headless-ticks") == 0 || std::strcmp(a, "--headless-match") == 0 ||
+           std::strcmp(a, "--profile-match") == 0 || std::strcmp(a, "--verify-replay") == 0;
+}
+
 } // namespace
 
-int main(int argc, char** argv) {
+int main(int rawArgc, char** rawArgv) {
     // Headless runs never read data files: they must hash the same on every machine.
+    HeadlessArgs headless = withoutAssets(rawArgc, rawArgv);
+    const bool runHeadlessMode = headless.argc >= 2 && isHeadless(headless.argv[1]);
+    if (runHeadlessMode && headless.droppedAssets) {
+        std::fprintf(stderr, "note: %s ignores --assets and uses the built-in data\n", headless.argv[1]);
+    }
+    int argc = runHeadlessMode ? headless.argc : rawArgc;
+    char** argv = runHeadlessMode ? headless.argv.data() : rawArgv;
     if (argc == 3 && std::strcmp(argv[1], "--headless-ticks") == 0) {
         prosthetic::u64 ticks = 0;
         return parsePositive(argv[2], ticks) ? runHeadless(ticks) : badArgument(argv[2]);

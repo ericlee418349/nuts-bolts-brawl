@@ -38,11 +38,11 @@ struct PersonaTraits {
 };
 constexpr std::array<PersonaTraits, kPersonaCount> kTraits{{
     {1.0f, 1.0f, 30},  // None
-    {0.85f, 1.3f, 15}, // Brute
-    {1.0f, 0.85f, 45}, // Coward
+    {0.92f, 1.3f, 15}, // Brute
+    {1.0f, 1.0f, 30},  // Coward
     {1.0f, 1.15f, 30}, // Prankster
 }};
-constexpr f32 kCowardRetreat = 0.4f; // seconds of running off after a hard hit
+constexpr f32 kCowardRetreat = 0.2f; // seconds of running off after a hard hit
 constexpr u8 kPersonSeat = 0;        // the seat the person plays (match/match.hpp kHumanSeat)
 
 const PersonaTraits& traits(const BotBrain& bot) {

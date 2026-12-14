@@ -344,12 +344,20 @@ void buildSumo(Arena& arena, const Tuning& t, u64) {
         const f32 side = i == 0 ? -1.0f : 1.0f;
         state.lips[i] = levelBox(arena, Vec2{side * (s.halfWidth - kLipHalfWidth), s.lipHeight * 0.5f},
                                  Vec2{kLipHalfWidth, s.lipHeight * 0.5f}, s.friction);
+        // Kinematic: when the ring shrinks the lips slide in (sumoLipSystem) and push whoever
+        // stands there inwards, instead of jumping into them.
+        b2Body_SetType(arena.world.get<RigidBody>(state.lips[i])->id, b2_kinematicBody);
     }
     arena.world.spawnWith(state);
     eventClock(arena.world).killY = -8.0f;
 }
 
-// Narrows the ring: a new floor shape, and both lips moved in to the new edge.
+// The ring's half width at event time t: full until shrinkDelay, then narrowing to minHalf.
+f32 sumoHalfAt(const SumoTuning& s, f32 t) {
+    return std::max(s.minHalf, s.halfWidth - std::max(0.0f, t - s.shrinkDelay) * s.shrinkRate);
+}
+
+// Narrows the ring floor (the lips slide in on their own, sumoLipSystem).
 void setSumoRing(ecs::World& w, SumoState& sumo, f32 half) {
     const SumoTuning& s = tuningOf(w).sumo;
     sumo.half = half;
@@ -361,12 +369,6 @@ void setSumoRing(ecs::World& w, SumoState& sumo, f32 half) {
     }
     addBox(body, Vec2{half, 0.5f}, Vec2{}, groundFriction(w, s.friction), false);
     w.get<StaticBox>(sumo.floor)->halfSize = Vec2{half, 0.5f};
-    for (u32 i = 0; i < 2; ++i) {
-        const f32 side = i == 0 ? -1.0f : 1.0f;
-        b2Body_SetTransform(w.get<RigidBody>(sumo.lips[i])->id,
-                            physics::toB2(Vec2{side * (half - kLipHalfWidth), s.lipHeight * 0.5f}),
-                            b2Rot_identity);
-    }
 }
 
 SpawnPoint sumoSpawn(ecs::World&, u8 slot) {
@@ -392,8 +394,7 @@ void noTick(ecs::World&, const ecs::TickContext&) {}
 void sumoTick(ecs::World& w, const ecs::TickContext&) {
     const SumoTuning& s = tuningOf(w).sumo;
     SumoState& sumo = ecs::singleton<SumoState>(w);
-    const f32 target =
-        std::max(s.minHalf, s.halfWidth - std::max(0.0f, eventClock(w).time - s.shrinkDelay) * s.shrinkRate);
+    const f32 target = sumoHalfAt(s, eventClock(w).time);
     // In 0.25 m steps (each one rebuilds the floor), and the last step lands exactly on minHalf.
     if (sumo.half - target > 0.25f || (target <= s.minHalf && sumo.half > target)) {
         setSumoRing(w, sumo, target);
@@ -708,6 +709,7 @@ std::unique_ptr<Arena> createEventArena(const Tuning& tuning, const EventSetup& 
 
     ecs::Scheduler& s = arena->scheduler;
     s.add(ecs::Phase::PreSim, "hazardMotion", &hazardMotionSystem);
+    s.add(ecs::Phase::PreSim, "sumoLips", &sumoLipSystem);
     if (setup.mutator == Mutator::Wind) {
         s.add(ecs::Phase::PreSim, "wind", &windSystem);
     }
@@ -757,6 +759,23 @@ Ranking rankEvent(Arena& arena) {
         r.place[i] = tied ? r.place[i - 1] : static_cast<u8>(i);
     }
     return r;
+}
+
+// Before physics: the sumo lips glide to where the ring's edge will be after this step, so the
+// solver pushes anyone standing there inwards during the step.
+void sumoLipSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    w.query<SumoState>().each([&](ecs::Entity, const SumoState& sumo) {
+        const EventClock& clock = eventClock(w);
+        const SumoTuning& s = tuningOf(w).sumo;
+        const f32 half = sumoHalfAt(s, clock.started != 0 ? clock.time + ctx.dt : 0.0f);
+        for (u32 i = 0; i < 2; ++i) {
+            const f32 side = i == 0 ? -1.0f : 1.0f;
+            const b2BodyId body = w.get<RigidBody>(sumo.lips[i])->id;
+            b2WorldTransform target = b2Body_GetTransform(body);
+            target.p = b2ToPos(physics::toB2(Vec2{side * (half - kLipHalfWidth), s.lipHeight * 0.5f}));
+            b2Body_SetTargetTransform(body, target, ctx.dt, true);
+        }
+    });
 }
 
 void hazardMotionSystem(ecs::World& w, const ecs::TickContext& ctx) {
