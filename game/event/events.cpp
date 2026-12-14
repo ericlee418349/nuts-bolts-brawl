@@ -347,7 +347,8 @@ void ringDescribe(const Contestant& c, char* out, std::size_t size) {
 // ---- sumo ----
 
 constexpr f32 kLipHalfWidth = 0.2f;
-constexpr f32 kLipSink = 6.0f; // metres the lips drop per metre the ring narrows past minHalf (to below killY)
+constexpr f32 kLipSink =
+    6.0f; // metres the lips drop per metre the ring narrows past minHalf (to below killY)
 
 void buildSumo(Arena& arena, const Tuning& t, u64) {
     const SumoTuning& s = t.sumo;
@@ -899,6 +900,7 @@ void eventLifeSystem(ecs::World& w, const ecs::TickContext& ctx) {
                                     ? rig.lastHitBy
                                     : kNoPlayer;
             const Vec2 at = w.get<Pose>(c.rig)->position;
+            const u8 hitPart = rig.lastHitPart;
             destroyAssembly(w, c.rig);
             Contestant& fallen = *w.get<Contestant>(list[i]); // re-fetch after the structural change
             fallen.rig = ecs::Entity{};
@@ -908,7 +910,7 @@ void eventLifeSystem(ecs::World& w, const ecs::TickContext& ctx) {
                 u8 cause = kNoPart;
                 if (Contestant* by = attacker != kNoPlayer ? findContestant(w, attacker) : nullptr) {
                     ++by->knockouts;
-                    cause = w.alive(by->rig) ? kNoPart : kTrapFall; // a ghost's trap, not its rig
+                    cause = w.alive(by->rig) ? hitPart : kTrapFall; // a ghost's trap, not its rig
                 }
                 pushGameEvent(w, GameEvent{GameEventType::Fall, fallen.player, at, attacker, cause});
             }

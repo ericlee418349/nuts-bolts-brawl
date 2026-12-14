@@ -21,7 +21,7 @@ void pushGameEvent(ecs::World& w, const GameEvent& e) {
     }
 }
 
-void reportHit(ecs::World& w, const Rig& victim, u8 attacker, Vec2 at, u64 tick) {
+void reportHit(ecs::World& w, const Rig& victim, u8 attacker, u8 part, Vec2 at, u64 tick) {
     if (victim.lastHitBy == attacker && tick - victim.lastHitTick < kHitRepeatTicks) {
         return;
     }
@@ -29,10 +29,15 @@ void reportHit(ecs::World& w, const Rig& victim, u8 attacker, Vec2 at, u64 tick)
     if (ev.events.size() * 2 >= ev.events.capacity()) {
         return;
     }
-    ev.events.push_back(GameEvent{GameEventType::Hit, victim.player, at, attacker});
+    ev.events.push_back(GameEvent{GameEventType::Hit, victim.player, at, attacker, part});
 }
 
 namespace {
+
+// What a rig body hit with, as a GameEvent part: its PartType, or kBodyPart for the core.
+u8 hitPart(const RigPart& p) {
+    return p.node == kCoreParent ? kBodyPart : static_cast<u8>(p.type);
+}
 
 using input::PlayerInput;
 using physics::Pose;
@@ -484,8 +489,9 @@ void hitAccumulateSystem(ecs::World& w, const ecs::TickContext& ctx) {
                         if (const Rig* attacker = w.get<Rig>(op->owner)) {
                             scale = k.rig * (op->node == kCoreParent ? 1.0f : partStats(t, op->type).damage);
                             if (impulse >= t.attackImpulseMin) { // credit for knocking this rig out
-                                reportHit(w, *rig, attacker->player, at, ctx.tick);
+                                reportHit(w, *rig, attacker->player, hitPart(*op), at, ctx.tick);
                                 rig->lastHitBy = attacker->player;
+                                rig->lastHitPart = hitPart(*op);
                                 rig->lastHitTick = ctx.tick;
                             }
                         } else if (const DebrisCluster* dc = w.get<DebrisCluster>(op->owner)) {
@@ -497,6 +503,7 @@ void hitAccumulateSystem(ecs::World& w, const ecs::TickContext& ctx) {
                     if (const DroppedBy* by = w.alive(oe) ? w.get<DroppedBy>(oe) : nullptr;
                         by != nullptr && by->player != rig->player) {
                         rig->lastHitBy = by->player;
+                        rig->lastHitPart = 0xff;
                         rig->lastHitTick = ctx.tick;
                     }
                 }

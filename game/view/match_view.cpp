@@ -310,6 +310,9 @@ void renderResults(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme&
             std::snprintf(status, sizeof status, "%s", res.detail[p].data());
         }
         drawText(r, at(330.0f, y + 6.0f), 20.0f, theme.textSoft, status, TextAlign::Left, angle);
+        if (const std::string note = designNoteText(res.notes[p]); !note.empty()) {
+            drawText(r, at(330.0f, y + 32.0f), 16.0f, theme.hazard, note, TextAlign::Left, angle);
+        }
         std::snprintf(line, sizeof line, "+%u 分　共 %u 分", static_cast<unsigned>(res.gains[p]),
                       static_cast<unsigned>(m.player(p).score));
         drawText(r, at(kW - 40.0f, y + 4.0f), 22.0f, theme.text, line, TextAlign::Right, angle);

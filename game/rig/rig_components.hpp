@@ -35,6 +35,7 @@ struct Rig {
     u8 hazardTouch;           // touched a kinematic hazard this step (scales joint stress)
     u8 needsRespawn;          // fell out of the world or went non-finite
     u8 lastHitBy = kNoPlayer; // last opponent rig that hit this one hard enough to count
+    u8 lastHitPart = 0xff;    // the PartType that hit (kBodyPart: its core), 0xff for a ghost trap
     u64 lastHitTick = 0;
 };
 
@@ -122,16 +123,17 @@ enum class GameEventType : u8 {
     Grab,
     Piston,
     Respawn,
-    Fall,       // player fell out; other = who knocked them out, or kNoPlayer
+    Fall,       // player fell out; other = who knocked them out (part = what did it), or kNoPlayer
     Eliminated, // player is out of the event
     Finish,     // player crossed the finish line; other = place (1-based)
     Goal,       // player scored
     OwnGoal,    // the ball went in and nobody gets the point
     GhostDrop,  // a ghost dropped a hazard
-    Hit,        // a rival hit this rig hard; other = the rival. Only the view reads it.
+    Hit,        // a rival hit this rig hard; other = the rival, part = what hit. Only views read it.
 };
 inline constexpr u8 kNoPart = 0xff;
 inline constexpr u8 kTrapFall = 0xfe; // a Fall's part when the other player's ghost trap did it
+inline constexpr u8 kBodyPart = 0xfd; // a Hit's or Fall's part when the rival's core did it
 
 struct GameEvent {
     GameEventType type;

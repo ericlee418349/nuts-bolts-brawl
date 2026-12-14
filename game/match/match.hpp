@@ -100,6 +100,38 @@ bool pickHighlight(HighlightReel& reel, u32 recordedTicks);
 f32 highlightSeconds(const HighlightReel& reel);
 inline constexpr f32 kFinalSeconds = 12.0f;
 
+// What a seat's parts did in the current event, for the design note on the results card.
+// Slots are PartType values; the last slot is the core (a body slam).
+inline constexpr u32 kPartSlots = kPartTypeCount + 1;
+inline constexpr u8 kCoreSlot = static_cast<u8>(kPartSlots - 1);
+struct PartTally {
+    std::array<u8, kPartSlots> hits{};          // separate hard hits landed on rivals (see kNoteHitGap)
+    std::array<u8, kPartSlots> kos{};           // rivals that fell after this part hit them
+    u8 picks = 0;                               // loose parts picked up and attached
+    u8 breaks = 0;                              // own parts lost
+    std::array<u32, kMaxContestants> lastHit{}; // by victim: recorded tick + 1 of the last Hit, 0 = none
+};
+// Contact keeps sending Hit events (every kHitRepeatTicks), so a hit only counts after this
+// long without one on the same rival: a paddle leaning on someone is one hit, not fifty.
+inline constexpr f32 kNoteHitGap = 0.5f;
+
+// One line of design feedback (spec 1.7: building should visibly pay off). Picked from the
+// tally in order: knockouts, a long flight on a flying part, hits with a striking part (glove,
+// paddle, spinner, piston), pick-ups, parts lost.
+enum class NoteKind : u8 { None, Knockouts, Hits, Flight, Picks, Battered };
+struct DesignNote {
+    NoteKind kind = NoteKind::None;
+    u8 slot = 0; // PartType value, or kCoreSlot
+    u8 count = 0;
+    f32 seconds = 0.0f; // Flight: the longest flight
+};
+inline constexpr u8 kNoteMinHits = 3;
+inline constexpr f32 kNoteMinFlight = 2.0f;
+inline constexpr u8 kNoteMinBreaks = 3;
+DesignNote designNote(const PartTally& tally, const Contestant& c);
+// Tally slot of a Hit's or Fall's part, or kPartSlots when it is not a part (a ghost trap).
+u32 tallySlot(u8 part);
+
 struct MatchPlayer {
     Blueprint design; // carries damage and pick-ups between events (spec 1.7)
     InputFrame last;  // previous frame, for presses
@@ -117,6 +149,7 @@ struct MatchPlayer {
     u16 kos = 0;
     u16 ghostDrops = 0;
     f32 longestAir = 0.0f;
+    PartTally tally{}; // this event only
 };
 
 // Market (spec 1.6): one part type on offer per seat, at a discount; players pick one each, lowest
@@ -201,6 +234,7 @@ struct RoundResult {
     std::array<std::array<char, 24>, kMaxContestants> detail{}; // HUD line by player
     std::array<f32, kMaxContestants> budget{};                  // build: each seat's budget
     std::array<f32, kMaxContestants> spent{};                   // build: what its design cost
+    std::array<DesignNote, kMaxContestants> notes{};            // what each seat's design did
 };
 
 struct MatchState {

@@ -542,12 +542,12 @@ TEST_CASE("hits: a rival's hard hit is reported once per 0.2 s", "[rig]") {
     Rig victim{};
     victim.player = 1;
     victim.lastHitBy = kNoPlayer;
-    reportHit(arena.world, victim, 2, Vec2{1.0f, 2.0f}, 100);
+    reportHit(arena.world, victim, 2, kBodyPart, Vec2{1.0f, 2.0f}, 100);
     victim.lastHitBy = 2;
     victim.lastHitTick = 100;
-    reportHit(arena.world, victim, 2, Vec2{}, 100 + kHitRepeatTicks - 1); // same rival, too soon
-    reportHit(arena.world, victim, 3, Vec2{}, 105);                       // another rival counts
-    reportHit(arena.world, victim, 2, Vec2{}, 100 + kHitRepeatTicks);     // long enough after
+    reportHit(arena.world, victim, 2, kBodyPart, Vec2{}, 100 + kHitRepeatTicks - 1); // same rival, too soon
+    reportHit(arena.world, victim, 3, kBodyPart, Vec2{}, 105);                       // another rival counts
+    reportHit(arena.world, victim, 2, kBodyPart, Vec2{}, 100 + kHitRepeatTicks);     // long enough after
     REQUIRE(countEvents(arena.world, GameEventType::Hit) == 3);
     const GameEvent& first = ecs::singleton<GameEvents>(arena.world).events.front();
     REQUIRE(first.player == 1);
@@ -562,7 +562,7 @@ TEST_CASE("hits never crowd out rule events", "[rig]") {
     Rig victim{};
     victim.lastHitBy = kNoPlayer;
     for (u8 attacker = 0; attacker < 10; ++attacker) {
-        reportHit(arena.world, victim, attacker, Vec2{}, 0);
+        reportHit(arena.world, victim, attacker, kBodyPart, Vec2{}, 0);
     }
     REQUIRE(countEvents(arena.world, GameEventType::Hit) == 4);
     for (int i = 0; i < 4; ++i) {

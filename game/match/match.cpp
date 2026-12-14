@@ -376,8 +376,40 @@ void countdownTick(ecs::World& w, const ecs::TickContext& ctx) {
 void playEnter(ecs::World& w) {
     HighlightReel& reel = ecs::singleton<HighlightReel>(w);
     reel.count = 0;
+    forSeats(w, [](MatchPlayer& mp) { mp.tally = PartTally{}; });
     startEvent(*stageOf(w).arena);
     stateOf(w).timer = tuningOf(w).durations.event;
+}
+
+// Counts what each seat's parts did, for the design note.
+void tallyEvent(ecs::World& w, const GameEvent& e, u32 tick) {
+    auto bump = [](u8& n) { n = n < 255u ? static_cast<u8>(n + 1u) : n; };
+    const u32 gap = static_cast<u32>(kNoteHitGap * tuningOf(w).physics.tickHz);
+    forSeats(w, [&](MatchPlayer& mp) {
+        PartTally& t = mp.tally;
+        if (e.type == GameEventType::Attach && e.player == mp.player) {
+            bump(t.picks);
+        } else if (e.type == GameEventType::Break && e.player == mp.player) {
+            bump(t.breaks);
+        } else if ((e.type == GameEventType::Hit || e.type == GameEventType::Fall) && e.other == mp.player) {
+            const u32 slot = tallySlot(e.part);
+            if (slot >= kPartSlots) {
+                return;
+            }
+            if (e.type == GameEventType::Fall) {
+                bump(t.kos[slot]);
+                return;
+            }
+            if (e.player >= kMaxContestants) {
+                return;
+            }
+            u32& last = t.lastHit[e.player];
+            if (last == 0 || tick + 1u - last > gap) {
+                bump(t.hits[slot]);
+            }
+            last = tick + 1u;
+        }
+    });
 }
 
 // Copies this tick's announceable arena events into the feed.
@@ -394,6 +426,9 @@ void announce(ecs::World& w, ecs::World& arena) {
         }
         ++sounds.serial;
         sounds.items[sounds.serial % sounds.items.size()] = SoundEvent{e, sounds.serial};
+        if (eventLive(eventClock(arena)) && recorded > 0) {
+            tallyEvent(w, e, recorded - 1u);
+        }
         if (e.type == GameEventType::Break || e.type == GameEventType::GhostDrop) {
             forSeats(w, [&](MatchPlayer& mp) {
                 if (mp.player == e.player && eventLive(eventClock(arena))) {
@@ -509,6 +544,7 @@ void resultsEnter(ecs::World& w) {
             mp.longestAir = std::max(mp.longestAir, c->longestAir);
             mp.design = c->design; // what is left of the rig is what the next build starts from
             rules.describe(*c, r.detail[mp.player].data(), r.detail[mp.player].size());
+            r.notes[mp.player] = designNote(mp.tally, *c);
         }
     });
     Fnv1a64 h;
@@ -788,6 +824,57 @@ u16 momentScore(const GameEvent& e, u8 people) {
     auto plays = [people](u32 seat) { return seat < 8u && (people & (1u << seat)) != 0; };
     const bool person = plays(e.player) || plays(e.other);
     return person ? static_cast<u16>(base + base / 2u) : base;
+}
+
+u32 tallySlot(u8 part) {
+    if (part == kBodyPart) {
+        return kCoreSlot;
+    }
+    return part < kPartTypeCount ? part : kPartSlots;
+}
+
+DesignNote designNote(const PartTally& tally, const Contestant& c) {
+    // The busiest slot; a part wins a tie with the core (every rig has a core).
+    auto busiest = [](const std::array<u8, kPartSlots>& counts) {
+        u8 best = 0;
+        for (u8 s = 1; s < kCoreSlot; ++s) {
+            if (counts[s] > counts[best]) {
+                best = s;
+            }
+        }
+        return counts[kCoreSlot] > counts[best] ? kCoreSlot : best;
+    };
+    if (const u8 s = busiest(tally.kos); tally.kos[s] > 0) {
+        return DesignNote{NoteKind::Knockouts, s, tally.kos[s]};
+    }
+    if (c.longestAir >= kNoteMinFlight) {
+        for (const PartType flier : {PartType::Thruster, PartType::Balloon}) {
+            for (u32 i = 0; i < c.design.count; ++i) {
+                if (c.design.nodes[i].type == flier) {
+                    return DesignNote{NoteKind::Flight, static_cast<u8>(flier), 0, c.longestAir};
+                }
+            }
+        }
+    }
+    // Hits only tell of a part built to strike: wheels and the core touch rivals all the time.
+    u8 striker = 0;
+    u8 strikes = 0;
+    for (const PartType p : {PartType::Glove, PartType::Paddle, PartType::Spinner, PartType::Piston}) {
+        if (tally.hits[static_cast<u32>(p)] > strikes) {
+            striker = static_cast<u8>(p);
+            strikes = tally.hits[static_cast<u32>(p)];
+        }
+    }
+    if (strikes >= kNoteMinHits) {
+        return DesignNote{NoteKind::Hits, striker, strikes};
+    }
+    if (tally.picks > 0) {
+        return DesignNote{NoteKind::Picks, 0, tally.picks};
+    }
+    if (tally.breaks >= kNoteMinBreaks && c.eliminated == 0) {
+        return DesignNote{NoteKind::Battered, 0, tally.breaks};
+    }
+    return {};
 }
 
 void noteMoment(HighlightReel& reel, const GameEvent& e, u32 tick, u8 people) {
