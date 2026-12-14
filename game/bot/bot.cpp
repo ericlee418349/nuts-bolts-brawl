@@ -21,6 +21,8 @@ constexpr f32 kStuckJump = 0.8f;    // stuck this long: jump
 constexpr f32 kStuckReverse = 2.2f; // stuck this long: back up
 constexpr f32 kReverseFor = 0.6f;
 constexpr f32 kEdgeMargin = 1.2f; // ring and sumo: closer than this to the edge, head back in
+constexpr f32 kPusherHopNear = 0.6f; // bridge: jump when a pusher is this far ahead...
+constexpr f32 kPusherHopFar = 2.4f;  // ...up to this far
 
 i8 steer(f32 dx, f32 deadZone = 0.3f) {
     return dx > deadZone ? kAxisMax : (dx < -deadZone ? static_cast<i8>(-kAxisMax) : i8{0});
@@ -74,13 +76,20 @@ void unstick(BotBrain& bot, const BotView& me, InputFrame& f, f32 dt, f32 half) 
     }
 }
 
-void thinkBridge(const BotView& me, InputFrame& f) {
+void thinkBridge(ecs::World& w, const BotView& me, InputFrame& f) {
     f.moveX = kAxisMax;
     for (const auto& gap : kBridgeGaps) {
         if (me.pos.x > gap[0] - 2.4f && me.pos.x < gap[0] - 0.4f && me.grounded) {
             f.buttons |= kButtonJump; // hop the gap
         }
     }
+    // Hop a pusher just ahead instead of walking into it until it shoves the rig back.
+    w.query<KinematicPath, physics::Pose>().each([&](ecs::Entity, const KinematicPath& path, const physics::Pose& p) {
+        const f32 ahead = p.position.x - me.pos.x;
+        if (path.kind == PathKind::Pusher && ahead > kPusherHopNear && ahead < kPusherHopFar && me.grounded) {
+            f.buttons |= kButtonJump;
+        }
+    });
 }
 
 // Ring and sumo: push the nearest rival, back off the edge of a platform half wide.
@@ -204,7 +213,7 @@ InputFrame botThink(ecs::World& w, BotBrain& bot, f32 dt) {
     f32 half = 0.0f; // the platform's half width, where there is an edge to fall off
     switch (eventClock(w).id) {
     case EventId::Bridge:
-        thinkBridge(me, f);
+        thinkBridge(w, me, f);
         break;
     case EventId::Ring:
         half = ecs::singleton<RingState>(w).half;

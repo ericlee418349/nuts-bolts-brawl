@@ -85,8 +85,15 @@ struct MarketState {
     f32 timer = 0.0f;                        // this pick, then the closing look
     f32 botDelay = 0.0f;
 };
-// Seats by total score, lowest first; ties go to the lower seat.
-std::array<u8, kMaxContestants> marketOrder(const std::array<u16, kMaxContestants>& scores, u32 players);
+// Seats by total score, lowest first. Ties go round the table from firstSeat (the round number),
+// so no seat always picks first.
+std::array<u8, kMaxContestants> marketOrder(const std::array<u16, kMaxContestants>& scores, u32 players,
+                                            u32 firstSeat);
+
+// Final standings: total score, then points won in events (awards count less than winning);
+// seats still level share the better place, so the seat number never decides the match.
+Ranking finalRanking(const std::array<u16, kMaxContestants>& scores,
+                     const std::array<u16, kMaxContestants>& eventPoints, u32 players);
 
 // Awards (spec 1.6): titles that favour the colourful losers, each worth awardPoints.
 enum class AwardKind : u8 { MostBroken, FrequentFlyer, BestSupporting, Poltergeist, Daredevil, Count };
@@ -257,8 +264,8 @@ struct MatchFlow {
     MatchStage& stage();
     MatchPlayer& player(u32 seat);
     u32 players() const { return players_; }
-    // Seats in standing order (score, then seat).
-    std::array<u8, kMaxContestants> standings();
+    // Final standings (finalRanking of the scores so far).
+    Ranking standings();
 
 private:
     u32 players_ = 0;

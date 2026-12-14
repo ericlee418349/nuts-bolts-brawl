@@ -1,8 +1,9 @@
 name: Nightly balance
 
-# Runs the batch simulator every night and publishes the balance report as an artifact.
-# Report only (spec 3.7): numbers outside the target ranges never fail this workflow; only a
-# simulator or report crash does. Thresholds become blocking after M5 calibrates them.
+# Runs the batch simulator every night, under every mutator, and publishes the balance report
+# as an artifact. The report step runs with --strict: a gated metric outside its target range
+# (assets/balance_targets.json) fails the workflow after the report is uploaded. Metrics marked
+# "gate": false are known gaps that are reported only.
 
 on:
   schedule:
@@ -47,16 +48,28 @@ jobs:
         shell: bash
         run: |
           build/windows-msvc-release/tools/Release/po_sim.exe --out results --seeds 1..50 \
-            --random-blueprints 1000 --threads 4
+            --mutators none,lowgrav,ice,wind --random-blueprints 1000 --threads 4
       - name: Report
+        id: report
         shell: bash
         run: |
+          set +e
           build/windows-msvc-release/tools/Release/balance_report.exe --in results/results.jsonl \
-            --out results/balance-report.md --title "$(date -u +%Y-%m-%d) nightly"
+            --out results/balance-report.md --title "$(date -u +%Y-%m-%d) nightly" --strict
+          code=$?
           cat results/balance-report.md >> "$GITHUB_STEP_SUMMARY"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          # 3: a gated metric is out of range; checked after the upload so the report is kept.
+          [ "$code" -eq 0 ] || [ "$code" -eq 3 ]
       - name: Upload
         uses: actions/upload-artifact@v7
         with:
           name: balance-report
           path: results/
           if-no-files-found: error
+      - name: Fail on gated metrics out of range
+        if: steps.report.outputs.code == '3'
+        shell: bash
+        run: |
+          echo "::error::A gated balance metric is out of range; see the balance-report artifact."
+          exit 1

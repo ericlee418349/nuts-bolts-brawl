@@ -206,16 +206,21 @@ std::vector<Job> buildJobs(const Options& o, const Tuning& t, const std::vector<
                 }
             }
         }
-        if (wants(o, "floor") && coreOnly >= 0) {
+        // Floor: can a core-only rig cross the bridge at all? One rig alone, so the rush after
+        // someone else's finish cannot cut it short; the seed picks its start slot.
+        for (const Mutator mut : o.mutators) {
+            if (!wants(o, "floor") || coreOnly < 0) {
+                break;
+            }
             Job j;
             j.spec.suite = TrialSuite::Floor;
             j.spec.event = EventId::Bridge;
+            j.spec.mutator = mut;
+            j.spec.players = 1;
             j.spec.seed = seed;
             j.spec.seconds = t.durations.event;
-            for (u32 p = 0; p < kMaxContestants; ++p) {
-                j.spec.designIds[p] = coreOnly;
-                j.spec.bots[p] = BotKind::Utility;
-            }
+            j.spec.designIds[0] = coreOnly;
+            j.spec.bots[0] = BotKind::Utility;
             jobs.push_back(j);
         }
         if (wants(o, "match")) {

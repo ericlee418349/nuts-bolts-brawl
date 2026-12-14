@@ -31,7 +31,8 @@ struct EventRules {
     const char* name;
     const char* intro;
     void (*build)(Arena& arena, const Tuning& t, u64 seed);
-    SpawnPoint (*spawnPoint)(ecs::World& w, u8 player);
+    // slot: the contestant's start position (Contestant::slot), so no seat always starts in front.
+    SpawnPoint (*spawnPoint)(ecs::World& w, u8 slot);
     SpawnPoint (*respawnPoint)(ecs::World& w, const Contestant& c);
     // Rules phase, every tick (also during the countdown; check EventClock::started).
     void (*tick)(ecs::World& w, const ecs::TickContext& ctx);
@@ -66,6 +67,13 @@ struct Ranking {
     u32 count = 0;
 };
 Ranking rankEvent(Arena& arena);
+
+// Start positions for an event: a permutation of the slots drawn from the event seed.
+std::array<u8, kMaxContestants> startSlots(u64 seed);
+
+// Who gets credit for a ball touched by the players in touchMask (bit p = player p) this step:
+// the current holder keeps a contested ball, otherwise a random toucher (never by seat number).
+u8 pickToucher(u32 touchMask, u8 holder, Pcg32& rng);
 
 // nullptr if the player does not take part.
 Contestant* findContestant(ecs::World& w, u8 player);
