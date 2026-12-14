@@ -1,10 +1,12 @@
 name: CI
 
-# Actions minutes are limited, so not every job runs on every push:
-# - a pull request (not a draft) runs the three checks that catch most problems: MSVC, clang
-#   with the tests and screenshots, and formatting;
-# - main (after a merge) and manual runs (Run workflow) add iOS (macOS minutes cost 10x),
-#   the Release build, ASan and clang-tidy;
+# Actions minutes are limited, so CI runs only when asked:
+# - a pull request runs nothing on its own; add the "ci" label to run the three checks that catch
+#   most problems (MSVC, clang with the tests and screenshots, formatting). Removing and adding
+#   the label again re-runs them after new commits;
+# - a push to main (a merge) runs the same three checks;
+# - a manual run (Run workflow) adds iOS (macOS minutes cost 10x), the Release build, ASan and
+#   clang-tidy;
 # - changes that only touch docs or Markdown run nothing; "[skip ci]" in a commit message
 #   skips a push too.
 on:
@@ -12,7 +14,7 @@ on:
     branches: [main]
     paths-ignore: ["docs/**", "**/*.md", "LICENSE*"]
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [labeled]
     paths-ignore: ["docs/**", "**/*.md", "LICENSE*"]
   workflow_dispatch:
 
@@ -23,7 +25,7 @@ concurrency:
 jobs:
   windows:
     # Pinned: the presets hard-code the "Visual Studio 17 2022" generator.
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || github.event.label.name == 'ci'
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v7
@@ -36,7 +38,7 @@ jobs:
 
   windows-release:
     # Release build of the game; the .exe is uploaded as a downloadable artifact.
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v7
@@ -61,7 +63,7 @@ jobs:
   ios:
     # Unsigned builds: a device .app (needs re-signing with your own team to install) and a
     # simulator .app (drag onto a booted iOS Simulator). Tests do not run on iOS.
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
@@ -84,7 +86,7 @@ jobs:
           if-no-files-found: error
 
   linux-clang:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || github.event.label.name == 'ci'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -153,7 +155,7 @@ jobs:
           path: screenshots/
 
   linux-asan:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -176,7 +178,7 @@ jobs:
 
   tidy:
     # .clang-tidy over engine/, game/ and tools/. Any warning fails the job.
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -198,7 +200,7 @@ jobs:
           ! grep -E "(warning|error): " tidy.log
 
   format:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || github.event.label.name == 'ci'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

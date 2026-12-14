@@ -14,7 +14,7 @@
 | 2 分 | **ECS 與資料佈局**：16 KiB chunk 的 SoA archetype、可選 sparse 儲存、CommandBuffer、分階段排程；附與 sparse-set、OOP 的基準比較 | [engine/ecs/world.hpp](engine/ecs/world.hpp)、[docs/benchmarks.md](docs/benchmarks.md)、[ADR 0001](docs/adr/0001-archetype-ecs.md) |
 | 3 分 | **確定性與重播**：只錄輸入加每 tick 狀態 hash；`--verify-replay` 指出第一個不一致的 tick；`--replay` 開視窗看重跑 | [game/replay/input_log.hpp](game/replay/input_log.hpp)、[ADR 0004](docs/adr/0004-determinism-by-input-log.md) |
 | 3 分 | **玩法系統全是表格與元件**：比賽 11 個階段是一張函式表，5 個項目是另一張；零件是元件 + `DriveKind`，市集、頒獎、鬼魂都在 M5 以「加一列」的方式加入 | [game/match/match.cpp](game/match/match.cpp)、[game/event/events.cpp](game/event/events.cpp)、[ADR 0005](docs/adr/0005-phase-and-rule-tables.md) |
-| 2 分 | **用工具做平衡**：`po_sim` 在 8 個執行緒上 2.6 秒跑 480 場（輸出與執行緒數無關），`balance_report` 對照目標產生報告，每晚 CI 自動跑 | [tools/po_sim/main.cpp](tools/po_sim/main.cpp)、[docs/balance/README.md](docs/balance/README.md) |
+| 2 分 | **用工具做平衡**：`po_sim` 在 8 個執行緒上 2.6 秒跑 480 場（輸出與執行緒數無關），`balance_report` 對照目標產生報告，每週 CI 自動跑 | [tools/po_sim/main.cpp](tools/po_sim/main.cpp)、[docs/balance/README.md](docs/balance/README.md) |
 
 其他文件：
 
@@ -40,7 +40,7 @@
 - **M4 驗證工具：** `po_sim` 用機器人平行跑上百場比賽（每個執行緒一個 World，輸出與執行緒數無關），
   10 台原型機體（[assets/archetypes.json](assets/archetypes.json)）加隨機藍圖（隨便拼／合理拼）；
   `balance_report` 依 [assets/balance_targets.json](assets/balance_targets.json) 算出規格 3.4 的指標，
-  第一份報告在 [docs/balance/2026-12-11.md](docs/balance/2026-12-11.md)；每晚 CI 跑四種變異，擋的指標超出範圍就失敗。
+  第一份報告在 [docs/balance/2026-12-11.md](docs/balance/2026-12-11.md)；每週 CI 跑四種變異，擋的指標超出範圍就失敗。
 - **M5 精簡內容切片：** 拳擊手套（一按出拳、大擊退低傷害）與氣球（被動浮力、放氣衝刺、一撞就破）；
   第 4 個項目「相撲」（兩條命，圈子會越縮越小）；每個項目 30% 機率的變異（低重力，之後加入冰面與強風）；項目之間的市集（3 種零件打 5 折，總分最低的先挑）；
   沒有機體的玩家變成鬼魂在場上飛、每 8 秒丟香蕉皮或彈簧墊；最後的頒獎（最常斷肢、飛最久、最佳配角、最愛搗蛋的鬼、最常摔），每個 +1 分。
@@ -206,5 +206,6 @@ Release 版（assert 開啟）無畫面打完整場機器人比賽：項目中�
 ## CI
 
 `.github/workflows/ci.yml`：Windows（MSVC Debug 與 Release）、Linux（Clang Debug）、Linux（Clang ASan + UBSan）建置並執行 ctest（含 `headless_determinism`），另有 clang-format 檢查與 iOS 建置（macOS runner，不跑測試）。
-`.github/workflows/nightly-balance.yml`：每晚（台北 02:00）用 Release 版跑 `po_sim`（50 個種子、1000 個隨機藍圖）並產生平衡報告，報告貼在該次執行的摘要頁，結果與可疑場次的紀錄上傳成 `balance-report` artifact；指標超出範圍不會讓它失敗。
-每次執行會上傳兩個 artifact：`prosthetic_olympics-windows-x64`（Release 版 `prosthetic_olympics.exe` 與 `assets/` 資料夾）與 `prosthetic_olympics-ios`（未簽章的實機 `.app` 與模擬器 `.app`，各自壓成 zip），可在 GitHub Actions 該次執行的頁面下載。
+為了省 Actions 額度，CI 不會自動跑每個 PR：PR 要加上 `ci` 標籤才跑 MSVC Debug、Clang Debug 與格式檢查（新提交後要重跑，就拿掉標籤再加回去）；合併進 main 時跑同樣三項；Release、ASan、clang-tidy 與 iOS 只在手動執行（Run workflow）時跑。只改文件的提交不觸發。
+`.github/workflows/nightly-balance.yml`：每週一（台北 02:00）、而且 main 這一週有新提交時，用 Release 版跑 `po_sim`（50 個種子、1000 個隨機藍圖）並產生平衡報告，報告貼在該次執行的摘要頁，結果與可疑場次的紀錄上傳成 `balance-report` artifact；擋的指標超出範圍就讓它失敗。
+手動執行會上傳兩個 artifact：`prosthetic_olympics-windows-x64`（Release 版 `prosthetic_olympics.exe` 與 `assets/` 資料夾）與 `prosthetic_olympics-ios`（未簽章的實機 `.app` 與模擬器 `.app`，各自壓成 zip），可在 GitHub Actions 該次執行的頁面下載。
