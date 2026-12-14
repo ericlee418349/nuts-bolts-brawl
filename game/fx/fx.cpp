@@ -191,6 +191,8 @@ f32 musicLevelFor(MatchPhase p) {
     case MatchPhase::Awards:
     case MatchPhase::Final:
         return 0.35f; // under the fanfares and dings
+    case MatchPhase::Highlight:
+        return 0.25f;
     default:
         return 0.0f; // the outro lets the referee's whistle ring
     }
@@ -288,6 +290,9 @@ void enterPhase(ecs::World& fx, MatchFlow& match, MatchPhase phase) {
         break;
     case MatchPhase::Outro:
         cue(fx, Sound::Referee, 0.8f, 1.0f, true);
+        break;
+    case MatchPhase::Highlight:
+        cue(fx, Sound::Whistle, 0.6f, 1.6f, true); // a quick rewind swoop
         break;
     case MatchPhase::Results:
         if (placeOf(s.results[s.round].ranking, kHumanSeat) == 0) {

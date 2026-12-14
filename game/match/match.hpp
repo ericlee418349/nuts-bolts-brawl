@@ -41,6 +41,7 @@ enum class MatchPhase : u8 {
     Countdown,
     Play,
     Outro,
+    Highlight, // the round's best moment again, in slow motion (skipped in bots-only matches)
     Results,
     Market,
     Awards,
@@ -51,6 +52,45 @@ enum class MatchPhase : u8 {
 inline constexpr u32 kMaxRounds = kEventCount;
 inline constexpr u32 kDefaultRounds = 3; // events per match; the order draws them from all kEventCount
 inline constexpr f32 kResultsSeconds = 6.0f;
+
+// Highlight replay. While an event plays the match notes its big moments by recorded tick;
+// when it ends it picks the busiest few seconds, and the view re-simulates them from the
+// event's input log at half speed (ADR 0013). Nothing here feeds the simulation or a hash.
+inline constexpr u32 kHighlightBefore = 150; // recorded ticks shown before the peak moment
+inline constexpr u32 kHighlightAfter = 60;   // and after it
+inline constexpr f32 kHighlightSpeed = 0.5f; // replay speed
+inline constexpr f32 kHighlightLead = 1.2f;  // seconds for the title sheet and catching up
+inline constexpr f32 kHighlightTail = 0.8f;  // seconds holding the last frame
+inline constexpr u16 kHighlightMinScore = 8; // a round with less than this shows none
+inline constexpr u32 kHighlightMoments = 64; // moments kept per event
+
+struct HighlightMoment {
+    u32 tick = 0; // recorded tick index in the event's input log
+    u16 score = 0;
+    GameEventType type = GameEventType::Hit;
+    u8 player = 0;
+    u8 other = 0;
+};
+// Singleton: the current event's moments, and the window picked from them.
+struct HighlightReel {
+    std::array<HighlightMoment, kHighlightMoments> moments{};
+    u32 count = 0;
+    u32 start = 0; // recorded ticks [start, end) to replay
+    u32 end = 0;
+    HighlightMoment best{}; // the moment the window is built around (caption and camera)
+    u16 score = 0;          // the window's total
+    u32 serial = 0;         // bumped for every highlight picked, so the view knows a new one
+};
+// How much a moment is worth (0: not a highlight); a moment involving the person counts half
+// again. Knockouts and goals score highest, broken parts a little.
+u16 momentScore(const GameEvent& e);
+// Keeps e as a moment at recorded tick, dropping the weakest one when full.
+void noteMoment(HighlightReel& reel, const GameEvent& e, u32 tick);
+// Picks the window with the highest total around one of the moments, clamped to the recorded
+// ticks; false when no window reaches kHighlightMinScore.
+bool pickHighlight(HighlightReel& reel, u32 recordedTicks);
+// Seconds the Highlight phase lasts for the picked window.
+f32 highlightSeconds(const HighlightReel& reel);
 inline constexpr f32 kFinalSeconds = 12.0f;
 inline constexpr u8 kHumanSeat = 0; // the seat the person plays (the keyboard and mouse drive it)
 
@@ -234,7 +274,8 @@ enum class MatchCommandKind : u8 {
     Ready,    // start from the chosen option (Brief); done building, or not after all (Build)
     Buy,      // arg: the market offer to take (Market, on the person's turn)
     Pass,     // let the market turn go (Market, on the person's turn)
-    Continue, // show every award at once, then move on (Awards); leave the final standings (Final)
+    Continue, // show every award at once, then move on (Awards); leave the final standings (Final);
+              // skip the highlight (Highlight)
 };
 struct MatchCommand {
     MatchCommandKind kind;

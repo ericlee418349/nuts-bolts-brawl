@@ -14,3 +14,5 @@ Codex 本輪範圍：`game/view/brief_view.cpp`、`bench_overlay.cpp`、`click_z
 實際視窗已驗證滑鼠選機體、Enter 進組裝、選插槽與替換零件。方向鍵切換在視窗自動化測試中未能確認。
 
 續作整合在 Claude 的 `bot-personas` 分支，保留 AI 個性、對話和音效。新增回場倒數、側邊公告、成績卡排名依據、四回合結算，以及市集的下輪項目與已選零件說明。Windows Release 建置成功，整套 307 項測試通過。種子 2 的四回合自動試玩走到最終排名，已確認回場後切回機體按鍵、市集逾時選取，以及四輪得分與獎項欄可同頁顯示。
+
+Claude 交接（2026-12-13，`highlight-replay` 分支）：加入精彩重播（[ADR 0013](adr/0013-highlight-replay.md)）。在 `match_view.cpp` 只加了兩處 `case MatchPhase::Highlight`（轉場標題「精彩重播」、呼叫 `highlight.render`），`match_view.hpp` 加一個 `HighlightView` 成員；重播畫面本身在 Claude 的 `view/highlight_view.cpp`。上下黑邊、字幕與主角圈的版面可由 Codex 調整，改之前先說。電腦對話框在 `view/banter_layer.cpp`，也可交給 Codex 調樣式。

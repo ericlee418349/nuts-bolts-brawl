@@ -9,6 +9,7 @@
 #include "match/match.hpp"
 #include "theme.hpp"
 #include "view/arena_view.hpp"
+#include "view/highlight_view.hpp"
 #include "view/bench_overlay.hpp"
 #include "view/brief_view.hpp"
 #include "view/click_zones.hpp"
@@ -47,6 +48,7 @@ struct MatchView {
     std::array<Banner, 4> banners{};
     ImpactLayer impacts;
     u32 bannerCount = 0;
+    HighlightView highlight; // the Highlight phase (Claude's view/highlight_view)
 
     MatchView(SDL_Renderer* r, f32 width, f32 height);
     void render(MatchFlow& match, const Theme& theme, f32 alpha, f32 frameSeconds);

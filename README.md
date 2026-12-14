@@ -13,7 +13,7 @@
 |---|---|---|
 | 2 分 | **ECS 與資料佈局**：16 KiB chunk 的 SoA archetype、可選 sparse 儲存、CommandBuffer、分階段排程；附與 sparse-set、OOP 的基準比較 | [engine/ecs/world.hpp](engine/ecs/world.hpp)、[docs/benchmarks.md](docs/benchmarks.md)、[ADR 0001](docs/adr/0001-archetype-ecs.md) |
 | 3 分 | **確定性與重播**：只錄輸入加每 tick 狀態 hash；`--verify-replay` 指出第一個不一致的 tick；`--replay` 開視窗看重跑 | [game/replay/input_log.hpp](game/replay/input_log.hpp)、[ADR 0004](docs/adr/0004-determinism-by-input-log.md) |
-| 3 分 | **玩法系統全是表格與元件**：比賽 10 個階段是一張函式表，4 個項目是另一張；零件是元件 + `DriveKind`，市集、頒獎、鬼魂都在 M5 以「加一列」的方式加入 | [game/match/match.cpp](game/match/match.cpp)、[game/event/events.cpp](game/event/events.cpp)、[ADR 0005](docs/adr/0005-phase-and-rule-tables.md) |
+| 3 分 | **玩法系統全是表格與元件**：比賽 11 個階段是一張函式表，4 個項目是另一張；零件是元件 + `DriveKind`，市集、頒獎、鬼魂都在 M5 以「加一列」的方式加入 | [game/match/match.cpp](game/match/match.cpp)、[game/event/events.cpp](game/event/events.cpp)、[ADR 0005](docs/adr/0005-phase-and-rule-tables.md) |
 | 2 分 | **用工具做平衡**：`po_sim` 在 8 個執行緒上 2.6 秒跑 480 場（輸出與執行緒數無關），`balance_report` 對照目標產生報告，每晚 CI 自動跑 | [tools/po_sim/main.cpp](tools/po_sim/main.cpp)、[docs/balance/README.md](docs/balance/README.md) |
 
 其他文件：
@@ -57,6 +57,7 @@
   按鍵貼紙與按鍵說明直接寫在畫面上；換畫面有紙張轉場，重擊與斷肢會跳出星星（[ADR 0010](docs/adr/0010-workshop-style-and-build-flow.md)）。
 - **音效與打擊感：** 25 種全部用程式合成的聲音（紙箱悶響、膠帶撕裂、小丑喇叭、摔出場的滑音哨、出局的悲傷長號），「蹦–恰」背景小樂隊在比賽最後 10 秒加快；斷肢與擊倒會頓格、畫面震動。M 鍵或 `--mute` 關聲音，`--demo --video FILE --audio FILE.wav` 錄出帶聲音的影片（[ADR 0011](docs/adr/0011-sound-and-hit-feel.md)）。
 - **電腦的個性與垃圾話：** 三台電腦叫大鐵牛、小慌張和皮蛋，打法各有偏好（莽撞、膽小、專整玩家）。擊倒你會嗆聲、被你擊倒會記仇並找機會報仇，頭上冒出紙片對話框並發出嘰哩咕嚕聲（[ADR 0012](docs/adr/0012-bot-personas-and-banter.md)）。
+- **精彩重播：** 每個項目結束後，從輸入紀錄重跑這回合最精彩的幾秒（撞飛、進球、出局），以 0.5 倍速播放，加上黑邊、主角圈與一句字幕；Enter 跳過（[ADR 0013](docs/adr/0013-highlight-replay.md)）。
 
 ## 建置
 
