@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <cmath>
 
 #include <cstdio>
 #include <filesystem>
@@ -11,11 +12,13 @@
 #include <string>
 #include <system_error>
 
+#include "app/audio_out.hpp"
 #include "app/frame_capture.hpp"
 #include "app/game_screen.hpp"
 #include "app/screen_input.hpp"
 #include "core/fixed_step_clock.hpp"
 #include "draw.hpp"
+#include "fx/fx.hpp"
 #include "game_assets.hpp"
 #include "input/touch_systems.hpp"
 #include "match/autopilot.hpp"
@@ -117,6 +120,25 @@ int runWindowed(const WindowedOptions& opt) {
             return 1;
         }
     }
+    // Sound and hit feel. Live play goes to the sound card; a video run writes the WAV that goes
+    // with its frames; other scripted runs (screenshots, recordings) stay silent.
+    game::FxContext fx;
+    fx.setMuted(opt.mute);
+    std::optional<AudioOut> speaker;
+    if (!scripted && !opt.mute) {
+        speaker.emplace(game::kSampleRate);
+    }
+    std::optional<WavFile> soundTrack;
+    if (video && opt.audioPath != nullptr) {
+        soundTrack.emplace(opt.audioPath, game::kSampleRate);
+        if (!soundTrack->ok()) {
+            SDL_Log("cannot open %s for the sound", opt.audioPath);
+            return 1;
+        }
+    }
+    const u32 videoAudioFrames = static_cast<u32>(scriptedStep * static_cast<f64>(game::kSampleRate) + 0.5);
+    f32 heldAlpha = 0.0f; // the interpolation a hitstop holds the picture at
+
     const bool benchShot = opt.screenshotPath != nullptr && screen.bench != nullptr;
     const bool briefShot = opt.screenshotPath != nullptr && opt.briefShot;
     const int shotFrame =
@@ -144,19 +166,39 @@ int runWindowed(const WindowedOptions& opt) {
         if (benchShot || briefShot) {
             frames[0] = InputFrame{}; // the same picture whatever the machine has plugged in
         }
+        if (sink.screen.mute) {
+            fx.setMuted(!fx.muted());
+        }
         screen.handle(sink.screen);
         sink.screen.reset();
 
         // A screenshot run steps exactly one tick per frame so the image is reproducible.
         const int steps =
             scripted ? clock.advance(scriptedStep) : clock.advance(static_cast<f64>(frameNs) * 1e-9);
-        for (int s = 0; s < steps; ++s) {
+        // A hitstop holds the simulation for a few frames: those ticks are skipped, not delayed,
+        // so the match runs a moment longer and nothing in it changes.
+        const bool frozen = fx.frozen();
+        for (int s = 0; s < (frozen ? 0 : steps); ++s) {
             if (pilot.has_value()) {
                 frames[0] = game::autopilotThink(*pilot, *screen.match, static_cast<f32>(tickSeconds));
             }
             screen.step(frames);
         }
         const u64 simulated = SDL_GetTicksNS();
+        const f32 frameSeconds =
+            scripted ? static_cast<f32>(scriptedStep) : static_cast<f32>(static_cast<f64>(frameNs) * 1e-9);
+        const u32 audioFrames = soundTrack.has_value() ? videoAudioFrames
+                                : speaker.has_value()  ? speaker->framesWanted()
+                                                       : 0u;
+        const std::span<const f32> sound = fx.update(screen.match.get(), frameSeconds, audioFrames);
+        if (soundTrack.has_value()) {
+            soundTrack->write(sound);
+        } else if (speaker.has_value()) {
+            speaker->push(sound);
+        }
+        if (!frozen) {
+            heldAlpha = static_cast<f32>(clock.alpha());
+        }
 
         titleTimer += frameNs;
         if (titleTimer >= kSecondNs) {
@@ -172,11 +214,23 @@ int runWindowed(const WindowedOptions& opt) {
         assets.update(); // picks up edited data files
         screen.retune(assets.currentTuning(), assets.tuningVersion());
         const u64 assetsDone = SDL_GetTicksNS();
-        // View Worlds read the arenas, interpolate between the last two ticks and draw.
-        screen.render(window->renderer(), static_cast<f32>(clock.alpha()),
-                      scripted ? static_cast<f32>(scriptedStep)
-                               : static_cast<f32>(static_cast<f64>(frameNs) * 1e-9),
-                      assets.currentTheme());
+        // View Worlds read the arenas, interpolate between the last two ticks and draw. A shake
+        // moves the whole picture by a few pixels.
+        const Vec2 shake = fx.shake();
+        const bool shaking = std::abs(shake.x) >= 0.5f || std::abs(shake.y) >= 0.5f;
+        if (shaking) {
+            // The strip the shake uncovers at the edge is kraft paper, not last frame's pixels.
+            const Color paper = assets.currentTheme().background;
+            SDL_SetRenderDrawColorFloat(window->renderer(), paper.r, paper.g, paper.b, 1.0f);
+            SDL_RenderFillRect(window->renderer(), nullptr);
+            const SDL_Rect moved{static_cast<int>(std::lround(shake.x)),
+                                 static_cast<int>(std::lround(shake.y)), kWindowW, kWindowH};
+            SDL_SetRenderViewport(window->renderer(), &moved);
+        }
+        screen.render(window->renderer(), heldAlpha, frameSeconds, assets.currentTheme());
+        if (shaking) {
+            SDL_SetRenderViewport(window->renderer(), nullptr);
+        }
         if (kTouchDevice || opt.touchOverlay || input::touchSeen(input.world)) {
             game::drawTouchOverlay(window->renderer(), input.world);
         }

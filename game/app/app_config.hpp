@@ -52,6 +52,11 @@ struct WindowedOptions {
     // With demo: every kVideoTicksPerFrame-th tick's frame as raw RGB24 (kWindowW x kWindowH,
     // 30 a second) into this file until the match is over, then exit. Meant for a pipe to ffmpeg.
     const char* videoPath = nullptr;
+    // With videoPath: the sound of those frames as a 48 kHz stereo 16-bit WAV, sample-exact
+    // (1600 frames of audio per video frame), so ffmpeg can mux the two.
+    const char* audioPath = nullptr;
+    // No sound (M toggles it while playing).
+    bool mute = false;
     // Watch this input log re-simulate instead of playing.
     const char* replayPath = nullptr;
     // Read data files from this directory instead of the default (see findAssetDirectory).

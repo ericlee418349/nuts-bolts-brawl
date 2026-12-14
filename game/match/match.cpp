@@ -302,7 +302,10 @@ void announce(ecs::World& w, ecs::World& arena) {
     MatchFeed& feed = ecs::singleton<MatchFeed>(w);
     const EventId id = eventClock(arena).id;
     const bool ring = id == EventId::Ring || id == EventId::Sumo;
+    SoundFeed& sounds = ecs::singleton<SoundFeed>(w);
     for (const GameEvent& e : ecs::singleton<GameEvents>(arena).events) {
+        ++sounds.serial;
+        sounds.items[sounds.serial % sounds.items.size()] = SoundEvent{e, sounds.serial};
         if (e.type == GameEventType::Break || e.type == GameEventType::GhostDrop) {
             forSeats(w, [&](MatchPlayer& mp) {
                 if (mp.player == e.player && eventLive(eventClock(arena))) {
@@ -869,6 +872,7 @@ MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
     world.registerComponent<MatchFrames>("MatchFrames");
     world.registerComponent<MatchFeed>("MatchFeed");
     world.registerComponent<EffectFeed>("EffectFeed");
+    world.registerComponent<SoundFeed>("SoundFeed");
     world.registerComponent<MatchCommands>("MatchCommands");
     world.registerComponent<MarketState>("MarketState");
     world.registerComponent<AwardState>("AwardState");
@@ -876,6 +880,7 @@ MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
     world.spawnWith(AwardState{});
     world.spawnWith(MatchFeed{});
     world.spawnWith(EffectFeed{});
+    world.spawnWith(SoundFeed{});
     world.spawnWith(MatchCommands{});
     world.spawnWith(MatchSettings{tuning, players_, std::nullopt});
     world.spawnWith(MatchFrames{});

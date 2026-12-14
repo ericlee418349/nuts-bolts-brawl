@@ -23,11 +23,12 @@ int usage() {
     std::fprintf(
         stderr,
         "usage: prosthetic_olympics [--assets DIR] [--bots-only | --bench] [--seed N] [--rounds 1-4] "
-        "[--touch]\n"
+        "[--touch] [--mute]\n"
         "                           [--screenshot FILE.bmp [--frame N] [--brief] | --record DIR]\n"
-        "       prosthetic_olympics --demo [--video FILE] [--seed N] [--rounds 1-4]\n"
+        "       prosthetic_olympics --demo [--video FILE [--audio FILE.wav]] [--seed N] [--rounds 1-4]\n"
         "                           the person's match played by itself; --video writes raw RGB24\n"
-        "                           1280x720 frames at 30 fps (for ffmpeg) and exits after the match\n"
+        "                           1280x720 frames at 30 fps (for ffmpeg) and exits after the match;\n"
+        "                           --audio writes its sound as a 48 kHz WAV to mux with it\n"
         "       prosthetic_olympics --headless-ticks N     sandbox script, prints the state hash\n"
         "       prosthetic_olympics --replay FILE.porec     watch a saved input log re-simulate\n"
         "       prosthetic_olympics --headless-match SEED [--save-records DIR]\n"
@@ -127,6 +128,10 @@ int main(int argc, char** argv) {
             opt.demo = true;
         } else if (std::strcmp(a, "--video") == 0 && hasValue) {
             opt.videoPath = argv[++i];
+        } else if (std::strcmp(a, "--audio") == 0 && hasValue) {
+            opt.audioPath = argv[++i];
+        } else if (std::strcmp(a, "--mute") == 0) {
+            opt.mute = true;
         } else if (std::strcmp(a, "--brief") == 0) {
             opt.briefShot = true;
         } else if (std::strcmp(a, "--seed") == 0 && hasValue && parsePositive(argv[i + 1], n)) {
@@ -161,6 +166,9 @@ int main(int argc, char** argv) {
             const std::string why = std::string("expected ") + rule;
             return badArgument((std::string(a) + " " + argv[i + 1]).c_str(), why.c_str());
         }
+    }
+    if (opt.audioPath != nullptr && opt.videoPath == nullptr) {
+        return usage(); // the sound track goes with the video
     }
     if (opt.videoPath != nullptr && !opt.demo) {
         return usage(); // the video is of the demo match
