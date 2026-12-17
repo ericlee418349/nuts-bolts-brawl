@@ -125,7 +125,7 @@ class FixedStepClock { /* private 狀態 + 有不變量 */ };
 | `Rules` | 計分、回合判定 |
 | `Record` | 寫入重播或狀態 hash |
 
-- **遍歷中不做結構變更**：在 `Each` 裡面需要 spawn、destroy、add 或 remove 時，一律寫進 `CommandBuffer`。直接呼叫會觸發 `IterationGuard` 的 assert。
+- **遍歷中不做結構變更**：在 `Each` 裡面需要 spawn、destroy、add 或 remove 時，不能直接做，會觸發 `IterationGuard` 的 assert。模擬系統先記到固定大小的陣列，走訪完立刻改；其他 World 可以寫進 `CommandBuffer`。兩者的差別見 [determinism.md](determinism.md#走訪途中不新增也不刪除)。
 - **只修改元件的值不算結構變更**，直接透過參考修改即可。
 - **系統之間不互相呼叫。** 要共用的邏輯抽成 utility 函式（見第 4 節）。
 
@@ -137,7 +137,7 @@ class FixedStepClock { /* private 狀態 + 有不變量 */ };
 
 ### 3.4 確定性
 
-模擬結果必須能用同一個種子完全重現，這是重播、線上對戰和自動化難度測試的基礎。
+模擬結果必須能用同一個種子完全重現，這是重播、線上對戰和自動化難度測試的基礎。以下是寫程式時的要點；改 `game/Simulation/` 之前先讀完整的 [determinism.md](determinism.md)，裡面有順序、平手、hash 和紀錄檔版本的規則。
 
 - **時間只從 `TickContext` 取**（`tick` 與固定的 `dt`），模擬內不能讀系統時鐘。
 - **亂數只用 `Pcg32`**，每個用途使用各自的 stream（例如部件掉落和 AI 用不同 stream），避免新增一個亂數呼叫就改變其他系統的結果。
@@ -253,7 +253,7 @@ constexpr f32 Wrap(f32 v, f32 lo, f32 hi);     // 讓值落在 [lo, hi)
 
 - [ ] 新元件是純資料 `struct`，沒有指標，大小合理；需要時宣告了 `STORAGE`。
 - [ ] 新系統是自由函式，名稱是動詞＋名詞＋`System`，不保存狀態，只屬於一個 phase。
-- [ ] 遍歷中的結構變更都寫進 `CommandBuffer`。
+- [ ] 遍歷中沒有直接做結構變更（先收集，或寫進 `CommandBuffer`）。
 - [ ] 模擬的 tick 內沒有新的堆積配置（沒有 `new`、`std::string` 串接、未 `reserve` 的 `push_back`、`std::function`）。
 - [ ] 沒有跨過結構變更保存元件指標或參考。
 - [ ] 亂數只用 `Pcg32`，時間只用 `TickContext`。
