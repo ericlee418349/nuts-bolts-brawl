@@ -11,6 +11,7 @@ add_executable(nuts_bolts_tests
     Ecs/CommandBufferTests.cpp
     Ecs/ChunkAllocatorTests.cpp
     Ecs/ComponentTests.cpp
+    Ecs/EventWorldTests.cpp
     Ecs/QueryTests.cpp
     Ecs/SchedulerTests.cpp
     Ecs/WorldTests.cpp
