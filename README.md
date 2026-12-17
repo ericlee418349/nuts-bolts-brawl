@@ -18,6 +18,7 @@
 
 其他文件：
 
+- 動手改程式前先看：[docs/README.md](docs/README.md)（依你要做的事找文件），加零件、項目、事件的步驟在 [docs/recipes/](docs/recipes/README.md)
 - 架構與資料流：[docs/architecture.md](docs/architecture.md)（含一張圖看懂與比賽階段圖）
 - 決策紀錄：[docs/adr/](docs/adr/README.md)；效能數據：[docs/performance.md](docs/performance.md)；待辦清單：[docs/backlog.md](docs/backlog.md)
 - 設計規格：[docs/superpowers/specs/2026-12-11-cpp-remake-design.md](docs/superpowers/specs/2026-12-11-cpp-remake-design.md)；各里程碑的實作計畫：[docs/superpowers/plans/](docs/superpowers/plans/)

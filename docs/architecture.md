@@ -42,7 +42,8 @@ flowchart LR
 ```mermaid
 stateDiagram-v2
     [*] --> Lobby
-    Lobby --> Build: 同一個 tick（只重設分數與座位）
+    Lobby --> Brief: 同一個 tick（只重設分數與座位）
+    Brief --> Build: 選好範本（只有電腦就同一個 tick）
     Build --> Countdown: 準備好或時間到
     Countdown --> Play
     Play --> Outro: 項目結束
@@ -50,7 +51,7 @@ stateDiagram-v2
     Highlight --> Results: 播完或按 Enter（沒有人在看就同一個 tick）
     Results --> Market: 還有項目
     Results --> Awards: 最後一個項目
-    Market --> Build
+    Market --> Brief
     Awards --> Final
     Final --> Lobby: 再玩一次
 ```
@@ -116,13 +117,7 @@ graph LR
 
 模組裡的放法：元件在 `<模組>Components.hpp`，系統一個一檔放 `Systems/`（檔名就是系統名），宣告集中在 `<模組>Systems.hpp`；項目的規則一項一檔放 `Contest/Rules/`，比賽階段一階段一檔放 `Match/Phases/`。
 
-| 要加什麼 | 改哪裡 |
-|---|---|
-| 機體的新系統 | `Rig/Systems/` 加一檔、`RigSystems.hpp` 加宣告、`SimulationStartup.cpp` 加一行 |
-| 新項目 | `Contest/Rules/` 加一檔、`ContestRuleTable.hpp` 與 `ContestRules.cpp` 的表各加一行、`ContestType` 加一個值 |
-| 新的比賽階段 | `Match/Phases/` 加一檔、`MatchPhases.hpp` 加宣告、`UpdateMatchPhaseSystem.cpp` 的 `PHASES` 加一列 |
-| 新的場地事件 | `RigEvents.hpp` 或 `ContestEvents.hpp` 加一個型別並註冊、`Arena/GameEvents.hpp` 的 `GameEvent` 加一項；`FxContext.cpp` 沒有處理它就編譯不過 |
-| 比賽要用場地事件 | `Match/ArenaEventReaders.cpp` 加一個讀取函式與清單裡的一行 |
+要加系統、零件、項目、比賽階段或事件時，逐站的步驟在 [recipes/](recipes/README.md)；要找某個行為寫在哪裡，看 [locating-code.md](locating-code.md)。
 
 ## 輸入
 
@@ -237,7 +232,7 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 ```
 
 - **重播就是重跑。** 輸入紀錄：`ContestSetup`（項目、人數、藍圖、種子）＋ 當時的 `Tuning` ＋ 每 tick 的輸入，`VerifyInputLog` 重建同一個 Arena 再跑一次，逐 tick 比對 hash，回報第一個不一致的 tick；`--replay` 開視窗看重跑。M3 另有一層 20 Hz 的快照環形緩衝給賽後的精彩片段投票用，單人版連同投票一起移除了（[ADR 0009](adr/0009-single-player.md)）。
-- **紀錄檔（.nbrec）。** `"NBREC"`、版本、ContestSetup、Tuning（依 `VisitTuning` 的順序寫出每個欄位，再附上 `HashTuning`）、開始的 tick、每 tick 的輸入與 hash。讀檔時檢查版本、長度、藍圖合法性與數值 hash，任何一項不對就回報錯誤，不會讀超出範圍。欄位數不同的紀錄會被明確拒絕，所以 `Tuning` 不論新增、拿掉或調換欄位，舊紀錄都讀不進來；改動欄位時一併升版本，錯誤訊息才會是「版本不同」而不是「欄位不同」（版本 4 拿掉了重播與投票的數值）。讀檔的 tick 上限取「60 Hz 半小時」和「這份紀錄自己的 Tuning 一個項目最多錄幾 tick」兩者較大的，合法但極端的 Tuning（高 tick 頻率、很長的項目）錄下的檔案也讀得回來。
+- **紀錄檔（.nbrec）。** `"NBREC"`、版本、ContestSetup、Tuning（依 `VisitTuning` 的順序寫出每個欄位，再附上 `HashTuning`）、開始的 tick、每 tick 的輸入與 hash。讀檔時檢查版本、長度、藍圖合法性與數值 hash，任何一項不對就回報錯誤，不會讀超出範圍。欄位數不同的紀錄會被明確拒絕；但是數量相同、順序不同時檢查不出來，舊紀錄讀得進來而數值放錯欄位。所以 `Tuning` 的欄位不論新增、拿掉或調換，都要升版本，完整的對照表在 [determinism.md](determinism.md#什麼時候升-input_log_version)（版本 4 拿掉了重播與投票的數值）。讀檔的 tick 上限取「60 Hz 半小時」和「這份紀錄自己的 Tuning 一個項目最多錄幾 tick」兩者較大的，合法但極端的 Tuning（高 tick 頻率、很長的項目）錄下的檔案也讀得回來。
 - **不在比賽中配置記憶體。** 輸入紀錄在掛上時一次配置好，滿了就標記 `isTruncated` 並停止。測試以「這個 tick 有沒有讓 World 長大」區分暖機：archetype、chunk、實體槽位或查詢快取的新增都算暖機，其餘的 tick 必須 0 次配置。
 - **外觀在模擬端描述。** `DescribeBody` 與 `CaptureShapes`（`View/BodyVisual`）把剛體的種類、顏色與形狀整理成 `BodyVisual` / `ShapeDesc`，`DrawBody` 依這些資料畫圖。
 
@@ -277,7 +272,7 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 1. **比賽進行中，模擬的 `Scheduler::Tick` 不配置堆積記憶體（暖機之後的穩定狀態）。** 用自訂的全域 `operator new` 計數器，在測試中驗證：暖機後反覆 `SpawnWith`／`Destroy`、在既有 archetype 之間 add/remove、`CommandBuffer` 的 record/flush 與 `Scheduler::Tick` 都是 0 次配置。第一次出現的 archetype、chunk、sparse 分頁或 buffer 容量仍會配置（屬於暖機）。
 2. **擁有權只用 `std::unique_ptr` 或值語意。** 借用用參考、`std::span`，或 handle。
 3. **跨幀參照一律用 handle，不能保存元件指標**，因為 archetype 搬移和 swap-remove 都會移動元件。
-4. **遍歷容器時不能刪除元素**：刪除一律延後到 `CommandBuffer`，在 tick 結束時統一執行。
+4. **遍歷容器時不能刪除元素**：先收集、走訪完再刪，或寫進 `CommandBuffer` 在 tick 結束時統一執行（[差別](determinism.md#走訪途中不新增也不刪除)）。
 5. **模擬程式碼不用 `std::unordered_map` 的遍歷順序，也不用指標位址排序。**
 6. **編譯設定不開 `-ffast-math` 或 `/fp:fast`**，避免浮點結果在不同建置之間不一致。實作上 MSVC 明確使用 `/fp:precise`，Clang/GCC 使用 `-ffp-contract=off`（禁止 FMA 合併，否則同一個運算式在不同硬體／編譯器可能得到不同的位元結果）。
 
@@ -287,7 +282,7 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 
 ECS 的設計見規格 2.4（archetype + 16 KiB chunk 的 SoA 儲存，加上 `Storage::Sparse` 的 sparse-set 元件）。使用時必須記得：
 
-- **結構變更會讓元件指標失效。** 加上／拿掉 Table 元件會把整列資料搬到另一個 archetype，建立與刪除 entity 也會移動 chunk 內的資料。因此元件指標、參考或 `std::span` 不能跨過任何一次結構變更（包括 `CommandBuffer` 的套用）；需要長期參照時保存 `Entity` handle，用的時候再查。遍歷期間的結構變更一律寫進 `CommandBuffer`，在 `Scheduler::Tick` 全部系統執行完後依寫入順序套用。唯一的例外是 `CommandBuffer::Spawn()`：它會**立即**在空 archetype 建立 entity（查詢不會走訪空 archetype，所以遍歷中也安全），只有它的元件 add 是延後的；如果之後 `Clear()` 或 flush 中途丟出例外，這個 entity 會留下來、沒有任何元件。
+- **結構變更會讓元件指標失效。** 加上／拿掉 Table 元件會把整列資料搬到另一個 archetype，建立與刪除 entity 也會移動 chunk 內的資料。因此元件指標、參考或 `std::span` 不能跨過任何一次結構變更（包括 `CommandBuffer` 的套用）；需要長期參照時保存 `Entity` handle，用的時候再查。遍歷期間不能直接做結構變更：先收集、走訪完再改，或寫進 `CommandBuffer`，在 `Scheduler::Tick` 全部系統執行完後依寫入順序套用。唯一的例外是 `CommandBuffer::Spawn()`：它會**立即**在空 archetype 建立 entity（查詢不會走訪空 archetype，所以遍歷中也安全），只有它的元件 add 是延後的；如果之後 `Clear()` 或 flush 中途丟出例外，這個 entity 會留下來、沒有任何元件。
 - **元件的儲存方式用型別內的 trait 宣告。** 在元件型別裡寫 `static constexpr nuts_bolts::ecs::Storage STORAGE = nuts_bolts::ecs::Storage::Sparse;`，這個宣告跟著型別走，每個翻譯單元看到的都一樣。舊的方式（特化 `nuts_bolts::ecs::STORAGE_OF<T>`）仍然支援，但特化必須在每個使用 `T` 的翻譯單元都看得到，否則那些翻譯單元會默默當成 `Storage::Table`（違反 ODR）；`ComponentTypes::GetId<T>()` 會在執行期以 `NUTS_BOLTS_ASSERT` 比對註冊時的儲存方式，抓出這種不一致。兩者都有時以型別內的 trait 為準。
 - **swap-remove 會改變遍歷順序。** 刪除 entity 時，chunk 內最後一列會補到被刪除的位置。遍歷順序 = archetype 建立順序 → chunk 順序 → chunk 內的列順序，只要操作序列是確定的，順序就是確定的；但規則邏輯不能依賴「第一個遍歷到的實體」，也不能假設實體的順序和建立順序一致。需要穩定順序時，要明確排序（用 entity 的索引等確定性的 key，不用指標位址）。
 
