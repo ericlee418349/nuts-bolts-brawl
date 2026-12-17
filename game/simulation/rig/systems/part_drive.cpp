@@ -20,25 +20,25 @@ using physics::RigidBody;
 constexpr f32 kEmptyBalloonLift = 0.4f; // lift left in a balloon that has vented all its air
 constexpr f32 kHonkFlash = 0.2f;        // seconds a horn stays lit after a blast
 
-f32 scaled(f32 perKg, f32 max, f32 mass, f32 motorMultiplier) {
+f32 computeScaledForce(f32 perKg, f32 max, f32 mass, f32 motorMultiplier) {
     return std::min(perKg * mass, max) * motorMultiplier;
 }
 
 struct DriveInput {
     f32 drive; // summed bindings of held keys, clamped to [-1, 1]
-    bool any;
-    bool rising;
+    bool hasInput;
+    bool isRising;
 };
 
 DriveInput readDrive(const PartNode& node, const PlayerInput& in) {
     DriveInput d{0.0f, false, false};
     for (u32 k = 0; k < kActionButtonCount; ++k) {
-        if (node.bind[k] == 0 || !held(in.now, actionButton(static_cast<int>(k)))) {
+        if (node.bind[k] == 0 || !isHeld(in.current, getActionButton(static_cast<int>(k)))) {
             continue;
         }
         d.drive += static_cast<f32>(node.bind[k]);
-        d.any = true;
-        d.rising = d.rising || !held(in.prev, actionButton(static_cast<int>(k)));
+        d.hasInput = true;
+        d.isRising = d.isRising || !isHeld(in.previous, getActionButton(static_cast<int>(k)));
     }
     d.drive = std::clamp(d.drive, -1.0f, 1.0f);
     return d;
@@ -46,7 +46,7 @@ DriveInput readDrive(const PartNode& node, const PlayerInput& in) {
 
 // Whether the rig's core still goes slower than thrustTopSpeed x maxMoveSpeed along dir, so a
 // thruster or balloon pushing that way may add force.
-bool underTopSpeed(ecs::World& w, ecs::Entity core, b2Vec2 dir, const CoreTuning& c) {
+bool isUnderTopSpeed(ecs::World& w, ecs::Entity core, b2Vec2 dir, const CoreTuning& c) {
     const b2Vec2 v = b2Body_GetLinearVelocity(w.get<RigidBody>(core)->id);
     return v.x * dir.x + v.y * dir.y < c.thrustTopSpeed * c.maxMoveSpeed;
 }
@@ -56,29 +56,29 @@ void drivePunch(ecs::World& w, ecs::Entity e, RigPart& p, const RigidBody& rb, c
     Punch& punch = *w.get<Punch>(e);
     punch.timer -= dt;
     // A new punch once the last one has had as long to come back as it had to go out.
-    if (d.rising && punch.timer <= -s.punchTime) {
+    if (d.isRising && punch.timer <= -s.punchTime) {
         punch.timer = s.punchTime;
-        punch.landed = 0;
+        punch.hasLanded = 0;
         pushRigEvent(w, GameEventType::Piston, w.get<Rig>(p.owner)->player, w.get<Pose>(e)->position,
                      static_cast<u8>(p.type));
     }
     const PartJoint& j = *w.get<PartJoint>(e);
-    const bool out = punch.timer > 0.0f;
-    p.active = out ? 1 : 0;
-    b2PrismaticJoint_SetTargetMotorSpeed(j.id, out ? s.extendSpeed : -s.retractSpeed);
+    const bool isOut = punch.timer > 0.0f;
+    p.isActive = isOut ? 1 : 0;
+    b2PrismaticJoint_SetTargetMotorSpeed(j.id, isOut ? s.extendSpeed : -s.retractSpeed);
     b2PrismaticJoint_SetMaxMotorForce(
-        j.id, scaled(out ? s.forcePerKg : s.retractForcePerKg, s.forceMax, mass, multiplier));
-    if (!out || punch.landed != 0) {
+        j.id, computeScaledForce(isOut ? s.forcePerKg : s.retractForcePerKg, s.forceMax, mass, multiplier));
+    if (!isOut || punch.hasLanded != 0) {
         return;
     }
     // Big knockback, little damage: the first rig the glove touches is shoved along the punch.
     const b2Vec2 dir = b2Body_GetWorldVector(rb.id, b2Vec2{1.0f, 0.0f});
     forEachTouching(rb.id, [&](b2ShapeId other, Vec2, const b2Manifold&) {
-        if (punch.landed != 0) {
+        if (punch.hasLanded != 0) {
             return;
         }
-        const ecs::Entity oe = physics::entityOf(other);
-        const RigPart* op = w.alive(oe) ? w.get<RigPart>(oe) : nullptr;
+        const ecs::Entity oe = physics::getBodyEntity(other);
+        const RigPart* op = w.isAlive(oe) ? w.get<RigPart>(oe) : nullptr;
         if (op == nullptr || op->owner == p.owner) {
             return;
         }
@@ -90,28 +90,28 @@ void drivePunch(ecs::World& w, ecs::Entity e, RigPart& p, const RigidBody& rb, c
         b2Body_ApplyLinearImpulseToCenter(w.get<RigidBody>(op->owner)->id,
                                           b2Vec2{dir.x * impulse, dir.y * impulse + impulse * kPunchLift},
                                           true);
-        punch.landed = 1;
+        punch.hasLanded = 1;
     });
 }
 
 void driveBalloon(ecs::World& w, Thruster& air, RigPart& p, const RigidBody& rb, const PartStats& s,
                   const DriveInput& d, f32 mass, f32 dt, const Tuning& t) {
     const f32 multiplier = t.motorMultiplier;
-    if (air.locked != 0 && air.fuel >= s.lockoutFuel) {
-        air.locked = 0;
+    if (air.isLocked != 0 && air.fuel >= s.lockoutFuel) {
+        air.isLocked = 0;
     }
-    const bool venting = d.any && air.locked == 0 && air.fuel > 0.0f;
-    p.active = venting ? 1 : 0;
-    if (venting) {
+    const bool isVenting = d.hasInput && air.isLocked == 0 && air.fuel > 0.0f;
+    p.isActive = isVenting ? 1 : 0;
+    if (isVenting) {
         air.fuel -= dt;
         if (air.fuel <= 0.0f) {
             air.fuel = 0.0f;
-            air.locked = 1;
+            air.isLocked = 1;
         }
         // Air rushes out of the knot, so the balloon pulls the rig the way it points.
         const b2Vec2 dir = b2Body_GetWorldVector(rb.id, b2Vec2{1.0f, 0.0f});
-        if (underTopSpeed(w, p.owner, dir, t.core)) {
-            const f32 thrust = scaled(s.accel, s.thrustMax, mass, multiplier);
+        if (isUnderTopSpeed(w, p.owner, dir, t.core)) {
+            const f32 thrust = computeScaledForce(s.accel, s.thrustMax, mass, multiplier);
             b2Body_ApplyForceToCenter(rb.id, b2Vec2{dir.x * thrust, dir.y * thrust}, true);
         }
     } else {
@@ -124,116 +124,116 @@ void driveBalloon(ecs::World& w, Thruster& air, RigPart& p, const RigidBody& rb,
 
 } // namespace
 
-void partDriveSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    const Tuning& t = activeTuning(w);
-    w.query<RigPart, PartJoint, RigidBody>().each([&](ecs::Entity e, RigPart& p, const PartJoint& j,
-                                                      const RigidBody& rb) {
-        const Rig* rig = w.get<Rig>(p.owner);
-        if (rig == nullptr) {
-            return; // debris parts are not driven
-        }
-        const PartNode& node = w.get<RigDesign>(p.owner)->blueprint.nodes[static_cast<u32>(p.node)];
-        const DriveInput d = readDrive(node, *w.get<PlayerInput>(p.owner));
-        const PartStats& s = partStats(t, p.type);
-        const f32 mass = rig->totalMass;
-        p.active = d.any ? 1 : 0;
-        switch (partGeometry(p.type).drive) {
-        case DriveKind::Servo: {
-            const f32 target = d.drive * s.swing;
-            const f32 angle = b2RevoluteJoint_GetCurrentAngle(j.id);
-            b2RevoluteJoint_SetTargetMotorSpeed(j.id,
-                                                std::clamp(s.gain * (target - angle), -s.speed, s.speed));
-            b2RevoluteJoint_SetMaxMotorTorque(j.id,
-                                              scaled(s.torquePerKg, s.torqueMax, mass, t.motorMultiplier) *
-                                                  (d.any ? 1.0f : s.holdRatio));
-            break;
-        }
-        case DriveKind::Spin: {
-            const f32 torque = scaled(s.torquePerKg, s.torqueMax, mass, t.motorMultiplier);
-            b2RevoluteJoint_SetTargetMotorSpeed(j.id, -d.drive * s.speed);
-            b2RevoluteJoint_SetMaxMotorTorque(j.id, d.any ? torque : torque * s.idleRatio);
-            break;
-        }
-        case DriveKind::Piston:
-            if (d.any) {
-                b2PrismaticJoint_SetTargetMotorSpeed(j.id, s.extendSpeed);
-                b2PrismaticJoint_SetMaxMotorForce(j.id,
-                                                  scaled(s.forcePerKg, s.forceMax, mass, t.motorMultiplier));
-            } else {
-                b2PrismaticJoint_SetTargetMotorSpeed(j.id, -s.retractSpeed);
-                b2PrismaticJoint_SetMaxMotorForce(
-                    j.id, scaled(s.retractForcePerKg, s.forceMax, mass, t.motorMultiplier));
+void drivePartSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const Tuning& t = getActiveTuning(w);
+    w.query<RigPart, PartJoint, RigidBody>().each(
+        [&](ecs::Entity e, RigPart& p, const PartJoint& j, const RigidBody& rb) {
+            const Rig* rig = w.get<Rig>(p.owner);
+            if (rig == nullptr) {
+                return; // debris parts are not driven
             }
-            if (d.rising) {
-                pushRigEvent(w, GameEventType::Piston, rig->player, w.get<Pose>(e)->position,
-                             static_cast<u8>(p.type));
-            }
-            break;
-        case DriveKind::Thrust: {
-            Thruster& th = *w.get<Thruster>(e);
-            if (th.locked != 0 && th.fuel >= s.lockoutFuel) {
-                th.locked = 0;
-            }
-            const bool firing = d.any && th.locked == 0 && th.fuel > 0.0f;
-            p.active = firing ? 1 : 0;
-            if (!firing) {
-                th.fuel = std::min(s.fuel, th.fuel + s.regen * ctx.dt);
+            const PartNode& node = w.get<RigDesign>(p.owner)->blueprint.nodes[static_cast<u32>(p.node)];
+            const DriveInput d = readDrive(node, *w.get<PlayerInput>(p.owner));
+            const PartStats& s = getPartStats(t, p.type);
+            const f32 mass = rig->totalMass;
+            p.isActive = d.hasInput ? 1 : 0;
+            switch (getPartGeometry(p.type).drive) {
+            case DriveType::Servo: {
+                const f32 target = d.drive * s.swing;
+                const f32 angle = b2RevoluteJoint_GetCurrentAngle(j.id);
+                b2RevoluteJoint_SetTargetMotorSpeed(j.id,
+                                                    std::clamp(s.gain * (target - angle), -s.speed, s.speed));
+                b2RevoluteJoint_SetMaxMotorTorque(
+                    j.id, computeScaledForce(s.torquePerKg, s.torqueMax, mass, t.motorMultiplier) *
+                              (d.hasInput ? 1.0f : s.holdRatio));
                 break;
             }
-            th.fuel -= ctx.dt;
-            if (th.fuel <= 0.0f) {
-                th.fuel = 0.0f;
-                th.locked = 1;
+            case DriveType::Spin: {
+                const f32 torque = computeScaledForce(s.torquePerKg, s.torqueMax, mass, t.motorMultiplier);
+                b2RevoluteJoint_SetTargetMotorSpeed(j.id, -d.drive * s.speed);
+                b2RevoluteJoint_SetMaxMotorTorque(j.id, d.hasInput ? torque : torque * s.idleRatio);
+                break;
             }
-            const b2Vec2 back = b2Body_GetWorldVector(rb.id, b2Vec2{-1.0f, 0.0f});
-            if (underTopSpeed(w, p.owner, back, t.core)) {
-                const f32 thrust = scaled(s.accel, s.thrustMax, mass, t.motorMultiplier);
-                b2Body_ApplyForceToCenter(rb.id, b2Vec2{back.x * thrust, back.y * thrust}, true);
-            }
-            break;
-        }
-        case DriveKind::Grab: {
-            Grip& g = *w.get<Grip>(e);
-            if (d.rising) {
-                g.closed = g.closed != 0 ? 0 : 1;
-                if (g.closed == 0) {
-                    releaseGrip(g);
+            case DriveType::Piston:
+                if (d.hasInput) {
+                    b2PrismaticJoint_SetTargetMotorSpeed(j.id, s.extendSpeed);
+                    b2PrismaticJoint_SetMaxMotorForce(
+                        j.id, computeScaledForce(s.forcePerKg, s.forceMax, mass, t.motorMultiplier));
+                } else {
+                    b2PrismaticJoint_SetTargetMotorSpeed(j.id, -s.retractSpeed);
+                    b2PrismaticJoint_SetMaxMotorForce(
+                        j.id, computeScaledForce(s.retractForcePerKg, s.forceMax, mass, t.motorMultiplier));
                 }
+                if (d.isRising) {
+                    pushRigEvent(w, GameEventType::Piston, rig->player, w.get<Pose>(e)->position,
+                                 static_cast<u8>(p.type));
+                }
+                break;
+            case DriveType::Thrust: {
+                Thruster& th = *w.get<Thruster>(e);
+                if (th.isLocked != 0 && th.fuel >= s.lockoutFuel) {
+                    th.isLocked = 0;
+                }
+                const bool isFiring = d.hasInput && th.isLocked == 0 && th.fuel > 0.0f;
+                p.isActive = isFiring ? 1 : 0;
+                if (!isFiring) {
+                    th.fuel = std::min(s.fuel, th.fuel + s.regen * ctx.dt);
+                    break;
+                }
+                th.fuel -= ctx.dt;
+                if (th.fuel <= 0.0f) {
+                    th.fuel = 0.0f;
+                    th.isLocked = 1;
+                }
+                const b2Vec2 back = b2Body_GetWorldVector(rb.id, b2Vec2{-1.0f, 0.0f});
+                if (isUnderTopSpeed(w, p.owner, back, t.core)) {
+                    const f32 thrust = computeScaledForce(s.accel, s.thrustMax, mass, t.motorMultiplier);
+                    b2Body_ApplyForceToCenter(rb.id, b2Vec2{back.x * thrust, back.y * thrust}, true);
+                }
+                break;
             }
-            p.active = g.closed;
-            break;
-        }
-        case DriveKind::Punch:
-            drivePunch(w, e, p, rb, s, d, mass, ctx.dt, t.motorMultiplier);
-            break;
-        case DriveKind::Buoyant:
-            driveBalloon(w, *w.get<Thruster>(e), p, rb, s, d, mass, ctx.dt, t);
-            break;
-        case DriveKind::Honk: {
-            Horn& horn = *w.get<Horn>(e);
-            horn.cooldown = std::max(0.0f, horn.cooldown - ctx.dt);
-            if (d.rising && horn.cooldown <= 0.0f) {
-                horn.cooldown = s.honkCooldown;
-                horn.fired = 1; // hornBlastSystem pushes the others away and clears it
-                pushRigEvent(w, GameEventType::Piston, rig->player, w.get<Pose>(e)->position,
-                             static_cast<u8>(p.type));
+            case DriveType::Grab: {
+                Grip& g = *w.get<Grip>(e);
+                if (d.isRising) {
+                    g.isClosed = g.isClosed != 0 ? 0 : 1;
+                    if (g.isClosed == 0) {
+                        releaseGrip(g);
+                    }
+                }
+                p.isActive = g.isClosed;
+                break;
             }
-            p.active = horn.cooldown > s.honkCooldown - kHonkFlash ? 1 : 0;
-            break;
-        }
-        case DriveKind::Magnet:
-            w.get<Magnet>(e)->on = d.any ? 1 : 0;
-            break;
-        case DriveKind::Suction: {
-            Suction& cup = *w.get<Suction>(e);
-            cup.want = d.any ? 1 : 0;
-            p.active = B2_IS_NON_NULL(cup.joint) ? 1 : 0;
-            break;
-        }
-        case DriveKind::None:
-            break;
-        }
-    });
+            case DriveType::Punch:
+                drivePunch(w, e, p, rb, s, d, mass, ctx.dt, t.motorMultiplier);
+                break;
+            case DriveType::Buoyant:
+                driveBalloon(w, *w.get<Thruster>(e), p, rb, s, d, mass, ctx.dt, t);
+                break;
+            case DriveType::Honk: {
+                Horn& horn = *w.get<Horn>(e);
+                horn.cooldown = std::max(0.0f, horn.cooldown - ctx.dt);
+                if (d.isRising && horn.cooldown <= 0.0f) {
+                    horn.cooldown = s.honkCooldown;
+                    horn.hasFired = 1; // applyHornBlastSystem pushes the others away and clears it
+                    pushRigEvent(w, GameEventType::Piston, rig->player, w.get<Pose>(e)->position,
+                                 static_cast<u8>(p.type));
+                }
+                p.isActive = horn.cooldown > s.honkCooldown - kHonkFlash ? 1 : 0;
+                break;
+            }
+            case DriveType::Magnet:
+                w.get<Magnet>(e)->isPulling = d.hasInput ? 1 : 0;
+                break;
+            case DriveType::Suction: {
+                Suction& cup = *w.get<Suction>(e);
+                cup.wantsStick = d.hasInput ? 1 : 0;
+                p.isActive = B2_IS_NON_NULL(cup.joint) ? 1 : 0;
+                break;
+            }
+            case DriveType::None:
+                break;
+            }
+        });
 }
 
 } // namespace nuts_bolts::game

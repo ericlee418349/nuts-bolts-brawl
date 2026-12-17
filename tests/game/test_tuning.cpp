@@ -19,15 +19,15 @@ TEST_CASE("assets/tuning.json matches the compiled-in defaults", "[tuning]") {
     Tuning fromFile;
     std::string error;
     REQUIRE(parseTuning(json, fromFile, error));
-    CHECK(describeChanges(fromFile, defaultTuning()).empty());
-    CHECK(hashTuning(fromFile) == hashTuning(defaultTuning()));
+    CHECK(describeChanges(fromFile, createDefaultTuning()).empty());
+    CHECK(hashTuning(fromFile) == hashTuning(createDefaultTuning()));
 }
 
 TEST_CASE("every tuning value in the file is a known field", "[tuning]") {
     // A key in the file that no field reads would be a value someone edits to no effect.
     std::ifstream in(NUTS_BOLTS_TEST_ASSET_DIR "/tuning.json");
     const nlohmann::json json = nlohmann::json::parse(in);
-    Tuning t = defaultTuning();
+    Tuning t = createDefaultTuning();
     u32 fields = 0;
     visitTuning(t, [&](const char*, f32&) { ++fields; });
     u32 leaves = 0;
@@ -56,13 +56,13 @@ TEST_CASE("every tuning value in the file is a known field", "[tuning]") {
 }
 
 TEST_CASE("applyOverrides changes named values and rejects typos", "[tuning]") {
-    Tuning t = defaultTuning();
+    Tuning t = createDefaultTuning();
     std::string error;
     REQUIRE(applyOverrides("core.maxMoveSpeed=8, parts.wheel.speed = 20,placementPoints.0=7", t, error));
     CHECK(t.core.maxMoveSpeed == 8.0f);
-    CHECK(partStats(t, PartType::Wheel).speed == 20.0f);
+    CHECK(getPartStats(t, PartType::Wheel).speed == 20.0f);
     CHECK(t.placementPoints[0] == 7.0f);
-    CHECK(describeChanges(t, defaultTuning()) ==
+    CHECK(describeChanges(t, createDefaultTuning()) ==
           "core.maxMoveSpeed=8,placementPoints.0=7,parts.wheel.speed=20");
 
     const Tuning before = t;
@@ -73,25 +73,25 @@ TEST_CASE("applyOverrides changes named values and rejects typos", "[tuning]") {
 }
 
 TEST_CASE("a wrongly typed field is reported with its path", "[tuning]") {
-    Tuning t = defaultTuning();
+    Tuning t = createDefaultTuning();
     std::string error;
     CHECK_FALSE(parseTuning(nlohmann::json::parse(R"({"core":{"radius":"big"}})"), t, error));
     CHECK(error == "core.radius must be a number");
-    CHECK(t.core.radius == defaultTuning().core.radius);
+    CHECK(t.core.radius == createDefaultTuning().core.radius);
 }
 
 TEST_CASE("an unknown key in a tuning file is an error, not a silent no-op", "[tuning]") {
-    Tuning t = defaultTuning();
+    Tuning t = createDefaultTuning();
     std::string error;
     CHECK_FALSE(parseTuning(nlohmann::json::parse(R"({"core":{"raduis":0.6}})"), t, error));
     CHECK(error == "unknown tuning value core.raduis");
     CHECK_FALSE(parseTuning(nlohmann::json::parse(R"({"placementPoints":[3,2,1,0,9]})"), t, error));
     CHECK(error == "unknown tuning value placementPoints.4");
-    CHECK(hashTuning(t) == hashTuning(defaultTuning()));
+    CHECK(hashTuning(t) == hashTuning(createDefaultTuning()));
 }
 
 TEST_CASE("tuning values out of range are refused wherever they come from", "[tuning]") {
-    Tuning t = defaultTuning();
+    Tuning t = createDefaultTuning();
     std::string error;
     REQUIRE(validateTuning(t, error));
     CHECK_FALSE(parseTuning(nlohmann::json::parse(R"({"physics":{"tickHz":0}})"), t, error));
@@ -101,16 +101,16 @@ TEST_CASE("tuning values out of range are refused wherever they come from", "[tu
     CHECK_FALSE(applyOverrides("physics.subSteps=0", t, error));
     CHECK_FALSE(applyOverrides("replay.bufferSeconds=-1", t, error));
     CHECK_FALSE(applyOverrides("placementPoints.0=-3", t, error));
-    CHECK(hashTuning(t) == hashTuning(defaultTuning()));
+    CHECK(hashTuning(t) == hashTuning(createDefaultTuning()));
 }
 
 TEST_CASE("part geometry matches the prototype", "[parts]") {
-    CHECK(partGeometry(PartType::Arm).socketCount == 1);
-    CHECK(partGeometry(PartType::Wheel).socketCount == 0);
-    CHECK(partGeometry(PartType::Anchor).socketCount == 3);
-    CHECK(partGeometry(PartType::Claw).shapeCount == 3);
-    CHECK(partGeometry(PartType::Thruster).drive == DriveKind::Thrust);
+    CHECK(getPartGeometry(PartType::Arm).socketCount == 1);
+    CHECK(getPartGeometry(PartType::Wheel).socketCount == 0);
+    CHECK(getPartGeometry(PartType::Anchor).socketCount == 3);
+    CHECK(getPartGeometry(PartType::Claw).shapeCount == 3);
+    CHECK(getPartGeometry(PartType::Thruster).drive == DriveType::Thrust);
     CHECK_FALSE(isActuated(PartType::Anchor));
-    const Socket top = coreSocket(0.5f, 2);
-    CHECK(top.pos.y > 0.49f);
+    const Socket top = getCoreSocket(0.5f, 2);
+    CHECK(top.position.y > 0.49f);
 }

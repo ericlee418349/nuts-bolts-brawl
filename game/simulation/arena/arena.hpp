@@ -14,16 +14,16 @@
 namespace nuts_bolts::game {
 
 // One place where rigs play: an ECS World, its Scheduler and the Box2D world it simulates.
-// The build bench gives every player one (a test-drive sandbox); a match event uses one.
+// The build bench gives every player one (a test-drive sandbox); a match contest uses one.
 // Stepping only reads InputFrames, so a recorded input sequence replays it exactly.
 
 struct ArenaOptions {
     f32 gravity;        // m/s^2, downwards
     f32 killY = -30.0f; // bodies below this left the world
     u32 eventCapacity = 256;
-    // Runs the event systems as well as the rig's (createEventArena sets it); mutator is the
-    // event's, for the systems only one mutator needs.
-    bool event = false;
+    // Runs the contest systems as well as the rig's (createContestArena sets it); mutator is the
+    // contest's, for the systems only one mutator needs.
+    bool hasContest = false;
     Mutator mutator = Mutator::None;
 };
 
@@ -41,8 +41,8 @@ struct Arena {
 
     // Runs one tick with one InputFrame per player.
     void step(std::span<const InputFrame> inputs);
-    // simulationHash of the World (replay/state_hash.hpp).
-    u64 stateHash();
+    // computeSimulationHash of the World (replay/state_hash.hpp).
+    u64 computeStateHash();
 };
 
 // Adds a static box (centre, half size) to the level.

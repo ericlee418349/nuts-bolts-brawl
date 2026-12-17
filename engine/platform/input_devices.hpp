@@ -23,20 +23,20 @@ struct GamepadSnapshot {
     f32 leftY = 0.0f;        // [-1, 1], +y DOWN (SDL convention)
     f32 leftTrigger = 0.0f;  // [0, 1]
     f32 rightTrigger = 0.0f; // [0, 1]
-    bool south = false, east = false, west = false, north = false;
-    bool leftShoulder = false, rightShoulder = false;
-    bool dpadUp = false, dpadDown = false, dpadLeft = false, dpadRight = false;
+    bool isSouthDown = false, isEastDown = false, isWestDown = false, isNorthDown = false;
+    bool isLeftShoulderDown = false, isRightShoulderDown = false;
+    bool isDpadUpDown = false, isDpadDownDown = false, isDpadLeftDown = false, isDpadRightDown = false;
 };
 
 // Keyboard scheme `scheme` read from an SDL keyboard state array (indexed by SDL_Scancode,
 // keyCount entries). One player has the whole keyboard:
 //   0: A/D or arrows move (W/S or up/down for up and down), Space jump, Shift pick,
 //      J K L ; or 1 2 3 4 actions
-[[nodiscard]] InputFrame keyboardFrame(const bool* keys, int keyCount, u32 scheme);
+[[nodiscard]] InputFrame readKeyboardFrame(const bool* keys, int keyCount, u32 scheme);
 
 // A/B/X/Y (south/east/west/north) are actions 1-4, a shoulder button or the right trigger
 // jumps, the left trigger picks up. The stick has a 0.2 radial dead zone; the d-pad also moves.
-[[nodiscard]] InputFrame gamepadFrame(const GamepadSnapshot& pad);
+[[nodiscard]] InputFrame readGamepadFrame(const GamepadSnapshot& pad);
 
 // Applies one SDL event to the input World: gamepad add/remove spawn or destroy
 // GamepadDevice entities, finger events drive the Finger entities (finger coordinates must
@@ -45,9 +45,9 @@ struct GamepadSnapshot {
 void handleInputEvent(ecs::World& w, const SDL_Event& ev);
 
 // Merges keyboard scheme KeyboardBinding::scheme into each bound player's PlayerInputState.
-void keyboardInputSystem(ecs::World& w, const ecs::TickContext& ctx);
+void mergeKeyboardInputSystem(ecs::World& w, const ecs::TickContext& ctx);
 // Merges the gamepad in GamepadBinding::slot into each bound player's PlayerInputState.
-void gamepadInputSystem(ecs::World& w, const ecs::TickContext& ctx);
+void mergeGamepadInputSystem(ecs::World& w, const ecs::TickContext& ctx);
 
 // Registers every input system in Phase::Input, in the order they must run: clear, keyboard,
 // gamepad, touch stick, touch buttons, touch to players.

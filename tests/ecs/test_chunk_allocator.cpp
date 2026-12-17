@@ -18,7 +18,7 @@ TEST_CASE("ChunkAllocator recycles chunks", "[ecs][chunk]") {
     REQUIRE(ca.pooledChunks() == 1);
     nuts_bolts::test::AllocScope s;
     REQUIRE(ca.acquire() == a);
-    REQUIRE(s.count() == 0);
+    REQUIRE(s.countSinceStart() == 0);
 }
 
 TEST_CASE("ChunkAllocator hands out distinct writable aligned chunks", "[ecs][chunk]") {
@@ -52,7 +52,7 @@ TEST_CASE("ChunkAllocator release does not allocate", "[ecs][chunk]") {
     for (auto* c : chunks) {
         ca.release(c);
     }
-    REQUIRE(s.count() == 0);
+    REQUIRE(s.countSinceStart() == 0);
 }
 
 TEST_CASE("ChunkAllocator rejects invalid release", "[ecs][chunk]") {

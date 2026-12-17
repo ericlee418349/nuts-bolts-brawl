@@ -32,13 +32,13 @@ Arena::Arena(const Tuning& tuning, const ArenaOptions& options)
 }
 
 void Arena::step(std::span<const InputFrame> inputs) {
-    const f32 dt = 1.0f / ecs::singleton<ActiveTuning>(world).value.physics.tickHz;
+    const f32 dt = 1.0f / ecs::getSingleton<ActiveTuning>(world).value.physics.tickHz;
     scheduler.tick(world, ecs::TickContext{tick, dt, inputs});
     ++tick;
 }
 
-u64 Arena::stateHash() {
-    return simulationHash(world);
+u64 Arena::computeStateHash() {
+    return computeSimulationHash(world);
 }
 
 ecs::Entity addStaticBox(Arena& arena, Vec2 center, Vec2 halfSize, f32 friction, f32 angle) {

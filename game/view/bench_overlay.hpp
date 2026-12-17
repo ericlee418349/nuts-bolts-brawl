@@ -18,8 +18,8 @@ void drawPartIcon(SDL_Renderer* r, PartType type, SDL_FRect box, Color fill, con
 
 // What the bench screen says around the work.
 struct BenchHeader {
-    std::string title;      // the round and event, e.g. "第 1 輪　窄橋競速"; empty on the bench alone
-    bool match = false;     // there is a match to be ready for: shows 準備好了！
+    std::string title;     // the round and contest, e.g. "第 1 輪　窄橋競速"; empty on the bench alone
+    bool hasMatch = false; // there is a match to be ready for: shows 準備好了！
     f32 secondsLeft = 0.0f; // the build's time left; 0 when it waits for ready
 };
 

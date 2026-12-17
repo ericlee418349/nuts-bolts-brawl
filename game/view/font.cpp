@@ -19,17 +19,17 @@ constexpr u32 kMinSize = 8;
 constexpr u32 kMaxSize = 192;
 constexpr u32 kFineStepLimit = 32; // sizes up to here step by 2 px, larger ones by 8 px
 
-u64 glyphKey(char32_t cp, u32 size) {
+u64 makeGlyphKey(char32_t cp, u32 size) {
     return (static_cast<u64>(size) << 32u) | static_cast<u64>(cp);
 }
 
-Vec2 turn(Vec2 v, f32 c, f32 s) {
+Vec2 rotateVec(Vec2 v, f32 c, f32 s) {
     return Vec2{v.x * c - v.y * s, v.x * s + v.y * c};
 }
 
 } // namespace
 
-u32 fontSizeStep(f32 px) {
+u32 getFontSizeStep(f32 px) {
     const f32 clamped = std::clamp(px, static_cast<f32>(kMinSize), static_cast<f32>(kMaxSize));
     const u32 wanted = static_cast<u32>(std::lround(clamped));
     if (wanted <= kFineStepLimit) {
@@ -104,8 +104,8 @@ Font::~Font() {
     }
 }
 
-const Font::Glyph& Font::glyph(char32_t cp, u32 size) {
-    const u64 key = glyphKey(cp, size);
+const Font::Glyph& Font::getGlyph(char32_t cp, u32 size) {
+    const u64 key = makeGlyphKey(cp, size);
     if (const auto found = glyphs_.find(key); found != glyphs_.end()) {
         return found->second;
     }
@@ -159,32 +159,32 @@ const Font::Glyph& Font::glyph(char32_t cp, u32 size) {
         const SDL_Rect rect{f.penX, f.penY, w, h};
         SDL_UpdateTexture(f.atlas, &rect, f.rgba.data(), w * kBytesPerPixel);
         ++stats_.glyphsMade;
-        constexpr f32 kInv = 1.0f / static_cast<f32>(kAtlasSize);
-        g.u0 = static_cast<f32>(f.penX) * kInv;
-        g.v0 = static_cast<f32>(f.penY) * kInv;
-        g.u1 = static_cast<f32>(f.penX + w) * kInv;
-        g.v1 = static_cast<f32>(f.penY + h) * kInv;
+        constexpr f32 kInverseAtlasSize = 1.0f / static_cast<f32>(kAtlasSize);
+        g.u0 = static_cast<f32>(f.penX) * kInverseAtlasSize;
+        g.v0 = static_cast<f32>(f.penY) * kInverseAtlasSize;
+        g.u1 = static_cast<f32>(f.penX + w) * kInverseAtlasSize;
+        g.v1 = static_cast<f32>(f.penY + h) * kInverseAtlasSize;
         f.penX += w + kPadding;
         f.rowHeight = std::max(f.rowHeight, h);
     }
     return glyphs_.emplace(key, g).first->second;
 }
 
-f32 Font::lineWidth(std::string_view line, u32 size) {
+f32 Font::measureLineWidth(std::string_view line, u32 size) {
     f32 width = 0.0f;
     while (!line.empty()) {
-        width += glyph(nextCodepoint(line), size).advance;
+        width += getGlyph(readNextCodepoint(line), size).advance;
     }
     return width;
 }
 
-f32 Font::width(std::string_view text, f32 px) {
-    const u32 size = fontSizeStep(px);
+f32 Font::measureWidth(std::string_view text, f32 px) {
+    const u32 size = getFontSizeStep(px);
     const f32 k = px / static_cast<f32>(size);
     f32 widest = 0.0f;
     while (true) {
         const std::size_t end = text.find('\n');
-        widest = std::max(widest, lineWidth(text.substr(0, end), size) * k);
+        widest = std::max(widest, measureLineWidth(text.substr(0, end), size) * k);
         if (end == std::string_view::npos) {
             return widest;
         }
@@ -197,7 +197,7 @@ void Font::draw(SDL_Renderer* r, Vec2 anchor, f32 px, Color color, std::string_v
     if (text.empty() || px <= 0.0f) {
         return;
     }
-    const u32 size = fontSizeStep(px);
+    const u32 size = getFontSizeStep(px);
     const f32 k = px / static_cast<f32>(size);
     const f32 baseline = impl_->ascent * stbtt_ScaleForPixelHeight(&impl_->info, static_cast<f32>(size));
     const f32 c = std::cos(angle);
@@ -209,10 +209,10 @@ void Font::draw(SDL_Renderer* r, Vec2 anchor, f32 px, Color color, std::string_v
     while (true) {
         const std::size_t end = text.find('\n');
         std::string_view line = text.substr(0, end);
-        const f32 w = lineWidth(line, size) * k;
+        const f32 w = measureLineWidth(line, size) * k;
         f32 pen = align == TextAlign::Left ? 0.0f : (align == TextAlign::Center ? -0.5f * w : -w);
         while (!line.empty()) {
-            const Glyph g = glyph(nextCodepoint(line), size);
+            const Glyph g = getGlyph(readNextCodepoint(line), size);
             if (g.w > 0.0f) {
                 const f32 x0 = pen + g.left * k;
                 const f32 y0 = lineTop + (baseline + g.top) * k;
@@ -223,7 +223,7 @@ void Font::draw(SDL_Renderer* r, Vec2 anchor, f32 px, Color color, std::string_v
                 const std::array<SDL_FPoint, 4> uvs{SDL_FPoint{g.u0, g.v0}, SDL_FPoint{g.u1, g.v0},
                                                     SDL_FPoint{g.u1, g.v1}, SDL_FPoint{g.u0, g.v1}};
                 for (std::size_t i = 0; i < corners.size(); ++i) {
-                    const Vec2 p = anchor + turn(corners[i], c, s);
+                    const Vec2 p = anchor + rotateVec(corners[i], c, s);
                     vertices_.push_back(SDL_Vertex{SDL_FPoint{p.x, p.y}, tint, uvs[i]});
                 }
                 for (const int i : {0, 1, 2, 0, 2, 3}) {

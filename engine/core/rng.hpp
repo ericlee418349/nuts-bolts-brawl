@@ -41,7 +41,7 @@ public:
 
     // Uniform float in [lo, hi]. The underlying draw is in [0, 1), but lo + (hi - lo) * t
     // can round up to exactly hi, so callers must not rely on hi being excluded.
-    f32 range(f32 lo, f32 hi) { return lo + (hi - lo) * nextFloat01(); }
+    f32 nextInRange(f32 lo, f32 hi) { return lo + (hi - lo) * nextFloat01(); }
 
 private:
     void step() { state_ = state_ * 6364136223846793005ULL + inc_; }

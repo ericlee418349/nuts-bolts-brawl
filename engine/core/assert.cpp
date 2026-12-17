@@ -6,18 +6,18 @@
 namespace nuts_bolts {
 namespace {
 
-void defaultHandler(const char* file, int line, const char* expr, const char* msg) {
+void handleAssertFailure(const char* file, int line, const char* expr, const char* msg) {
     std::fprintf(stderr, "NUTS_BOLTS_ASSERT failed: %s (%s) at %s:%d\n", expr, msg, file, line);
     std::abort();
 }
 
-AssertHandler currentHandler = &defaultHandler;
+AssertHandler currentHandler = &handleAssertFailure;
 
 } // namespace
 
 AssertHandler setAssertHandler(AssertHandler handler) {
     AssertHandler old = currentHandler;
-    currentHandler = handler ? handler : &defaultHandler;
+    currentHandler = handler ? handler : &handleAssertFailure;
     return old;
 }
 

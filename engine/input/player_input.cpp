@@ -6,8 +6,8 @@ namespace nuts_bolts::input {
 
 void readPlayerInputSystem(ecs::World& w, const ecs::TickContext& ctx) {
     w.query<PlayerInput>().each([&](ecs::Entity, PlayerInput& in) {
-        in.prev = in.now;
-        in.now = ctx.input(in.player);
+        in.previous = in.current;
+        in.current = ctx.getInput(in.player);
     });
 }
 

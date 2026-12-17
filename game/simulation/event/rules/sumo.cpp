@@ -30,23 +30,23 @@ constexpr f32 kLipSink =
 void buildSumo(ecs::World& w, const Tuning& t, u64) {
     const SumoTuning& s = t.sumo;
     SumoState state{};
-    state.half = s.halfWidth;
-    state.floor = levelBox(w, Vec2{0.0f, -0.5f}, Vec2{s.halfWidth, 0.5f}, s.friction);
+    state.halfWidth = s.halfWidth;
+    state.floor = spawnLevelBox(w, Vec2{0.0f, -0.5f}, Vec2{s.halfWidth, 0.5f}, s.friction);
     // The lip (tawara) at each edge: a rig has to be pushed over it, not just nudged.
     for (u32 i = 0; i < 2; ++i) {
         const f32 side = i == 0 ? -1.0f : 1.0f;
-        state.lips[i] = levelBox(w, Vec2{side * (s.halfWidth - kLipHalfWidth), s.lipHeight * 0.5f},
-                                 Vec2{kLipHalfWidth, s.lipHeight * 0.5f}, s.friction);
-        // Kinematic: when the ring shrinks the lips slide in (sumoLipSystem) and push whoever
+        state.lips[i] = spawnLevelBox(w, Vec2{side * (s.halfWidth - kLipHalfWidth), s.lipHeight * 0.5f},
+                                      Vec2{kLipHalfWidth, s.lipHeight * 0.5f}, s.friction);
+        // Kinematic: when the ring shrinks the lips slide in (moveSumoLipSystem) and push whoever
         // stands there inwards, instead of jumping into them.
         b2Body_SetType(w.get<RigidBody>(state.lips[i])->id, b2_kinematicBody);
     }
     w.spawnWith(state);
-    eventClock(w).killY = -8.0f;
+    getContestClock(w).killY = -8.0f;
 }
 
-// The ring's half width at event time t: full until shrinkDelay, then narrowing to minHalf.
-f32 sumoHalfAt(const SumoTuning& s, f32 t) {
+// The ring's half width at contest time t: full until shrinkDelay, then narrowing to minHalf.
+f32 getSumoHalfWidthAt(const SumoTuning& s, f32 t) {
     const f32 half = std::max(s.minHalf, s.halfWidth - std::max(0.0f, t - s.shrinkDelay) * s.shrinkRate);
     if (s.shrinkRate <= 0.0f || half > s.minHalf) {
         return half;
@@ -57,10 +57,10 @@ f32 sumoHalfAt(const SumoTuning& s, f32 t) {
     return late <= 0.0f ? s.minHalf : std::max(s.finalHalf, s.minHalf - late * s.shrinkRate);
 }
 
-// Narrows the ring floor (the lips slide in on their own, sumoLipSystem).
+// Narrows the ring floor (the lips slide in on their own, moveSumoLipSystem).
 void setSumoRing(ecs::World& w, SumoState& sumo, f32 half) {
-    const SumoTuning& s = activeTuning(w).sumo;
-    sumo.half = half;
+    const SumoTuning& s = getActiveTuning(w).sumo;
+    sumo.halfWidth = half;
     const b2BodyId body = w.get<RigidBody>(sumo.floor)->id;
     std::array<b2ShapeId, 4> shapes{};
     const int n = b2Body_GetShapes(body, shapes.data(), static_cast<int>(shapes.size()));
@@ -68,62 +68,62 @@ void setSumoRing(ecs::World& w, SumoState& sumo, f32 half) {
         b2DestroyShape(shapes[static_cast<std::size_t>(i)], false);
     }
     if (half > 0.0f) { // sudden death ends with no floor at all
-        addBox(body, Vec2{half, 0.5f}, Vec2{}, groundFriction(w, s.friction), false);
+        addBox(body, Vec2{half, 0.5f}, Vec2{}, getGroundFriction(w, s.friction), false);
     }
     w.get<StaticBox>(sumo.floor)->halfSize = Vec2{half, 0.5f};
 }
 
-SpawnPoint sumoSpawn(ecs::World&, u8 slot) {
-    constexpr std::array<f32, 4> kXs{-6.5f, 6.5f, -2.2f, 2.2f};
-    return SpawnPoint{kXs[slot % kXs.size()], 0.0f};
+SpawnPoint getSumoSpawnPoint(ecs::World&, u8 slot) {
+    constexpr std::array<f32, 4> kSpawnXs{-6.5f, 6.5f, -2.2f, 2.2f};
+    return SpawnPoint{kSpawnXs[slot % kSpawnXs.size()], 0.0f};
 }
 
 // Inside the lips.
-SpawnRoom sumoRoom(ecs::World& w) {
-    const f32 half = std::max(0.0f, ecs::singleton<SumoState>(w).half - 2.0f * kLipHalfWidth);
+SpawnRoom getSumoSpawnRoom(ecs::World& w) {
+    const f32 half = std::max(0.0f, ecs::getSingleton<SumoState>(w).halfWidth - 2.0f * kLipHalfWidth);
     return SpawnRoom{-half, half};
 }
 
 // Back where it started, pulled in if the ring has narrowed past that spot.
-SpawnPoint sumoRespawn(ecs::World& w, const Contestant& c) {
-    const SpawnPoint start = sumoSpawn(w, c.slot);
-    const f32 room = std::max(0.5f, ecs::singleton<SumoState>(w).half - 1.2f);
+SpawnPoint getSumoRespawnPoint(ecs::World& w, const Contestant& c) {
+    const SpawnPoint start = getSumoSpawnPoint(w, c.startSlotIndex);
+    const f32 room = std::max(0.5f, ecs::getSingleton<SumoState>(w).halfWidth - 1.2f);
     return SpawnPoint{std::clamp(start.x, -room, room), start.groundY};
 }
 
-void sumoTick(ecs::World& w, const ecs::TickContext&) {
-    const SumoTuning& s = activeTuning(w).sumo;
-    SumoState& sumo = ecs::singleton<SumoState>(w);
-    const f32 target = sumoHalfAt(s, eventClock(w).time);
+void tickSumo(ecs::World& w, const ecs::TickContext&) {
+    const SumoTuning& s = getActiveTuning(w).sumo;
+    SumoState& sumo = ecs::getSingleton<SumoState>(w);
+    const f32 target = getSumoHalfWidthAt(s, getContestClock(w).time);
     // In 0.25 m steps (each one rebuilds the floor); a step lands exactly on minHalf and on finalHalf.
-    const bool stop = target == s.minHalf || target == s.finalHalf;
-    if (sumo.half - target > 0.25f || (stop && sumo.half > target)) {
+    const bool shouldStop = target == s.minHalf || target == s.finalHalf;
+    if (sumo.halfWidth - target > 0.25f || (shouldStop && sumo.halfWidth > target)) {
         setSumoRing(w, sumo, target);
     }
-    const f32 half = sumo.half;
+    const f32 half = sumo.halfWidth;
     w.query<Contestant>().each([&](ecs::Entity, Contestant& c) {
-        const physics::Pose* pose = w.alive(c.rig) ? w.get<physics::Pose>(c.rig) : nullptr;
+        const physics::Pose* pose = w.isAlive(c.rig) ? w.get<physics::Pose>(c.rig) : nullptr;
         c.edgeRoom = pose != nullptr ? std::max(0.0f, half - std::fabs(pose->position.x)) : 0.0f;
     });
 }
 
 // Ring order, then whoever stands further from the edge: a time-up result is rarely a tie.
-bool sumoBefore(const Contestant& a, const Contestant& b) {
-    if (survivedLonger(a, b) || survivedLonger(b, a)) {
-        return survivedLonger(a, b);
+bool isAheadInSumo(const Contestant& a, const Contestant& b) {
+    if (hasSurvivedLonger(a, b) || hasSurvivedLonger(b, a)) {
+        return hasSurvivedLonger(a, b);
     }
-    return a.eliminated == 0 && a.edgeRoom > b.edgeRoom;
+    return a.isEliminated == 0 && a.edgeRoom > b.edgeRoom;
 }
 
 } // namespace
 
 // Before physics: the sumo lips glide to where the ring's edge will be after this step, so the
 // solver pushes anyone standing there inwards during the step.
-void sumoLipSystem(ecs::World& w, const ecs::TickContext& ctx) {
+void moveSumoLipSystem(ecs::World& w, const ecs::TickContext& ctx) {
     w.query<SumoState>().each([&](ecs::Entity, const SumoState& sumo) {
-        const EventClock& clock = eventClock(w);
-        const SumoTuning& s = activeTuning(w).sumo;
-        const f32 half = sumoHalfAt(s, clock.started != 0 ? clock.time + ctx.dt : 0.0f);
+        const ContestClock& clock = getContestClock(w);
+        const SumoTuning& s = getActiveTuning(w).sumo;
+        const f32 half = getSumoHalfWidthAt(s, clock.isStarted != 0 ? clock.time + ctx.dt : 0.0f);
         for (u32 i = 0; i < 2; ++i) {
             const f32 side = i == 0 ? -1.0f : 1.0f;
             const b2BodyId body = w.get<RigidBody>(sumo.lips[i])->id;
@@ -137,17 +137,17 @@ void sumoLipSystem(ecs::World& w, const ecs::TickContext& ctx) {
     });
 }
 
-constinit const EventRules kSumoRules{
+constinit const ContestRules kSumoRules{
     .name = "SUMO",
     .intro = "Push the others out of the ring. It shrinks, and out of lives is out!",
     .build = &buildSumo,
-    .spawnPoint = &sumoSpawn,
-    .spawnRoom = &sumoRoom,
-    .respawnPoint = &sumoRespawn,
-    .tick = &sumoTick,
+    .spawnPoint = &getSumoSpawnPoint,
+    .spawnRoom = &getSumoSpawnRoom,
+    .respawnPoint = &getSumoRespawnPoint,
+    .tick = &tickSumo,
     .onFall = &loseLife,
-    .isOver = &lastStanding,
-    .before = &sumoBefore,
+    .isOver = &isLastStanding,
+    .isAhead = &isAheadInSumo,
     .describe = &describeLives,
 };
 

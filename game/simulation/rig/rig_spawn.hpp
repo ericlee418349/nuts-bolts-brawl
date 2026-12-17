@@ -32,6 +32,6 @@ struct SocketPose {
     Vec2 position;
     f32 angle;
 };
-SocketPose socketPose(ecs::World& w, ecs::Entity body, u32 socket);
+SocketPose getSocketPose(ecs::World& w, ecs::Entity body, u32 socket);
 
 } // namespace nuts_bolts::game

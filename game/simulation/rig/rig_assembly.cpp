@@ -40,8 +40,8 @@ void disableMotor(b2JointId joint) {
 } // namespace
 
 ecs::Entity detachPart(ecs::World& w, ecs::Entity part) {
-    const Tuning& t = activeTuning(w);
-    ArenaState& arena = ecs::singleton<ArenaState>(w);
+    const Tuning& t = getActiveTuning(w);
+    ArenaState& arena = ecs::getSingleton<ArenaState>(w);
     const RigPart start = *w.get<RigPart>(part);
     NUTS_BOLTS_ASSERT(start.node != kCoreParent, "the core cannot break off");
     const ecs::Entity rig = start.owner;
@@ -81,7 +81,7 @@ ecs::Entity detachPart(ecs::World& w, ecs::Entity part) {
         }
         p.owner = cluster;
         p.node = toSub[old];
-        p.active = 0;
+        p.isActive = 0;
         if (e == part) {
             p.parent = ecs::Entity{};
         }
@@ -95,7 +95,7 @@ ecs::Entity detachPart(ecs::World& w, ecs::Entity part) {
         }
         if (Grip* g = w.get<Grip>(e)) {
             releaseGrip(*g);
-            g->closed = 0;
+            g->isClosed = 0;
         }
         w.get<PartStress>(e)->stress = 0.0f;
         w.add<Debris>(e);
@@ -125,7 +125,7 @@ ecs::Entity detachPart(ecs::World& w, ecs::Entity part) {
 }
 
 bool attachCluster(ecs::World& w, ecs::Entity rig, ecs::Entity cluster) {
-    const Tuning& t = activeTuning(w);
+    const Tuning& t = getActiveTuning(w);
     Blueprint& design = w.get<RigDesign>(rig)->blueprint;
     const DebrisCluster dc = *w.get<DebrisCluster>(cluster);
     if (static_cast<u32>(design.count) + dc.blueprint.count >
@@ -136,7 +136,7 @@ bool attachCluster(ecs::World& w, ecs::Entity rig, ecs::Entity cluster) {
     i32 bestParent = kNoNode;
     u32 bestSocket = 0;
     f32 bestD = 1e30f;
-    bool found = false;
+    bool isFound = false;
     std::array<ecs::Entity, kMaxParts + 1> bodies{};
     u32 n = 0;
     w.query<RigPart>().each([&](ecs::Entity e, const RigPart& p) {
@@ -146,33 +146,33 @@ bool attachCluster(ecs::World& w, ecs::Entity rig, ecs::Entity cluster) {
     });
     for (u32 b = 0; b < n; ++b) {
         const i32 node = w.get<RigPart>(bodies[b])->node;
-        const u32 sockets = socketCount(design, node);
+        const u32 sockets = getSocketCount(design, node);
         for (u32 s = 0; s < sockets; ++s) {
-            if (childAt(design, node, s) != kNoNode) {
+            if (findChildAt(design, node, s) != kNoNode) {
                 continue;
             }
-            const Vec2 d = socketPose(w, bodies[b], s).position - target;
+            const Vec2 d = getSocketPose(w, bodies[b], s).position - target;
             if (lengthSq(d) < bestD) {
                 bestD = lengthSq(d);
                 bestParent = node;
                 bestSocket = s;
-                found = true;
+                isFound = true;
             }
         }
     }
-    if (!found) {
+    if (!isFound) {
         return false;
     }
     Blueprint piece = dc.blueprint;
     const u8 picker = w.get<Rig>(rig)->player;
     if (dc.formerOwner != picker) {
-        markFree(piece); // scavenged: someone else paid for it. Your own parts back cost as before.
+        markPartsFree(piece); // scavenged: someone else paid for it. Your own parts back cost as before.
     }
     if (isActuated(piece.nodes[0].type) && !hasBinding(piece.nodes[0])) {
-        piece.nodes[0].bind[leastUsedKey(design)] = 1;
+        piece.nodes[0].bind[findLeastUsedKey(design)] = 1;
     }
     i32 root = kNoNode;
-    if (graft(design, bestParent, bestSocket, piece, &root) != EditResult::Ok) {
+    if (graftSubtree(design, bestParent, bestSocket, piece, &root) != EditResult::Ok) {
         return false;
     }
     destroyAssembly(w, cluster);

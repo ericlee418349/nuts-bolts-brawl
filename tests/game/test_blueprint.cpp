@@ -13,8 +13,8 @@ TEST_CASE("parts attach to free sockets only", "[blueprint]") {
     CHECK(addPart(bp, kCoreParent, 8, PartType::Wheel) == EditResult::NoSuchSocket);
     CHECK(addPart(bp, arm, 1, PartType::Wheel) == EditResult::NoSuchSocket);
     CHECK(addPart(bp, arm, 0, PartType::Wheel) == EditResult::Ok);
-    CHECK(childAt(bp, arm, 0) == 1);
-    CHECK(validate(bp, kMaxParts));
+    CHECK(findChildAt(bp, arm, 0) == 1);
+    CHECK(isValidBlueprint(bp, kMaxParts));
 }
 
 TEST_CASE("the part limit is enforced", "[blueprint]") {
@@ -46,21 +46,21 @@ TEST_CASE("removing a subtree keeps the rest consistent", "[blueprint]") {
     CHECK(remap[0] == kNoNode);
     CHECK(remap[2] == 0);
     CHECK(remap[4] == 1);
-    CHECK(validate(bp, kMaxParts));
-    CHECK(validate(cut, kMaxParts));
+    CHECK(isValidBlueprint(bp, kMaxParts));
+    CHECK(isValidBlueprint(cut, kMaxParts));
 
     // Grafting the cut piece back restores the same shape.
     i32 root = kNoNode;
-    REQUIRE(graft(bp, kCoreParent, 0, cut, &root) == EditResult::Ok);
+    REQUIRE(graftSubtree(bp, kCoreParent, 0, cut, &root) == EditResult::Ok);
     CHECK(bp.count == 5);
     CHECK(bp.nodes[static_cast<u32>(root)].type == PartType::Arm);
-    CHECK(childAt(bp, childAt(bp, root, 0), 1) != kNoNode);
-    CHECK(validate(bp, kMaxParts));
-    CHECK(graft(bp, kCoreParent, 0, cut) == EditResult::SocketTaken);
+    CHECK(findChildAt(bp, findChildAt(bp, root, 0), 1) != kNoNode);
+    CHECK(isValidBlueprint(bp, kMaxParts));
+    CHECK(graftSubtree(bp, kCoreParent, 0, cut) == EditResult::SocketTaken);
 }
 
 TEST_CASE("replacing a part drops children that no longer fit", "[blueprint]") {
-    Tuning t = defaultTuning();
+    Tuning t = createDefaultTuning();
     Blueprint bp;
     i32 anchor = 0;
     addPart(bp, kCoreParent, 0, PartType::Anchor, &anchor);
@@ -71,10 +71,10 @@ TEST_CASE("replacing a part drops children that no longer fit", "[blueprint]") {
     f32 cost = 0.0f;
     replacePart(bp, anchor, PartType::Arm, &dropped, &cost, &t);
     CHECK(dropped == 1);
-    CHECK(cost == partStats(t, PartType::Arm).cost);
+    CHECK(cost == getPartStats(t, PartType::Arm).cost);
     CHECK(bp.count == 2);
     CHECK(bp.nodes[1].type == PartType::Wheel);
-    CHECK(validate(bp, kMaxParts));
+    CHECK(isValidBlueprint(bp, kMaxParts));
 }
 
 TEST_CASE("bindings cycle by drive kind", "[blueprint]") {
@@ -107,30 +107,30 @@ TEST_CASE("slots are listed depth first", "[blueprint]") {
 }
 
 TEST_CASE("costs skip picked-up parts and key use is balanced", "[blueprint]") {
-    Tuning t = defaultTuning();
+    Tuning t = createDefaultTuning();
     Blueprint bp;
     addPart(bp, kCoreParent, 0, PartType::Paddle);
     addPart(bp, kCoreParent, 1, PartType::Wheel);
     cycleBinding(bp.nodes[0], 0);
     cycleBinding(bp.nodes[1], 1);
-    CHECK(totalCost(bp, t) == 3.0f);
-    CHECK(leastUsedKey(bp) == 2);
-    markFree(bp);
-    CHECK(totalCost(bp, t) == 0.0f);
+    CHECK(computeTotalCost(bp, t) == 3.0f);
+    CHECK(findLeastUsedKey(bp) == 2);
+    markPartsFree(bp);
+    CHECK(computeTotalCost(bp, t) == 0.0f);
 }
 
 TEST_CASE("validation rejects unknown flags and out-of-range bindings", "[blueprint]") {
     Blueprint bp;
     REQUIRE(addPart(bp, kCoreParent, 0, PartType::Arm) == EditResult::Ok);
-    REQUIRE(validate(bp, kMaxParts));
+    REQUIRE(isValidBlueprint(bp, kMaxParts));
     Blueprint flagged = bp;
     flagged.nodes[0].flags = 0x80;
-    CHECK_FALSE(validate(flagged, kMaxParts));
+    CHECK_FALSE(isValidBlueprint(flagged, kMaxParts));
     flagged.nodes[0].flags = kNodeFree;
-    CHECK(validate(flagged, kMaxParts));
+    CHECK(isValidBlueprint(flagged, kMaxParts));
     Blueprint bound = bp;
     bound.nodes[0].bind[2] = 2;
-    CHECK_FALSE(validate(bound, kMaxParts));
+    CHECK_FALSE(isValidBlueprint(bound, kMaxParts));
     bound.nodes[0].bind[2] = -1;
-    CHECK(validate(bound, kMaxParts));
+    CHECK(isValidBlueprint(bound, kMaxParts));
 }

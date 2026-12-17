@@ -19,53 +19,53 @@ ReplayScreen::ReplayScreen(SDL_Renderer* r, f32 width, f32 height, InputLog reco
 }
 
 void ReplayScreen::restart() {
-    arena = replayArena(log);
+    arena = createReplayArena(log);
     if (view == nullptr) {
         view = std::make_unique<ArenaView>(renderer, *arena, screen, 24.0f);
     } else {
         view->setArena(*arena);
     }
-    next = 0;
-    hold = kHoldSeconds;
-    frameEvent(*view, arena->world, true);
+    nextTick = 0;
+    endHoldSeconds = kHoldSeconds;
+    frameContest(*view, arena->world, true);
 }
 
 void ReplayScreen::step(f32 dt) {
-    if (next < log.ticks.size()) {
-        const u64 h = replayTick(*arena, log, next);
-        if (h != log.ticks[next].hash && mismatch == kNoMismatch) {
-            mismatch = next;
+    if (nextTick < log.ticks.size()) {
+        const u64 h = replayTick(*arena, log, nextTick);
+        if (h != log.ticks[nextTick].hash && firstMismatchTick == kNoMismatch) {
+            firstMismatchTick = nextTick;
         }
-        ++next;
+        ++nextTick;
         return;
     }
-    hold -= dt;
-    if (hold <= 0.0f) {
+    endHoldSeconds -= dt;
+    if (endHoldSeconds <= 0.0f) {
         restart();
     }
 }
 
 void ReplayScreen::render(const Theme& theme, f32 alpha) {
     SDL_Renderer* r = renderer;
-    frameEvent(*view, arena->world, false);
+    frameContest(*view, arena->world, false);
     view->render(alpha, theme);
-    drawEventDecor(r, *view, arena->world, theme);
+    drawContestDecor(r, *view, arena->world, theme);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     SDL_SetRenderDrawColorFloat(r, 0.0f, 0.0f, 0.0f, 0.55f);
     const SDL_FRect bar{screen.x, screen.y, screen.w, 44.0f};
     SDL_RenderFillRect(r, &bar);
     char line[96];
-    std::snprintf(line, sizeof line, "REPLAY  %s  SEED %llu", eventRules(log.setup.id).name,
+    std::snprintf(line, sizeof line, "REPLAY  %s  SEED %llu", getContestRules(log.setup.contest).name,
                   static_cast<unsigned long long>(log.setup.seed));
     drawText(r, Vec2{screen.x + 14.0f, screen.y + 12.0f}, 16.0f, theme.cursor, line);
-    std::snprintf(line, sizeof line, "TICK %u/%u", next, static_cast<unsigned>(log.ticks.size()));
-    drawText(r, Vec2{screen.x + screen.w - textWidth(line, 16.0f) - 14.0f, screen.y + 12.0f}, 16.0f,
+    std::snprintf(line, sizeof line, "TICK %u/%u", nextTick, static_cast<unsigned>(log.ticks.size()));
+    drawText(r, Vec2{screen.x + screen.w - measureTextWidth(line, 16.0f) - 14.0f, screen.y + 12.0f}, 16.0f,
              theme.text, line);
-    if (mismatch == kNoMismatch) {
+    if (firstMismatchTick == kNoMismatch) {
         drawText(r, Vec2{screen.x + 14.0f, screen.y + screen.h - 28.0f}, 16.0f, theme.text,
                  "HASH MATCHES THE RECORDING EVERY TICK");
     } else {
-        std::snprintf(line, sizeof line, "DESYNC AT TICK %u", mismatch);
+        std::snprintf(line, sizeof line, "DESYNC AT TICK %u", firstMismatchTick);
         drawText(r, Vec2{screen.x + 14.0f, screen.y + screen.h - 28.0f}, 16.0f, theme.hazard, line);
     }
 }

@@ -22,18 +22,18 @@ InputFrame thinkGhost(ecs::World& w, BotBrain& bot) {
     if (ghost == nullptr) {
         return f;
     }
-    const bool bridge = isRace(eventClock(w).id);
+    const bool isInRace = isRace(getContestClock(w).contest);
     struct Rival {
         f32 lead;
-        Vec2 pos;
+        Vec2 position;
     };
     FixedVector<Rival, kMaxContestants> rivals;
     w.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
-        if (c.player == bot.player || !w.alive(c.rig) || rivals.full()) {
+        if (c.player == bot.player || !w.isAlive(c.rig) || rivals.isFull()) {
             return;
         }
         const Vec2 p = w.get<physics::Pose>(c.rig)->position;
-        rivals.push_back(Rival{bridge ? p.x : -std::fabs(p.x), p});
+        rivals.push_back(Rival{isInRace ? p.x : -std::fabs(p.x), p});
     });
     if (rivals.empty()) {
         return f;
@@ -43,18 +43,18 @@ InputFrame thinkGhost(ecs::World& w, BotBrain& bot) {
     // rank 1 by seat, while ghost ranks 0 and 1 split them.
     u32 rank = 0;
     w.query<Ghost>().each([&](ecs::Entity, const Ghost& g) { rank += g.player < bot.player ? 1u : 0u; });
-    Vec2 target = rivals[rank % rivals.size()].pos;
+    Vec2 target = rivals[rank % rivals.size()].position;
     if (bot.persona == Persona::Prankster) {
         if (const Contestant* person = findContestant(w, kPersonSeat);
-            person != nullptr && w.alive(person->rig)) {
+            person != nullptr && w.isAlive(person->rig)) {
             target = w.get<physics::Pose>(person->rig)->position; // haunts the person, whoever leads
         }
     }
-    const f32 lead = bridge ? 1.5f : 0.0f; // drop just ahead of a runner
-    f.moveX = steer(target.x + lead - ghost->pos.x);
-    f.moveY = steer(target.y + 4.0f - ghost->pos.y);
-    if (std::fabs(target.x + lead - ghost->pos.x) < 0.8f) {
-        f.buttons |= actionButton(0);
+    const f32 lead = isInRace ? 1.5f : 0.0f; // drop just ahead of a runner
+    f.moveX = steerToward(target.x + lead - ghost->position.x);
+    f.moveY = steerToward(target.y + 4.0f - ghost->position.y);
+    if (std::fabs(target.x + lead - ghost->position.x) < 0.8f) {
+        f.buttons |= getActionButton(0);
     }
     return f;
 }

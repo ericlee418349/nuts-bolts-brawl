@@ -7,52 +7,53 @@
 
 namespace nuts_bolts::game {
 
-// Highlight replay. While an event plays the match notes its big moments by recorded tick;
+// Highlight replay. While a contest plays the match notes its big moments by recorded tick;
 // when it ends it picks the busiest few seconds, and the view re-simulates them from the
-// event's input log at half speed (ADR 0013). Nothing here feeds the simulation or a hash.
+// contest's input log at half speed (ADR 0013). Nothing here feeds the simulation or a hash.
 inline constexpr u32 kHighlightBefore = 150; // recorded ticks shown before the peak moment
 inline constexpr u32 kHighlightAfter = 45;   // and after it
 inline constexpr f32 kHighlightSpeed = 0.5f; // replay speed
 inline constexpr f32 kHighlightLead = 1.2f;  // seconds for the title sheet and catching up
 inline constexpr f32 kHighlightTail = 0.8f;  // seconds holding the last frame
 inline constexpr u16 kHighlightMinScore = 8; // a round with less than this shows none
-inline constexpr u32 kHighlightMoments = 64; // moments kept per event
+inline constexpr u32 kHighlightMoments = 64; // moments kept per contest
 inline constexpr u32 kHighlightBreakCap = 4; // broken parts add at most this much to a window
 
 struct HighlightMoment {
-    u32 tick = 0; // recorded tick index in the event's input log
+    u32 tick = 0; // recorded tick index in the contest's input log
     u16 score = 0;
     GameEventType type = GameEventType::Hit;
     u8 player = 0;
     u8 other = 0;
-    u8 trap = 0; // a fall a ghost's trap caused
+    u8 isTrapFall = 0; // a fall a ghost's trap caused
 };
 
-// Singleton: the current event's moments, and the window picked from them.
+// Singleton: the current contest's moments, and the window picked from them.
 struct HighlightReel {
     std::array<HighlightMoment, kHighlightMoments> moments{};
     u32 count = 0;
     u32 start = 0; // recorded ticks [start, end) to replay
     u32 end = 0;
-    HighlightMoment best{}; // the moment the window is built around (caption and camera)
-    u16 score = 0;          // the window's total
-    u32 serial = 0;         // bumped for every highlight picked, so the view knows a new one
-    HighlightMoment last{}; // the previous highlight's moment (score 0: none yet this match)
+    HighlightMoment bestMoment{}; // the moment the window is built around (caption and camera)
+    u16 score = 0;                // the window's total
+    u32 serial = 0;               // bumped for every highlight picked, so the view knows a new one
+    HighlightMoment lastMoment{}; // the previous highlight's moment (score 0: none yet this match)
 };
 
 // How much a moment is worth (0: not a highlight); a moment involving the person counts half
 // again. Knockouts and goals score highest, broken parts a little.
-// people: a bit per seat a person plays.
-u16 momentScore(const GameEvent& e, u8 people = 1u << kHumanSeat);
+// peopleMask: a bit per seat a person plays.
+u16 computeMomentScore(const GameEvent& e, u8 peopleMask = 1u << kHumanSeat);
 
 // Keeps e as a moment at recorded tick, dropping the weakest one when full.
-void noteMoment(HighlightReel& reel, const GameEvent& e, u32 tick, u8 people = 1u << kHumanSeat);
+void recordHighlightMoment(HighlightReel& reel, const GameEvent& e, u32 tick,
+                           u8 peopleMask = 1u << kHumanSeat);
 
 // Picks the window with the highest total around one of the moments, clamped to the recorded
 // ticks; false when no window reaches kHighlightMinScore.
 bool pickHighlight(HighlightReel& reel, u32 recordedTicks);
 
 // Seconds the Highlight phase lasts for the picked window.
-f32 highlightSeconds(const HighlightReel& reel);
+f32 getHighlightSeconds(const HighlightReel& reel);
 
 } // namespace nuts_bolts::game

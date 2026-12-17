@@ -12,8 +12,8 @@ struct Announcement {
     GameEventType type;
     u8 player;
     u8 other;
-    u32 serial;  // 1, 2, 3, ... in the order they happened
-    u8 trap = 0; // a fall a ghost's trap caused
+    u32 serial;        // 1, 2, 3, ... in the order they happened
+    u8 isTrapFall = 0; // a fall a ghost's trap caused
 };
 
 struct MatchFeed {
@@ -24,9 +24,9 @@ struct MatchFeed {
 // Hard hits and broken parts, where they happened, for the view's impact stars. Copied out of
 // the arena's GameEvents like MatchFeed; nothing in the match reads it back.
 struct Impact {
-    Vec2 at;    // world position
-    u8 player;  // the rig that was hit or lost a part
-    bool broke; // a part came off (otherwise just a hard hit)
+    Vec2 position; // world position
+    u8 player;     // the rig that was hit or lost a part
+    bool isBreak;  // a part came off (otherwise just a hard hit)
     u32 serial;
 };
 

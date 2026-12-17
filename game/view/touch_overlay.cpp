@@ -7,7 +7,7 @@ namespace nuts_bolts::game {
 
 namespace {
 
-const char* buttonLabel(u8 mask) {
+const char* getButtonLabel(u8 mask) {
     switch (mask) {
     case kButtonJump:
         return "跳";
@@ -37,22 +37,22 @@ void drawTouchOverlay(SDL_Renderer* r, ecs::World& inputWorld) {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
 
     inputWorld.query<input::TouchStick>().each([&](ecs::Entity, input::TouchStick& s) {
-        if (s.active) {
+        if (s.isActive) {
             drawRing(r, s.base, s.radius, kRingWidth, kOutline, false);
             fillDisc(r, s.knob, s.radius * 0.45f, kPressed);
         } else {
-            drawRing(r, s.rest, s.radius, kRingWidth, kIdle, false); // idle hint
+            drawRing(r, s.restPosition, s.radius, kRingWidth, kIdle, false); // idle hint
         }
     });
 
     inputWorld.query<input::TouchButton>().each([&](ecs::Entity, input::TouchButton& b) {
-        if (b.held) {
+        if (b.isHeld) {
             fillDisc(r, b.center, b.radius, kPressed);
         }
         drawRing(r, b.center, b.radius, kRingWidth, kOutline, false);
         constexpr f32 kLabelPx = 22.0f;
         drawText(r, b.center - Vec2{0.0f, kLabelPx * 0.6f}, kLabelPx, Color{1.0f, 1.0f, 1.0f, 1.0f},
-                 buttonLabel(b.mask), TextAlign::Center);
+                 getButtonLabel(b.mask), TextAlign::Center);
     });
 }
 

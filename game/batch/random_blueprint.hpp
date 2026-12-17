@@ -13,6 +13,6 @@ namespace nuts_bolts::game {
 enum class BlueprintStyle : u8 { Wild, Sensible };
 
 // Always valid (validate) and within budget.initial; just the core if nothing fits.
-Blueprint randomBlueprint(Pcg32& rng, BlueprintStyle style, const Tuning& tuning);
+Blueprint createRandomBlueprint(Pcg32& rng, BlueprintStyle style, const Tuning& tuning);
 
 } // namespace nuts_bolts::game

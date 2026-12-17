@@ -52,7 +52,7 @@ Entity World::spawnWith(Ts&&... comps) {
         constexpr auto kIndices = std::index_sequence_for<Ts...>{};
 
         // 1. Resolve every id (Table and Sparse) so an unregistered type fails before anything changes.
-        const std::array<ComponentId, sizeof...(Ts)> ids{types_.id<std::decay_t<Ts>>()...};
+        const std::array<ComponentId, sizeof...(Ts)> ids{types_.getId<std::decay_t<Ts>>()...};
         ComponentMask tableMask;
         [&]<std::size_t... I>(std::index_sequence<I...>) {
             ((kComponentStorage<std::tuple_element_t<I, Values>> == Storage::Table ? tableMask.set(ids[I])
@@ -81,7 +81,7 @@ Entity World::spawnWith(Ts&&... comps) {
                 [&] {
                     using U = std::tuple_element_t<I, Values>;
                     if constexpr (kComponentStorage<U> == Storage::Table) {
-                        ::new (componentAt(arch, slot, ids[I])) U(std::move(std::get<I>(values)));
+                        ::new (getComponentAt(arch, slot, ids[I])) U(std::move(std::get<I>(values)));
                     }
                 }(),
                 ...);
@@ -95,7 +95,7 @@ Entity World::spawnWith(Ts&&... comps) {
                     [&] {
                         using U = std::tuple_element_t<I, Values>;
                         if constexpr (kComponentStorage<U> == Storage::Sparse) {
-                            sparseOf<U>(ids[I]).emplace(e, std::move(std::get<I>(values)));
+                            getSparseSet<U>(ids[I]).emplace(e, std::move(std::get<I>(values)));
                         }
                     }(),
                     ...);
@@ -111,76 +111,76 @@ Entity World::spawnWith(Ts&&... comps) {
 template <class T, class... A>
 T& World::add(Entity e, A&&... args) {
     assertNotIterating();
-    NUTS_BOLTS_ASSERT(alive(e), "World::add: entity is not alive");
-    const ComponentId id = types_.id<T>();
+    NUTS_BOLTS_ASSERT(isAlive(e), "World::add: entity is not alive");
+    const ComponentId id = types_.getId<T>();
     if constexpr (kComponentStorage<T> == Storage::Sparse) {
-        return sparseOf<T>(id).emplace(e, detail::makeComponent<T>(std::forward<A>(args)...));
+        return getSparseSet<T>(id).emplace(e, detail::makeComponent<T>(std::forward<A>(args)...));
     } else {
         // Build the value before touching storage so a throwing constructor leaves e unchanged.
         T value = detail::makeComponent<T>(std::forward<A>(args)...);
         const EntityRecord& rec = records_[e.index()];
-        if (archetypes_[rec.archetype]->columnIndex(id) >= 0) {
-            T& existing = *static_cast<T*>(componentAt(rec.archetype, RowSlot{rec.chunk, rec.row}, id));
+        if (archetypes_[rec.archetype]->findColumnIndex(id) >= 0) {
+            T& existing = *static_cast<T*>(getComponentAt(rec.archetype, RowSlot{rec.chunk, rec.row}, id));
             existing = std::move(value);
             return existing;
         }
-        const u32 dst = neighbour(rec.archetype, id, true);
+        const u32 dst = findNeighbour(rec.archetype, id, true);
         const RowSlot slot = migrate(e, dst);
-        return *::new (componentAt(dst, slot, id)) T(std::move(value));
+        return *::new (getComponentAt(dst, slot, id)) T(std::move(value));
     }
 }
 
 template <class T>
 void World::remove(Entity e) {
     assertNotIterating();
-    NUTS_BOLTS_ASSERT(alive(e), "World::remove: entity is not alive");
-    if (!alive(e)) {
+    NUTS_BOLTS_ASSERT(isAlive(e), "World::remove: entity is not alive");
+    if (!isAlive(e)) {
         return;
     }
-    const ComponentId id = types_.id<T>();
+    const ComponentId id = types_.getId<T>();
     if constexpr (kComponentStorage<T> == Storage::Sparse) {
-        sparseOf<T>(id).remove(e);
+        getSparseSet<T>(id).remove(e);
     } else {
         const u32 src = records_[e.index()].archetype;
-        if (archetypes_[src]->columnIndex(id) < 0) {
+        if (archetypes_[src]->findColumnIndex(id) < 0) {
             return;
         }
-        migrate(e, neighbour(src, id, false));
+        migrate(e, findNeighbour(src, id, false));
     }
 }
 
 template <class T>
 T* World::get(Entity e) {
-    const ComponentId id = types_.id<T>();
-    if (!alive(e)) {
+    const ComponentId id = types_.getId<T>();
+    if (!isAlive(e)) {
         return nullptr;
     }
     if constexpr (kComponentStorage<T> == Storage::Sparse) {
-        return sparseOf<T>(id).get(e);
+        return getSparseSet<T>(id).get(e);
     } else {
         const EntityRecord& rec = records_[e.index()];
-        if (archetypes_[rec.archetype]->columnIndex(id) < 0) {
+        if (archetypes_[rec.archetype]->findColumnIndex(id) < 0) {
             return nullptr;
         }
-        return static_cast<T*>(componentAt(rec.archetype, RowSlot{rec.chunk, rec.row}, id));
+        return static_cast<T*>(getComponentAt(rec.archetype, RowSlot{rec.chunk, rec.row}, id));
     }
 }
 
 template <class T>
 bool World::has(Entity e) const {
-    const ComponentId id = types_.id<T>();
-    if (!alive(e)) {
+    const ComponentId id = types_.getId<T>();
+    if (!isAlive(e)) {
         return false;
     }
     if constexpr (kComponentStorage<T> == Storage::Sparse) {
         return sparse_[id]->contains(e);
     } else {
-        return archetypes_[records_[e.index()].archetype]->columnIndex(id) >= 0;
+        return archetypes_[records_[e.index()].archetype]->findColumnIndex(id) >= 0;
     }
 }
 
 template <class T>
-SparseSet<T>& World::sparseOf(ComponentId id) {
+SparseSet<T>& World::getSparseSet(ComponentId id) {
     NUTS_BOLTS_ASSERT(sparse_[id] != nullptr, "World: sparse storage missing for component");
     return static_cast<SparseSet<T>&>(*sparse_[id]);
 }

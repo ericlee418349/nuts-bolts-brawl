@@ -6,7 +6,7 @@
 
 namespace nuts_bolts::game {
 
-u16 momentScore(const GameEvent& e, u8 people) {
+u16 computeMomentScore(const GameEvent& e, u8 peopleMask) {
     u16 base = 0;
     switch (e.type) {
     case GameEventType::Fall:
@@ -30,13 +30,13 @@ u16 momentScore(const GameEvent& e, u8 people) {
     default:
         return 0;
     }
-    auto plays = [people](u32 seat) { return seat < 8u && (people & (1u << seat)) != 0; };
-    const bool person = plays(e.player) || plays(e.other);
-    return person ? static_cast<u16>(base + base / 2u) : base;
+    auto plays = [peopleMask](u32 seat) { return seat < 8u && (peopleMask & (1u << seat)) != 0; };
+    const bool hasPerson = plays(e.player) || plays(e.other);
+    return hasPerson ? static_cast<u16>(base + base / 2u) : base;
 }
 
-void noteMoment(HighlightReel& reel, const GameEvent& e, u32 tick, u8 people) {
-    const u16 score = momentScore(e, people);
+void recordHighlightMoment(HighlightReel& reel, const GameEvent& e, u32 tick, u8 peopleMask) {
+    const u16 score = computeMomentScore(e, peopleMask);
     if (score == 0) {
         return;
     }
@@ -76,7 +76,8 @@ bool pickHighlight(HighlightReel& reel, u32 recordedTicks) {
         }
         total += std::min(breaks, kHighlightBreakCap);
         // The same kind of moment for the same rig as last time counts a third less.
-        if (reel.last.score > 0 && peak.type == reel.last.type && peak.player == reel.last.player) {
+        if (reel.lastMoment.score > 0 && peak.type == reel.lastMoment.type &&
+            peak.player == reel.lastMoment.player) {
             total = total * 2u / 3u;
         }
         // Ties go to the stronger single moment, then to the later one (the climax).
@@ -92,16 +93,16 @@ bool pickHighlight(HighlightReel& reel, u32 recordedTicks) {
         reel.score = 0;
         return false;
     }
-    reel.best = reel.moments[bestPeak];
-    reel.last = reel.best;
+    reel.bestMoment = reel.moments[bestPeak];
+    reel.lastMoment = reel.bestMoment;
     reel.score = static_cast<u16>(std::min<u32>(bestTotal, 0xffffu));
-    const u32 peak = std::min(reel.best.tick, recordedTicks - 1u);
+    const u32 peak = std::min(reel.bestMoment.tick, recordedTicks - 1u);
     reel.start = peak > kHighlightBefore ? peak - kHighlightBefore : 0u;
     reel.end = std::min(peak + kHighlightAfter, recordedTicks);
     return true;
 }
 
-f32 highlightSeconds(const HighlightReel& reel) {
+f32 getHighlightSeconds(const HighlightReel& reel) {
     const f32 window = static_cast<f32>(reel.end - reel.start) / 60.0f;
     return kHighlightLead + window / kHighlightSpeed + kHighlightTail;
 }

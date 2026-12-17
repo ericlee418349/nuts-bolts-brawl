@@ -19,8 +19,8 @@ namespace nuts_bolts::game {
 // be clicked is always what is on screen.
 struct ClickZone {
     SDL_FRect rect;
-    MatchCommand left;
-    std::optional<MatchCommand> right; // a right click (none: a right click does nothing)
+    MatchCommand leftCommand;
+    std::optional<MatchCommand> rightCommand; // a right click (none: a right click does nothing)
 };
 
 struct ClickZones {
@@ -29,17 +29,18 @@ struct ClickZones {
 
     ClickZones();
     void clear() { items.clear(); }
-    void add(SDL_FRect rect, MatchCommand left, std::optional<MatchCommand> right = std::nullopt);
-    bool hovered(SDL_FRect rect) const;
+    void add(SDL_FRect rect, MatchCommand leftCommand,
+             std::optional<MatchCommand> rightCommand = std::nullopt);
+    bool isHovered(SDL_FRect rect) const;
     // The command a click at p means: the zone added last wins where zones overlap.
-    std::optional<MatchCommand> click(Vec2 p, bool rightButton) const;
+    std::optional<MatchCommand> click(Vec2 p, bool isRightButton) const;
 };
 
-bool contains(SDL_FRect rect, Vec2 p);
+bool isInside(SDL_FRect rect, Vec2 p);
 
 // A paper button: a card that lifts off its shadow under the pointer, filled with accent when
 // on, with a centred label px pixels tall, and its click zone.
 void drawButton(SDL_Renderer* r, ClickZones& zones, SDL_FRect rect, std::string_view label, f32 px,
-                const Theme& theme, Color accent, bool on, MatchCommand command);
+                const Theme& theme, Color accent, bool isOn, MatchCommand command);
 
 } // namespace nuts_bolts::game

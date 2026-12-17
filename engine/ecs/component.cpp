@@ -4,7 +4,7 @@
 
 namespace nuts_bolts::ecs {
 
-const ComponentInfo& ComponentTypes::info(ComponentId id) const {
+const ComponentInfo& ComponentTypes::getInfo(ComponentId id) const {
     NUTS_BOLTS_ASSERT(id < infos_.size(), "component id not registered");
     return infos_[id];
 }
@@ -15,7 +15,7 @@ u32 ComponentTypes::count() const {
 
 namespace detail {
 
-u32 nextTypeIndex() {
+u32 allocateTypeIndex() {
     static std::atomic<u32> next{0};
     return next.fetch_add(1, std::memory_order_relaxed);
 }

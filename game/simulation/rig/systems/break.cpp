@@ -20,9 +20,9 @@ using physics::RigidBody;
 
 } // namespace
 
-void breakSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    const Tuning& t = activeTuning(w);
-    const u64 tick = ecs::singleton<ArenaState>(w).tick;
+void breakPartSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const Tuning& t = getActiveTuning(w);
+    const u64 tick = ecs::getSingleton<ArenaState>(w).tick;
     struct Candidate {
         ecs::Entity rig;
         ecs::Entity part;
@@ -37,16 +37,16 @@ void breakSystem(ecs::World& w, const ecs::TickContext& ctx) {
                 ps.hitImpulse = 0.0f;
                 return;
             }
-            const PartStats& s = partStats(t, p.type);
+            const PartStats& s = getPartStats(t, p.type);
             const b2Vec2 f = b2Joint_GetConstraintForce(j.id);
             f32 linear = std::sqrt(f.x * f.x + f.y * f.y);
-            if (partGeometry(p.type).joint == JointKind::Prismatic) {
+            if (getPartGeometry(p.type).joint == JointType::Prismatic) {
                 // Along the axis the load comes from the part's own motor and end stops.
                 const b2Vec2 axis = b2Body_GetWorldVector(rb.id, b2Vec2{1.0f, 0.0f});
                 linear = std::fabs(f.x * -axis.y + f.y * axis.x);
             }
             const f32 angular = std::fabs(b2Joint_GetConstraintTorque(j.id)) / s.lever;
-            const f32 jointScale = rig->hazardTouch != 0 ? t.hitScale.hazardJoint : 1.0f;
+            const f32 jointScale = rig->isTouchingHazard != 0 ? t.hitScale.hazardJoint : 1.0f;
             const f32 jointStress = std::max(linear, angular) * ctx.dt * jointScale /
                                     (ps.breakMass * s.breakDv * t.breakMultiplier);
             const f32 hitStress = ps.hitImpulse / (b2Body_GetMass(rb.id) * s.hitDv * t.breakMultiplier);
@@ -74,7 +74,7 @@ void breakSystem(ecs::World& w, const ecs::TickContext& ctx) {
         detachPart(w, worst[i].part);
         w.get<Rig>(worst[i].rig)->breakCooldown = t.breakCooldownSeconds;
     }
-    w.query<Rig>().each([](ecs::Entity, Rig& r) { r.hazardTouch = 0; });
+    w.query<Rig>().each([](ecs::Entity, Rig& r) { r.isTouchingHazard = 0; });
 }
 
 } // namespace nuts_bolts::game

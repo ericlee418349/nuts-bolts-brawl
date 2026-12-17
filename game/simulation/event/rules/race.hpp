@@ -9,12 +9,12 @@ namespace nuts_bolts::game {
 // What the races (bridge, hill) share: checkpoints, the finish line and who is ahead.
 
 // Back to the last checkpoint reached.
-SpawnPoint raceRespawn(ecs::World& w, const Contestant& c);
+SpawnPoint getRaceRespawnPoint(ecs::World& w, const Contestant& c);
 // Progress, checkpoints and finishers.
-void raceTick(ecs::World& w, const ecs::TickContext& ctx);
+void tickRace(ecs::World& w, const ecs::TickContext& ctx);
 // Everybody is past the finish line.
-bool raceOver(ecs::World& w);
-bool raceBefore(const Contestant& a, const Contestant& b);
-void raceDescribe(const RaceCourse& course, const Contestant& c, char* out, std::size_t size);
+bool isRaceOver(ecs::World& w);
+bool isAheadInRace(const Contestant& a, const Contestant& b);
+void describeRace(const RaceCourse& course, const Contestant& c, char* out, std::size_t size);
 
 } // namespace nuts_bolts::game

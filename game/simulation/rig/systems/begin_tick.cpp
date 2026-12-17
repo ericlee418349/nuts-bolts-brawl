@@ -7,8 +7,8 @@
 namespace nuts_bolts::game {
 
 void beginTickSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    ecs::singleton<GameEvents>(w).events.clear();
-    ecs::singleton<ArenaState>(w).tick = ctx.tick;
+    ecs::getSingleton<GameEvents>(w).events.clear();
+    ecs::getSingleton<ArenaState>(w).tick = ctx.tick;
 }
 
 } // namespace nuts_bolts::game

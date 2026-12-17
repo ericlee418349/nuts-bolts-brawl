@@ -31,7 +31,7 @@ public:
     // request or Escape was seen.
     bool pumpEvents(EventHandler handler = nullptr, void* user = nullptr);
 
-    SDL_Window* sdl() const { return window_; }
+    SDL_Window* sdlWindow() const { return window_; }
     SDL_Renderer* renderer() const { return renderer_; }
 
 private:

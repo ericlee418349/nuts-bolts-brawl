@@ -46,7 +46,7 @@ struct Fixture {
         return e;
     }
 
-    void run(int ticks) {
+    void runTicks(int ticks) {
         for (int i = 0; i < ticks; ++i) {
             scheduler.tick(world, ecs::TickContext{static_cast<u64>(i), kDt, {}});
         }
@@ -58,7 +58,7 @@ struct Fixture {
 TEST_CASE("a dropped box comes to rest on the ground", "[physics]") {
     Fixture f;
     const ecs::Entity box = f.dropBox(Vec2{0.0f, 5.0f});
-    f.run(180);
+    f.runTicks(180);
     const Pose& p = *f.world.get<Pose>(box);
     CHECK(p.position.y > 0.95f);
     CHECK(p.position.y < 1.05f);
@@ -68,14 +68,14 @@ TEST_CASE("hit events name the entities that touched", "[physics]") {
     Fixture f;
     const ecs::Entity a = f.dropBox(Vec2{0.0f, 2.0f});
     const ecs::Entity b = f.dropBox(Vec2{0.0f, 6.0f});
-    bool sawPair = false;
-    for (int i = 0; i < 120 && !sawPair; ++i) {
-        f.run(1);
-        for (const physics::HitEvent& h : ecs::singleton<physics::PhysicsEvents>(f.world).hits) {
-            sawPair = sawPair || (h.a == a && h.b == b) || (h.a == b && h.b == a);
+    bool hasSeenPair = false;
+    for (int i = 0; i < 120 && !hasSeenPair; ++i) {
+        f.runTicks(1);
+        for (const physics::HitEvent& h : ecs::getSingleton<physics::PhysicsEvents>(f.world).hits) {
+            hasSeenPair = hasSeenPair || (h.a == a && h.b == b) || (h.a == b && h.b == a);
         }
     }
-    CHECK(sawPair);
+    CHECK(hasSeenPair);
 }
 
 TEST_CASE("the same setup steps to the same poses", "[physics][determinism]") {
@@ -84,12 +84,12 @@ TEST_CASE("the same setup steps to the same poses", "[physics][determinism]") {
         for (int i = 0; i < 8; ++i) {
             f.dropBox(Vec2{-3.0f + 0.7f * static_cast<f32>(i), 2.0f + 1.3f * static_cast<f32>(i)});
         }
-        f.run(240);
+        f.runTicks(240);
         Fnv1a64 h;
         f.world.query<Pose>().each([&](ecs::Entity, const Pose& p) {
-            h.value(p.position.x);
-            h.value(p.position.y);
-            h.value(p.angle);
+            h.addValue(p.position.x);
+            h.addValue(p.position.y);
+            h.addValue(p.angle);
         });
         return h.digest();
     };
@@ -101,6 +101,6 @@ TEST_CASE("destroyBodyEntity removes the body and the entity", "[physics]") {
     const ecs::Entity box = f.dropBox(Vec2{0.0f, 3.0f});
     const b2BodyId body = f.world.get<RigidBody>(box)->id;
     physics::destroyBodyEntity(f.world, box);
-    CHECK_FALSE(f.world.alive(box));
+    CHECK_FALSE(f.world.isAlive(box));
     CHECK_FALSE(b2Body_IsValid(body));
 }

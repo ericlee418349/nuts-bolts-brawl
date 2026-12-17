@@ -17,14 +17,14 @@ TEST_CASE("Component ids follow registration order", "[ecs][component]") {
     nuts_bolts::ecs::ComponentTypes types;
     REQUIRE(types.registerType<Pos>("Pos") == 0);
     REQUIRE(types.registerType<Stunned>("Stunned") == 1);
-    REQUIRE(types.id<Pos>() == 0);
-    REQUIRE(types.id<Stunned>() == 1);
+    REQUIRE(types.getId<Pos>() == 0);
+    REQUIRE(types.getId<Stunned>() == 1);
     REQUIRE(types.count() == 2);
-    REQUIRE(types.info(0).size == sizeof(Pos));
-    REQUIRE(types.info(0).align == alignof(Pos));
-    REQUIRE(types.info(1).storage == nuts_bolts::ecs::Storage::Sparse);
-    REQUIRE(types.info(0).storage == nuts_bolts::ecs::Storage::Table);
-    REQUIRE(types.info(0).trivial);
+    REQUIRE(types.getInfo(0).size == sizeof(Pos));
+    REQUIRE(types.getInfo(0).align == alignof(Pos));
+    REQUIRE(types.getInfo(1).storage == nuts_bolts::ecs::Storage::Sparse);
+    REQUIRE(types.getInfo(0).storage == nuts_bolts::ecs::Storage::Table);
+    REQUIRE(types.getInfo(0).isTrivial);
 }
 
 namespace {
@@ -58,14 +58,14 @@ TEST_CASE("Component storage comes from the in-type trait, then kStorageOf", "[e
 
     nuts_bolts::ecs::ComponentTypes types;
     const auto id = types.registerType<Poisoned>("Poisoned");
-    REQUIRE(types.info(id).storage == Storage::Sparse);
-    REQUIRE(types.id<Poisoned>() == id);
+    REQUIRE(types.getInfo(id).storage == Storage::Sparse);
+    REQUIRE(types.getId<Poisoned>() == id);
 }
 
 TEST_CASE("Unregistered component asserts", "[ecs][component]") {
     nuts_bolts::test::ScopedThrowingAsserts g;
     nuts_bolts::ecs::ComponentTypes types;
-    REQUIRE_THROWS(types.id<Tag>());
+    REQUIRE_THROWS(types.getId<Tag>());
 }
 
 TEST_CASE("Registering a component twice asserts", "[ecs][component]") {
@@ -108,25 +108,25 @@ TEST_CASE("Component move-construct and destroy function pointers", "[ecs][compo
     nuts_bolts::ecs::ComponentTypes types;
     const auto pid = types.registerType<Pos>("Pos");
     const auto nid = types.registerType<Named>("Named");
-    REQUIRE_FALSE(types.info(nid).trivial);
+    REQUIRE_FALSE(types.getInfo(nid).isTrivial);
     for (auto id : {pid, nid}) {
-        REQUIRE(types.info(id).moveConstruct != nullptr);
-        REQUIRE(types.info(id).destroy != nullptr);
+        REQUIRE(types.getInfo(id).moveConstruct != nullptr);
+        REQUIRE(types.getInfo(id).destroy != nullptr);
     }
 
     alignas(Pos) unsigned char a[sizeof(Pos)];
     alignas(Pos) unsigned char b[sizeof(Pos)];
     new (a) Pos{1.f, 2.f};
-    types.info(pid).moveConstruct(b, a);
+    types.getInfo(pid).moveConstruct(b, a);
     REQUIRE(reinterpret_cast<Pos*>(b)->y == 2.f);
-    types.info(pid).destroy(b);
+    types.getInfo(pid).destroy(b);
 
     alignas(Named) unsigned char c[sizeof(Named)];
     alignas(Named) unsigned char d[sizeof(Named)];
     new (c) Named("a string long enough to avoid small-string optimisation");
-    types.info(nid).moveConstruct(d, c);
+    types.getInfo(nid).moveConstruct(d, c);
     REQUIRE(reinterpret_cast<Named*>(d)->s.size() > 20);
-    types.info(nid).destroy(d);
+    types.getInfo(nid).destroy(d);
 }
 
 TEST_CASE("ComponentMask containment", "[ecs][component]") {

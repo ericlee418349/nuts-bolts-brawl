@@ -18,27 +18,27 @@ namespace nuts_bolts::game {
 namespace {
 
 // The frame seat p plays with this tick.
-InputFrame seatFrame(ecs::World& w, const MatchPlayer& mp, const ecs::TickContext& ctx) {
-    return mp.human != 0 ? ctx.input(mp.player) : ecs::singleton<MatchFrames>(w).frames[mp.player];
+InputFrame getSeatFrame(ecs::World& w, const MatchPlayer& mp, const ecs::TickContext& ctx) {
+    return mp.isHuman != 0 ? ctx.getInput(mp.player) : ecs::getSingleton<MatchFrames>(w).frames[mp.player];
 }
 
 } // namespace
 
-const Tuning& matchTuning(ecs::World& w) {
-    return ecs::singleton<MatchSettings>(w).tuning;
+const Tuning& getMatchTuning(ecs::World& w) {
+    return ecs::getSingleton<MatchSettings>(w).tuning;
 }
 
-MatchState& matchState(ecs::World& w) {
-    return ecs::singleton<MatchState>(w);
+MatchState& getMatchState(ecs::World& w) {
+    return ecs::getSingleton<MatchState>(w);
 }
 
-MatchStage& matchStage(ecs::World& w) {
-    return ecs::singleton<MatchStage>(w);
+MatchStage& getMatchStage(ecs::World& w) {
+    return ecs::getSingleton<MatchStage>(w);
 }
 
 MatchPlayer* findPlayer(ecs::World& w, u8 player) {
     MatchPlayer* found = nullptr;
-    forSeats(w, [&](MatchPlayer& mp) {
+    forEachSeat(w, [&](MatchPlayer& mp) {
         if (mp.player == player) {
             found = &mp;
         }
@@ -46,46 +46,47 @@ MatchPlayer* findPlayer(ecs::World& w, u8 player) {
     return found;
 }
 
-std::span<const MatchCommand> commandsOf(ecs::World& w) {
-    const MatchCommands& c = ecs::singleton<MatchCommands>(w);
+std::span<const MatchCommand> getCommands(ecs::World& w) {
+    const MatchCommands& c = ecs::getSingleton<MatchCommands>(w);
     return std::span<const MatchCommand>(c.items.data(), c.count);
 }
 
-MatchPlayer* humanSeat(ecs::World& w) {
-    MatchPlayer* mp = findPlayer(w, matchState(w).screen);
-    return mp != nullptr && mp->human != 0 ? mp : nullptr;
+MatchPlayer* findHumanSeat(ecs::World& w) {
+    MatchPlayer* mp = findPlayer(w, getMatchState(w).screenSeat);
+    return mp != nullptr && mp->isHuman != 0 ? mp : nullptr;
 }
 
-u8 peopleMask(ecs::World& w) {
+u8 getPeopleMask(ecs::World& w) {
     u8 mask = 0;
-    forSeats(w,
-             [&](MatchPlayer& mp) { mask = static_cast<u8>(mask | (mp.human != 0 ? 1u << mp.player : 0u)); });
+    forEachSeat(
+        w, [&](MatchPlayer& mp) { mask = static_cast<u8>(mask | (mp.isHuman != 0 ? 1u << mp.player : 0u)); });
     return mask;
 }
 
-u8 nextPerson(ecs::World& w, u8 after, bool skipReady) {
-    const u32 n = ecs::singleton<MatchSettings>(w).players;
+u8 findNextPerson(ecs::World& w, u8 after, bool shouldSkipReady) {
+    const u32 n = ecs::getSingleton<MatchSettings>(w).playerCount;
     for (u32 k = 1; k <= n; ++k) {
         const MatchPlayer* mp = findPlayer(w, static_cast<u8>((after + k) % n));
-        if (mp != nullptr && mp->human != 0 && !(skipReady && mp->ready != 0)) {
+        if (mp != nullptr && mp->isHuman != 0 && !(shouldSkipReady && mp->isReady != 0)) {
             return mp->player;
         }
     }
     return kNoPlayer;
 }
 
-std::array<InputFrame, kMaxContestants> neutralFrames() {
+std::array<InputFrame, kMaxContestants> createNeutralFrames() {
     return {};
 }
 
-std::array<InputFrame, kMaxContestants> playFrames(ecs::World& w, const ecs::TickContext& ctx) {
+std::array<InputFrame, kMaxContestants> createPlayFrames(ecs::World& w, const ecs::TickContext& ctx) {
     std::array<InputFrame, kMaxContestants> frames{};
-    forSeats(w, [&](MatchPlayer& mp) { frames[mp.player] = seatFrame(w, mp, ctx); });
+    forEachSeat(w, [&](MatchPlayer& mp) { frames[mp.player] = getSeatFrame(w, mp, ctx); });
     return frames;
 }
 
-std::span<const InputFrame> seatsOf(ecs::World& w, const std::array<InputFrame, kMaxContestants>& frames) {
-    return std::span<const InputFrame>(frames.data(), ecs::singleton<MatchSettings>(w).players);
+std::span<const InputFrame> getSeatFrames(ecs::World& w,
+                                          const std::array<InputFrame, kMaxContestants>& frames) {
+    return std::span<const InputFrame>(frames.data(), ecs::getSingleton<MatchSettings>(w).playerCount);
 }
 
 } // namespace nuts_bolts::game

@@ -12,10 +12,10 @@
 namespace nuts_bolts::game {
 
 // Asset component holding the tuning file's values. Arenas copy it when they are created,
-// so editing the file changes the next sandbox respawn or event, never a running one
+// so editing the file changes the next sandbox respawn or contest, never a running one
 // (a running match must keep the numbers its replay was recorded with).
 struct TuningAsset {
-    Tuning value = defaultTuning();
+    Tuning value = createDefaultTuning();
 };
 
 inline constexpr const char* kTuningFile = "tuning.json";

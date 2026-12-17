@@ -47,9 +47,9 @@ public:
         // All validation happens before any mutation (including the destructor call).
         const auto addr = reinterpret_cast<std::uintptr_t>(p);
         const auto base = reinterpret_cast<std::uintptr_t>(slots_.get());
-        const bool inRange =
+        const bool isInRange =
             addr >= base && addr - base < static_cast<std::uintptr_t>(capacity_) * sizeof(Slot);
-        NUTS_BOLTS_ASSERT(inRange && (addr - base) % sizeof(Slot) == 0,
+        NUTS_BOLTS_ASSERT(isInRange && (addr - base) % sizeof(Slot) == 0,
                           "PoolAllocator::destroy of foreign pointer");
         Slot* slot = reinterpret_cast<Slot*>(p);
         p->~T();

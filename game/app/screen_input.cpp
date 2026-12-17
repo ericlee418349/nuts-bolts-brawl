@@ -18,8 +18,8 @@ void pushFinger(SDL_EventType type, SDL_FingerID id, nuts_bolts::Vec2 pos) {
     ev.type = type;
     ev.tfinger.touchID = 1;
     ev.tfinger.fingerID = id;
-    ev.tfinger.x = pos.x / static_cast<nuts_bolts::f32>(kWindowW);
-    ev.tfinger.y = pos.y / static_cast<nuts_bolts::f32>(kWindowH);
+    ev.tfinger.x = pos.x / static_cast<nuts_bolts::f32>(kWindowWidth);
+    ev.tfinger.y = pos.y / static_cast<nuts_bolts::f32>(kWindowHeight);
     ev.tfinger.pressure = 1.0f;
     SDL_PushEvent(&ev);
 }
@@ -44,7 +44,7 @@ InputContext::InputContext(const input::TouchLayout& layout) {
     platform::addInputSystems(scheduler);
 }
 
-void bindPad(InputContext& input, u32 player, u8 slot) {
+void bindGamepad(InputContext& input, u32 player, u8 slot) {
     ecs::World& w = input.world;
     std::vector<ecs::Entity> holders;
     ecs::Entity target{};
@@ -60,12 +60,12 @@ void bindPad(InputContext& input, u32 player, u8 slot) {
     for (const ecs::Entity e : holders) {
         w.remove<input::GamepadBinding>(e);
     }
-    if (w.alive(target)) {
+    if (w.isAlive(target)) {
         w.add<input::GamepadBinding>(target, input::GamepadBinding{slot});
     }
 }
 
-int padPlayer(InputContext& input, u8 slot) {
+int findPadPlayer(InputContext& input, u8 slot) {
     int player = -1;
     input.world.query<input::LocalPlayer, input::GamepadBinding>().each(
         [&](ecs::Entity, input::LocalPlayer& p, input::GamepadBinding& g) {
@@ -76,7 +76,7 @@ int padPlayer(InputContext& input, u8 slot) {
     return player;
 }
 
-int connectedPad(InputContext& input, u32 n) {
+int findConnectedPad(InputContext& input, u32 n) {
     u32 mask = 0;
     input.world.query<input::GamepadDevice>().each(
         [&](ecs::Entity, input::GamepadDevice& d) { mask |= d.slot < 32 ? 1u << d.slot : 0u; });
@@ -92,7 +92,7 @@ InputContext::~InputContext() {
     platform::closeGamepads(world);
 }
 
-std::array<InputFrame, kPlayers> InputContext::sample() {
+std::array<InputFrame, kPlayers> InputContext::sampleInput() {
     scheduler.tick(world, ecs::TickContext{frame++, 0.0f, {}});
     std::array<InputFrame, kPlayers> frames{};
     input::collectInputFrames(world, frames);
@@ -118,16 +118,16 @@ void handleEvent(void* user, const SDL_Event& ev) {
         if (ev.key.repeat) {
             break;
         }
-        s.confirm =
-            s.confirm || ev.key.scancode == SDL_SCANCODE_RETURN || ev.key.scancode == SDL_SCANCODE_KP_ENTER;
-        s.remove =
-            s.remove || ev.key.scancode == SDL_SCANCODE_DELETE || ev.key.scancode == SDL_SCANCODE_BACKSPACE;
+        s.isConfirmPressed = s.isConfirmPressed || ev.key.scancode == SDL_SCANCODE_RETURN ||
+                             ev.key.scancode == SDL_SCANCODE_KP_ENTER;
+        s.isRemovePressed = s.isRemovePressed || ev.key.scancode == SDL_SCANCODE_DELETE ||
+                            ev.key.scancode == SDL_SCANCODE_BACKSPACE;
         s.browse +=
             ev.key.scancode == SDL_SCANCODE_RIGHT ? 1 : (ev.key.scancode == SDL_SCANCODE_LEFT ? -1 : 0);
-        s.mute = s.mute || (ev.key.scancode == SDL_SCANCODE_M && !ev.key.repeat);
+        s.isMutePressed = s.isMutePressed || (ev.key.scancode == SDL_SCANCODE_M && !ev.key.repeat);
         if ((ev.key.mod & SDL_KMOD_CTRL) != 0) {
-            s.copy = s.copy || ev.key.scancode == SDL_SCANCODE_C;
-            s.paste = s.paste || ev.key.scancode == SDL_SCANCODE_V;
+            s.isCopyPressed = s.isCopyPressed || ev.key.scancode == SDL_SCANCODE_C;
+            s.isPastePressed = s.isPastePressed || ev.key.scancode == SDL_SCANCODE_V;
         }
         break;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
@@ -135,7 +135,7 @@ void handleEvent(void* user, const SDL_Event& ev) {
             // Which pad: one that plays confirms; one that does not yet asks to join.
             sink.input.world.query<input::GamepadDevice>().each([&](ecs::Entity, input::GamepadDevice& d) {
                 if (d.joystickId == static_cast<u32>(ev.gbutton.which) && d.slot < 8) {
-                    s.startPads = static_cast<u8>(s.startPads | (1u << d.slot));
+                    s.startedPads = static_cast<u8>(s.startedPads | (1u << d.slot));
                 }
             });
         }
@@ -159,9 +159,9 @@ void pushRecordedTouches(const nuts_bolts::input::TouchLayout& layout, int frame
     if (frame == 260) pushFinger(SDL_EVENT_FINGER_UP, 4, layout.buttons[1].center);
     if (frame >= 90) {
         const int k = (frame - 90) / 30;
-        const nuts_bolts::Vec2 at = layout.buttons[static_cast<std::size_t>(2 + k % 4)].center;
-        if ((frame - 90) % 30 == 0) pushFinger(SDL_EVENT_FINGER_DOWN, 3, at);
-        if ((frame - 90) % 30 == 20) pushFinger(SDL_EVENT_FINGER_UP, 3, at);
+        const nuts_bolts::Vec2 position = layout.buttons[static_cast<std::size_t>(2 + k % 4)].center;
+        if ((frame - 90) % 30 == 0) pushFinger(SDL_EVENT_FINGER_DOWN, 3, position);
+        if ((frame - 90) % 30 == 20) pushFinger(SDL_EVENT_FINGER_UP, 3, position);
     }
 }
 

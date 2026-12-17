@@ -54,7 +54,7 @@ struct ComponentInfo {
     u32 size;
     u32 align;
     Storage storage;
-    bool trivial;
+    bool isTrivial;
     void (*moveConstruct)(void* dst, void* src); // move-constructs into dst, then destroys src
     void (*destroy)(void* p);
 };
@@ -85,11 +85,11 @@ namespace detail {
 // Process-wide dense index per C++ type, assigned on first use. It is only a lookup key into
 // each World's ComponentTypes table and never affects component ids, iteration order or hashes,
 // so its run-to-run assignment order does not matter for determinism.
-u32 nextTypeIndex();
+u32 allocateTypeIndex();
 
 template <class T>
-u32 typeIndex() {
-    static const u32 index = nextTypeIndex();
+u32 getTypeIndex() {
+    static const u32 index = allocateTypeIndex();
     return index;
 }
 
@@ -114,8 +114,8 @@ public:
     ComponentId registerType(const char* name) {
         static_assert(std::is_nothrow_move_constructible_v<T>,
                       "components must be nothrow move constructible");
-        const u32 typeIndex = detail::typeIndex<T>();
-        NUTS_BOLTS_ASSERT(lookup(typeIndex) == kInvalidComponent, "component type registered twice");
+        const u32 typeIndex = detail::getTypeIndex<T>();
+        NUTS_BOLTS_ASSERT(lookUpId(typeIndex) == kInvalidComponent, "component type registered twice");
         NUTS_BOLTS_ASSERT(infos_.size() < kMaxComponents, "too many component types");
         const ComponentId id = static_cast<ComponentId>(infos_.size());
         // Registration happens at World setup, so growing the lookup table here is fine.
@@ -131,8 +131,8 @@ public:
     }
 
     template <class T>
-    ComponentId id() const {
-        const ComponentId found = lookup(detail::typeIndex<T>());
+    ComponentId getId() const {
+        const ComponentId found = lookUpId(detail::getTypeIndex<T>());
         NUTS_BOLTS_ASSERT(found != kInvalidComponent, "component type not registered");
         // Catches a kStorageOf specialization that was visible at registration but not here.
         NUTS_BOLTS_ASSERT(
@@ -141,12 +141,12 @@ public:
         return found;
     }
 
-    const ComponentInfo& info(ComponentId id) const;
+    const ComponentInfo& getInfo(ComponentId id) const;
     u32 count() const;
 
 private:
     // O(1): one bounds check and one load.
-    ComponentId lookup(u32 typeIndex) const {
+    ComponentId lookUpId(u32 typeIndex) const {
         return typeIndex < byTypeIndex_.size() ? byTypeIndex_[typeIndex] : kInvalidComponent;
     }
 

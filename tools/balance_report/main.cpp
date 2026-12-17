@@ -43,13 +43,13 @@ bool readFile(const std::filesystem::path& p, std::string& out) {
 int run(int argc, char** argv) {
     std::filesystem::path in, out, assets = NUTS_BOLTS_DEFAULT_ASSET_DIR;
     std::string title = "（未命名）";
-    bool strict = false;
-    bool usage = false;
-    for (int i = 1; i < argc && !usage; ++i) {
+    bool isStrict = false;
+    bool shouldPrintUsage = false;
+    for (int i = 1; i < argc && !shouldPrintUsage; ++i) {
         const std::string a = argv[i];
         const bool hasValue = i + 1 < argc;
         if (a == "--strict") {
-            strict = true;
+            isStrict = true;
         } else if (a == "--in" && hasValue) {
             in = argv[++i];
         } else if (a == "--out" && hasValue) {
@@ -59,10 +59,10 @@ int run(int argc, char** argv) {
         } else if (a == "--assets" && hasValue) {
             assets = argv[++i];
         } else {
-            usage = true;
+            shouldPrintUsage = true;
         }
     }
-    if (usage || in.empty() || out.empty()) {
+    if (shouldPrintUsage || in.empty() || out.empty()) {
         std::fprintf(stderr,
                      "usage: balance_report --in results.jsonl --out report.md [--title T] [--assets DIR] "
                      "[--strict]\n");
@@ -70,7 +70,7 @@ int run(int argc, char** argv) {
     }
 
     std::string text, error;
-    Tuning tuning = defaultTuning();
+    Tuning tuning = createDefaultTuning();
     if (readFile(assets / "tuning.json", text)) {
         const nlohmann::json json = nlohmann::json::parse(text, nullptr, false);
         if (json.is_discarded() || !parseTuning(json, tuning, error)) {
@@ -99,7 +99,7 @@ int run(int argc, char** argv) {
     const BalanceMetrics m = computeMetrics(lines, tuning);
     std::array<BalanceMetrics, kMutatorCount> byMutator;
     for (u32 k = 0; k < kMutatorCount; ++k) {
-        byMutator[k] = computeMetrics(linesWithMutator(lines, static_cast<Mutator>(k)), tuning);
+        byMutator[k] = computeMetrics(filterLinesByMutator(lines, static_cast<Mutator>(k)), tuning);
     }
     if (out.has_parent_path()) {
         std::filesystem::create_directories(out.parent_path());
@@ -111,11 +111,11 @@ int run(int argc, char** argv) {
         return 1;
     }
     std::printf("balance_report: %u trials -> %s\n", m.trials, out.string().c_str());
-    const std::vector<std::string> failures = gatedFailures(m, targets);
+    const std::vector<std::string> failures = listGatedFailures(m, targets);
     for (const std::string& key : failures) {
         std::fprintf(stderr, "out of range: %s\n", key.c_str());
     }
-    return strict && !failures.empty() ? 3 : 0;
+    return isStrict && !failures.empty() ? 3 : 0;
 }
 
 } // namespace

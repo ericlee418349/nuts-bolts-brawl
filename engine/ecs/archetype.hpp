@@ -48,7 +48,7 @@ public:
 
     u32 capacityPerChunk() const { return capacity_; }
     u32 chunkCount() const { return static_cast<u32>(chunks_.size()); }
-    u32 rowsInChunk(u32 chunk) const {
+    u32 getRowsInChunk(u32 chunk) const {
         NUTS_BOLTS_ASSERT(chunk < chunks_.size(), "Archetype chunk index out of range");
         return chunkRows_[chunk];
     }
@@ -60,35 +60,35 @@ public:
 
     // Fills slot with the last row of the last chunk, keeping all chunks dense.
     // Returns the Entity that was moved into slot, or a null Entity if slot was the last row.
-    // destroyComponents=false means the slot's components were already moved out
+    // shouldDestroyComponents=false means the slot's components were already moved out
     // (archetype-to-archetype migration) and must not be destroyed here.
-    Entity removeRow(RowSlot slot, bool destroyComponents);
+    Entity removeRow(RowSlot slot, bool shouldDestroyComponents);
 
-    Entity* entities(u32 chunk);
+    Entity* getEntities(u32 chunk);
     // Returns nullptr if this archetype has no column for id.
-    void* column(u32 chunk, ComponentId id);
+    void* getColumn(u32 chunk, ComponentId id);
 
     template <class T>
-    std::span<T> span(u32 chunk, ComponentId id) {
-        void* p = column(chunk, id);
+    std::span<T> getColumnSpan(u32 chunk, ComponentId id) {
+        void* p = getColumn(chunk, id);
         if (p == nullptr) {
             return {};
         }
-        NUTS_BOLTS_ASSERT(sizeof(T) == infos_[static_cast<u32>(columnIndex(id))].size,
+        NUTS_BOLTS_ASSERT(sizeof(T) == infos_[static_cast<u32>(findColumnIndex(id))].size,
                           "Archetype::span type size mismatch");
         return {static_cast<T*>(p), chunkRows_[chunk]};
     }
 
     // Index of id within componentIds(), or -1 if absent.
-    int columnIndex(ComponentId id) const;
+    int findColumnIndex(ComponentId id) const;
 
-    u32 addEdge(ComponentId id) const;
+    u32 getAddEdge(ComponentId id) const;
     void setAddEdge(ComponentId id, u32 archetype);
-    u32 removeEdge(ComponentId id) const;
+    u32 getRemoveEdge(ComponentId id) const;
     void setRemoveEdge(ComponentId id, u32 archetype);
 
 private:
-    std::byte* columnAt(u32 chunk, u32 column, u32 row) const;
+    std::byte* getColumnAt(u32 chunk, u32 column, u32 row) const;
     void destroyRow(u32 chunk, u32 row);
 
     u32 id_;

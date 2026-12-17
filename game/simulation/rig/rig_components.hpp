@@ -31,8 +31,8 @@ struct Rig {
     f32 pickHold;   // seconds the pick button has been held (pick grabs any piece in reach)
     u16 breakCount; // parts lost so far
     u8 player;
-    u8 grounded;              // any body of the rig touched something that is not its own
-    u8 hazardTouch;           // touched a kinematic hazard this step (scales joint stress)
+    u8 isGrounded;            // any body of the rig touched something that is not its own
+    u8 isTouchingHazard;      // touched a kinematic hazard this step (scales joint stress)
     u8 needsRespawn;          // fell out of the world or went non-finite
     u8 lastHitBy = kNoPlayer; // last opponent rig that hit this one hard enough to count
     u8 lastHitPart = 0xff;    // the PartType that hit (kBodyPart: its core), 0xff for a ghost trap
@@ -40,7 +40,7 @@ struct Rig {
 };
 
 // On the core entity: the rig's current design. Broken parts leave it, picked-up parts join
-// it, so at the end of an event it is the damaged rig (spec 1.7).
+// it, so at the end of a contest it is the damaged rig (spec 1.7).
 struct RigDesign {
     Blueprint blueprint;
 };
@@ -51,7 +51,7 @@ struct RigPart {
     ecs::Entity parent; // body this one is jointed to (null for the core and debris roots)
     i8 node;            // index in the owner's blueprint
     PartType type;      // meaningless for the core
-    u8 active;          // drive engaged this tick (for the view and effects)
+    u8 isActive;        // drive engaged this tick (for the view and effects)
     u8 pad = 0;
 };
 
@@ -70,32 +70,32 @@ struct PartStress {
 
 struct Thruster {
     f32 fuel;
-    u8 locked; // ran dry; waits for lockoutFuel before firing again
+    u8 isLocked; // ran dry; waits for lockoutFuel before firing again
 };
 
 // Glove state: seconds left of the current punch (negative while cooling down).
 struct Punch {
     f32 timer;
-    u8 landed; // this punch already knocked someone back
+    u8 hasLanded; // this punch already knocked someone back
 };
 
-// Horn state: seconds until it can blast again; fired is set by the drive for hornBlastSystem.
+// Horn state: seconds until it can blast again; fired is set by the drive for applyHornBlastSystem.
 struct Horn {
     f32 cooldown;
-    u8 fired;
+    u8 hasFired;
 };
 
-// Magnet state: set by the drive while its key is held, read by magnetPullSystem.
+// Magnet state: set by the drive while its key is held, read by applyMagnetPullSystem.
 struct Magnet {
-    u8 on;
+    u8 isPulling;
 };
 
 // Suction foot: weld to the level surface it is stuck to, or null.
 struct Suction {
     b2JointId joint;
-    f32 stuck; // seconds stuck so far
-    f32 rest;  // seconds until it can stick again
-    u8 want;   // its key is held: stick to the next surface it touches
+    f32 stuckSeconds; // seconds stuck so far
+    f32 restSeconds;  // seconds until it can stick again
+    u8 wantsStick;    // its key is held: stick to the next surface it touches
 };
 
 // Tape roll: loose pieces it holds right now (counted each tick from their TapedTo).
@@ -112,7 +112,7 @@ struct TapedTo {
 struct Grip {
     b2JointId joint; // weld to whatever the claw holds, or null
     f32 cooldown;    // after being torn loose
-    u8 closed;
+    u8 isClosed;
 };
 
 // Tag: a body of a debris cluster.
@@ -139,7 +139,7 @@ struct DroppedBy {
 };
 
 // Gameplay events of the latest tick, for effects, audio and scoring.
-// Rig events come from the rig systems; Fall .. OwnGoal from the event rules.
+// Rig events come from the rig systems; Fall .. OwnGoal from the contest rules.
 enum class GameEventType : u8 {
     Jump,
     Break,
@@ -148,7 +148,7 @@ enum class GameEventType : u8 {
     Piston,
     Respawn,
     Fall,       // player fell out; other = who knocked them out (part = what did it), or kNoPlayer
-    Eliminated, // player is out of the event
+    Eliminated, // player is out of the contest
     Finish,     // player crossed the finish line; other = place (1-based)
     Goal,       // player scored
     OwnGoal,    // the ball went in and nobody gets the point
@@ -186,7 +186,7 @@ struct ArenaState {
 
 void registerRigComponents(ecs::World& w);
 
-inline i32 rigGroup(u8 player) {
+inline i32 getRigGroup(u8 player) {
     return -(static_cast<i32>(player) + 1);
 }
 

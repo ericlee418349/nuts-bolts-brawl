@@ -50,7 +50,7 @@ struct UnregisteredSparse {
     float v;
 };
 
-std::string nameFor(u32 i) {
+std::string makeName(u32 i) {
     return "entity-with-a-long-name-" + std::to_string(i);
 }
 
@@ -100,10 +100,10 @@ TEST_CASE("World keeps records valid after swap-remove", "[ecs][world]") {
     REQUIRE(w.entityCount() == 500);
     for (u32 i = 0; i < 1000; ++i) {
         if (destroyed[i]) {
-            REQUIRE_FALSE(w.alive(entities[i]));
+            REQUIRE_FALSE(w.isAlive(entities[i]));
             REQUIRE(w.get<Pos>(entities[i]) == nullptr);
         } else {
-            REQUIRE(w.alive(entities[i]));
+            REQUIRE(w.isAlive(entities[i]));
             REQUIRE(w.get<Pos>(entities[i])->x == static_cast<float>(i));
         }
     }
@@ -114,15 +114,15 @@ TEST_CASE("Destroyed entity handles become stale", "[ecs][world]") {
     w.registerComponent<Pos>("Pos");
     const Entity e = w.spawnWith(Pos{5, 6});
     w.destroy(e);
-    REQUIRE_FALSE(w.alive(e));
+    REQUIRE_FALSE(w.isAlive(e));
     REQUIRE(w.get<Pos>(e) == nullptr);
     REQUIRE_FALSE(w.has<Pos>(e));
 
     const Entity reused = w.spawn();
     REQUIRE(reused.index() == e.index());
     REQUIRE(reused.generation() != e.generation());
-    REQUIRE(w.alive(reused));
-    REQUIRE_FALSE(w.alive(e));
+    REQUIRE(w.isAlive(reused));
+    REQUIRE_FALSE(w.isAlive(e));
     REQUIRE(w.get<Pos>(e) == nullptr);
 }
 
@@ -132,11 +132,11 @@ TEST_CASE("Sparse components do not change archetype", "[ecs][world][sparse]") {
     w.registerComponent<Pos>("Pos");
     w.registerComponent<Stunned>("Stunned");
     const Entity e = w.spawnWith(Pos{1, 1});
-    const u32 before = w.archetypeOf(e);
+    const u32 before = w.getArchetypeId(e);
     const u32 archetypes = w.archetypeCount();
 
     w.add<Stunned>(e, Stunned{2.5f});
-    REQUIRE(w.archetypeOf(e) == before);
+    REQUIRE(w.getArchetypeId(e) == before);
     REQUIRE(w.archetypeCount() == archetypes);
     REQUIRE(w.has<Stunned>(e));
     REQUIRE(w.get<Stunned>(e)->t == 2.5f);
@@ -146,7 +146,7 @@ TEST_CASE("Sparse components do not change archetype", "[ecs][world][sparse]") {
 
     w.remove<Stunned>(e);
     REQUIRE_FALSE(w.has<Stunned>(e));
-    REQUIRE(w.archetypeOf(e) == before);
+    REQUIRE(w.getArchetypeId(e) == before);
 
     w.add<Stunned>(e, Stunned{1.0f});
     w.destroy(e);
@@ -173,7 +173,7 @@ TEST_CASE("Non-trivial components are constructed and destroyed exactly once", "
 
         std::vector<Entity> entities;
         for (u32 i = 0; i < 300; ++i) {
-            entities.push_back(w.spawnWith(Named{{}, nameFor(i)}));
+            entities.push_back(w.spawnWith(Named{{}, makeName(i)}));
             w.add<TrackedFlag>(entities.back(), TrackedFlag{{}, i});
         }
         // Three archetype migrations: {Named} -> {Pos,Named} -> {Pos,Vel,Named} -> {Vel,Named}.
@@ -186,20 +186,20 @@ TEST_CASE("Non-trivial components are constructed and destroyed exactly once", "
         for (const Entity e : entities) {
             w.remove<Pos>(e);
         }
-        REQUIRE(LifetimeTracker::alive() == 600);
+        REQUIRE(LifetimeTracker::isAlive() == 600);
 
         for (u32 i = 0; i < 300; i += 2) {
             w.destroy(entities[i]);
         }
-        REQUIRE(LifetimeTracker::alive() == 300);
+        REQUIRE(LifetimeTracker::isAlive() == 300);
         for (u32 i = 1; i < 300; i += 2) {
-            REQUIRE(w.get<Named>(entities[i])->name == nameFor(i));
+            REQUIRE(w.get<Named>(entities[i])->name == makeName(i));
             REQUIRE(w.get<TrackedFlag>(entities[i])->value == i);
             REQUIRE(w.get<Vel>(entities[i])->x == 3.0f);
             REQUIRE_FALSE(w.has<Pos>(entities[i]));
         }
     }
-    REQUIRE(LifetimeTracker::alive() == 0);
+    REQUIRE(LifetimeTracker::isAlive() == 0);
     REQUIRE(LifetimeTracker::copyCount() == 0);
 }
 
@@ -210,26 +210,26 @@ TEST_CASE("World spawnWith places entities directly in the target archetype", "[
     w.registerComponent<Stunned>("Stunned");
 
     const Entity empty = w.spawn();
-    REQUIRE(w.archetypeOf(empty) == 0); // the empty archetype always has id 0
-    REQUIRE(w.archetype(0).componentIds().empty());
+    REQUIRE(w.getArchetypeId(empty) == 0); // the empty archetype always has id 0
+    REQUIRE(w.getArchetype(0).componentIds().empty());
 
     const Entity e = w.spawnWith(Vel{3, 4}, Stunned{1.0f}, Pos{1, 2});
     REQUIRE(w.archetypeCount() == 2); // only {Pos, Vel}; no intermediate archetypes
-    REQUIRE(w.archetype(w.archetypeOf(e)).componentIds().size() == 2);
+    REQUIRE(w.getArchetype(w.getArchetypeId(e)).componentIds().size() == 2);
     REQUIRE(w.get<Pos>(e)->y == 2.0f);
     REQUIRE(w.get<Vel>(e)->x == 3.0f);
     REQUIRE(w.get<Stunned>(e)->t == 1.0f);
 
     // A Table add with a value for an existing component overwrites without migrating.
-    const u32 arch = w.archetypeOf(e);
+    const u32 arch = w.getArchetypeId(e);
     w.add<Pos>(e, Pos{9, 9});
-    REQUIRE(w.archetypeOf(e) == arch);
+    REQUIRE(w.getArchetypeId(e) == arch);
     REQUIRE(w.get<Pos>(e)->x == 9.0f);
 
     // Removing an absent component is a no-op.
     w.remove<Pos>(empty);
     w.remove<Stunned>(empty);
-    REQUIRE(w.archetypeOf(empty) == 0);
+    REQUIRE(w.getArchetypeId(empty) == 0);
     REQUIRE(w.entityCount() == 2);
 }
 
@@ -261,7 +261,7 @@ TEST_CASE("World asserts on structural changes to dead entities", "[ecs][world]"
     REQUIRE_THROWS_AS(w.add<Pos>(e, Pos{}), AssertFailure);
     REQUIRE_THROWS_AS(w.add<Stunned>(e, Stunned{}), AssertFailure);
     REQUIRE_THROWS_AS(w.remove<Pos>(e), AssertFailure);
-    REQUIRE_FALSE(w.alive(Entity{}));
+    REQUIRE_FALSE(w.isAlive(Entity{}));
     REQUIRE(w.get<Pos>(Entity{}) == nullptr);
 }
 
@@ -300,8 +300,8 @@ TEST_CASE("World fixes up records when rows move across chunks", "[ecs][world]")
     w.registerComponent<Pos>("Pos");
     w.registerComponent<Vel>("Vel");
     const Entity probe = w.spawnWith(Pos{}, Vel{});
-    const u32 arch = w.archetypeOf(probe);
-    const u32 cap = w.archetype(arch).capacityPerChunk();
+    const u32 arch = w.getArchetypeId(probe);
+    const u32 cap = w.getArchetype(arch).capacityPerChunk();
     w.destroy(probe);
 
     // Four chunks: three full, the last one half full.
@@ -310,7 +310,7 @@ TEST_CASE("World fixes up records when rows move across chunks", "[ecs][world]")
     for (u32 i = 0; i < n; ++i) {
         es.push_back(w.spawnWith(Pos{static_cast<float>(i), 0}, Vel{0, static_cast<float>(i)}));
     }
-    REQUIRE(w.archetype(arch).chunkCount() == 4);
+    REQUIRE(w.getArchetype(arch).chunkCount() == 4);
     REQUIRE(w.chunks().pooledChunks() == 0);
 
     // Destroy cap/2 entities spread over chunks 0 and 1. Every hole is filled from the last
@@ -321,7 +321,7 @@ TEST_CASE("World fixes up records when rows move across chunks", "[ecs][world]")
         w.destroy(es[i]);
         destroyed[i] = true;
     }
-    REQUIRE(w.archetype(arch).chunkCount() == 3);
+    REQUIRE(w.getArchetype(arch).chunkCount() == 3);
     REQUIRE(w.chunks().pooledChunks() == 1);
     REQUIRE(w.entityCount() == n - cap / 2);
 
@@ -333,20 +333,20 @@ TEST_CASE("World fixes up records when rows move across chunks", "[ecs][world]")
         w.remove<Vel>(es[i]);
         migrated[i] = true;
     }
-    REQUIRE(w.archetype(arch).chunkCount() == 2);
-    REQUIRE(w.archetype(arch).size() == n - cap / 2 - cap);
+    REQUIRE(w.getArchetype(arch).chunkCount() == 2);
+    REQUIRE(w.getArchetype(arch).size() == n - cap / 2 - cap);
 
     for (u32 i = 0; i < n; ++i) {
         if (destroyed[i]) {
-            REQUIRE_FALSE(w.alive(es[i]));
+            REQUIRE_FALSE(w.isAlive(es[i]));
             continue;
         }
-        REQUIRE(w.alive(es[i]));
+        REQUIRE(w.isAlive(es[i]));
         REQUIRE(w.get<Pos>(es[i])->x == static_cast<float>(i));
         if (migrated[i]) {
             REQUIRE_FALSE(w.has<Vel>(es[i]));
         } else {
-            REQUIRE(w.archetypeOf(es[i]) == arch);
+            REQUIRE(w.getArchetypeId(es[i]) == arch);
             REQUIRE(w.get<Vel>(es[i])->y == static_cast<float>(i));
         }
     }
@@ -388,7 +388,7 @@ TEST_CASE("World steady-state spawn/destroy and migration allocate nothing", "[e
     for (u32 i = kLive; i < kLive + 1000; ++i) {
         step(i);
     }
-    REQUIRE(scope.count() == 0);
+    REQUIRE(scope.countSinceStart() == 0);
     REQUIRE(w.entityCount() == kLive);
 }
 
@@ -417,7 +417,7 @@ TEST_CASE("spawn never loses an entity index when allocation fails", "[ecs][worl
     u32 alive = 0;
     for (u32 index = 0; index < seen.size(); ++index) {
         for (u32 gen = 1; gen < 8; ++gen) {
-            if (w.alive(Entity::make(index, gen))) {
+            if (w.isAlive(Entity::make(index, gen))) {
                 seen[index] = true;
                 ++alive;
             }
@@ -436,30 +436,30 @@ TEST_CASE("spawnWith leaves the World unchanged when copying a component throws"
         w.registerComponent<Pos>("Pos");
         w.registerComponent<Named>("Named");
         w.registerComponent<ThrowOnCopy>("ThrowOnCopy");
-        const Entity keep = w.spawnWith(Pos{1, 2}, Named{{}, nameFor(1)}, ThrowOnCopy{7});
-        const u32 arch = w.archetypeOf(keep);
+        const Entity keep = w.spawnWith(Pos{1, 2}, Named{{}, makeName(1)}, ThrowOnCopy{7});
+        const u32 arch = w.getArchetypeId(keep);
         const u32 count = w.entityCount();
-        const u32 rows = w.archetype(arch).size();
+        const u32 rows = w.getArchetype(arch).size();
 
-        const Named named{{}, nameFor(2)};
+        const Named named{{}, makeName(2)};
         const ThrowOnCopy bad{8};
-        const int alive = LifetimeTracker::alive();
+        const int alive = LifetimeTracker::isAlive();
         ThrowOnCopy::copiesBeforeThrow = 0;
         REQUIRE_THROWS_AS(w.spawnWith(Pos{3, 4}, named, bad), std::runtime_error);
         ThrowOnCopy::copiesBeforeThrow = -1;
 
         REQUIRE(w.entityCount() == count);
-        REQUIRE(w.archetype(arch).size() == rows);
-        REQUIRE(LifetimeTracker::alive() == alive);
+        REQUIRE(w.getArchetype(arch).size() == rows);
+        REQUIRE(LifetimeTracker::isAlive() == alive);
         REQUIRE(w.get<ThrowOnCopy>(keep)->value == 7);
 
         // The World stays usable.
         const Entity next = w.spawnWith(Pos{5, 6}, named, bad);
-        REQUIRE(w.get<Named>(next)->name == nameFor(2));
+        REQUIRE(w.get<Named>(next)->name == makeName(2));
         REQUIRE(w.get<ThrowOnCopy>(next)->value == 8);
         REQUIRE(w.entityCount() == count + 1);
     }
-    REQUIRE(LifetimeTracker::alive() == 0);
+    REQUIRE(LifetimeTracker::isAlive() == 0);
 }
 
 TEST_CASE("spawnWith with an unregistered Sparse component leaves no half-built entity",
@@ -485,15 +485,15 @@ TEST_CASE("In-type kStorage trait stores a component sparsely", "[ecs][world][sp
     w.registerComponent<Pos>("Pos");
     w.registerComponent<Poisoned>("Poisoned");
     const Entity e = w.spawnWith(Pos{1, 1}, Poisoned{2.0f});
-    const u32 arch = w.archetypeOf(e);
-    REQUIRE(w.archetype(arch).componentIds().size() == 1); // Poisoned is not a column
+    const u32 arch = w.getArchetypeId(e);
+    REQUIRE(w.getArchetype(arch).componentIds().size() == 1); // Poisoned is not a column
     REQUIRE(w.get<Poisoned>(e)->dps == 2.0f);
 
     w.remove<Poisoned>(e);
-    REQUIRE(w.archetypeOf(e) == arch);
+    REQUIRE(w.getArchetypeId(e) == arch);
     REQUIRE_FALSE(w.has<Poisoned>(e));
     w.add<Poisoned>(e, Poisoned{3.0f});
-    REQUIRE(w.archetypeOf(e) == arch);
+    REQUIRE(w.getArchetypeId(e) == arch);
 
     u32 visited = 0;
     w.query<Pos, Poisoned>().each([&](Entity, Pos&, Poisoned& p) {

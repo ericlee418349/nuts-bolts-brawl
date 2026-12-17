@@ -40,8 +40,8 @@ using NodeRemap = std::array<i8, kMaxParts>;
 
 enum class EditResult : u8 { Ok, SocketTaken, NoSuchSocket, Full };
 
-u32 socketCount(const Blueprint& bp, i32 parent); // parent may be kCoreParent
-i32 childAt(const Blueprint& bp, i32 parent, u32 socket);
+u32 getSocketCount(const Blueprint& bp, i32 parent); // parent may be kCoreParent
+i32 findChildAt(const Blueprint& bp, i32 parent, u32 socket);
 bool isInSubtree(const Blueprint& bp, i32 node, i32 root);
 
 // Appends a part at a free socket. outIndex receives the new node's index.
@@ -54,7 +54,7 @@ void removeSubtree(Blueprint& bp, i32 node, Blueprint* extracted, NodeRemap* rem
 
 // Appends a copy of sub (rooted at its node 0) under parent at socket. Fails without change
 // if the socket is taken or the parts would not fit. outIndex receives the root's new index.
-EditResult graft(Blueprint& bp, i32 parent, u32 socket, const Blueprint& sub, i32* outIndex = nullptr);
+EditResult graftSubtree(Blueprint& bp, i32 parent, u32 socket, const Blueprint& sub, i32* outIndex = nullptr);
 
 // Changes a node's type. Children on sockets the new type lacks are removed and returned in
 // dropped (summed into one count for refunds); bindings are cleaned for the new drive.
@@ -66,11 +66,11 @@ void replacePart(Blueprint& bp, i32 node, PartType type, u32* droppedParts = nul
 void cycleBinding(PartNode& node, u32 key);
 bool hasBinding(const PartNode& node);
 // The action key bound to the fewest parts (lowest index on ties).
-u32 leastUsedKey(const Blueprint& bp);
+u32 findLeastUsedKey(const Blueprint& bp);
 // Marks every node as picked up.
-void markFree(Blueprint& bp);
+void markPartsFree(Blueprint& bp);
 
-f32 totalCost(const Blueprint& bp, const Tuning& t); // free nodes cost nothing
+f32 computeTotalCost(const Blueprint& bp, const Tuning& t); // free nodes cost nothing
 // Market coupon (spec 1.6): the first part of its type bought with it costs market.discount
 // less. Parts of that type the design already held do not count: owned is how many paid ones
 // there were when the build started. type == PartType::Count: no coupon.
@@ -78,8 +78,8 @@ struct Coupon {
     PartType type = PartType::Count;
     u8 owned = 0;
 };
-u32 paidParts(const Blueprint& bp, PartType type); // nodes of type that are not free
-f32 couponDiscount(const Blueprint& bp, const Tuning& t, const Coupon& coupon);
+u32 countPaidParts(const Blueprint& bp, PartType type); // nodes of type that are not free
+f32 computeCouponDiscount(const Blueprint& bp, const Tuning& t, const Coupon& coupon);
 
 // Sockets in depth-first order (core sockets first, each followed by its child's subtree),
 // so a cursor moving through the list follows the tree.
@@ -96,6 +96,6 @@ struct SlotList {
 SlotList listSlots(const Blueprint& bp);
 
 // Checks the invariants: parent order, sockets in range and unique, part limit.
-bool validate(const Blueprint& bp, u32 maxParts);
+bool isValidBlueprint(const Blueprint& bp, u32 maxParts);
 
 } // namespace nuts_bolts::game

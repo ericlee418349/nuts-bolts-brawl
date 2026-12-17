@@ -22,29 +22,29 @@ constexpr f32 kMagnetLooseBoost = 1.5f; // loose pieces are pulled this much har
 
 } // namespace
 
-void magnetPullSystem(ecs::World& w, const ecs::TickContext&) {
-    struct Pull {
-        Vec2 at;
+void applyMagnetPullSystem(ecs::World& w, const ecs::TickContext&) {
+    struct MagnetSource {
+        Vec2 position;
         b2BodyId body;
         ecs::Entity owner;
     };
-    FixedVector<Pull, kMaxMagnets> magnets;
+    FixedVector<MagnetSource, kMaxMagnets> magnets;
     w.query<Magnet, RigPart, RigidBody, Pose>().each(
         [&](ecs::Entity, const Magnet& m, const RigPart& p, const RigidBody& rb, const Pose& pose) {
-            if (m.on != 0 && !magnets.full() && w.has<Rig>(p.owner)) {
-                magnets.push_back(Pull{pose.position, rb.id, p.owner});
+            if (m.isPulling != 0 && !magnets.isFull() && w.has<Rig>(p.owner)) {
+                magnets.push_back(MagnetSource{pose.position, rb.id, p.owner});
             }
         });
     if (magnets.empty()) {
         return;
     }
-    const PartStats& s = partStats(activeTuning(w), PartType::Magnet);
+    const PartStats& s = getPartStats(getActiveTuning(w), PartType::Magnet);
     // Every body of another rig or of a loose piece within reach is pulled in; the magnet is
     // pulled back just as hard, so a light rig drags itself to a heavy one.
     w.query<RigPart, RigidBody, Pose>().each(
         [&](ecs::Entity e, const RigPart& p, const RigidBody& rb, const Pose& pose) {
-            for (const Pull& m : magnets) {
-                const Vec2 off = m.at - pose.position;
+            for (const MagnetSource& m : magnets) {
+                const Vec2 off = m.position - pose.position;
                 const f32 dist = std::sqrt(lengthSq(off));
                 if (p.owner == m.owner || dist >= s.reach || dist < kMagnetMinDistance) {
                     continue;

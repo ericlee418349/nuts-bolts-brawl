@@ -7,15 +7,15 @@
 
 namespace nuts_bolts::game {
 
-void eventClockSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    EventClock& clock = eventClock(w);
-    if (clock.started == 0) {
+void updateContestClockSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    ContestClock& clock = getContestClock(w);
+    if (clock.isStarted == 0) {
         return;
     }
     clock.time += ctx.dt;
-    if (clock.ended == 0 &&
-        (clock.time >= eventTimeLimit(activeTuning(w), clock) || eventRules(clock.id).isOver(w))) {
-        clock.ended = 1;
+    if (clock.isEnded == 0 && (clock.time >= getContestTimeLimit(getActiveTuning(w), clock) ||
+                               getContestRules(clock.contest).isOver(w))) {
+        clock.isEnded = 1;
     }
 }
 

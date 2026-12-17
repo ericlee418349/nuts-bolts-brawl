@@ -11,40 +11,40 @@
 namespace nuts_bolts::game {
 
 BodyVisual describeBody(ecs::World& sim, ecs::Entity e, b2BodyId body) {
-    BodyVisual v{VisualKind::Prop, PartType::Count, 0, 0, 0.0f, 0};
+    BodyVisual v{VisualType::Prop, PartType::Count, 0, 0, 0.0f, 0};
     if (sim.has<StaticBox>(e)) {
-        v.kind = VisualKind::Terrain;
+        v.visualType = VisualType::Terrain;
         return v;
     }
     if (const GhostHazard* h = sim.get<GhostHazard>(e)) {
-        v.kind = VisualKind::Part; // drawn in the colour of the ghost who dropped it
+        v.visualType = VisualType::Part; // drawn in the colour of the ghost who dropped it
         v.player = h->player;
-        v.active = 1;
+        v.isActive = 1;
         return v;
     }
     if (sim.has<Ball>(e)) {
-        v.kind = VisualKind::Ball;
+        v.visualType = VisualType::Ball;
         return v;
     }
     if (const Rig* rig = sim.get<Rig>(e)) {
-        v.kind = VisualKind::Core;
+        v.visualType = VisualType::Core;
         v.player = rig->player;
         v.stress = sim.get<PartStress>(e)->stress;
         return v;
     }
     if (const RigPart* part = sim.get<RigPart>(e)) {
-        v.type = part->type;
-        v.active = part->active;
+        v.partType = part->type;
+        v.isActive = part->isActive;
         if (const PartStress* s = sim.get<PartStress>(e)) {
             v.stress = s->stress;
         }
         if (sim.has<Debris>(e)) {
-            v.kind = VisualKind::Debris;
+            v.visualType = VisualType::Debris;
             if (const DebrisCluster* dc = sim.get<DebrisCluster>(part->owner)) {
                 v.player = dc->formerOwner;
             }
         } else {
-            v.kind = VisualKind::Part;
+            v.visualType = VisualType::Part;
             if (const Rig* owner = sim.get<Rig>(part->owner)) {
                 v.player = owner->player;
             }

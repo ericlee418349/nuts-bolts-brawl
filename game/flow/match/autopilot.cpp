@@ -29,36 +29,36 @@ constexpr f32 kPressFor = 0.3f;
 constexpr i8 kFullRight = 127;
 
 // Fires once, on the tick that passes mark.
-bool reached(f32 before, f32 now, f32 mark) {
+bool hasReached(f32 before, f32 now, f32 mark) {
     return before < mark && now >= mark;
 }
 
-MatchCommand benchCommand(BenchCommandKind kind, u8 arg) {
-    MatchCommand c{MatchCommandKind::Bench};
-    c.bench = BenchCommand{kind, arg};
+MatchCommand makeBenchCommand(BenchCommandType type, u8 arg) {
+    MatchCommand c{MatchCommandType::Bench};
+    c.bench = BenchCommand{type, arg};
     return c;
 }
 
 // Right, with a hop and the first action key at the start of every beat.
-InputFrame testDrive(f32 since) {
+InputFrame createTestDriveFrame(f32 since) {
     InputFrame f;
     f.moveX = kFullRight;
     if (std::fmod(since, kJumpEvery) < kPressFor) {
-        f.buttons = static_cast<u8>(kButtonJump | actionButton(0));
+        f.buttons = static_cast<u8>(kButtonJump | getActionButton(0));
     }
     return f;
 }
 
 // The person's first empty socket on the bench, if any.
-bool firstEmptySocket(MatchFlow& m, u8& slot) {
+bool findFirstEmptySocket(MatchFlow& m, u8& slot) {
     BuildBench* bench = m.stage().bench.get();
     if (bench == nullptr) {
         return false;
     }
-    const BenchPlayer& bp = *bench->world.get<BenchPlayer>(bench->playerEntity(m.screenSeat()));
+    const BenchPlayer& bp = *bench->world.get<BenchPlayer>(bench->getPlayerEntity(m.screenSeat()));
     const SlotList slots = listSlots(bp.design);
     for (u32 i = 0; i < slots.count; ++i) {
-        if (childAt(bp.design, slots.slots[i].parent, slots.slots[i].socket) == kNoNode) {
+        if (findChildAt(bp.design, slots.slots[i].parent, slots.slots[i].socket) == kNoNode) {
             slot = static_cast<u8>(i);
             return true;
         }
@@ -66,49 +66,50 @@ bool firstEmptySocket(MatchFlow& m, u8& slot) {
     return false;
 }
 
-PartType cheapestCommonPart(const Tuning& t) {
+PartType findCheapestCommonPart(const Tuning& t) {
     PartType best = kCommonParts[0];
     for (const PartType type : kCommonParts) {
-        if (partStats(t, type).cost < partStats(t, best).cost) {
+        if (getPartStats(t, type).cost < getPartStats(t, best).cost) {
             best = type;
         }
     }
     return best;
 }
 
-// The event card: point at another template, back to the first, then start building.
-InputFrame briefClicks(MatchFlow& m, f32 before, f32 now) {
-    if (reached(before, now, kLook)) {
-        m.command(MatchCommand{MatchCommandKind::Choose, 1});
-    } else if (reached(before, now, kLook + kBeat)) {
-        m.command(MatchCommand{MatchCommandKind::Choose, 0});
-    } else if (reached(before, now, kLook + 2.0f * kBeat)) {
-        m.command(MatchCommand{MatchCommandKind::Ready});
+// The contest card: point at another template, back to the first, then start building.
+InputFrame createBriefClickFrame(MatchFlow& m, f32 before, f32 now) {
+    if (hasReached(before, now, kLook)) {
+        m.pushCommand(MatchCommand{MatchCommandType::Choose, 1});
+    } else if (hasReached(before, now, kLook + kBeat)) {
+        m.pushCommand(MatchCommand{MatchCommandType::Choose, 0});
+    } else if (hasReached(before, now, kLook + 2.0f * kBeat)) {
+        m.pushCommand(MatchCommand{MatchCommandType::Ready});
     }
     return InputFrame{};
 }
 
-InputFrame buildClicks(MatchFlow& m, f32 before, f32 now) {
-    const bool first = m.state().round == 0;
-    const f32 driveFrom = first ? kDriveFrom : kLaterDriveFrom;
-    const f32 ready = first ? kFirstReady : kLaterReady;
-    if (first) {
+InputFrame createBuildClickFrame(MatchFlow& m, f32 before, f32 now) {
+    const bool isFirst = m.state().round == 0;
+    const f32 driveFrom = isFirst ? kDriveFrom : kLaterDriveFrom;
+    const f32 ready = isFirst ? kFirstReady : kLaterReady;
+    if (isFirst) {
         u8 slot = 0;
-        if (reached(before, now, kPickSocket) && firstEmptySocket(m, slot)) {
-            m.command(benchCommand(BenchCommandKind::SelectSocket, slot));
-        } else if (reached(before, now, kPickPart)) {
-            const Tuning& t = ecs::singleton<MatchSettings>(m.world).tuning;
-            m.command(benchCommand(BenchCommandKind::ChoosePart, static_cast<u8>(cheapestCommonPart(t))));
-        } else if (reached(before, now, kMoreTab)) {
-            m.command(benchCommand(BenchCommandKind::ShowTray, 1));
-        } else if (reached(before, now, kCommonTab)) {
-            m.command(benchCommand(BenchCommandKind::ShowTray, 0));
+        if (hasReached(before, now, kPickSocket) && findFirstEmptySocket(m, slot)) {
+            m.pushCommand(makeBenchCommand(BenchCommandType::SelectSocket, slot));
+        } else if (hasReached(before, now, kPickPart)) {
+            const Tuning& t = ecs::getSingleton<MatchSettings>(m.world).tuning;
+            m.pushCommand(
+                makeBenchCommand(BenchCommandType::ChoosePart, static_cast<u8>(findCheapestCommonPart(t))));
+        } else if (hasReached(before, now, kMoreTab)) {
+            m.pushCommand(makeBenchCommand(BenchCommandType::ShowTray, 1));
+        } else if (hasReached(before, now, kCommonTab)) {
+            m.pushCommand(makeBenchCommand(BenchCommandType::ShowTray, 0));
         }
     }
-    if (reached(before, now, ready)) {
-        m.command(MatchCommand{MatchCommandKind::Ready});
+    if (hasReached(before, now, ready)) {
+        m.pushCommand(MatchCommand{MatchCommandType::Ready});
     }
-    return now >= driveFrom && now < ready ? testDrive(now - driveFrom) : InputFrame{};
+    return now >= driveFrom && now < ready ? createTestDriveFrame(now - driveFrom) : InputFrame{};
 }
 
 } // namespace
@@ -117,42 +118,42 @@ Autopilot makeAutopilot(u64 seed) {
     Autopilot pilot;
     pilot.seed = seed;
     for (u32 p = 0; p < kMaxContestants; ++p) {
-        pilot.brains.push_back(makeBot(BotKind::Utility, static_cast<u8>(p), seed + p * 7919u));
+        pilot.brains.push_back(makeBot(BotType::Utility, static_cast<u8>(p), seed + p * 7919u));
     }
     return pilot;
 }
 
-std::array<InputFrame, kMaxContestants> autopilotThink(Autopilot& pilot, MatchFlow& m, f32 dt) {
+std::array<InputFrame, kMaxContestants> thinkAutopilot(Autopilot& pilot, MatchFlow& m, f32 dt) {
     std::array<InputFrame, kMaxContestants> frames{};
     const MatchPhase phase = m.state().phase;
-    const u8 screen = m.screenSeat();
-    if (phase != pilot.phase || screen != pilot.screen) {
-        pilot.finished =
-            pilot.finished != 0 || (phase != pilot.phase && pilot.phase == MatchPhase::Final) ? 1 : 0;
+    const u8 screenSeat = m.screenSeat();
+    if (phase != pilot.phase || screenSeat != pilot.screenSeat) {
+        pilot.isFinished =
+            pilot.isFinished != 0 || (phase != pilot.phase && pilot.phase == MatchPhase::Final) ? 1 : 0;
         if (phase == MatchPhase::Play && phase != pilot.phase) {
             for (u32 p = 0; p < kMaxContestants; ++p) {
                 pilot.brains[p] =
-                    makeBot(BotKind::Utility, static_cast<u8>(p), pilot.seed + p * 7919u + m.state().round);
+                    makeBot(BotType::Utility, static_cast<u8>(p), pilot.seed + p * 7919u + m.state().round);
             }
         }
         pilot.phase = phase;
-        pilot.screen = screen;
-        pilot.time = 0.0f;
+        pilot.screenSeat = screenSeat;
+        pilot.screenSeconds = 0.0f;
     }
-    const f32 before = pilot.time;
-    pilot.time += dt;
+    const f32 before = pilot.screenSeconds;
+    pilot.screenSeconds += dt;
     switch (phase) {
     case MatchPhase::Brief:
-        frames[screen % kMaxContestants] = briefClicks(m, before, pilot.time);
+        frames[screenSeat % kMaxContestants] = createBriefClickFrame(m, before, pilot.screenSeconds);
         return frames;
     case MatchPhase::Build:
-        frames[screen % kMaxContestants] = buildClicks(m, before, pilot.time);
+        frames[screenSeat % kMaxContestants] = createBuildClickFrame(m, before, pilot.screenSeconds);
         return frames;
     case MatchPhase::Play:
         if (m.stage().arena != nullptr) {
-            for (u32 p = 0; p < m.players(); ++p) {
-                if (m.player(p).human != 0) {
-                    frames[p] = botThink(m.stage().arena->world, pilot.brains[p], dt);
+            for (u32 p = 0; p < m.playerCount(); ++p) {
+                if (m.getPlayer(p).isHuman != 0) {
+                    frames[p] = thinkBot(m.stage().arena->world, pilot.brains[p], dt);
                 }
             }
         }

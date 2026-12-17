@@ -19,12 +19,12 @@ inline constexpr u16 kInputLogVersion = 15; // 2: mutator; 3: rules state in the
                                             // 14: ghost traps credit falls, faster drops when out;
                                             // 15: sumo sudden death
 
-// Ticks an event can last with this tuning (countdown, event, outro) plus a margin: the
+// Ticks a contest can last with this tuning (countdown, contest, outro) plus a margin: the
 // size to reserve so recording never allocates.
-u32 eventTickBudget(const Tuning& tuning);
+u32 getContestTickBudget(const Tuning& tuning);
 
 // Record: appends this tick's inputs and state hash. Stops (and marks the log truncated)
-// when the reserved room runs out rather than allocating mid-event.
+// when the reserved room runs out rather than allocating mid-contest.
 void recordInputSystem(ecs::World& w, const ecs::TickContext& ctx);
 
 // Binary file: "NBREC", version, setup, tuning (every field in visit order and its hash),

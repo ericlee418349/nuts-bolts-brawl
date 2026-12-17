@@ -17,14 +17,14 @@ namespace nuts_bolts::game {
 // How the view draws a simulated body: what it is (from its components) and its collision
 // shapes (read from Box2D, never written).
 
-enum class VisualKind : u8 { Core, Part, Terrain, Debris, Prop, Ball };
+enum class VisualType : u8 { Core, Part, Terrain, Debris, Prop, Ball };
 
 // What a body looks like (a part turns into debris when it breaks).
 struct BodyVisual {
-    VisualKind kind;
-    PartType type;
+    VisualType visualType;
+    PartType partType;
     u8 player;
-    u8 active;
+    u8 isActive;
     f32 stress;
     u8 round; // 2: a kinematic hazard
 };

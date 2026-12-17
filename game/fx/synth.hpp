@@ -27,7 +27,7 @@ enum class Sound : u8 {
     Spook,   // a ghost drops a hazard: a wobbly woo
     Beep,    // countdown 3, 2, 1
     Go,      // countdown done
-    Referee, // the event is over: a trilled whistle
+    Referee, // the contest is over: a trilled whistle
     Paper,   // a screen change: a paper whoosh
     Fanfare, // you won the round or the match
     Oof,     // a rig's voice when hit (pitch = the player's voice)
@@ -40,7 +40,7 @@ enum class Sound : u8 {
 inline constexpr u32 kSoundCount = static_cast<u32>(Sound::Count);
 
 // How long a sound plays at pitch 1, in seconds.
-f32 soundSeconds(Sound s);
+f32 getSoundSeconds(Sound s);
 
 // One playing sound: which, how, and how far along. Plain data; the oscillator phases and
 // filter states live here so a voice renders the same samples however the mix is chunked.
@@ -48,13 +48,13 @@ struct Voice {
     Sound sound = Sound::Jump;
     f32 pitch = 1.0f; // a frequency multiplier, or the note in Hz for the music sounds
     f32 gain = 1.0f;
-    f32 pan = 0.0f; // -1 left .. 1 right
-    u32 at = 0;     // samples rendered so far
-    u32 length = 0; // samples in all
+    f32 pan = 0.0f;      // -1 left .. 1 right
+    u32 sampleIndex = 0; // samples rendered so far
+    u32 length = 0;      // samples in all
     f32 phase[4] = {};
-    f32 lp[3] = {};
-    f32 hold = 0.0f; // sample-and-hold for crackle
-    u32 noise = 1;   // xorshift state, never 0
+    f32 lowPass[3] = {};
+    f32 heldSample = 0.0f; // sample-and-hold for crackle
+    u32 noise = 1;         // xorshift state, never 0
 };
 
 // A voice for sound s, ready to render at the given sample rate. seed varies the noise.

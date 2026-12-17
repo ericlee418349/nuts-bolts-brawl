@@ -20,14 +20,14 @@ public:
     RigPreview(SDL_Renderer* r, const Tuning& tuning);
 
     // Rebuilds the rig when design (or player) differs from the one shown.
-    void show(const Blueprint& design, u8 player);
+    void showDesign(const Blueprint& design, u8 player);
     // Draws the rig centred in pane at pixelsPerUnit, or smaller where it would not fit, over
     // whatever is already there.
     void render(SDL_FRect pane, f32 pixelsPerUnit, const Theme& theme);
 
-    ecs::World& world() { return arena_->world; }
-    ecs::Entity rig() const { return rig_; }
-    ArenaView& view() { return *view_; }
+    ecs::World& previewWorld() { return arena_->world; }
+    ecs::Entity rigEntity() const { return rig_; }
+    ArenaView& previewView() { return *view_; }
 
 private:
     SDL_Renderer* renderer_;
@@ -37,17 +37,17 @@ private:
     Blueprint shown_{};
     ecs::Entity rig_{};
     u8 player_ = 0;
-    bool built_ = false;
+    bool isBuilt_ = false;
 };
 
 // World-space box around the rig's attached parts, shapes included; coreRadius sizes the core.
 struct RigBounds {
-    Vec2 lo;
-    Vec2 hi;
+    Vec2 lower;
+    Vec2 upper;
 };
-RigBounds rigBounds(ecs::World& w, ecs::Entity rig, f32 coreRadius);
+RigBounds computeRigBounds(ecs::World& w, ecs::Entity rig, f32 coreRadius);
 
 // Where a part's middle is (its shapes' average centre), from its body pose.
-Vec2 partMiddle(PartType type, Vec2 position, f32 angle);
+Vec2 getPartMiddle(PartType type, Vec2 position, f32 angle);
 
 } // namespace nuts_bolts::game

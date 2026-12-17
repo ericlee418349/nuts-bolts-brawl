@@ -19,13 +19,13 @@ using physics::Pose;
 
 } // namespace
 
-void pickupSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    const Tuning& t = activeTuning(w);
-    struct Pick {
+void attachDebrisSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const Tuning& t = getActiveTuning(w);
+    struct PickedCluster {
         ecs::Entity rig;
         ecs::Entity cluster;
     };
-    std::array<Pick, kMaxRigs> picks{};
+    std::array<PickedCluster, kMaxRigs> picks{};
     u32 pickCount = 0;
     // Loose this many ticks, a piece goes back to the rig that lost it on touch.
     const u64 settleTicks = ctx.dt > 0.0f ? static_cast<u64>(std::max(0.0f, t.autoPickupDelay) / ctx.dt) : 0u;
@@ -36,12 +36,12 @@ void pickupSystem(ecs::World& w, const ecs::TickContext& ctx) {
         }
         // Holding pick grabs the nearest piece in reach, anyone's; without it a rig only takes
         // back its own pieces, by touching them.
-        rig.pickHold = held(in.now, kButtonPick) ? rig.pickHold + ctx.dt : 0.0f;
-        const bool reaching = rig.pickHold >= t.scavengeHoldSeconds;
-        if (reaching) {
+        rig.pickHold = isHeld(in.current, kButtonPick) ? rig.pickHold + ctx.dt : 0.0f;
+        const bool isReaching = rig.pickHold >= t.scavengeHoldSeconds;
+        if (isReaching) {
             rig.pickHold = 0.0f;
         }
-        const f32 reach = reaching ? t.scavengeRadius : t.autoPickupRadius;
+        const f32 reach = isReaching ? t.scavengeRadius : t.autoPickupRadius;
         ecs::Entity best;
         f32 bestD = reach * reach;
         // Only pieces that fit the part limit: the nearest one that does not must not hide the rest.
@@ -54,18 +54,18 @@ void pickupSystem(ecs::World& w, const ecs::TickContext& ctx) {
             if (d >= bestD || dc == nullptr || dc->blueprint.count > room) {
                 return;
             }
-            const bool takeBack = dc->formerOwner == rig.player && ctx.tick >= dc->bornTick + settleTicks;
-            if (reaching || takeBack) {
+            const bool canTakeBack = dc->formerOwner == rig.player && ctx.tick >= dc->bornTick + settleTicks;
+            if (isReaching || canTakeBack) {
                 bestD = d;
                 best = p.owner;
             }
         });
         if (!best.isNull()) {
-            picks[pickCount++] = Pick{e, best};
+            picks[pickCount++] = PickedCluster{e, best};
         }
     });
     for (u32 i = 0; i < pickCount; ++i) {
-        if (w.alive(picks[i].cluster)) { // two rigs may reach for the same piece
+        if (w.isAlive(picks[i].cluster)) { // two rigs may reach for the same piece
             attachCluster(w, picks[i].rig, picks[i].cluster);
         }
     }

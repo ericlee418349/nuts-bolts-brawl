@@ -9,7 +9,7 @@ TEST_CASE("Handle packs index and generation", "[core][handle]") {
     REQUIRE(h.generation() == 7);
     REQUIRE_FALSE(h.isNull());
     REQUIRE(nuts_bolts::Handle<struct T>{}.isNull());
-    REQUIRE(nuts_bolts::nextGeneration(4095) == 1);
+    REQUIRE(nuts_bolts::getNextGeneration(4095) == 1);
 }
 
 TEST_CASE("SlotMap detects stale handles after reuse", "[core][slotmap]") {
@@ -33,8 +33,8 @@ TEST_CASE("SlotMap remove keeps dense array packed", "[core][slotmap]") {
     REQUIRE(*m.get(b) == 2);
     REQUIRE(*m.get(c) == 3);
     REQUIRE(m.values().size() == 2);
-    REQUIRE(m.handleAt(0) == c);
-    REQUIRE(m.handleAt(1) == b);
+    REQUIRE(m.getHandleAt(0) == c);
+    REQUIRE(m.getHandleAt(1) == b);
 }
 
 TEST_CASE("SlotMap generation wraps without producing null", "[core][slotmap]") {

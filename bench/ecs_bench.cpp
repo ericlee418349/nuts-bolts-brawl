@@ -105,10 +105,10 @@ std::vector<InitData> makeInitData(u32 n) {
     nuts_bolts::Pcg32 rng(2026, 15);
     std::vector<InitData> out(n);
     for (InitData& d : out) {
-        d.pos = {rng.range(-100.0f, 100.0f), rng.range(-100.0f, 100.0f)};
-        d.vel = {rng.range(-1.0f, 1.0f), rng.range(-1.0f, 1.0f)};
-        d.rot = {rng.range(-3.0f, 3.0f)};
-        d.angVel = {rng.range(-1.0f, 1.0f)};
+        d.pos = {rng.nextInRange(-100.0f, 100.0f), rng.nextInRange(-100.0f, 100.0f)};
+        d.vel = {rng.nextInRange(-1.0f, 1.0f), rng.nextInRange(-1.0f, 1.0f)};
+        d.rot = {rng.nextInRange(-3.0f, 3.0f)};
+        d.angVel = {rng.nextInRange(-1.0f, 1.0f)};
     }
     return out;
 }
@@ -414,7 +414,7 @@ private:
 
 enum class Scenario { Iterate2, Iterate4, ToggleTable, ToggleSparse, Churn };
 
-const char* scenarioName(Scenario s) {
+const char* getScenarioName(Scenario s) {
     switch (s) {
     case Scenario::Iterate2:
         return "iterate2";
@@ -501,18 +501,19 @@ Checksum runChecksum(Scenario s, const std::vector<InitData>& init, const std::v
     return c;
 }
 
-bool closeEnough(f64 a, f64 b) {
+bool isCloseEnough(f64 a, f64 b) {
     const f64 scale = std::max({std::fabs(a), std::fabs(b), 1.0});
     return std::fabs(a - b) <= kRelTolerance * scale;
 }
 
-bool sameDigest(const Digest& a, const Digest& b) {
-    return a.hash == b.hash && a.count == b.count && closeEnough(a.sum, b.sum);
+bool isSameDigest(const Digest& a, const Digest& b) {
+    return a.hash == b.hash && a.count == b.count && isCloseEnough(a.sum, b.sum);
 }
 
-bool sameChecksum(const Checksum& a, const Checksum& b) {
-    return sameDigest(a.pos, b.pos) && sameDigest(a.rot, b.rot) && sameDigest(a.stunnedPos, b.stunnedPos) &&
-           a.stunned == b.stunned && a.stunnedAfterRemove == b.stunnedAfterRemove && a.alive == b.alive;
+bool isSameChecksum(const Checksum& a, const Checksum& b) {
+    return isSameDigest(a.pos, b.pos) && isSameDigest(a.rot, b.rot) &&
+           isSameDigest(a.stunnedPos, b.stunnedPos) && a.stunned == b.stunned &&
+           a.stunnedAfterRemove == b.stunnedAfterRemove && a.alive == b.alive;
 }
 
 void printChecksum(const char* impl, const Checksum& c) {
@@ -531,16 +532,16 @@ bool checkScenario(Scenario s, u32 n, const std::vector<InitData>& init, const s
     const Checksum ecs = runChecksum<EcsImpl>(s, init, sel);
     const Checksum sparse = runChecksum<SparseImpl>(s, init, sel);
     const Checksum oop = runChecksum<OopImpl>(s, init, sel);
-    const bool sparseOk = sameChecksum(ecs, sparse);
-    const bool oopOk = sameChecksum(ecs, oop);
-    if (sparseOk && oopOk) {
-        std::printf("checksum ok: %-16s n=%-6u pos=%.3f hash=%016llx count=%u\n", scenarioName(s), n,
+    const bool isSparseOk = isSameChecksum(ecs, sparse);
+    const bool isOopOk = isSameChecksum(ecs, oop);
+    if (isSparseOk && isOopOk) {
+        std::printf("checksum ok: %-16s n=%-6u pos=%.3f hash=%016llx count=%u\n", getScenarioName(s), n,
                     ecs.pos.sum, static_cast<unsigned long long>(ecs.pos.hash), ecs.pos.count);
         return true;
     }
     std::fprintf(stderr, "CHECKSUM MISMATCH in scenario '%s' (n=%u): %s%s disagree with %s\n",
-                 scenarioName(s), n, sparseOk ? "" : SparseImpl::kName,
-                 oopOk ? "" : (sparseOk ? OopImpl::kName : " and baseline_oop"), EcsImpl::kName);
+                 getScenarioName(s), n, isSparseOk ? "" : SparseImpl::kName,
+                 isOopOk ? "" : (isSparseOk ? OopImpl::kName : " and baseline_oop"), EcsImpl::kName);
     printChecksum(EcsImpl::kName, ecs);
     printChecksum(SparseImpl::kName, sparse);
     printChecksum(OopImpl::kName, oop);
@@ -550,8 +551,8 @@ bool checkScenario(Scenario s, u32 n, const std::vector<InitData>& init, const s
 // Timed run of one scenario for one implementation. Returns the median time per unit
 // (entity, or toggled entity) in nanoseconds.
 template <class Impl>
-f64 benchScenario(ankerl::nanobench::Bench& bench, Scenario s, const std::vector<InitData>& init,
-                  const std::vector<u32>& sel) {
+f64 runScenario(ankerl::nanobench::Bench& bench, Scenario s, const std::vector<InitData>& init,
+                const std::vector<u32>& sel) {
     namespace nb = ankerl::nanobench;
     const u32 n = static_cast<u32>(init.size());
     Impl impl; // setup below is outside the timed region
@@ -600,7 +601,7 @@ struct Row {
     f64 oop;
 };
 
-const char* buildDescription() {
+const char* getBuildDescription() {
 #if defined(NUTS_BOLTS_ENABLE_ASSERTS)
     return "NUTS_BOLTS_ENABLE_ASSERTS=ON";
 #else
@@ -624,9 +625,9 @@ int main() {
     std::printf("compiler: gcc %s\n", __VERSION__);
 #endif
 #if defined(NDEBUG)
-    std::printf("build: NDEBUG, %s\n\n", buildDescription());
+    std::printf("build: NDEBUG, %s\n\n", getBuildDescription());
 #else
-    std::printf("build: debug (numbers are meaningless), %s\n\n", buildDescription());
+    std::printf("build: debug (numbers are meaningless), %s\n\n", getBuildDescription());
 #endif
 
     // Correctness gate first: nothing is timed unless all implementations agree.
@@ -647,15 +648,15 @@ int main() {
         const std::vector<u32> sel = makeToggleSelection(n);
         for (const Scenario s : kScenarios) {
             nb::Bench bench;
-            bench.title(std::string(scenarioName(s)) + " n=" + std::to_string(n))
+            bench.title(std::string(getScenarioName(s)) + " n=" + std::to_string(n))
                 .relative(true)
                 .warmup(3)
                 .epochs(11)
                 .minEpochTime(std::chrono::milliseconds(40));
             Row row{s, n, 0.0, 0.0, 0.0};
-            row.ecs = benchScenario<EcsImpl>(bench, s, init, sel);
-            row.sparse = benchScenario<SparseImpl>(bench, s, init, sel);
-            row.oop = benchScenario<OopImpl>(bench, s, init, sel);
+            row.ecs = runScenario<EcsImpl>(bench, s, init, sel);
+            row.sparse = runScenario<SparseImpl>(bench, s, init, sel);
+            row.oop = runScenario<OopImpl>(bench, s, init, sel);
             rows.push_back(row);
         }
     }
@@ -664,7 +665,7 @@ int main() {
     std::printf("| scenario | n | nuts_bolts::ecs | baseline_sparse | baseline_oop | oop / ecs |\n");
     std::printf("|---|---:|---:|---:|---:|---:|\n");
     for (const Row& r : rows) {
-        std::printf("| %s | %u | %.2f | %.2f | %.2f | %.2fx |\n", scenarioName(r.scenario), r.n, r.ecs,
+        std::printf("| %s | %u | %.2f | %.2f | %.2f | %.2fx |\n", getScenarioName(r.scenario), r.n, r.ecs,
                     r.sparse, r.oop, r.oop / r.ecs);
     }
     return 0;

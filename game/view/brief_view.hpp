@@ -12,8 +12,8 @@
 
 namespace nuts_bolts::game {
 
-// The event card before each build: the coming event, how it is won, what to watch out for
-// and which parts help; beside it the ways to start (templates for the event, or last round's
+// The contest card before each build: the coming contest, how it is won, what to watch out for
+// and which parts help; beside it the ways to start (templates for the contest, or last round's
 // rig) as cards to click, each showing its rig. 開始組裝！ (or Enter) starts the build from
 // the chosen card.
 struct BriefView {

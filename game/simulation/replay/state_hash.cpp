@@ -9,15 +9,15 @@
 
 namespace nuts_bolts::game {
 
-u64 simulationHash(ecs::World& w) {
+u64 computeSimulationHash(ecs::World& w) {
     Fnv1a64 h;
     w.query<physics::Pose>().each([&](ecs::Entity, const physics::Pose& p) {
-        h.value(p.position.x);
-        h.value(p.position.y);
-        h.value(p.angle);
+        h.addValue(p.position.x);
+        h.addValue(p.position.y);
+        h.addValue(p.angle);
     });
-    h.value(b2World_GetStateHash(ecs::singleton<physics::PhysicsWorld>(w).id));
-    hashEventState(w, h);
+    h.addValue(b2World_GetStateHash(ecs::getSingleton<physics::PhysicsWorld>(w).id));
+    hashContestState(w, h);
     hashRigState(w, h);
     return h.digest();
 }

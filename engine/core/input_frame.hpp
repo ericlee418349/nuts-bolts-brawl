@@ -33,16 +33,16 @@ struct InputFrame {
 };
 static_assert(sizeof(InputFrame) == 4, "InputFrame must stay 4 bytes for input recordings");
 
-constexpr bool held(InputFrame f, u8 buttonMask) {
+constexpr bool isHeld(InputFrame f, u8 buttonMask) {
     return (f.buttons & buttonMask) != 0;
 }
 
 // Pressed this tick but not the previous one.
-constexpr bool pressed(InputFrame now, InputFrame prev, u8 buttonMask) {
-    return held(now, buttonMask) && !held(prev, buttonMask);
+constexpr bool isJustPressed(InputFrame now, InputFrame prev, u8 buttonMask) {
+    return isHeld(now, buttonMask) && !isHeld(prev, buttonMask);
 }
 
-constexpr u8 actionButton(int index) {
+constexpr u8 getActionButton(int index) {
     return static_cast<u8>(kButtonAction1 << index);
 }
 
@@ -58,7 +58,7 @@ constexpr f32 axisToFloat(i8 v) {
 
 // Combines two devices driving the same player: buttons are OR-ed, and on each axis the
 // input with the larger magnitude wins (so an idle device never cancels an active one).
-constexpr InputFrame merge(InputFrame a, InputFrame b) {
+constexpr InputFrame mergeInputFrames(InputFrame a, InputFrame b) {
     auto pick = [](i8 x, i8 y) { return (x < 0 ? -x : x) >= (y < 0 ? -y : y) ? x : y; };
     return InputFrame{pick(a.moveX, b.moveX), pick(a.moveY, b.moveY), static_cast<u8>(a.buttons | b.buttons),
                       0};

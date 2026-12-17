@@ -21,9 +21,9 @@ public:
     AudioOut(const AudioOut&) = delete;
     AudioOut& operator=(const AudioOut&) = delete;
 
-    bool ok() const { return stream_ != nullptr; }
+    bool isOk() const { return stream_ != nullptr; }
     // Stereo frames to mix this frame to stay kAudioLeadSeconds ahead.
-    u32 framesWanted() const;
+    u32 countFramesWanted() const;
     void push(std::span<const f32> interleaved);
 
 private:
@@ -39,7 +39,7 @@ public:
     WavFile(const WavFile&) = delete;
     WavFile& operator=(const WavFile&) = delete;
 
-    bool ok() const { return static_cast<bool>(out_); }
+    bool isOk() const { return static_cast<bool>(out_); }
     void write(std::span<const f32> interleaved);
 
 private:

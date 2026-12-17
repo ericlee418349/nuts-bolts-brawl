@@ -40,7 +40,7 @@ void buildSandboxLevel(Arena& arena) {
     addCrate(arena, Vec2{6.0f, kSandboxGroundY + 1.5f}, 0.5f, 0.8f);
 }
 
-InputFrame scriptedDriveInput(u64 tick, u32 player) {
+InputFrame createScriptedDriveInput(u64 tick, u32 player) {
     InputFrame f{};
     const u64 t = tick + static_cast<u64>(player) * 37u; // players are out of step
     const u64 phase = (t / 60u) % 8u;                    // one-second phases
@@ -48,30 +48,30 @@ InputFrame scriptedDriveInput(u64 tick, u32 player) {
     if (t % 150u < 6u) {
         f.buttons |= kButtonJump;
     }
-    f.buttons |= actionButton(static_cast<int>((t / 45u) % kActionButtonCount));
+    f.buttons |= getActionButton(static_cast<int>((t / 45u) % kActionButtonCount));
     if (phase == 6) {
         f.buttons |= kButtonPick;
     }
     return f;
 }
 
-u64 runScriptedSandbox(u64 ticks, u32 players) {
-    const Tuning tuning = defaultTuning();
+u64 runScriptedSandbox(u64 ticks, u32 playerCount) {
+    const Tuning tuning = createDefaultTuning();
     Arena arena(tuning, ArenaOptions{tuning.gravity});
     buildSandboxLevel(arena);
-    for (u32 p = 0; p < players; ++p) {
-        spawnRig(arena.world, starterBlueprint(p), static_cast<u8>(p),
+    for (u32 p = 0; p < playerCount; ++p) {
+        spawnRig(arena.world, createStarterBlueprint(p), static_cast<u8>(p),
                  kSandboxSpawn + Vec2{-6.0f + 4.0f * static_cast<f32>(p), 0.0f}, kSandboxGroundY);
     }
     std::array<InputFrame, input::kMaxLocalPlayers> frames{};
-    players = players < frames.size() ? players : static_cast<u32>(frames.size());
+    playerCount = playerCount < frames.size() ? playerCount : static_cast<u32>(frames.size());
     for (u64 t = 0; t < ticks; ++t) {
-        for (u32 p = 0; p < players; ++p) {
-            frames[p] = scriptedDriveInput(t, p);
+        for (u32 p = 0; p < playerCount; ++p) {
+            frames[p] = createScriptedDriveInput(t, p);
         }
-        arena.step(std::span<const InputFrame>(frames.data(), players));
+        arena.step(std::span<const InputFrame>(frames.data(), playerCount));
     }
-    return arena.stateHash();
+    return arena.computeStateHash();
 }
 
 } // namespace nuts_bolts::game

@@ -16,12 +16,12 @@ using namespace nuts_bolts::game;
 
 TEST_CASE("camera: easing is per second, so frame length does not change the path", "[game][view]") {
     // At 60 Hz it is exactly the per-frame share it always was.
-    REQUIRE(easeShare(0.08f, 1.0f / 60.0f) == Catch::Approx(0.08f));
+    REQUIRE(computeEaseShare(0.08f, 1.0f / 60.0f) == Catch::Approx(0.08f));
     // One late frame (a dropped vsync) closes as much as the two frames it replaced.
     const f32 twoFrames = 1.0f - (1.0f - 0.08f) * (1.0f - 0.08f);
-    REQUIRE(easeShare(0.08f, 2.0f / 60.0f) == Catch::Approx(twoFrames));
+    REQUIRE(computeEaseShare(0.08f, 2.0f / 60.0f) == Catch::Approx(twoFrames));
     // A 144 Hz screen takes smaller steps that add up to the same.
-    const f32 small = easeShare(0.08f, 1.0f / 144.0f);
+    const f32 small = computeEaseShare(0.08f, 1.0f / 144.0f);
     f32 left = 1.0f;
     for (int i = 0; i < 144; ++i) {
         left *= 1.0f - small;
@@ -31,13 +31,13 @@ TEST_CASE("camera: easing is per second, so frame length does not change the pat
         left60 *= 1.0f - 0.08f;
     }
     REQUIRE(left == Catch::Approx(left60).epsilon(1e-3));
-    REQUIRE(easeShare(0.08f, 0.0f) == Catch::Approx(0.0f));
+    REQUIRE(computeEaseShare(0.08f, 0.0f) == Catch::Approx(0.0f));
 }
 
 TEST_CASE("camera: overlays follow the drawn (interpolated) body, not the last tick", "[game][view]") {
     // Falling freely, the core moves every tick.
-    Arena arena{defaultTuning(), ArenaOptions{defaultTuning().gravity}};
-    const ecs::Entity rig = spawnRig(arena.world, starterBlueprint(0), 0, Vec2{}, -50.0f);
+    Arena arena{createDefaultTuning(), ArenaOptions{createDefaultTuning().gravity}};
+    const ecs::Entity rig = spawnRig(arena.world, createStarterBlueprint(0), 0, Vec2{}, -50.0f);
     ArenaView view(nullptr, arena, SDL_FRect{0.0f, 0.0f, 640.0f, 480.0f}, 24.0f);
     const std::array<InputFrame, 4> still{};
     for (int i = 0; i < 10; ++i) {
@@ -50,9 +50,9 @@ TEST_CASE("camera: overlays follow the drawn (interpolated) body, not the last t
     REQUIRE(after.y < before.y - 1e-3f);
 
     view.sync(0.5f, 1.0f / 60.0f);
-    const std::optional<Vec2> drawn = view.smoothPosition(rig);
+    const std::optional<Vec2> drawn = view.getSmoothPosition(rig);
     REQUIRE(drawn.has_value());
     REQUIRE(drawn->x == Catch::Approx((before.x + after.x) * 0.5f).margin(1e-4));
     REQUIRE(drawn->y == Catch::Approx((before.y + after.y) * 0.5f).margin(1e-4));
-    REQUIRE_FALSE(view.smoothPosition(ecs::Entity{}).has_value());
+    REQUIRE_FALSE(view.getSmoothPosition(ecs::Entity{}).has_value());
 }

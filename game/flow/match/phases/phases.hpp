@@ -13,47 +13,47 @@ namespace nuts_bolts::game {
 // every phase has one) puts things away.
 
 // Resets the match; people take the first seats and bots the others.
-void lobbyEnter(ecs::World& w);
-void lobbyTick(ecs::World& w, const ecs::TickContext& ctx);
-void lobbyExit(ecs::World& w);
+void enterLobby(ecs::World& w);
+void tickLobby(ecs::World& w, const ecs::TickContext& ctx);
+void exitLobby(ecs::World& w);
 
-// The event card; the person picks what to start building from.
-void briefEnter(ecs::World& w);
-void briefTick(ecs::World& w, const ecs::TickContext& ctx);
+// The contest card; the person picks what to start building from.
+void enterBrief(ecs::World& w);
+void tickBrief(ecs::World& w, const ecs::TickContext& ctx);
 
 // Every seat edits its design on the bench until the people say ready.
-void buildEnter(ecs::World& w);
-void buildTick(ecs::World& w, const ecs::TickContext& ctx);
-void buildExit(ecs::World& w);
+void enterBuild(ecs::World& w);
+void tickBuild(ecs::World& w, const ecs::TickContext& ctx);
+void exitBuild(ecs::World& w);
 
-// Countdown, play and outro share one event arena.
-void countdownEnter(ecs::World& w);
-void countdownTick(ecs::World& w, const ecs::TickContext& ctx);
-void playEnter(ecs::World& w);
-void playTick(ecs::World& w, const ecs::TickContext& ctx);
-void outroEnter(ecs::World& w);
-void outroTick(ecs::World& w, const ecs::TickContext& ctx);
+// Countdown, play and outro share one contest arena.
+void enterCountdown(ecs::World& w);
+void tickCountdown(ecs::World& w, const ecs::TickContext& ctx);
+void enterPlay(ecs::World& w);
+void tickPlay(ecs::World& w, const ecs::TickContext& ctx);
+void enterOutro(ecs::World& w);
+void tickOutro(ecs::World& w, const ecs::TickContext& ctx);
 
 // The round's best moment again (the view replays it).
-void highlightEnter(ecs::World& w);
-void highlightTick(ecs::World& w, const ecs::TickContext& ctx);
+void enterHighlight(ecs::World& w);
+void tickHighlight(ecs::World& w, const ecs::TickContext& ctx);
 
 // Rank, score, and carry the damage over.
-void resultsEnter(ecs::World& w);
-void resultsTick(ecs::World& w, const ecs::TickContext& ctx);
-void resultsExit(ecs::World& w);
+void enterResults(ecs::World& w);
+void tickResults(ecs::World& w, const ecs::TickContext& ctx);
+void exitResults(ecs::World& w);
 
 // Four discounted parts; trailing players pick first.
-void marketEnter(ecs::World& w);
-void marketTick(ecs::World& w, const ecs::TickContext& ctx);
+void enterMarket(ecs::World& w);
+void tickMarket(ecs::World& w, const ecs::TickContext& ctx);
 
 // Titles revealed one by one; points are added when they have all been seen.
-void awardsEnter(ecs::World& w);
-void awardsTick(ecs::World& w, const ecs::TickContext& ctx);
-void awardsExit(ecs::World& w);
+void enterAwards(ecs::World& w);
+void tickAwards(ecs::World& w, const ecs::TickContext& ctx);
+void exitAwards(ecs::World& w);
 
 // The final standings.
-void finalEnter(ecs::World& w);
-void finalTick(ecs::World& w, const ecs::TickContext& ctx);
+void enterFinal(ecs::World& w);
+void tickFinal(ecs::World& w, const ecs::TickContext& ctx);
 
 } // namespace nuts_bolts::game

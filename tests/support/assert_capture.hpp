@@ -14,13 +14,13 @@ struct AssertFailure {
 // RAII: while alive, a failing NUTS_BOLTS_ASSERT throws AssertFailure instead of aborting.
 class ScopedThrowingAsserts {
 public:
-    ScopedThrowingAsserts() : previous_(setAssertHandler(&handler)) {}
+    ScopedThrowingAsserts() : previous_(setAssertHandler(&handleFailure)) {}
     ~ScopedThrowingAsserts() { setAssertHandler(previous_); }
     ScopedThrowingAsserts(const ScopedThrowingAsserts&) = delete;
     ScopedThrowingAsserts& operator=(const ScopedThrowingAsserts&) = delete;
 
 private:
-    static void handler(const char*, int, const char* expr, const char* msg) {
+    static void handleFailure(const char*, int, const char* expr, const char* msg) {
         throw AssertFailure{expr ? expr : "", msg ? msg : ""};
     }
     AssertHandler previous_;

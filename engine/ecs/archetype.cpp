@@ -28,7 +28,7 @@ Archetype::Archetype(u32 id, std::span<const ComponentId> sortedTableIds, const 
         NUTS_BOLTS_ASSERT(cid < types.count(), "Archetype: unregistered component id");
         NUTS_BOLTS_ASSERT(i == 0 || sortedTableIds[i - 1] < cid,
                           "Archetype: component ids must be strictly ascending");
-        const ComponentInfo& info = types.info(cid);
+        const ComponentInfo& info = types.getInfo(cid);
         NUTS_BOLTS_ASSERT(info.storage == Storage::Table,
                           "Archetype: sparse components are not stored in archetypes");
         NUTS_BOLTS_ASSERT(info.align != 0 && (info.align & (info.align - 1)) == 0,
@@ -85,16 +85,16 @@ RowSlot Archetype::allocateRow(Entity e) {
     }
     const u32 chunk = chunkCount() - 1;
     const u32 row = chunkRows_[chunk]++;
-    entities(chunk)[row] = e;
+    getEntities(chunk)[row] = e;
     ++size_;
     return RowSlot{chunk, row};
 }
 
-Entity Archetype::removeRow(RowSlot slot, bool destroyComponents) {
+Entity Archetype::removeRow(RowSlot slot, bool shouldDestroyComponents) {
     NUTS_BOLTS_ASSERT(slot.chunk < chunks_.size(), "Archetype::removeRow: chunk out of range");
     NUTS_BOLTS_ASSERT(slot.row < chunkRows_[slot.chunk], "Archetype::removeRow: row out of range");
 
-    if (destroyComponents) {
+    if (shouldDestroyComponents) {
         destroyRow(slot.chunk, slot.row);
     }
 
@@ -103,16 +103,16 @@ Entity Archetype::removeRow(RowSlot slot, bool destroyComponents) {
     Entity moved{};
     if (slot.chunk != lastChunk || slot.row != lastRow) {
         for (u32 c = 0; c < infos_.size(); ++c) {
-            std::byte* dst = columnAt(slot.chunk, c, slot.row);
-            std::byte* src = columnAt(lastChunk, c, lastRow);
-            if (infos_[c].trivial) {
+            std::byte* dst = getColumnAt(slot.chunk, c, slot.row);
+            std::byte* src = getColumnAt(lastChunk, c, lastRow);
+            if (infos_[c].isTrivial) {
                 std::memcpy(dst, src, infos_[c].size);
             } else {
                 infos_[c].moveConstruct(dst, src);
             }
         }
-        moved = entities(lastChunk)[lastRow];
-        entities(slot.chunk)[slot.row] = moved;
+        moved = getEntities(lastChunk)[lastRow];
+        getEntities(slot.chunk)[slot.row] = moved;
     }
 
     --chunkRows_[lastChunk];
@@ -125,29 +125,29 @@ Entity Archetype::removeRow(RowSlot slot, bool destroyComponents) {
     return moved;
 }
 
-Entity* Archetype::entities(u32 chunk) {
+Entity* Archetype::getEntities(u32 chunk) {
     NUTS_BOLTS_ASSERT(chunk < chunks_.size(), "Archetype::entities: chunk out of range");
     // Entity array sits at offset 0; the chunk is 64-byte aligned.
     return std::launder(reinterpret_cast<Entity*>(chunks_[chunk]));
 }
 
-void* Archetype::column(u32 chunk, ComponentId id) {
+void* Archetype::getColumn(u32 chunk, ComponentId id) {
     NUTS_BOLTS_ASSERT(chunk < chunks_.size(), "Archetype::column: chunk out of range");
-    const int c = columnIndex(id);
+    const int c = findColumnIndex(id);
     if (c < 0) {
         return nullptr;
     }
     return chunks_[chunk] + offsets_[static_cast<u32>(c)];
 }
 
-int Archetype::columnIndex(ComponentId id) const {
+int Archetype::findColumnIndex(ComponentId id) const {
     if (id >= kMaxComponents) {
         return -1;
     }
     return columnOf_[id];
 }
 
-u32 Archetype::addEdge(ComponentId id) const {
+u32 Archetype::getAddEdge(ComponentId id) const {
     NUTS_BOLTS_ASSERT(id < kMaxComponents, "component id out of range");
     return addEdges_[id];
 }
@@ -157,7 +157,7 @@ void Archetype::setAddEdge(ComponentId id, u32 archetype) {
     addEdges_[id] = archetype;
 }
 
-u32 Archetype::removeEdge(ComponentId id) const {
+u32 Archetype::getRemoveEdge(ComponentId id) const {
     NUTS_BOLTS_ASSERT(id < kMaxComponents, "component id out of range");
     return removeEdges_[id];
 }
@@ -167,14 +167,14 @@ void Archetype::setRemoveEdge(ComponentId id, u32 archetype) {
     removeEdges_[id] = archetype;
 }
 
-std::byte* Archetype::columnAt(u32 chunk, u32 column, u32 row) const {
+std::byte* Archetype::getColumnAt(u32 chunk, u32 column, u32 row) const {
     return chunks_[chunk] + offsets_[column] + static_cast<std::size_t>(row) * infos_[column].size;
 }
 
 void Archetype::destroyRow(u32 chunk, u32 row) {
     for (u32 c = 0; c < infos_.size(); ++c) {
-        if (!infos_[c].trivial) {
-            infos_[c].destroy(columnAt(chunk, c, row));
+        if (!infos_[c].isTrivial) {
+            infos_[c].destroy(getColumnAt(chunk, c, row));
         }
     }
 }

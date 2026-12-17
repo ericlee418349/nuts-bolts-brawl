@@ -12,20 +12,20 @@ namespace {
 
 constexpr std::size_t kZoneCapacity = 128; // sockets, the part palette and a few buttons
 
-f32 luminance(Color color) {
+f32 computeLuminance(Color color) {
     const auto linear = [](f32 channel) {
         return channel <= 0.04045f ? channel / 12.92f : std::pow((channel + 0.055f) / 1.055f, 2.4f);
     };
     return 0.2126f * linear(color.r) + 0.7152f * linear(color.g) + 0.0722f * linear(color.b);
 }
 
-f32 contrast(f32 a, f32 b) {
+f32 computeContrast(f32 a, f32 b) {
     return (std::max(a, b) + 0.05f) / (std::min(a, b) + 0.05f);
 }
 
 } // namespace
 
-bool contains(SDL_FRect rect, Vec2 p) {
+bool isInside(SDL_FRect rect, Vec2 p) {
     return p.x >= rect.x && p.x < rect.x + rect.w && p.y >= rect.y && p.y < rect.y + rect.h;
 }
 
@@ -37,37 +37,38 @@ void ClickZones::add(SDL_FRect rect, MatchCommand left, std::optional<MatchComma
     items.push_back(ClickZone{rect, left, right});
 }
 
-bool ClickZones::hovered(SDL_FRect rect) const {
-    return contains(rect, pointer);
+bool ClickZones::isHovered(SDL_FRect rect) const {
+    return isInside(rect, pointer);
 }
 
-std::optional<MatchCommand> ClickZones::click(Vec2 p, bool rightButton) const {
+std::optional<MatchCommand> ClickZones::click(Vec2 p, bool isRightButton) const {
     for (auto it = items.rbegin(); it != items.rend(); ++it) {
-        if (contains(it->rect, p)) {
-            return rightButton ? it->right : std::optional<MatchCommand>(it->left);
+        if (isInside(it->rect, p)) {
+            return isRightButton ? it->rightCommand : std::optional<MatchCommand>(it->leftCommand);
         }
     }
     return std::nullopt;
 }
 
 void drawButton(SDL_Renderer* r, ClickZones& zones, SDL_FRect rect, std::string_view label, f32 px,
-                const Theme& theme, Color accent, bool on, MatchCommand command) {
-    const bool hover = zones.hovered(rect);
-    const f32 rise = hover ? 2.0f : 0.0f; // under the pointer the card lifts off its shadow
+                const Theme& theme, Color accent, bool isOn, MatchCommand command) {
+    const bool isPointedAt = zones.isHovered(rect);
+    const f32 rise = isPointedAt ? 2.0f : 0.0f; // under the pointer the card lifts off its shadow
     const Vec2 center{rect.x + rect.w * 0.5f, rect.y + rect.h * 0.5f - rise};
-    const f32 angle = tilt(static_cast<u32>(static_cast<i32>(rect.x) * 31 + static_cast<i32>(rect.y)), 1.2f);
-    drawCard(r, center, Vec2{rect.w, rect.h}, angle, on ? accent : theme.paper, theme, 3.0f + rise * 1.5f);
-    if (!on) {
-        const Quad edge = turnedRect(center, Vec2{rect.w, rect.h}, angle);
+    const f32 angle =
+        getTilt(static_cast<u32>(static_cast<i32>(rect.x) * 31 + static_cast<i32>(rect.y)), 1.2f);
+    drawCard(r, center, Vec2{rect.w, rect.h}, angle, isOn ? accent : theme.paper, theme, 3.0f + rise * 1.5f);
+    if (!isOn) {
+        const Quad edge = makeTurnedRect(center, Vec2{rect.w, rect.h}, angle);
         for (std::size_t i = 0; i < edge.size(); ++i) {
-            drawLine(r, edge[i], edge[(i + 1) % edge.size()], hover ? 3.0f : 2.0f, accent);
+            drawLine(r, edge[i], edge[(i + 1) % edge.size()], isPointedAt ? 3.0f : 2.0f, accent);
         }
     }
-    const f32 background = luminance(on ? accent : theme.paper);
-    const Color ink =
-        contrast(background, luminance(theme.text)) >= contrast(background, luminance(theme.paper))
-            ? theme.text
-            : theme.paper;
+    const f32 background = computeLuminance(isOn ? accent : theme.paper);
+    const Color ink = computeContrast(background, computeLuminance(theme.text)) >=
+                              computeContrast(background, computeLuminance(theme.paper))
+                          ? theme.text
+                          : theme.paper;
     drawText(r, Vec2{center.x, center.y - px * 0.62f}, px, ink, label, TextAlign::Center, angle);
     zones.add(rect, command);
 }

@@ -12,18 +12,18 @@ namespace nuts_bolts::game {
 
 namespace {
 
-// In EventId order.
-constexpr std::array<const EventRules*, kEventCount> kRules{&kBridgeRules, &kRingRules, &kHeistRules,
-                                                            &kSumoRules, &kHillRules};
+// In ContestType order.
+constexpr std::array<const ContestRules*, kContestCount> kRules{&kBridgeRules, &kRingRules, &kHeistRules,
+                                                                &kSumoRules, &kHillRules};
 
 } // namespace
 
-const EventRules& eventRules(EventId id) {
-    return *kRules[static_cast<u32>(id) % kEventCount];
+const ContestRules& getContestRules(ContestType contest) {
+    return *kRules[static_cast<u32>(contest) % kContestCount];
 }
 
-EventClock& eventClock(ecs::World& w) {
-    return ecs::singleton<EventClock>(w);
+ContestClock& getContestClock(ecs::World& w) {
+    return ecs::getSingleton<ContestClock>(w);
 }
 
 Contestant* findContestant(ecs::World& w, u8 player) {
@@ -36,7 +36,7 @@ Contestant* findContestant(ecs::World& w, u8 player) {
     return found;
 }
 
-f32 eventTimeLimit(const Tuning& t, const EventClock& clock) {
+f32 getContestTimeLimit(const Tuning& t, const ContestClock& clock) {
     if (clock.firstFinishTime < 0.0f) {
         return t.durations.event;
     }

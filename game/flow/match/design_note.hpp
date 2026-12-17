@@ -7,17 +7,17 @@
 
 namespace nuts_bolts::game {
 
-// What a seat's parts did in the current event, for the design note on the results card.
+// What a seat's parts did in the current contest, for the design note on the results card.
 // Slots are PartType values; the last slot is the core (a body slam).
 inline constexpr u32 kPartSlots = kPartTypeCount + 1;
 inline constexpr u8 kCoreSlot = static_cast<u8>(kPartSlots - 1);
 
 struct PartTally {
-    std::array<u8, kPartSlots> hits{};          // separate hard hits landed on rivals (see kNoteHitGap)
-    std::array<u8, kPartSlots> kos{};           // rivals that fell after this part hit them
-    u8 picks = 0;                               // loose parts picked up and attached
-    u8 breaks = 0;                              // own parts lost
-    std::array<u32, kMaxContestants> lastHit{}; // by victim: recorded tick + 1 of the last Hit, 0 = none
+    std::array<u8, kPartSlots> hits{};               // separate hard hits landed on rivals (see kNoteHitGap)
+    std::array<u8, kPartSlots> knockouts{};          // rivals that fell after this part hit them
+    u8 picks = 0;                                    // loose parts picked up and attached
+    u8 breaks = 0;                                   // own parts lost
+    std::array<u32, kMaxContestants> lastHitTicks{}; // by victim: recorded tick + 1 of the last Hit, 0 = none
     // Races: metres of forward progress made while each driving part was working (the core
     // slot: while none was). Every driving part that was on that tick gets the metres.
     std::array<f32, kPartSlots> carried{};
@@ -35,10 +35,10 @@ inline constexpr f32 kNoteHitGap = 0.5f;
 // tally in order: knockouts, a long flight on a flying part, hits with a striking part (glove,
 // paddle, spinner, piston), what carried the rig in a race (a part other than wheels first),
 // pick-ups, parts lost.
-enum class NoteKind : u8 { None, Knockouts, Hits, Flight, Carried, Picks, Battered };
+enum class NoteType : u8 { None, Knockouts, Hits, Flight, Carried, Picks, Battered };
 
 struct DesignNote {
-    NoteKind kind = NoteKind::None;
+    NoteType type = NoteType::None;
     u8 slot = 0; // PartType value, or kCoreSlot
     u8 count = 0;
     f32 seconds = 0.0f; // Flight: the longest flight
@@ -50,9 +50,9 @@ inline constexpr f32 kNoteMinFlight = 2.0f;
 inline constexpr u8 kNoteMinBreaks = 3;
 inline constexpr f32 kNoteMinCarry = 15.0f;
 
-DesignNote designNote(const PartTally& tally, const Contestant& c);
+DesignNote createDesignNote(const PartTally& tally, const Contestant& c);
 
 // Tally slot of a Hit's or Fall's part, or kPartSlots when it is not a part (a ghost trap).
-u32 tallySlot(u8 part);
+u32 getTallySlot(u8 part);
 
 } // namespace nuts_bolts::game

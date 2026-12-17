@@ -31,7 +31,7 @@ constexpr std::array<PartText, kPartTypeCount> kParts{{
     {"膠帶捲", "碰到的殘骸會黏上來，最多 3 塊，不用按鍵"},
 }};
 
-constexpr std::array<EventText, kEventCount> kEvents{{
+constexpr std::array<ContestText, kContestCount> kContestTexts{{
     {"窄橋競速", "最先衝過終點旗的贏", "小心擺錘、推板和倒著走的輸送帶；掉下去會回到上一面旗子",
      "輪子、噴射、氣球"},
     {"旋轉擂台", "把別人撞下擂台，留到最後的贏",
@@ -46,8 +46,8 @@ constexpr std::array<EventText, kEventCount> kEvents{{
 
 constexpr std::array<const char*, kMutatorCount> kMutators{"", "低重力", "冰面", "強風"};
 
-constexpr std::array<const char*, kAwardKinds> kAwards{"最常散架", "飛行常客", "最佳配角", "搗蛋鬼魂",
-                                                       "不怕死"};
+constexpr std::array<const char*, kAwardTypeCount> kAwards{"最常散架", "飛行常客", "最佳配角", "搗蛋鬼魂",
+                                                           "不怕死"};
 
 constexpr std::array<const char*, 5> kSeats{"阿呆", "大鐵牛", "小慌張", "皮蛋", "電腦"};
 
@@ -137,104 +137,104 @@ const TemplateText* findTemplate(const char* name) {
 
 } // namespace
 
-const char* partName(PartType type) {
+const char* getPartName(PartType type) {
     return kParts[static_cast<u32>(type) % kPartTypeCount].name;
 }
 
-const char* partBlurb(PartType type) {
+const char* getPartBlurb(PartType type) {
     return kParts[static_cast<u32>(type) % kPartTypeCount].blurb;
 }
 
-std::string designNoteText(const DesignNote& note) {
-    const char* part = note.slot == kCoreSlot ? "" : partName(static_cast<PartType>(note.slot));
+std::string formatDesignNote(const DesignNote& note) {
+    const char* part = note.slot == kCoreSlot ? "" : getPartName(static_cast<PartType>(note.slot));
     char line[64];
-    switch (note.kind) {
-    case NoteKind::Knockouts:
+    switch (note.type) {
+    case NoteType::Knockouts:
         if (note.slot == kCoreSlot) {
             std::snprintf(line, sizeof line, "用機身撞落 %u 台", static_cast<unsigned>(note.count));
         } else {
             std::snprintf(line, sizeof line, "%s擊落 %u 台", part, static_cast<unsigned>(note.count));
         }
         break;
-    case NoteKind::Hits:
+    case NoteType::Hits:
         if (note.slot == kCoreSlot) {
             std::snprintf(line, sizeof line, "用機身撞中 %u 次", static_cast<unsigned>(note.count));
         } else {
             std::snprintf(line, sizeof line, "%s打中 %u 次", part, static_cast<unsigned>(note.count));
         }
         break;
-    case NoteKind::Flight:
+    case NoteType::Flight:
         std::snprintf(line, sizeof line, "靠%s飛了 %.1f 秒", part, static_cast<double>(note.seconds));
         break;
-    case NoteKind::Carried:
+    case NoteType::Carried:
         if (note.slot == kCoreSlot) {
             std::snprintf(line, sizeof line, "光靠機身滾了 %.0f 公尺", static_cast<double>(note.metres));
         } else {
             std::snprintf(line, sizeof line, "靠%s前進 %.0f 公尺", part, static_cast<double>(note.metres));
         }
         break;
-    case NoteKind::Picks:
+    case NoteType::Picks:
         std::snprintf(line, sizeof line, "撿回 %u 個零件裝上", static_cast<unsigned>(note.count));
         break;
-    case NoteKind::Battered:
+    case NoteType::Battered:
         std::snprintf(line, sizeof line, "掉了 %u 個零件還撐到最後", static_cast<unsigned>(note.count));
         break;
-    case NoteKind::None:
+    case NoteType::None:
         return {};
     }
     return line;
 }
 
-const EventText& eventText(EventId id) {
-    return kEvents[static_cast<u32>(id) % kEventCount];
+const ContestText& getContestText(ContestType contest) {
+    return kContestTexts[static_cast<u32>(contest) % kContestCount];
 }
 
-const char* mutatorName(Mutator m) {
+const char* getMutatorName(Mutator m) {
     return kMutators[static_cast<u32>(m) % kMutatorCount];
 }
 
-const char* mutatorBlurb(Mutator m) {
+const char* getMutatorBlurb(Mutator m) {
     constexpr std::array<const char*, kMutatorCount> kBlurbs{"", "跳得更高、飛得更遠，掉下去也比較慢。",
                                                              "地面很滑，停不下來，轉彎要提早。",
                                                              "一陣一陣的風把機體往一邊吹，每隔幾秒換邊。"};
     return kBlurbs[static_cast<u32>(m) % kMutatorCount];
 }
 
-const char* awardTitle(AwardKind kind) {
-    return kAwards[static_cast<u32>(kind) % kAwardKinds];
+const char* getAwardTitle(AwardType type) {
+    return kAwards[static_cast<u32>(type) % kAwardTypeCount];
 }
 
-void awardDetail(AwardKind kind, f32 value, char* out, std::size_t size) {
+void formatAwardDetail(AwardType type, f32 value, char* out, std::size_t size) {
     const double v = static_cast<double>(value);
-    switch (kind) {
-    case AwardKind::MostBroken:
+    switch (type) {
+    case AwardType::MostBroken:
         std::snprintf(out, size, "掉了 %.0f 個零件", v);
         break;
-    case AwardKind::FrequentFlyer:
+    case AwardType::FrequentFlyer:
         std::snprintf(out, size, "在空中 %.1f 秒", v);
         break;
-    case AwardKind::BestSupporting:
+    case AwardType::BestSupporting:
         std::snprintf(out, size, "撞下 %.0f 個人，但沒拿過第一", v);
         break;
-    case AwardKind::Poltergeist:
+    case AwardType::Poltergeist:
         std::snprintf(out, size, "當鬼的時候丟了 %.0f 次東西", v);
         break;
-    case AwardKind::Daredevil:
-    case AwardKind::Count:
+    case AwardType::Daredevil:
+    case AwardType::Count:
         std::snprintf(out, size, "掉下去 %.0f 次", v);
         break;
     }
 }
 
-const char* seatLabel(bool human, u32 seat, u32 people) {
+const char* getSeatLabel(bool isHuman, u32 seat, u32 peopleCount) {
     static constexpr std::array<const char*, 4> kPeople{"1P", "2P", "3P", "4P"};
-    if (human) {
-        return people > 1 ? kPeople[std::min<u32>(seat, 3u)] : "你";
+    if (isHuman) {
+        return peopleCount > 1 ? kPeople[std::min<u32>(seat, 3u)] : "你";
     }
     return kSeats[std::min<u32>(seat, static_cast<u32>(kSeats.size()) - 1u)];
 }
 
-const char* quipLine(Persona persona, Quip quip, u32 variant) {
+const char* getQuipLine(Persona persona, Quip quip, u32 variant) {
     const u32 p = static_cast<u32>(persona);
     if (p == 0 || p > kQuips.size() || quip == Quip::Count) {
         return "";
@@ -242,7 +242,8 @@ const char* quipLine(Persona persona, Quip quip, u32 variant) {
     return kQuips[p - 1][static_cast<u32>(quip)][variant % kQuipVariants];
 }
 
-std::string highlightCaption(GameEventType type, const char* player, const char* other, bool trap) {
+std::string formatHighlightCaption(GameEventType type, const char* player, const char* other,
+                                   bool isTrapFall) {
     const std::string p = player;
     const std::string o = other;
     switch (type) {
@@ -250,7 +251,7 @@ std::string highlightCaption(GameEventType type, const char* player, const char*
         if (o.empty()) {
             return p + " 自己掉下去了！";
         }
-        return trap ? o + " 的陷阱讓 " + p + " 摔下去了！" : o + " 把 " + p + " 撞飛了！";
+        return isTrapFall ? o + " 的陷阱讓 " + p + " 摔下去了！" : o + " 把 " + p + " 撞飛了！";
     case GameEventType::Eliminated:
         return p + " 出局！";
     case GameEventType::Goal:
@@ -266,32 +267,32 @@ std::string highlightCaption(GameEventType type, const char* player, const char*
     }
 }
 
-const char* keyName(u32 k) {
+const char* getKeyName(u32 k) {
     return kKeys[k % kKeys.size()];
 }
 
-std::string keySticker(u32 k, i8 bind) {
+std::string formatKeySticker(u32 k, i8 bind) {
     if (bind == 0) {
         return {};
     }
-    std::string out = keyName(k);
+    std::string out = getKeyName(k);
     if (bind < 0) {
         out += "反";
     }
     return out;
 }
 
-const char* templateTitle(const char* name) {
+const char* getTemplateTitle(const char* name) {
     const TemplateText* t = findTemplate(name);
     return t != nullptr ? t->title : "我的機體";
 }
 
-const char* templateBlurb(const char* name) {
+const char* getTemplateBlurb(const char* name) {
     const TemplateText* t = findTemplate(name);
     return t != nullptr ? t->blurb : "上一輪用的機體：項目結束時沒撿回的零件就沒了";
 }
 
-const char* benchMessage(BenchMessage m) {
+const char* getBenchMessageText(BenchMessage m) {
     switch (m) {
     case BenchMessage::Placed:
         return "貼上去了！";
@@ -320,7 +321,7 @@ const char* benchMessage(BenchMessage m) {
     return "";
 }
 
-std::string driveLegend(const Blueprint& design) {
+std::string formatDriveLegend(const Blueprint& design) {
     std::string out = "A D 移動　空白鍵 跳";
     for (u32 k = 0; k < static_cast<u32>(kActionButtonCount); ++k) {
         // Per part type on this key: 0 not on it, 1 on it forwards somewhere, -1 only reversed.
@@ -341,12 +342,12 @@ std::string driveLegend(const Blueprint& design) {
         std::string parts;
         for (u32 i = 0; i < used; ++i) {
             parts += i == 0 ? "" : "、";
-            parts += partName(static_cast<PartType>(order[i]));
+            parts += getPartName(static_cast<PartType>(order[i]));
             parts += sign[order[i]] < 0 ? "反向" : "";
         }
         if (!parts.empty()) {
             out += "　";
-            out += keyName(k);
+            out += getKeyName(k);
             out += " ";
             out += parts;
         }
@@ -355,46 +356,46 @@ std::string driveLegend(const Blueprint& design) {
     return out;
 }
 
-void statusLine(EventId id, const Contestant& c, char* out, std::size_t size) {
-    const unsigned kos = c.kos;
-    switch (id) {
-    case EventId::Bridge:
-    case EventId::Hill: {
-        if (c.finished != 0) {
+void formatStatusLine(ContestType contest, const Contestant& c, char* out, std::size_t size) {
+    const unsigned kos = c.ringKnockouts;
+    switch (contest) {
+    case ContestType::Bridge:
+    case ContestType::Hill: {
+        if (c.isFinished != 0) {
             std::snprintf(out, size, "第 %u 個到", static_cast<unsigned>(c.finishPlace));
             return;
         }
-        const RaceCourse course = raceCourse(id);
+        const RaceCourse course = getRaceCourse(contest);
         const f32 start = course.checkpoints[0].x;
         const f32 done = std::clamp((c.progress - start) / (course.finishX - start), 0.0f, 1.0f);
         std::snprintf(out, size, "%.0f%%", static_cast<double>(done * 100.0f));
         return;
     }
-    case EventId::Ring:
-    case EventId::Sumo:
-        if (c.eliminated != 0) {
+    case ContestType::Ring:
+    case ContestType::Sumo:
+        if (c.isEliminated != 0) {
             std::snprintf(out, size, "出局　撞下 %u", kos);
         } else {
             std::snprintf(out, size, "%u 條命　撞下 %u", static_cast<unsigned>(c.lives), kos);
         }
         return;
-    case EventId::Heist:
+    case ContestType::Heist:
         std::snprintf(out, size, "進球 %u", static_cast<unsigned>(c.goals));
         return;
-    case EventId::Count:
+    case ContestType::Count:
         break;
     }
     out[0] = '\0';
 }
 
-void announcementLine(GameEventType type, const char* who, const char* other, u32 place, char* out,
-                      std::size_t size, bool trap) {
+void formatAnnouncementLine(GameEventType type, const char* who, const char* other, u32 place, char* out,
+                            std::size_t size, bool isTrapFall) {
     switch (type) {
     case GameEventType::Finish:
         std::snprintf(out, size, "%s 第 %u 個到終點！", who, place);
         break;
     case GameEventType::Fall:
-        if (other[0] != '\0' && trap) {
+        if (other[0] != '\0' && isTrapFall) {
             std::snprintf(out, size, "%s 的陷阱讓 %s 摔下去了！", other, who);
         } else if (other[0] != '\0') {
             std::snprintf(out, size, "%s 把 %s 撞下去了！", other, who);

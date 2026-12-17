@@ -20,7 +20,7 @@ public:
         // not run for a constructor that throws.
         try {
             for (u32 i = 0; i < o.size_; ++i) {
-                ::new (slot(i)) T(o[i]);
+                ::new (getSlot(i)) T(o[i]);
                 ++size_;
             }
         } catch (...) {
@@ -30,7 +30,7 @@ public:
     }
     FixedVector(FixedVector&& o) noexcept(std::is_nothrow_move_constructible_v<T>) {
         for (u32 i = 0; i < o.size_; ++i) {
-            ::new (slot(i)) T(std::move(o[i]));
+            ::new (getSlot(i)) T(std::move(o[i]));
             ++size_;
         }
     }
@@ -39,7 +39,7 @@ public:
         if (this != &o) {
             clear();
             for (u32 i = 0; i < o.size_; ++i) {
-                ::new (slot(i)) T(o[i]);
+                ::new (getSlot(i)) T(o[i]);
                 ++size_;
             }
         }
@@ -50,7 +50,7 @@ public:
         if (this != &o) {
             clear();
             for (u32 i = 0; i < o.size_; ++i) {
-                ::new (slot(i)) T(std::move(o[i]));
+                ::new (getSlot(i)) T(std::move(o[i]));
                 ++size_;
             }
         }
@@ -64,7 +64,7 @@ public:
     template <class... Args>
     T& emplace_back(Args&&... args) {
         NUTS_BOLTS_ASSERT(size_ < N, "FixedVector overflow");
-        T* p = ::new (slot(size_)) T(std::forward<Args>(args)...);
+        T* p = ::new (getSlot(size_)) T(std::forward<Args>(args)...);
         ++size_;
         return *p;
     }
@@ -72,40 +72,40 @@ public:
     void pop_back() {
         NUTS_BOLTS_ASSERT(size_ > 0, "FixedVector pop_back on empty");
         --size_;
-        ptr(size_)->~T();
+        getPointer(size_)->~T();
     }
 
     T& operator[](u32 i) {
         NUTS_BOLTS_ASSERT(i < size_, "FixedVector index out of range");
-        return *ptr(i);
+        return *getPointer(i);
     }
     const T& operator[](u32 i) const {
         NUTS_BOLTS_ASSERT(i < size_, "FixedVector index out of range");
-        return *ptr(i);
+        return *getPointer(i);
     }
 
     u32 size() const { return size_; }
     static constexpr u32 capacity() { return N; }
     bool empty() const { return size_ == 0; }
-    bool full() const { return size_ == N; }
+    bool isFull() const { return size_ == N; }
 
     void clear() {
         while (size_ > 0) {
             --size_;
-            ptr(size_)->~T();
+            getPointer(size_)->~T();
         }
     }
 
-    T* begin() { return ptr(0); }
-    T* end() { return ptr(0) + size_; }
-    const T* begin() const { return ptr(0); }
-    const T* end() const { return ptr(0) + size_; }
+    T* begin() { return getPointer(0); }
+    T* end() { return getPointer(0) + size_; }
+    const T* begin() const { return getPointer(0); }
+    const T* end() const { return getPointer(0) + size_; }
 
     // O(1) removal: moves the last element into slot i. Does not preserve order.
     void eraseSwap(u32 i) {
         NUTS_BOLTS_ASSERT(i < size_, "FixedVector eraseSwap out of range");
         if (i != size_ - 1) {
-            *ptr(i) = std::move(*ptr(size_ - 1));
+            *getPointer(i) = std::move(*getPointer(size_ - 1));
         }
         pop_back();
     }
@@ -114,15 +114,17 @@ public:
     void erase(u32 i) {
         NUTS_BOLTS_ASSERT(i < size_, "FixedVector erase out of range");
         for (u32 j = i; j + 1 < size_; ++j) {
-            *ptr(j) = std::move(*ptr(j + 1));
+            *getPointer(j) = std::move(*getPointer(j + 1));
         }
         pop_back();
     }
 
 private:
-    void* slot(u32 i) { return storage_ + sizeof(T) * i; }
-    T* ptr(u32 i) { return std::launder(reinterpret_cast<T*>(storage_ + sizeof(T) * i)); }
-    const T* ptr(u32 i) const { return std::launder(reinterpret_cast<const T*>(storage_ + sizeof(T) * i)); }
+    void* getSlot(u32 i) { return storage_ + sizeof(T) * i; }
+    T* getPointer(u32 i) { return std::launder(reinterpret_cast<T*>(storage_ + sizeof(T) * i)); }
+    const T* getPointer(u32 i) const {
+        return std::launder(reinterpret_cast<const T*>(storage_ + sizeof(T) * i));
+    }
 
     alignas(T) std::byte storage_[sizeof(T) * N];
     u32 size_ = 0;

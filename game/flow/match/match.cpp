@@ -26,7 +26,7 @@
 namespace nuts_bolts::game {
 
 MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
-    : players_(std::min(options.players, kMaxContestants)) {
+    : players_(std::min(options.playerCount, kMaxContestants)) {
     world.registerComponent<MatchPlayer>("MatchPlayer");
     world.registerComponent<BotBrain>("BotBrain");
     world.registerComponent<MatchState>("MatchState");
@@ -52,12 +52,13 @@ MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
     world.spawnWith(MatchStage{});
     MatchState s{};
     s.phase = MatchPhase::Lobby;
-    s.next = MatchPhase::Lobby;
+    s.nextPhase = MatchPhase::Lobby;
     s.rounds = static_cast<u8>(std::clamp(options.rounds, 1u, kMaxRounds));
-    s.loop = options.loop ? 1 : 0;
-    s.botsOnly = options.botsOnly ? 1 : 0;
-    s.people = options.botsOnly ? u8{0} : static_cast<u8>(std::clamp(options.people, 1u, players_));
-    s.botKind = options.bots;
+    s.isLooping = options.isLooping ? 1 : 0;
+    s.isBotsOnly = options.isBotsOnly ? 1 : 0;
+    s.peopleCount =
+        options.isBotsOnly ? u8{0} : static_cast<u8>(std::clamp(options.peopleCount, 1u, players_));
+    s.botType = options.bots;
     s.seed = options.seed;
     world.spawnWith(s);
     for (u32 p = 0; p < players_; ++p) {
@@ -65,74 +66,74 @@ MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
         mp.player = static_cast<u8>(p);
         seats_[p] = world.spawnWith(mp);
     }
-    scheduler.add(MatchFlowPhase::Think, "botFrames", &botFramesSystem);
-    scheduler.add(MatchFlowPhase::Flow, "matchFlow", &matchFlowSystem);
-    lobbyEnter(world);
+    scheduler.add(MatchFlowPhase::Think, "WriteBotFrames", &writeBotFramesSystem);
+    scheduler.add(MatchFlowPhase::Flow, "UpdateMatchPhase", &updateMatchPhaseSystem);
+    enterLobby(world);
     changePhases(world); // the lobby only resets: on to the first brief (or build, bots only)
 }
 
 void MatchFlow::step(std::span<const InputFrame> inputs) {
-    const f32 dt = 1.0f / matchTuning(world).physics.tickHz;
+    const f32 dt = 1.0f / getMatchTuning(world).physics.tickHz;
     scheduler.tick(world, ecs::TickContext{tick++, dt, inputs});
 }
 
 void MatchFlow::retune(const Tuning& tuning) {
-    ecs::singleton<MatchSettings>(world).pending = tuning;
+    ecs::getSingleton<MatchSettings>(world).pendingTuning = tuning;
 }
 
-void MatchFlow::command(const MatchCommand& c) {
-    MatchCommands& queue = ecs::singleton<MatchCommands>(world);
+void MatchFlow::pushCommand(const MatchCommand& c) {
+    MatchCommands& queue = ecs::getSingleton<MatchCommands>(world);
     if (queue.count < queue.items.size()) {
         queue.items[queue.count++] = c;
     }
 }
 
 MatchState& MatchFlow::state() {
-    return matchState(world);
+    return getMatchState(world);
 }
 
 MatchStage& MatchFlow::stage() {
-    return matchStage(world);
+    return getMatchStage(world);
 }
 
-MatchPlayer& MatchFlow::player(u32 seat) {
+MatchPlayer& MatchFlow::getPlayer(u32 seat) {
     return *world.get<MatchPlayer>(seats_[seat % kMaxContestants]);
 }
 
-u32 MatchFlow::people() {
-    return matchState(world).people;
+u32 MatchFlow::peopleCount() {
+    return getMatchState(world).peopleCount;
 }
 
 u8 MatchFlow::screenSeat() {
-    return matchState(world).screen;
+    return getMatchState(world).screenSeat;
 }
 
-Ranking MatchFlow::standings() {
+Ranking MatchFlow::computeStandings() {
     const MatchState& s = state();
     std::array<u16, kMaxContestants> scores{};
-    std::array<u16, kMaxContestants> eventPoints{};
+    std::array<u16, kMaxContestants> contestPoints{};
     for (u32 p = 0; p < players_; ++p) {
-        scores[p] = player(p).score;
+        scores[p] = getPlayer(p).score;
     }
     const u32 played = std::min<u32>(s.round + 1u, s.rounds);
     for (u32 round = 0; round < played; ++round) {
         for (u32 p = 0; p < players_; ++p) {
-            eventPoints[p] = static_cast<u16>(eventPoints[p] + s.results[round].gains[p]);
+            contestPoints[p] = static_cast<u16>(contestPoints[p] + s.results[round].gains[p]);
         }
     }
-    std::array<u8, kMaxContestants> eventWins{};
+    std::array<u8, kMaxContestants> contestWins{};
     std::array<u8, kMaxContestants> lastPlace{};
     for (u32 round = 0; round < played; ++round) {
         const Ranking& rank = s.results[round].ranking;
         for (u32 i = 0; i < rank.count; ++i) {
             const u8 p = rank.order[i];
-            eventWins[p] = static_cast<u8>(eventWins[p] + (rank.count > 1 && rank.place[i] == 0 ? 1 : 0));
+            contestWins[p] = static_cast<u8>(contestWins[p] + (rank.count > 1 && rank.place[i] == 0 ? 1 : 0));
             if (round + 1u == played) {
                 lastPlace[p] = rank.place[i];
             }
         }
     }
-    return finalRanking(scores, eventPoints, players_, eventWins, lastPlace);
+    return computeFinalRanking(scores, contestPoints, players_, contestWins, lastPlace);
 }
 
 } // namespace nuts_bolts::game

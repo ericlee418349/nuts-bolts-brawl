@@ -16,45 +16,45 @@ bool loseLife(ecs::World& w, Contestant& c, u8 attacker) {
     }
     if (attacker != kNoPlayer) {
         if (Contestant* a = findContestant(w, attacker)) {
-            ++a->kos;
+            ++a->ringKnockouts;
         }
     }
     if (c.lives > 0) {
         return true;
     }
-    c.eliminatedOrder = ++eventClock(w).eliminations;
+    c.eliminatedOrder = ++getContestClock(w).eliminations;
     return false;
 }
 
-bool lastStanding(ecs::World& w) {
+bool isLastStanding(ecs::World& w) {
     u32 total = 0;
     u32 standing = 0;
     w.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
         ++total;
-        standing += c.eliminated == 0 ? 1u : 0u;
+        standing += c.isEliminated == 0 ? 1u : 0u;
     });
     return total > 1 && standing <= 1;
 }
 
-bool survivedLonger(const Contestant& a, const Contestant& b) {
-    if (a.eliminated != b.eliminated) {
-        return a.eliminated == 0;
+bool hasSurvivedLonger(const Contestant& a, const Contestant& b) {
+    if (a.isEliminated != b.isEliminated) {
+        return a.isEliminated == 0;
     }
-    if (a.eliminated != 0) {
+    if (a.isEliminated != 0) {
         return a.eliminatedOrder > b.eliminatedOrder; // out later = better
     }
     if (a.lives != b.lives) {
         return a.lives > b.lives;
     }
-    return a.kos > b.kos;
+    return a.ringKnockouts > b.ringKnockouts;
 }
 
 void describeLives(const Contestant& c, char* out, std::size_t size) {
-    if (c.eliminated != 0) {
-        std::snprintf(out, size, "OUT  KO %u", static_cast<unsigned>(c.kos));
+    if (c.isEliminated != 0) {
+        std::snprintf(out, size, "OUT  KO %u", static_cast<unsigned>(c.ringKnockouts));
     } else {
         std::snprintf(out, size, "LIVES %u  KO %u", static_cast<unsigned>(c.lives),
-                      static_cast<unsigned>(c.kos));
+                      static_cast<unsigned>(c.ringKnockouts));
     }
 }
 

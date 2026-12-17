@@ -14,20 +14,20 @@
 
 namespace nuts_bolts::game {
 
-void awardsEnter(ecs::World& w) {
-    const MatchState& s = matchState(w);
+void enterAwards(ecs::World& w) {
+    const MatchState& s = getMatchState(w);
     std::array<AwardStats, kMaxContestants> stats{};
     std::array<u16, kMaxContestants> scores{};
-    forSeats(w, [&](MatchPlayer& mp) {
+    forEachSeat(w, [&](MatchPlayer& mp) {
         AwardStats& a = stats[mp.player];
         a.breaks = mp.breaks;
         a.falls = mp.falls;
-        a.kos = mp.kos;
+        a.knockouts = mp.knockouts;
         a.ghostDrops = mp.ghostDrops;
         a.longestAir = mp.longestAir;
         scores[mp.player] = mp.score;
     });
-    // Awards come after the last event, so every round has been played (the round counter
+    // Awards come after the last contest, so every round has been played (the round counter
     // stays on the last one).
     for (u32 r = 0; r < s.rounds && r < kMaxRounds; ++r) {
         const RoundResult& res = s.results[r];
@@ -37,21 +37,21 @@ void awardsEnter(ecs::World& w) {
             }
         }
     }
-    AwardState& a = ecs::singleton<AwardState>(w);
-    a = computeAwards(stats, scores, ecs::singleton<MatchSettings>(w).players);
+    AwardState& a = ecs::getSingleton<AwardState>(w);
+    a = computeAwards(stats, scores, ecs::getSingleton<MatchSettings>(w).playerCount);
     a.timer = static_cast<f32>(a.count) * kAwardRevealSeconds + kAwardHoldSeconds;
     if (a.count == 0) {
-        matchState(w).next = MatchPhase::Final;
+        getMatchState(w).nextPhase = MatchPhase::Final;
     }
 }
 
-void awardsTick(ecs::World& w, const ecs::TickContext& ctx) {
-    AwardState& a = ecs::singleton<AwardState>(w);
+void tickAwards(ecs::World& w, const ecs::TickContext& ctx) {
+    AwardState& a = ecs::getSingleton<AwardState>(w);
     a.time += ctx.dt;
     a.timer -= ctx.dt;
     // Continue shows every title at once; again, once they are all up, moves on.
-    for (const MatchCommand& c : commandsOf(w)) {
-        if (c.kind != MatchCommandKind::Continue || peopleMask(w) == 0) {
+    for (const MatchCommand& c : getCommands(w)) {
+        if (c.type != MatchCommandType::Continue || getPeopleMask(w) == 0) {
             continue;
         }
         const f32 allShown = static_cast<f32>(a.count) * kAwardRevealSeconds;
@@ -63,13 +63,13 @@ void awardsTick(ecs::World& w, const ecs::TickContext& ctx) {
         }
     }
     if (a.timer <= 0.0f) {
-        matchState(w).next = MatchPhase::Final;
+        getMatchState(w).nextPhase = MatchPhase::Final;
     }
 }
 
-void awardsExit(ecs::World& w) {
-    const AwardState& a = ecs::singleton<AwardState>(w);
-    const f32 points = matchTuning(w).awardPoints;
+void exitAwards(ecs::World& w) {
+    const AwardState& a = ecs::getSingleton<AwardState>(w);
+    const f32 points = getMatchTuning(w).awardPoints;
     for (u32 i = 0; i < a.count; ++i) {
         if (MatchPlayer* mp = findPlayer(w, a.awards[i].player)) {
             mp->score = static_cast<u16>(mp->score + static_cast<u16>(points));

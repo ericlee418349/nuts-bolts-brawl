@@ -31,26 +31,26 @@ enum class PartType : u8 {
 };
 static_assert(static_cast<u32>(PartType::Count) == kPartTypeCount);
 
-enum class JointKind : u8 { Revolute, Prismatic, Weld };
+enum class JointType : u8 { Revolute, Prismatic, Weld };
 
-// How the bound action keys drive a part. Dispatched with a switch in partDriveSystem:
+// How the bound action keys drive a part. Dispatched with a switch in drivePartSystem:
 // the set of kinds is closed and the hot loop stays predictable (spec 2.6).
 // Punch: a press shoots the part out for punchTime, then it comes back; Buoyant: always lifts,
 // a held key vents air for a dash; Honk: a press blasts every other rig within honkRadius away;
 // Magnet: held, pulls loose parts and other rigs within reach; Suction: held, sticks to the level
 // surface it touches. The tape roll is passive (None): debris that touches it sticks.
-enum class DriveKind : u8 { None, Servo, Spin, Piston, Thrust, Grab, Punch, Buoyant, Honk, Magnet, Suction };
+enum class DriveType : u8 { None, Servo, Spin, Piston, Thrust, Grab, Punch, Buoyant, Honk, Magnet, Suction };
 
 struct PartShape {
-    bool circle;
-    f32 halfW; // circle: radius
-    f32 halfH; // unused for circles
+    bool isCircle;
+    f32 halfWidth;  // circle: radius
+    f32 halfHeight; // unused for circles
     Vec2 center;
 };
 
 struct Socket {
-    Vec2 pos;  // in the part's local frame
-    f32 angle; // direction a child points, radians
+    Vec2 position; // in the part's local frame
+    f32 angle;     // direction a child points, radians
 };
 
 inline constexpr u32 kMaxPartShapes = 3;
@@ -61,25 +61,25 @@ inline constexpr u32 kMaxSockets = kCoreSockets; // the core has the most socket
 struct PartGeometry {
     const char* name;
     char letter; // one-character label for the build screen
-    JointKind joint;
-    DriveKind drive;
-    bool polar; // bindings can be reversed (+1 / -1); otherwise on/off
-    f32 offset; // distance from the socket to the part's origin along the socket direction
+    JointType joint;
+    DriveType drive;
+    bool isPolar; // bindings can be reversed (+1 / -1); otherwise on/off
+    f32 offset;   // distance from the socket to the part's origin along the socket direction
     std::array<PartShape, kMaxPartShapes> shapes;
     u8 shapeCount;
     std::array<Socket, kMaxPartSockets> sockets;
     u8 socketCount;
 };
 
-const PartGeometry& partGeometry(PartType type);
-inline const PartStats& partStats(const Tuning& t, PartType type) {
+const PartGeometry& getPartGeometry(PartType type);
+inline const PartStats& getPartStats(const Tuning& t, PartType type) {
     return t.parts[static_cast<u32>(type)];
 }
 inline bool isActuated(PartType type) {
-    return partGeometry(type).drive != DriveKind::None;
+    return getPartGeometry(type).drive != DriveType::None;
 }
 
 // The core's eight sockets, every 45 degrees on its rim.
-Socket coreSocket(f32 coreRadius, u32 index);
+Socket getCoreSocket(f32 coreRadius, u32 index);
 
 } // namespace nuts_bolts::game

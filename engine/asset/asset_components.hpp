@@ -29,8 +29,8 @@ enum class AssetPhase : u8 {
 struct AssetFile {
     std::filesystem::path path;
     std::filesystem::file_time_type modified{}; // last write time that was read
-    bool found = false;                         // the file existed at the last poll
-    bool reportedMissing = false;               // "not found" was already printed
+    bool isFound = false;                       // the file existed at the last poll
+    bool hasReportedMissing = false;            // "not found" was already printed
 };
 
 // Raw contents of the last successful read. version starts at 0 (never read) and increases

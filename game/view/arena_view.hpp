@@ -33,15 +33,15 @@ struct PoseSnapshot {
 // Links a view entity to its simulation entity.
 struct MirrorOf {
     ecs::Entity id;
-    u8 seen; // found in the simulation this sync
+    u8 isSeen; // found in the simulation this sync
 };
 
 // Singleton: the arena this view mirrors and where it draws.
 struct ArenaViewSource {
     Arena* arena;
     u64 syncedTick;
-    std::vector<ecs::Entity> byIndex; // simulation entity index -> view entity
-    std::vector<ecs::Entity> dead;    // scratch list of view entities to drop
+    std::vector<ecs::Entity> byIndex;     // simulation entity index -> view entity
+    std::vector<ecs::Entity> deadVisuals; // scratch list of view entities to drop
 };
 
 // Singleton: screen rectangle, world-to-screen mapping and the theme to draw with.
@@ -58,47 +58,47 @@ struct ArenaCamera {
 // The share of the remaining distance an easing closes in `seconds`, given the share it
 // closes in one 60 Hz frame. A late frame then catches up as far as the frames it
 // replaced would have, so a dropped frame reads as a skip, not a lurch.
-f32 easeShare(f32 perFrameAt60, f32 seconds);
+f32 computeEaseShare(f32 perFrameAt60, f32 seconds);
 
 // Shortest-way interpolation between two poses.
 physics::Pose lerpPose(const physics::Pose& a, const physics::Pose& b, f32 t);
 // World point to screen pixels for a camera.
-Vec2 cameraToScreen(const ArenaCamera& cam, Vec2 p);
+Vec2 worldToScreen(const ArenaCamera& cam, Vec2 p);
 // Draws one body: its shapes at pose, coloured by look (a core also gets eyes).
 void drawBody(SDL_Renderer* r, const ArenaCamera& cam, const physics::Pose& pose, const BodyVisual& look,
               std::span<const ShapeDesc> shapes, const Theme& theme);
 // Draws a ghost (a translucent sheet in its player's colour) centred at a screen point.
 void drawGhostSheet(SDL_Renderer* r, Vec2 at, f32 pixelsPerUnit, Color color, const Theme& theme);
 // Body kinds in drawing order, back to front.
-inline constexpr std::array<VisualKind, 6> kDrawOrder{VisualKind::Terrain, VisualKind::Prop,
-                                                      VisualKind::Debris,  VisualKind::Part,
-                                                      VisualKind::Core,    VisualKind::Ball};
+inline constexpr std::array<VisualType, 6> kDrawOrder{VisualType::Terrain, VisualType::Prop,
+                                                      VisualType::Debris,  VisualType::Part,
+                                                      VisualType::Core,    VisualType::Ball};
 
 struct ArenaView {
     ecs::World world;
     ecs::Scheduler scheduler;
     SDL_Renderer* renderer;
-    bool paper = true; // draws the kraft paper behind the bodies (off: whatever is there shows)
+    bool hasPaper = true; // draws the kraft paper behind the bodies (off: whatever is there shows)
 
     ArenaView(SDL_Renderer* r, Arena& arena, SDL_FRect pane, f32 pixelsPerUnit);
     ArenaView(const ArenaView&) = delete;
     ArenaView& operator=(const ArenaView&) = delete;
 
-    // Re-targets the view (a new arena after an event change); drops all mirrored bodies.
+    // Re-targets the view (a new arena after a contest change); drops all mirrored bodies.
     void setArena(Arena& arena);
     void setPane(SDL_FRect pane, f32 pixelsPerUnit);
     void follow(ecs::Entity simulationEntity, Vec2 offset = {});
     // Stops following and eases the camera towards showing the world rectangle [lo, hi]
-    // (snap: jump there at once). Zoom stays within [minPpu, maxPpu].
-    void frame(Vec2 lo, Vec2 hi, f32 minPpu, f32 maxPpu, bool snap = false);
+    // (shouldSnap: jump there at once). Zoom stays within [minPpu, maxPpu].
+    void frameArea(Vec2 lo, Vec2 hi, f32 minPpu, f32 maxPpu, bool shouldSnap = false);
     // Mirrors the arena's latest tick and sets this frame's interpolation and length. render
-    // calls it too; call it first when overlays need smoothPosition before drawing.
+    // calls it too; call it first when overlays need getSmoothPosition before drawing.
     void sync(f32 alpha, f32 frameSeconds);
     // Syncs, then draws the arena into the pane with the given interpolation.
     void render(f32 alpha, const Theme& theme);
     // Where a simulated body is drawn this frame (interpolated between its last two ticks),
     // so overlays sit on the body instead of a tick ahead of it. Empty if not mirrored.
-    std::optional<Vec2> smoothPosition(ecs::Entity simulationEntity);
+    std::optional<Vec2> getSmoothPosition(ecs::Entity simulationEntity);
 
     ArenaCamera& camera();
     // World point to screen pixels for overlays.

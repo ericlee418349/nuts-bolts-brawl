@@ -10,24 +10,24 @@
 
 namespace nuts_bolts::game {
 
-// Impact stars over an event: a hard hit pops a star sticker with pencil speed lines and a
+// Impact stars over a contest: a hard hit pops a star sticker with pencil speed lines and a
 // "喀！"; a part breaking off pops a bigger one with "啪！". Fed from the match's EffectFeed.
 struct ImpactLayer {
-    struct Spark {
-        Vec2 at; // world position
-        f32 age; // seconds shown so far
+    struct ImpactSpark {
+        Vec2 position;  // world position
+        f32 ageSeconds; // seconds shown so far
         u32 seed;
         u8 player;
-        bool broke;
+        bool isBreak;
     };
 
-    std::array<Spark, 24> sparks{};
+    std::array<ImpactSpark, 24> sparks{};
     u32 count = 0;
-    u32 seen = 0; // EffectFeed serial taken so far
+    u32 seenSerial = 0; // EffectFeed serial taken so far
 
-    // Forgets every spark and starts from the feed's newest serial (a new event).
+    // Forgets every spark and starts from the feed's newest serial (a new contest).
     void reset(const EffectFeed& feed);
-    void take(const EffectFeed& feed);
+    void takeImpacts(const EffectFeed& feed);
     void render(SDL_Renderer* r, const ArenaCamera& cam, const Theme& theme, f32 frameSeconds);
 };
 

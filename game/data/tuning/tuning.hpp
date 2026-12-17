@@ -10,7 +10,7 @@
 namespace nuts_bolts::game {
 
 // Every number that shapes how the game plays, in one place (the C++ side of the
-// prototype's js/tuning.js). Loaded from assets/tuning.json; defaultTuning() holds the same
+// prototype's js/tuning.js). Loaded from assets/tuning.json; createDefaultTuning() holds the same
 // values so headless runs and tests need no files. Units: metres, seconds, radians, m/s.
 // Forces and torques are per kilogram of the whole rig (*PerKg), capped by *Max.
 //
@@ -64,7 +64,7 @@ struct PhysicsTuning {
     f32 tickHz = 0, subSteps = 0, hitEventThreshold = 0;
 };
 
-// Event hazards and rules (the prototype's levels block). Layouts live in the event module.
+// Contest hazards and rules (the prototype's levels block). Layouts live in the contest module.
 struct PendulumTuning {
     f32 x = 0, pivotY = 0, length = 0, amplitude = 0, period = 0, phase = 0;
 };
@@ -97,13 +97,13 @@ struct HillTuning {
     f32 boulderRadius = 0, boulderDensity = 0, boulderFriction = 0, boulderBounce = 0;
     f32 firstBoulder = 0, boulderInterval = 0, boulderJitter = 0, boulderKick = 0, boulderLife = 0;
 };
-// Rule mutators (spec 1.6): chance per event, then what each one changes. Low gravity scales
+// Rule mutators (spec 1.6): chance per contest, then what each one changes. Low gravity scales
 // gravity; ice caps the friction of the level's ground; wind pushes every body sideways at
 // windAccel m/s^2 in gusts that swap sides every half windPeriod seconds.
 struct MutatorTuning {
     f32 chance = 0, lowGravity = 0, iceFriction = 0, windAccel = 0, windPeriod = 0;
 };
-// The market between events (spec 1.6): seconds per pick and the share of the price taken off.
+// The market between contests (spec 1.6): seconds per pick and the share of the price taken off.
 struct MarketTuning {
     f32 pickSeconds = 0, discount = 0;
 };
@@ -115,7 +115,7 @@ struct HeistTuning {
     f32 gravity = 0, goalLine = 0, goalTop = 0, ballSpawnY = 0, ballRadius = 0, ballDensity = 0;
     f32 ballFriction = 0, ballRestitution = 0, ballLinearDamping = 0, ballAngularDamping = 0;
     f32 goalResetSeconds = 0, ballResetKick = 0;
-    f32 goalsToWin = 0; // the first rig to score this many ends the event (0: play the clock out)
+    f32 goalsToWin = 0; // the first rig to score this many ends the contest (0: play the clock out)
 };
 struct LevelTuning {
     BridgeTuning bridge;
@@ -159,7 +159,7 @@ template <class V>
 void visitTuning(Tuning& t, V&& v);
 
 // The values of assets/tuning.json, compiled in.
-Tuning defaultTuning();
+Tuning createDefaultTuning();
 
 // Reads every field present in json (missing fields keep their value in t). Returns false,
 // leaving t unchanged, with a message naming the path if a field has the wrong type, if a key

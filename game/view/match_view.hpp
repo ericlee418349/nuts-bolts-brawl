@@ -18,23 +18,24 @@
 
 namespace nuts_bolts::game {
 
-// Event marks drawn over the arena: the bridge's finish band and flags, the heist goals,
+// Contest marks drawn over the arena: the bridge's finish band and flags, the heist goals,
 // the ring's hub.
-void drawEventDecor(SDL_Renderer* r, ArenaView& view, ecs::World& arena, const Theme& theme);
+void drawContestDecor(SDL_Renderer* r, ArenaView& view, ecs::World& arena, const Theme& theme);
 // Where the camera looks: the whole field for the ring and heist, the pack on the bridge.
-// Points the camera at an event. On the bridge, with a focus seat whose rig is on the field,
+// Points the camera at a contest. On the bridge, with a focus seat whose rig is on the field,
 // only rigs within kFocusReach of it are framed, so the person's rig stays big enough to read.
-void frameEvent(ArenaView& view, ecs::World& arena, bool snap, std::optional<u8> focus = std::nullopt);
+void frameContest(ArenaView& view, ecs::World& arena, bool shouldSnap,
+                  std::optional<u8> focus = std::nullopt);
 
-// Draws whatever the match is doing in the workshop style: the event card, the person's bench,
-// the event with its HUD and announcements, round results, the market, the awards and the
+// Draws whatever the match is doing in the workshop style: the contest card, the person's bench,
+// the contest with its HUD and announcements, round results, the market, the awards and the
 // final standings, with a paper transition between screens. Reads the match, never writes it;
 // what can be clicked goes into zones, which the caller turns into MatchFlow::command calls.
 struct MatchView {
     struct Banner {
         char text[96];
         Color color;
-        f32 age; // seconds shown so far
+        f32 ageSeconds; // seconds shown so far
     };
 
     SDL_Renderer* renderer;
@@ -44,8 +45,8 @@ struct MatchView {
     Transition transition;
     MatchPhase shownPhase = MatchPhase::Count; // the phase drawn last frame
     ClickZones zones;
-    std::unique_ptr<ArenaView> event;
-    u64 eventSerial = 0; // Arena::serial the event view shows
+    std::unique_ptr<ArenaView> contestView;
+    u64 contestArenaSerial = 0; // Arena::serial the contest view shows
     u32 seenSerial = 0;
     std::array<Banner, 4> banners{};
     ImpactLayer impacts;
@@ -56,7 +57,7 @@ struct MatchView {
     void render(MatchFlow& match, const Theme& theme, f32 alpha, f32 frameSeconds);
 
 private:
-    void renderEvent(MatchFlow& match, const Theme& theme, f32 alpha, f32 frameSeconds);
+    void renderContest(MatchFlow& match, const Theme& theme, f32 alpha, f32 frameSeconds);
 };
 
 } // namespace nuts_bolts::game

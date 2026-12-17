@@ -19,20 +19,20 @@ namespace {
 void spreadRigs(ecs::World& w, SpawnRoom room) {
     constexpr f32 kSpawnGap = 0.3f;
     constexpr u32 kPasses = 32;
-    struct Item {
+    struct RigSpan {
         ecs::Entity rig;
         f32 left, right, shift;
-        u8 slot;
+        u8 startSlotIndex;
     };
-    FixedVector<Item, kMaxContestants> items;
+    FixedVector<RigSpan, kMaxContestants> items;
     w.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
-        if (!items.full()) {
-            items.push_back(Item{c.rig, 1e9f, -1e9f, 0.0f, c.slot});
+        if (!items.isFull()) {
+            items.push_back(RigSpan{c.rig, 1e9f, -1e9f, 0.0f, c.startSlotIndex});
         }
     });
     w.query<RigPart, physics::RigidBody>().each(
         [&](ecs::Entity, const RigPart& part, const physics::RigidBody& rb) {
-            for (Item& it : items) {
+            for (RigSpan& it : items) {
                 if (it.rig == part.owner) {
                     const b2AABB box = b2Body_ComputeBounds(rb.id);
                     it.left = std::min(it.left, box.lowerBound.x);
@@ -40,10 +40,10 @@ void spreadRigs(ecs::World& w, SpawnRoom room) {
                 }
             }
         });
-    std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) {
+    std::sort(items.begin(), items.end(), [](const RigSpan& a, const RigSpan& b) {
         const f32 ca = a.left + a.right;
         const f32 cb = b.left + b.right;
-        return ca != cb ? ca < cb : a.slot < b.slot;
+        return ca != cb ? ca < cb : a.startSlotIndex < b.startSlotIndex;
     });
     for (u32 pass = 0; pass < kPasses; ++pass) {
         for (u32 i = 1; i < items.size(); ++i) {
@@ -54,12 +54,12 @@ void spreadRigs(ecs::World& w, SpawnRoom room) {
                 items[i].shift += lack * 0.5f;
             }
         }
-        for (Item& it : items) {
-            it.shift += std::max(0.0f, room.left - (it.left + it.shift));
-            it.shift -= std::max(0.0f, it.right + it.shift - room.right);
+        for (RigSpan& it : items) {
+            it.shift += std::max(0.0f, room.leftWall - (it.left + it.shift));
+            it.shift -= std::max(0.0f, it.right + it.shift - room.rightWall);
         }
     }
-    for (const Item& it : items) {
+    for (const RigSpan& it : items) {
         if (it.shift == 0.0f) {
             continue;
         }
@@ -77,7 +77,7 @@ void spreadRigs(ecs::World& w, SpawnRoom room) {
 
 } // namespace
 
-std::array<u8, kMaxContestants> startSlots(u64 seed) {
+std::array<u8, kMaxContestants> createStartSlots(u64 seed) {
     std::array<u8, kMaxContestants> slots{0, 1, 2, 3};
     Pcg32 rng(seed, 0x736c6f74ull); // "slot"
     for (u32 i = kMaxContestants - 1; i > 0; --i) {
@@ -86,31 +86,32 @@ std::array<u8, kMaxContestants> startSlots(u64 seed) {
     return slots;
 }
 
-std::unique_ptr<Arena> createEventArena(const Tuning& tuning, const EventSetup& setup) {
-    f32 gravity = setup.id == EventId::Heist ? tuning.levels.heist.gravity : tuning.gravity;
+std::unique_ptr<Arena> createContestArena(const Tuning& tuning, const ContestSetup& setup) {
+    f32 gravity = setup.contest == ContestType::Heist ? tuning.levels.heist.gravity : tuning.gravity;
     if (setup.mutator == Mutator::LowGravity) {
         gravity *= tuning.mutators.lowGravity;
     }
     ArenaOptions options{gravity};
-    options.event = true;
+    options.hasContest = true;
     options.mutator = setup.mutator;
     auto arena = std::make_unique<Arena>(tuning, options);
     ecs::World& w = arena->world;
-    w.spawnWith(EventClock{setup.id, 0, 0, 0, 0.0f, -1.0f, -10.0f, 0, setup.mutator});
+    w.spawnWith(ContestClock{setup.contest, 0, 0, 0, 0.0f, -1.0f, -10.0f, 0, setup.mutator});
 
-    const EventRules& rules = eventRules(setup.id);
+    const ContestRules& rules = getContestRules(setup.contest);
     rules.build(w, tuning, setup.seed);
-    ecs::singleton<ArenaState>(w).killY = eventClock(w).killY;
+    ecs::getSingleton<ArenaState>(w).killY = getContestClock(w).killY;
 
-    const u32 players = std::min(setup.players, kMaxContestants);
-    const std::array<u8, kMaxContestants> slots = startSlots(setup.seed);
+    const u32 players = std::min(setup.playerCount, kMaxContestants);
+    const std::array<u8, kMaxContestants> slots = createStartSlots(setup.seed);
     for (u32 p = 0; p < players; ++p) {
         Contestant c{};
         c.design = setup.designs[p];
         c.player = static_cast<u8>(p);
-        c.lives = static_cast<u8>(setup.id == EventId::Sumo ? tuning.sumo.lives : tuning.levels.ring.lives);
-        c.slot = slots[p];
-        const SpawnPoint at = rules.spawnPoint(w, c.slot);
+        c.lives = static_cast<u8>(setup.contest == ContestType::Sumo ? tuning.sumo.lives
+                                                                     : tuning.levels.ring.lives);
+        c.startSlotIndex = slots[p];
+        const SpawnPoint at = rules.spawnPoint(w, c.startSlotIndex);
         const ecs::Entity rig = spawnRig(w, c.design, c.player, Vec2{at.x, at.groundY}, at.groundY);
         c.rig = rig;
         w.spawnWith(c);
@@ -120,19 +121,19 @@ std::unique_ptr<Arena> createEventArena(const Tuning& tuning, const EventSetup& 
     return arena;
 }
 
-void startEvent(Arena& arena) {
-    eventClock(arena.world).started = 1;
+void startContest(Arena& arena) {
+    getContestClock(arena.world).isStarted = 1;
 }
 
-bool eventOver(Arena& arena) {
-    return eventRules(eventClock(arena.world).id).isOver(arena.world);
+bool isContestOver(Arena& arena) {
+    return getContestRules(getContestClock(arena.world).contest).isOver(arena.world);
 }
 
-bool eventEnded(Arena& arena) {
-    return eventClock(arena.world).ended != 0;
+bool hasContestEnded(Arena& arena) {
+    return getContestClock(arena.world).isEnded != 0;
 }
 
-Ranking rankEvent(Arena& arena) {
+Ranking rankContest(Arena& arena) {
     std::array<Contestant, kMaxContestants> all{};
     u32 n = 0;
     arena.world.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
@@ -142,14 +143,14 @@ Ranking rankEvent(Arena& arena) {
     });
     std::sort(all.begin(), all.begin() + n,
               [](const Contestant& a, const Contestant& b) { return a.player < b.player; });
-    const EventRules& rules = eventRules(eventClock(arena.world).id);
-    std::stable_sort(all.begin(), all.begin() + n, rules.before);
+    const ContestRules& rules = getContestRules(getContestClock(arena.world).contest);
+    std::stable_sort(all.begin(), all.begin() + n, rules.isAhead);
     Ranking r;
     r.count = n;
     for (u32 i = 0; i < n; ++i) {
         r.order[i] = all[i].player;
-        const bool tied = i > 0 && !rules.before(all[i - 1], all[i]);
-        r.place[i] = tied ? r.place[i - 1] : static_cast<u8>(i);
+        const bool isTied = i > 0 && !rules.isAhead(all[i - 1], all[i]);
+        r.place[i] = isTied ? r.place[i - 1] : static_cast<u8>(i);
     }
     return r;
 }

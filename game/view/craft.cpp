@@ -20,7 +20,7 @@ constexpr f32 kTapeAlpha = 0.85f;
 constexpr f32 kMarginInset = 26.0f; // notebook margin line from the left edge
 constexpr int kRingSegments = 32;
 
-u32 mix(u32 x) {
+u32 mixBits(u32 x) {
     x ^= x >> 16u;
     x *= 0x7feb352du;
     x ^= x >> 15u;
@@ -29,7 +29,7 @@ u32 mix(u32 x) {
     return x;
 }
 
-Vec2 turn(Vec2 v, f32 angle) {
+Vec2 rotateVec(Vec2 v, f32 angle) {
     const f32 c = std::cos(angle);
     const f32 s = std::sin(angle);
     return Vec2{v.x * c - v.y * s, v.x * s + v.y * c};
@@ -37,8 +37,8 @@ Vec2 turn(Vec2 v, f32 angle) {
 
 } // namespace
 
-f32 tilt(u32 seed, f32 maxDegrees) {
-    const f32 unit = static_cast<f32>(mix(seed + 0x9e3779b9u) & 0xffffu) / 65535.0f; // [0, 1]
+f32 getTilt(u32 seed, f32 maxDegrees) {
+    const f32 unit = static_cast<f32>(mixBits(seed + 0x9e3779b9u) & 0xffffu) / 65535.0f; // [0, 1]
     return (unit * 2.0f - 1.0f) * maxDegrees * kPi / 180.0f;
 }
 
@@ -46,15 +46,15 @@ Color withAlpha(Color c, f32 alpha) {
     return Color{c.r, c.g, c.b, alpha};
 }
 
-Vec2 onCard(Vec2 center, f32 angle, Vec2 local) {
-    return center + turn(local, angle);
+Vec2 getCardPoint(Vec2 center, f32 angle, Vec2 local) {
+    return center + rotateVec(local, angle);
 }
 
-Quad turnedRect(Vec2 center, Vec2 size, f32 angle) {
+Quad makeTurnedRect(Vec2 center, Vec2 size, f32 angle) {
     const f32 hx = size.x * 0.5f;
     const f32 hy = size.y * 0.5f;
-    return Quad{onCard(center, angle, Vec2{-hx, -hy}), onCard(center, angle, Vec2{hx, -hy}),
-                onCard(center, angle, Vec2{hx, hy}), onCard(center, angle, Vec2{-hx, hy})};
+    return Quad{getCardPoint(center, angle, Vec2{-hx, -hy}), getCardPoint(center, angle, Vec2{hx, -hy}),
+                getCardPoint(center, angle, Vec2{hx, hy}), getCardPoint(center, angle, Vec2{-hx, hy})};
 }
 
 void fillQuad(SDL_Renderer* r, const Quad& corners, Color color) {
@@ -71,9 +71,9 @@ void drawLine(SDL_Renderer* r, Vec2 a, Vec2 b, f32 width, Color color) {
     fillQuad(r, Quad{a + n, b + n, b - n, a - n}, color);
 }
 
-void drawRing(SDL_Renderer* r, Vec2 center, f32 radius, f32 width, Color color, bool dashed) {
+void drawRing(SDL_Renderer* r, Vec2 center, f32 radius, f32 width, Color color, bool isDashed) {
     for (int i = 0; i < kRingSegments; ++i) {
-        if (dashed && i % 2 == 1) {
+        if (isDashed && i % 2 == 1) {
             continue;
         }
         const f32 a0 = 2.0f * kPi * static_cast<f32>(i) / static_cast<f32>(kRingSegments);
@@ -117,14 +117,14 @@ void drawMat(SDL_Renderer* r, SDL_FRect area, const Theme& theme) {
 
 void drawCard(SDL_Renderer* r, Vec2 center, Vec2 size, f32 angle, Color fill, const Theme& theme, f32 lift) {
     if (lift > 0.0f) {
-        fillQuad(r, turnedRect(center + Vec2{lift * 0.7f, lift}, size, angle),
+        fillQuad(r, makeTurnedRect(center + Vec2{lift * 0.7f, lift}, size, angle),
                  withAlpha(theme.shadow, kShadowAlpha));
     }
-    fillQuad(r, turnedRect(center, size, angle), fill);
+    fillQuad(r, makeTurnedRect(center, size, angle), fill);
 }
 
 void drawTape(SDL_Renderer* r, Vec2 center, Vec2 size, f32 angle, const Theme& theme) {
-    fillQuad(r, turnedRect(center, size, angle), withAlpha(theme.tape, kTapeAlpha));
+    fillQuad(r, makeTurnedRect(center, size, angle), withAlpha(theme.tape, kTapeAlpha));
 }
 
 void drawNotebook(SDL_Renderer* r, Vec2 center, Vec2 size, f32 angle, f32 header, f32 ruling,
@@ -135,11 +135,11 @@ void drawNotebook(SDL_Renderer* r, Vec2 center, Vec2 size, f32 angle, f32 header
     const f32 top = -size.y * 0.5f;
     const f32 bottom = size.y * 0.5f;
     for (f32 y = top + header; y < bottom - 4.0f; y += ruling) {
-        drawLine(r, onCard(center, angle, Vec2{left, y}), onCard(center, angle, Vec2{right, y}), 1.2f,
+        drawLine(r, getCardPoint(center, angle, Vec2{left, y}), getCardPoint(center, angle, Vec2{right, y}), 1.2f,
                  theme.paperLine);
     }
-    drawLine(r, onCard(center, angle, Vec2{left + kMarginInset, top}),
-             onCard(center, angle, Vec2{left + kMarginInset, bottom}), 1.2f, withAlpha(theme.hazard, 0.7f));
+    drawLine(r, getCardPoint(center, angle, Vec2{left + kMarginInset, top}),
+             getCardPoint(center, angle, Vec2{left + kMarginInset, bottom}), 1.2f, withAlpha(theme.hazard, 0.7f));
 }
 
 void drawPin(SDL_Renderer* r, Vec2 at, const Theme& theme) {
@@ -165,7 +165,7 @@ void drawStar(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, Color fill, c
 }
 
 void drawCrownMark(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, const Theme& theme) {
-    const auto at = [&](f32 x, f32 y) { return onCard(center, angle, Vec2{x, y} * radius); };
+    const auto at = [&](f32 x, f32 y) { return getCardPoint(center, angle, Vec2{x, y} * radius); };
     const Quad base{at(-0.69f, -0.17f), at(0.69f, -0.17f), at(0.49f, 0.42f), at(-0.49f, 0.42f)};
     fillQuad(r, base, theme.textSoft);
     const std::array<Vec2, 3> left{at(-0.72f, -0.53f), at(-0.20f, -0.17f), at(-0.61f, 0.08f)};
@@ -178,7 +178,7 @@ void drawCrownMark(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, const Th
 }
 
 void drawBalloonMark(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, const Theme& theme) {
-    const auto at = [&](Vec2 p) { return onCard(center, angle, p * radius); };
+    const auto at = [&](Vec2 p) { return getCardPoint(center, angle, p * radius); };
     const std::array<Vec2, 3> knot{at(Vec2{-0.78f, 0.0f}), at(Vec2{-1.08f, -0.22f}), at(Vec2{-1.08f, 0.22f})};
     fillConvex(r, knot, theme.textSoft);
     fillDisc(r, center + Vec2{-0.28f, -0.36f} * radius, 0.24f * radius, withAlpha(theme.outline, 0.87f));
@@ -186,9 +186,9 @@ void drawBalloonMark(SDL_Renderer* r, Vec2 center, f32 radius, f32 angle, const 
 }
 
 void drawPartMark(SDL_Renderer* r, PartType type, Vec2 center, Vec2 extent, f32 angle, Color fill,
-                  bool active, const Theme& theme) {
+                  bool isActive, const Theme& theme) {
     const f32 unit = std::clamp(std::min(extent.x, extent.y) * 0.42f, 3.0f, 18.0f);
-    const auto at = [&](f32 x, f32 y) { return onCard(center, angle, Vec2{x * unit, y * unit}); };
+    const auto at = [&](f32 x, f32 y) { return getCardPoint(center, angle, Vec2{x * unit, y * unit}); };
     const Color ink = withAlpha(theme.text, fill.a);
     const Color light = withAlpha(theme.paper, std::min(1.0f, fill.a));
     const f32 stroke = std::clamp(unit * 0.25f, 3.0f, 4.0f);
@@ -269,7 +269,7 @@ void drawPartMark(SDL_Renderer* r, PartType type, Vec2 center, Vec2 extent, f32 
                                           at(0.28f, 0.38f)}, ink);
         fillDisc(r, at(-0.48f, -0.5f), unit * 0.19f, theme.hazard);
         fillDisc(r, at(0.48f, -0.5f), unit * 0.19f, light);
-        if (active) {
+        if (isActive) {
             line(-0.9f, 0.7f, -0.7f, 0.82f, stroke * 0.7f, theme.cursor);
             line(0.9f, 0.7f, 0.7f, 0.82f, stroke * 0.7f, theme.cursor);
         }
@@ -279,7 +279,7 @@ void drawPartMark(SDL_Renderer* r, PartType type, Vec2 center, Vec2 extent, f32 
                                           at(-0.5f, 0.58f)}, ink);
         line(-0.82f, -0.2f, 0.82f, -0.2f, stroke * 1.2f, light);
         line(-0.42f, 0.58f, 0.42f, 0.58f, stroke * 0.8f, theme.textSoft);
-        if (active) {
+        if (isActive) {
             line(-0.35f, 0.76f, 0.35f, 0.76f, stroke * 0.7f, theme.cursor);
         }
         break;
@@ -294,7 +294,7 @@ void drawPartMark(SDL_Renderer* r, PartType type, Vec2 center, Vec2 extent, f32 
     }
 }
 
-PointerSpot pointerSpot(SDL_FRect area, Vec2 target, f32 margin) {
+PointerSpot findPointerSpot(SDL_FRect area, Vec2 target, f32 margin) {
     const f32 x0 = area.x + margin;
     const f32 x1 = area.x + area.w - margin;
     const f32 y0 = area.y + margin;
@@ -311,9 +311,9 @@ PointerSpot pointerSpot(SDL_FRect area, Vec2 target, f32 margin) {
 void drawPlayerPointer(SDL_Renderer* r, const PointerSpot& spot, Color color, const Theme& theme,
                        const char* label) {
     constexpr f32 kArrow = 14.0f;
-    if (spot.inside) {
+    if (spot.isInside) {
         // A tag floating over the rig: "你" above a small arrow pointing down at it.
-        const Vec2 tip = spot.at;
+        const Vec2 tip = spot.position;
         const std::array<Vec2, 3> arrow{tip, tip + Vec2{-kArrow * 0.7f, -kArrow}, tip + Vec2{kArrow * 0.7f, -kArrow}};
         const std::array<Vec2, 3> edge{tip + Vec2{0.0f, 3.0f}, tip + Vec2{-kArrow * 0.7f - 4.0f, -kArrow - 2.0f},
                                        tip + Vec2{kArrow * 0.7f + 4.0f, -kArrow - 2.0f}};
@@ -324,14 +324,14 @@ void drawPlayerPointer(SDL_Renderer* r, const PointerSpot& spot, Color color, co
         return;
     }
     // Off screen: a disc on the edge with an arrow out towards the rig.
-    const Vec2 side{-spot.dir.y, spot.dir.x};
-    const Vec2 tip = spot.at + spot.dir * 26.0f;
-    const std::array<Vec2, 3> arrow{tip, spot.at + spot.dir * 10.0f + side * 10.0f,
-                                    spot.at + spot.dir * 10.0f - side * 10.0f};
+    const Vec2 side{-spot.direction.y, spot.direction.x};
+    const Vec2 tip = spot.position + spot.direction * 26.0f;
+    const std::array<Vec2, 3> arrow{tip, spot.position + spot.direction * 10.0f + side * 10.0f,
+                                    spot.position + spot.direction * 10.0f - side * 10.0f};
     fillConvex(r, arrow, color);
-    fillDisc(r, spot.at, 18.0f, theme.outline);
-    fillDisc(r, spot.at, 15.0f, color);
-    drawText(r, spot.at + Vec2{0.0f, -11.0f}, 18.0f, theme.paper, label, TextAlign::Center);
+    fillDisc(r, spot.position, 18.0f, theme.outline);
+    fillDisc(r, spot.position, 15.0f, color);
+    drawText(r, spot.position + Vec2{0.0f, -11.0f}, 18.0f, theme.paper, label, TextAlign::Center);
 }
 
 } // namespace nuts_bolts::game

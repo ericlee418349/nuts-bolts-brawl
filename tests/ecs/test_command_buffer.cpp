@@ -34,14 +34,14 @@ struct Named {
 // value through the buffer then fails in the middle of a flush.
 struct Fragile {
     static constexpr nuts_bolts::ecs::Storage kStorage = nuts_bolts::ecs::Storage::Sparse;
-    static inline bool throwOnAssign = false;
+    static inline bool shouldThrowOnAssign = false;
     LifetimeTracker tracker;
     int v = 0;
     Fragile() = default;
     explicit Fragile(int value) : v(value) {}
     Fragile(Fragile&& o) noexcept : tracker(std::move(o.tracker)), v(o.v) {}
     Fragile& operator=(Fragile&& o) {
-        if (throwOnAssign) {
+        if (shouldThrowOnAssign) {
             throw std::runtime_error("Fragile move assignment");
         }
         v = o.v;
@@ -97,7 +97,7 @@ TEST_CASE("CommandBuffer skips ops on entities destroyed earlier in the buffer",
     w.commands().destroy(e);
     w.commands().add<Vel>(e, Vel{});
     REQUIRE_NOTHROW(w.commands().flush(w));
-    REQUIRE_FALSE(w.alive(e));
+    REQUIRE_FALSE(w.isAlive(e));
     REQUIRE(w.commands().skippedOps() == 1);
 
     // The index is reused with a new generation and must not inherit the skipped Vel.
@@ -119,8 +119,8 @@ TEST_CASE("CommandBuffer spawn is immediate and safe during iteration", "[ecs][c
         w.commands().add<Vel>(s, Vel{5, 5});
     });
     REQUIRE(spawned.size() == 1);
-    REQUIRE(w.alive(spawned[0]));
-    REQUIRE(w.archetypeOf(spawned[0]) == 0);
+    REQUIRE(w.isAlive(spawned[0]));
+    REQUIRE(w.getArchetypeId(spawned[0]) == 0);
     w.commands().flush(w);
     REQUIRE(w.get<Vel>(spawned[0])->x == 5.0f);
 }
@@ -159,15 +159,15 @@ TEST_CASE("CommandBuffer flush during iteration asserts", "[ecs][cmd]") {
     registerAll(w);
     w.spawnWith(Pos{0, 0});
     ScopedThrowingAsserts guard;
-    bool threw = false;
+    bool hasThrown = false;
     w.query<Pos>().each([&](Entity, Pos&) {
         try {
             w.commands().flush(w);
         } catch (const AssertFailure&) {
-            threw = true;
+            hasThrown = true;
         }
     });
-    REQUIRE(threw);
+    REQUIRE(hasThrown);
 }
 
 TEST_CASE("CommandBuffer destroys non-trivial payloads exactly once", "[ecs][cmd][lifetime]") {
@@ -184,26 +184,26 @@ TEST_CASE("CommandBuffer destroys non-trivial payloads exactly once", "[ecs][cmd
             w.commands().flush(w);
             REQUIRE(w.get<Named>(a)->name == "a-component-name-longer-than-sso-buffer");
             REQUIRE(w.get<Named>(b)->name == "b-component-name-longer-than-sso-buffer");
-            REQUIRE(LifetimeTracker::alive() == 2); // only the two stored in the World
+            REQUIRE(LifetimeTracker::isAlive() == 2); // only the two stored in the World
         }
         SECTION("discarded by clear") {
             w.commands().add<Named>(a, Named{{}, "a-component-name-longer-than-sso-buffer"});
-            REQUIRE(LifetimeTracker::alive() == 1);
+            REQUIRE(LifetimeTracker::isAlive() == 1);
             w.commands().clear();
             REQUIRE(w.commands().pending() == 0);
-            REQUIRE(LifetimeTracker::alive() == 0);
+            REQUIRE(LifetimeTracker::isAlive() == 0);
             REQUIRE_FALSE(w.has<Named>(a));
         }
         SECTION("discarded by destruction without flush") {
             w.commands().add<Named>(a, Named{{}, "a-component-name-longer-than-sso-buffer"});
             w.commands().add<Named>(b, Named{{}, "b-component-name-longer-than-sso-buffer"});
-            REQUIRE(LifetimeTracker::alive() == 2);
+            REQUIRE(LifetimeTracker::isAlive() == 2);
         }
         SECTION("skipped because the entity died") {
             w.commands().destroy(a);
             w.commands().add<Named>(a, Named{{}, "a-component-name-longer-than-sso-buffer"});
             w.commands().flush(w);
-            REQUIRE(LifetimeTracker::alive() == 0);
+            REQUIRE(LifetimeTracker::isAlive() == 0);
             REQUIRE(w.commands().skippedOps() == 1);
         }
         SECTION("survives payload growth") {
@@ -211,13 +211,13 @@ TEST_CASE("CommandBuffer destroys non-trivial payloads exactly once", "[ecs][cmd
                 w.commands().add<Named>(
                     a, Named{{}, std::to_string(i) + "-component-name-longer-than-sso-buffer"});
             }
-            REQUIRE(LifetimeTracker::alive() == 100);
+            REQUIRE(LifetimeTracker::isAlive() == 100);
             w.commands().flush(w);
             REQUIRE(w.get<Named>(a)->name == "99-component-name-longer-than-sso-buffer");
-            REQUIRE(LifetimeTracker::alive() == 1);
+            REQUIRE(LifetimeTracker::isAlive() == 1);
         }
     }
-    REQUIRE(LifetimeTracker::alive() == 0);
+    REQUIRE(LifetimeTracker::isAlive() == 0);
 }
 
 TEST_CASE("Steady-state flush does not allocate", "[ecs][cmd][alloc]") {
@@ -245,7 +245,7 @@ TEST_CASE("Steady-state flush does not allocate", "[ecs][cmd][alloc]") {
     round(); // warm-up: creates the archetypes, pools chunks, sizes the buffers
     AllocScope scope;
     round();
-    REQUIRE(scope.count() == 0);
+    REQUIRE(scope.countSinceStart() == 0);
     REQUIRE(w.entityCount() == kCount);
 }
 
@@ -259,19 +259,19 @@ TEST_CASE("CommandBuffer flush is exception safe", "[ecs][cmd][lifetime]") {
         const Entity c = w.spawn();
         w.commands().add<Fragile>(b, Fragile{1});
         w.commands().flush(w); // b now holds a Fragile
-        REQUIRE(LifetimeTracker::alive() == 1);
+        REQUIRE(LifetimeTracker::isAlive() == 1);
 
         // Ops: a ok, b fails (overwrite throws), c is never reached.
         w.commands().add<Fragile>(a, Fragile{2});
         w.commands().add<Fragile>(b, Fragile{3});
         w.commands().add<Fragile>(c, Fragile{4});
-        Fragile::throwOnAssign = true;
+        Fragile::shouldThrowOnAssign = true;
         REQUIRE_THROWS_AS(w.commands().flush(w), std::runtime_error);
-        Fragile::throwOnAssign = false;
+        Fragile::shouldThrowOnAssign = false;
 
         REQUIRE(w.commands().pending() == 0);
         // b's original and a's new value live in the world; the failed and unreached payloads are gone.
-        REQUIRE(LifetimeTracker::alive() == 2);
+        REQUIRE(LifetimeTracker::isAlive() == 2);
         REQUIRE(w.get<Fragile>(a)->v == 2);
         REQUIRE(w.get<Fragile>(b)->v == 1);
         REQUIRE_FALSE(w.has<Fragile>(c));
@@ -279,9 +279,9 @@ TEST_CASE("CommandBuffer flush is exception safe", "[ecs][cmd][lifetime]") {
         // A second flush must not re-apply anything, and clear() must not destroy twice.
         w.commands().flush(w);
         w.commands().clear();
-        REQUIRE(LifetimeTracker::alive() == 2);
+        REQUIRE(LifetimeTracker::isAlive() == 2);
     }
-    REQUIRE(LifetimeTracker::alive() == 0);
+    REQUIRE(LifetimeTracker::isAlive() == 0);
 }
 
 TEST_CASE("CommandBuffer skips ops whose entity index was reused before flush", "[ecs][cmd]") {
@@ -300,7 +300,7 @@ TEST_CASE("CommandBuffer skips ops whose entity index was reused before flush", 
     const u32 skippedBefore = w.commands().skippedOps();
     w.commands().flush(w);
     REQUIRE(w.commands().skippedOps() == skippedBefore + 2);
-    REQUIRE(w.alive(reused));
+    REQUIRE(w.isAlive(reused));
     REQUIRE_FALSE(w.has<Pos>(reused));
     REQUIRE(w.entityCount() == 1);
 }

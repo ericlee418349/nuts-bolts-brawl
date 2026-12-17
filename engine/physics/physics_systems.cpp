@@ -23,12 +23,12 @@ void* toUserData(ecs::Entity e) {
     return reinterpret_cast<void*>(static_cast<std::uintptr_t>(e.bits)); // NOLINT(performance-no-int-to-ptr)
 }
 
-ecs::Entity entityFromUserData(void* data) {
+ecs::Entity getEntityFromUserData(void* data) {
     return ecs::Entity{static_cast<u32>(reinterpret_cast<std::uintptr_t>(data))};
 }
 
-ecs::Entity entityOf(b2BodyId body) {
-    return b2Body_IsValid(body) ? entityFromUserData(b2Body_GetUserData(body)) : ecs::Entity{};
+ecs::Entity getBodyEntity(b2BodyId body) {
+    return b2Body_IsValid(body) ? getEntityFromUserData(b2Body_GetUserData(body)) : ecs::Entity{};
 }
 
 namespace {
@@ -36,13 +36,13 @@ namespace {
 // Box2D keeps every world in one global table; creating and destroying worlds is not
 // thread-safe. Batch simulation runs one World per thread, so those two calls take a lock
 // (stepping a world stays lock-free: worlds share nothing else).
-std::mutex& worldTableMutex() {
+std::mutex& getWorldTableMutex() {
     static std::mutex m;
     return m;
 }
 
 void destroyWorld(b2WorldId id) {
-    const std::lock_guard<std::mutex> lock(worldTableMutex());
+    const std::lock_guard<std::mutex> lock(getWorldTableMutex());
     if (b2World_IsValid(id)) {
         b2DestroyWorld(id);
     }
@@ -50,8 +50,8 @@ void destroyWorld(b2WorldId id) {
 
 } // namespace
 
-ecs::Entity entityOf(b2ShapeId shape) {
-    return b2Shape_IsValid(shape) ? entityOf(b2Shape_GetBody(shape)) : ecs::Entity{};
+ecs::Entity getBodyEntity(b2ShapeId shape) {
+    return b2Shape_IsValid(shape) ? getBodyEntity(b2Shape_GetBody(shape)) : ecs::Entity{};
 }
 
 PhysicsWorldOwner PhysicsWorldOwner::create(Vec2 gravity, f32 hitThreshold) {
@@ -60,7 +60,7 @@ PhysicsWorldOwner PhysicsWorldOwner::create(Vec2 gravity, f32 hitThreshold) {
     def.enableSleep = false;
     def.hitEventThreshold = hitThreshold;
     def.workerCount = 1; // single-threaded keeps the step order fixed (spec: no MT scheduling)
-    const std::lock_guard<std::mutex> lock(worldTableMutex());
+    const std::lock_guard<std::mutex> lock(getWorldTableMutex());
     return PhysicsWorldOwner(b2CreateWorld(&def));
 }
 
@@ -86,9 +86,9 @@ void spawnPhysicsSingletons(ecs::World& w, b2WorldId world, i32 subSteps, u32 hi
     w.spawnWith(std::move(events));
 }
 
-void physicsStepSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    const PhysicsWorld& pw = ecs::singleton<PhysicsWorld>(w);
-    PhysicsEvents& events = ecs::singleton<PhysicsEvents>(w);
+void stepPhysicsSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const PhysicsWorld& pw = ecs::getSingleton<PhysicsWorld>(w);
+    PhysicsEvents& events = ecs::getSingleton<PhysicsEvents>(w);
     events.hits.clear();
     b2World_Step(pw.id, ctx.dt, pw.subSteps);
     const b2ContactEvents contacts = b2World_GetContactEvents(pw.id);
@@ -97,8 +97,9 @@ void physicsStepSystem(ecs::World& w, const ecs::TickContext& ctx) {
             break; // never allocate mid-match; a flood of hits in one step is not worth keeping
         }
         const b2ContactHitEvent& h = contacts.hitEvents[i];
-        events.hits.push_back(HitEvent{entityOf(h.shapeIdA), entityOf(h.shapeIdB), h.shapeIdA, h.shapeIdB,
-                                       Vec2{h.point.x, h.point.y}, toVec2(h.normal), h.approachSpeed});
+        events.hits.push_back(HitEvent{getBodyEntity(h.shapeIdA), getBodyEntity(h.shapeIdB), h.shapeIdA,
+                                       h.shapeIdB, Vec2{h.point.x, h.point.y}, toVec2(h.normal),
+                                       h.approachSpeed});
     }
 }
 
@@ -107,14 +108,14 @@ Pose readPose(b2BodyId body) {
     return Pose{Vec2{static_cast<f32>(xf.p.x), static_cast<f32>(xf.p.y)}, b2Rot_GetAngle(xf.q)};
 }
 
-void poseReadbackSystem(ecs::World& w, const ecs::TickContext&) {
+void syncPoseSystem(ecs::World& w, const ecs::TickContext&) {
     w.query<RigidBody, Pose>().each(
         [](ecs::Entity, const RigidBody& rb, Pose& pose) { pose = readPose(rb.id); });
 }
 
 void addPhysicsSystems(ecs::Scheduler& s) {
-    s.add(ecs::Phase::Physics, "physicsStep", &physicsStepSystem);
-    s.add(ecs::Phase::Physics, "poseReadback", &poseReadbackSystem);
+    s.add(ecs::Phase::Physics, "StepPhysics", &stepPhysicsSystem);
+    s.add(ecs::Phase::Physics, "SyncPose", &syncPoseSystem);
 }
 
 void destroyBodyEntity(ecs::World& w, ecs::Entity e) {

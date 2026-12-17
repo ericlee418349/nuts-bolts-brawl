@@ -17,8 +17,8 @@ namespace nuts_bolts::game {
 
 namespace {
 
-// The templates on offer, by event: rigs that suit how the event is won.
-constexpr std::array<std::array<const char*, kBriefOptions>, kEventCount> kEventTemplates{{
+// The templates on offer, by contest: rigs that suit how the contest is won.
+constexpr std::array<std::array<const char*, kBriefOptions>, kContestCount> kContestTemplates{{
     {"speedster", "rocket", "pogo"},     // Bridge
     {"bruiser", "blender", "prankster"}, // Ring
     {"rocket", "grabber", "speedster"},  // Heist
@@ -26,14 +26,14 @@ constexpr std::array<std::array<const char*, kBriefOptions>, kEventCount> kEvent
     {"magneto", "crawler", "rocket"},    // Hill
 }};
 
-const std::vector<Archetype>& templates() {
-    static const std::vector<Archetype> kAll = builtinArchetypes();
-    return kAll;
+const std::vector<Archetype>& getTemplates() {
+    static const std::vector<Archetype> kAllEntries = createBuiltinArchetypes();
+    return kAllEntries;
 }
 
 } // namespace
 
-Mutator roundMutator(u64 matchSeed, u32 round, const Tuning& t) {
+Mutator getRoundMutator(u64 matchSeed, u32 round, const Tuning& t) {
     Pcg32 roll(matchSeed * 1000u + round, 0x6d7574ull);
     if (round >= kFirstMutatorRound && roll.nextFloat01() < t.mutators.chance) {
         return static_cast<Mutator>(1u + roll.nextBelow(kMutatorCount - 1u)); // any but None
@@ -41,33 +41,33 @@ Mutator roundMutator(u64 matchSeed, u32 round, const Tuning& t) {
     return Mutator::None;
 }
 
-BriefOptions briefOptions(ecs::World& w, u8 player) {
+BriefOptions createBriefOptions(ecs::World& w, u8 player) {
     BriefOptions out;
     const MatchPlayer* mp = findPlayer(w, player);
     if (mp == nullptr) {
         return out;
     }
-    const MatchState& s = matchState(w);
-    const Tuning& t = matchTuning(w);
+    const MatchState& s = getMatchState(w);
+    const Tuning& t = getMatchTuning(w);
     if (s.round > 0) {
         out.items[out.count++] = BriefOption{mp->design, "", true};
     }
     const auto add = [&](const Archetype& a) {
-        const bool taken = std::any_of(out.items.begin(), out.items.begin() + out.count,
-                                       [&](const BriefOption& o) { return o.name == a.name.c_str(); });
-        if (out.count < kBriefOptions && !taken && totalCost(a.blueprint, t) <= mp->budget + 1e-4f) {
+        const bool isTaken = std::any_of(out.items.begin(), out.items.begin() + out.count,
+                                         [&](const BriefOption& o) { return o.name == a.name.c_str(); });
+        if (out.count < kBriefOptions && !isTaken && computeTotalCost(a.blueprint, t) <= mp->budget + 1e-4f) {
             out.items[out.count++] = BriefOption{a.blueprint, a.name.c_str(), false};
         }
     };
-    const u32 event = static_cast<u32>(s.order[std::min<u32>(s.round, kMaxRounds - 1)]) % kEventCount;
-    for (const char* name : kEventTemplates[event]) {
-        for (const Archetype& a : templates()) {
+    const u32 contest = static_cast<u32>(s.order[std::min<u32>(s.round, kMaxRounds - 1)]) % kContestCount;
+    for (const char* name : kContestTemplates[contest]) {
+        for (const Archetype& a : getTemplates()) {
             if (a.name == name) {
                 add(a);
             }
         }
     }
-    for (const Archetype& a : templates()) {
+    for (const Archetype& a : getTemplates()) {
         if (a.kind != "baseline") {
             add(a);
         }

@@ -15,10 +15,10 @@ void buildSandboxLevel(Arena& arena);
 
 // A fixed input script for player 0 that rolls, jumps and works every action key.
 // A pure function of the tick, so headless runs hash the same everywhere.
-InputFrame scriptedDriveInput(u64 tick, u32 player);
+InputFrame createScriptedDriveInput(u64 tick, u32 player);
 
 // Runs the sandbox with the starter rig of every player and the input script for ticks ticks
-// on the built-in tuning; returns Arena::stateHash(). Used by --headless-ticks.
-u64 runScriptedSandbox(u64 ticks, u32 players);
+// on the built-in tuning; returns Arena::computeStateHash(). Used by --headless-ticks.
+u64 runScriptedSandbox(u64 ticks, u32 playerCount);
 
 } // namespace nuts_bolts::game

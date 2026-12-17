@@ -17,7 +17,7 @@ ecs::Entity spawnStaticBox(ecs::World& w, const StaticBoxDef& def) {
     bd.position = physics::toB2(def.center);
     bd.rotation = b2MakeRot(def.angle);
     bd.userData = physics::toUserData(e);
-    const b2BodyId body = b2CreateBody(ecs::singleton<physics::PhysicsWorld>(w).id, &bd);
+    const b2BodyId body = b2CreateBody(ecs::getSingleton<physics::PhysicsWorld>(w).id, &bd);
     b2ShapeDef sd = b2DefaultShapeDef();
     sd.material.friction = def.friction;
     sd.material.tangentSpeed = def.tangentSpeed;

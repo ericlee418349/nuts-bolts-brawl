@@ -18,7 +18,7 @@
 
 namespace nuts_bolts::game {
 
-u32 botDeal(const MatchState& s, u8 player) {
+u32 getBotDeal(const MatchState& s, u8 player) {
     std::array<u8, kMaxContestants> deal{0, 1, 2, 3};
     Pcg32 rng(s.seed, 0x626f7473ull); // "bots"
     for (u32 i = kMaxContestants - 1; i > 0; --i) {
@@ -27,11 +27,11 @@ u32 botDeal(const MatchState& s, u8 player) {
     return deal[player % kMaxContestants];
 }
 
-BotDesign botBuild(const MatchState& s, const MatchPlayer& mp, u32 round, f32 budget, const Coupon& coupon,
-                   const Tuning& t) {
-    const u32 deal = botDeal(s, mp.player);
-    return botDesign(deal, deal + round, s.order[std::min<u32>(round, kMaxRounds - 1u)], budget, coupon, t,
-                     mp.poolUse);
+BotDesign createSeatBotDesign(const MatchState& s, const MatchPlayer& mp, u32 round, f32 budget,
+                              const Coupon& coupon, const Tuning& t) {
+    const u32 deal = getBotDeal(s, mp.player);
+    return createBotDesign(deal, deal + round, s.order[std::min<u32>(round, kMaxRounds - 1u)], budget, coupon,
+                           t, mp.poolUse);
 }
 
 } // namespace nuts_bolts::game

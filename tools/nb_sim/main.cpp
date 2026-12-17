@@ -1,7 +1,7 @@
-// nb_sim: runs many bot-only events in parallel and writes one JSON line per trial (spec 3.2).
+// nb_sim: runs many bot-only contests in parallel and writes one JSON line per trial (spec 3.2).
 //
 //   nb_sim --out results/today [--suites archetypes,floor,random,skill,match]
-//          [--events bridge,ring,heist,sumo] [--mutators none,lowgrav,ice,wind] [--seeds 1..20]
+//          [--contests bridge,ring,heist,sumo] [--mutators none,lowgrav,ice,wind] [--seeds 1..20]
 //          [--match-seeds 1..500] [--random-blueprints 400]
 //          [--threads 8] [--assets assets]
 //
@@ -43,22 +43,22 @@ namespace {
 constexpr u32 kMaxSavedRecords = 24;
 constexpr f32 kRandomSeconds = 10.0f; // spec 3.4: "moves 5 m within 10 seconds"
 
-struct Options {
+struct SimOptions {
     std::filesystem::path out;
     std::filesystem::path assets = NUTS_BOLTS_DEFAULT_ASSET_DIR;
     std::vector<std::string> suites{"archetypes", "floor", "random", "skill", "match"};
-    std::vector<EventId> events{EventId::Bridge, EventId::Ring, EventId::Heist, EventId::Sumo, EventId::Hill};
+    std::vector<ContestType> contests{ContestType::Bridge, ContestType::Ring, ContestType::Heist, ContestType::Sumo, ContestType::Hill};
     std::vector<Mutator> mutators{Mutator::None};
     u64 seedFirst = 1, seedLast = 20;
     // Whole bot matches have their own range: match-level metrics need hundreds of matches,
-    // far more than the event suites. Unset: the same range as --seeds.
+    // far more than the contest suites. Unset: the same range as --seeds.
     u64 matchFirst = 0, matchLast = 0;
-    bool matchRange = false;
+    bool isMatchRange = false;
     u32 randomBlueprints = 400;
     u32 threads = std::max(1u, std::thread::hardware_concurrency());
 };
 
-std::vector<std::string> split(const std::string& s) {
+std::vector<std::string> splitList(const std::string& s) {
     std::vector<std::string> out;
     std::stringstream in(s);
     std::string item;
@@ -74,9 +74,9 @@ constexpr std::array<const char*, 5> kSuites{"archetypes", "floor", "random", "s
 
 // A whole number: digits only, so "-1" and "abc" are refused instead of wrapping around.
 bool parseCount(const std::string& v, u64& out) {
-    const bool digits =
+    const bool hasOnlyDigits =
         !v.empty() && v.size() <= 20 && v.find_first_not_of("0123456789") == std::string::npos;
-    if (digits) {
+    if (hasOnlyDigits) {
         try {
             out = std::stoull(v);
             return true;
@@ -100,7 +100,7 @@ bool parseRange(const std::string& v, u64& first, u64& last) {
     return last >= first;
 }
 
-bool parseArgs(int argc, char** argv, Options& o) {
+bool parseArgs(int argc, char** argv, SimOptions& o) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         const bool hasValue = i + 1 < argc;
@@ -113,7 +113,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
         } else if (a == "--assets") {
             o.assets = v;
         } else if (a == "--suites") {
-            o.suites = split(v);
+            o.suites = splitList(v);
             for (const std::string& s : o.suites) {
                 if (std::find(kSuites.begin(), kSuites.end(), s) == kSuites.end()) {
                     std::fprintf(stderr, "unknown suite '%s'\n", s.c_str());
@@ -121,18 +121,18 @@ bool parseArgs(int argc, char** argv, Options& o) {
                 }
             }
         } else if (a == "--events") {
-            o.events.clear();
-            for (const std::string& e : split(v)) {
-                const auto it = std::find(kEventKeys.begin(), kEventKeys.end(), e);
-                if (it == kEventKeys.end()) {
+            o.contests.clear();
+            for (const std::string& e : splitList(v)) {
+                const auto it = std::find(kContestKeys.begin(), kContestKeys.end(), e);
+                if (it == kContestKeys.end()) {
                     std::fprintf(stderr, "unknown event '%s'\n", e.c_str());
                     return false;
                 }
-                o.events.push_back(static_cast<EventId>(it - kEventKeys.begin()));
+                o.contests.push_back(static_cast<ContestType>(it - kContestKeys.begin()));
             }
         } else if (a == "--mutators") {
             o.mutators.clear();
-            for (const std::string& m : split(v)) {
+            for (const std::string& m : splitList(v)) {
                 const auto it = std::find(kMutatorKeys.begin(), kMutatorKeys.end(), m);
                 if (it == kMutatorKeys.end()) {
                     std::fprintf(stderr, "unknown mutator '%s'\n", m.c_str());
@@ -158,7 +158,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
                 std::fprintf(stderr, "--match-seeds %s: match seeds start at 1\n", v.c_str());
                 return false;
             }
-            o.matchRange = true;
+            o.isMatchRange = true;
         } else if (a == "--random-blueprints") {
             u64 n = 0;
             if (!parseCount(v, n) || n > 1'000'000u) {
@@ -178,7 +178,7 @@ bool parseArgs(int argc, char** argv, Options& o) {
     return !o.out.empty();
 }
 
-bool wants(const Options& o, const char* suite) {
+bool wantsSuite(const SimOptions& o, const char* suite) {
     return std::find(o.suites.begin(), o.suites.end(), suite) != o.suites.end();
 }
 
@@ -208,14 +208,14 @@ std::array<u32, kMaxContestants> drawFour(Pcg32& rng, u32 n) {
     return out;
 }
 
-// A job is either one event trial or one whole bot match (match set; spec.seed only).
-struct Job {
+// A job is either one contest trial or one whole bot match (match set; spec.seed only).
+struct TrialJob {
     TrialSpec spec;
-    bool match = false;
+    bool isMatch = false;
 };
 
-std::vector<Job> buildJobs(const Options& o, const Tuning& t, const std::vector<Archetype>& lib) {
-    std::vector<Job> jobs;
+std::vector<TrialJob> buildJobs(const SimOptions& o, const Tuning& t, const std::vector<Archetype>& lib) {
+    std::vector<TrialJob> jobs;
     const u32 n = static_cast<u32>(lib.size());
     const i16 coreOnly = [&] {
         for (u32 i = 0; i < n; ++i) {
@@ -228,16 +228,16 @@ std::vector<Job> buildJobs(const Options& o, const Tuning& t, const std::vector<
     // Counted, so a range ending at the largest u64 still ends.
     for (u64 k = 0; k <= o.seedLast - o.seedFirst; ++k) {
         const u64 seed = o.seedFirst + k;
-        for (const EventId e : o.events) {
+        for (const ContestType e : o.contests) {
             for (const Mutator mut : o.mutators) {
                 // One stream per suite: running a suite alone draws what it draws in a full run.
                 const u64 stream = static_cast<u64>(e) + 0x100u * static_cast<u64>(mut);
                 Pcg32 rng(seed, 0x51u + stream);
                 Pcg32 skillRng(seed, 0x5c110000ull + stream);
-                if (wants(o, "archetypes") && n >= kMaxContestants) {
-                    Job j;
+                if (wantsSuite(o, "archetypes") && n >= kMaxContestants) {
+                    TrialJob j;
                     j.spec.suite = TrialSuite::Archetypes;
-                    j.spec.event = e;
+                    j.spec.contest = e;
                     j.spec.mutator = mut;
                     j.spec.seed = seed;
                     j.spec.seconds = t.durations.event;
@@ -245,15 +245,15 @@ std::vector<Job> buildJobs(const Options& o, const Tuning& t, const std::vector<
                     for (u32 p = 0; p < kMaxContestants; ++p) {
                         j.spec.designs[p] = lib[pick[p]].blueprint;
                         j.spec.designIds[p] = static_cast<i16>(pick[p]);
-                        j.spec.bots[p] = BotKind::Utility;
+                        j.spec.botTypes[p] = BotType::Utility;
                     }
                     jobs.push_back(j);
                 }
-                if (wants(o, "skill") && n >= 2) {
+                if (wantsSuite(o, "skill") && n >= 2) {
                     // Mirror match: two designs, each driven once by Utility and once by Sloppy (a newcomer).
-                    Job j;
+                    TrialJob j;
                     j.spec.suite = TrialSuite::Skill;
-                    j.spec.event = e;
+                    j.spec.contest = e;
                     j.spec.mutator = mut;
                     j.spec.seed = seed;
                     j.spec.seconds = t.durations.event;
@@ -262,7 +262,7 @@ std::vector<Job> buildJobs(const Options& o, const Tuning& t, const std::vector<
                         const u32 id = pick[p % 2];
                         j.spec.designs[p] = lib[id].blueprint;
                         j.spec.designIds[p] = static_cast<i16>(id);
-                        j.spec.bots[p] = p < 2 ? BotKind::Utility : BotKind::Sloppy;
+                        j.spec.botTypes[p] = p < 2 ? BotType::Utility : BotType::Sloppy;
                     }
                     jobs.push_back(j);
                 }
@@ -271,46 +271,46 @@ std::vector<Job> buildJobs(const Options& o, const Tuning& t, const std::vector<
         // Floor: can a core-only rig cross the bridge at all? One rig alone, so the rush after
         // someone else's finish cannot cut it short; the seed picks its start slot.
         for (const Mutator mut : o.mutators) {
-            if (!wants(o, "floor") || coreOnly < 0) {
+            if (!wantsSuite(o, "floor") || coreOnly < 0) {
                 break;
             }
-            Job j;
+            TrialJob j;
             j.spec.suite = TrialSuite::Floor;
-            j.spec.event = EventId::Bridge;
+            j.spec.contest = ContestType::Bridge;
             j.spec.mutator = mut;
-            j.spec.players = 1;
+            j.spec.playerCount = 1;
             j.spec.seed = seed;
             j.spec.seconds = t.durations.event;
             j.spec.designIds[0] = coreOnly;
-            j.spec.bots[0] = BotKind::Utility;
+            j.spec.botTypes[0] = BotType::Utility;
             jobs.push_back(j);
         }
     }
-    if (wants(o, "match")) {
-        const u64 first = o.matchRange ? o.matchFirst : o.seedFirst;
-        const u64 last = o.matchRange ? o.matchLast : o.seedLast;
+    if (wantsSuite(o, "match")) {
+        const u64 first = o.isMatchRange ? o.matchFirst : o.seedFirst;
+        const u64 last = o.isMatchRange ? o.matchLast : o.seedLast;
         for (u64 k = 0; k <= last - first; ++k) {
-            Job j;
-            j.match = true;
+            TrialJob j;
+            j.isMatch = true;
             j.spec.seed = first + k;
             jobs.push_back(j);
         }
     }
-    if (wants(o, "random")) {
+    if (wantsSuite(o, "random")) {
         Pcg32 rng(o.seedFirst, 0x7a2du);
         const u32 trials = (o.randomBlueprints + kMaxContestants - 1) / kMaxContestants;
         for (u32 i = 0; i < trials; ++i) {
-            Job j;
+            TrialJob j;
             j.spec.suite = TrialSuite::Random;
-            j.spec.event = EventId::Bridge;
+            j.spec.contest = ContestType::Bridge;
             j.spec.seed = o.seedFirst * 1000u + i;
             j.spec.seconds = kRandomSeconds;
-            const bool wild = i % 2 == 0;
+            const bool isWild = i % 2 == 0;
             for (u32 p = 0; p < kMaxContestants; ++p) {
                 j.spec.designs[p] =
-                    randomBlueprint(rng, wild ? BlueprintStyle::Wild : BlueprintStyle::Sensible, t);
-                j.spec.designIds[p] = wild ? kRandomWild : kRandomSensible;
-                j.spec.bots[p] = BotKind::Utility;
+                    createRandomBlueprint(rng, isWild ? BlueprintStyle::Wild : BlueprintStyle::Sensible, t);
+                j.spec.designIds[p] = isWild ? kRandomWild : kRandomSensible;
+                j.spec.botTypes[p] = BotType::Utility;
             }
             jobs.push_back(j);
         }
@@ -318,27 +318,27 @@ std::vector<Job> buildJobs(const Options& o, const Tuning& t, const std::vector<
     return jobs;
 }
 
-std::string matchJson(u64 seed, const MatchSummary& m) {
+std::string formatMatchJson(u64 seed, const MatchSummary& m) {
     nlohmann::json j;
     j["suite"] = "match";
     j["seed"] = seed;
     j["rounds"] = m.rounds;
     j["ticks"] = m.ticks;
-    j["timedOut"] = m.timedOut;
+    j["timedOut"] = m.hasTimedOut;
     char hash[17];
     std::snprintf(hash, sizeof hash, "%016llx", static_cast<unsigned long long>(m.hash));
     j["hash"] = hash;
-    nlohmann::json events = nlohmann::json::array();
+    nlohmann::json contests = nlohmann::json::array();
     nlohmann::json after = nlohmann::json::array();
     nlohmann::json budget = nlohmann::json::array();
     nlohmann::json spent = nlohmann::json::array();
     for (u32 r = 0; r < m.rounds; ++r) {
-        events.push_back(kEventKeys[static_cast<u32>(m.order[r])]);
+        contests.push_back(kContestKeys[static_cast<u32>(m.order[r])]);
         after.push_back(m.scoreAfter[r]);
         budget.push_back(m.budget[r]);
         spent.push_back(m.spent[r]);
     }
-    j["events"] = std::move(events);
+    j["events"] = std::move(contests);
     j["scoreAfter"] = std::move(after);
     j["budget"] = std::move(budget); // per round, per seat: the build budget
     j["spent"] = std::move(spent);   // and what the design cost (coupon taken off)
@@ -346,7 +346,7 @@ std::string matchJson(u64 seed, const MatchSummary& m) {
     j["scores"] = m.scores;
     nlohmann::json titles = nlohmann::json::array();
     for (u32 i = 0; i < m.awards; ++i) {
-        titles.push_back({{"kind", kAwardNames[static_cast<u32>(m.titles[i].kind)]},
+        titles.push_back({{"kind", kAwardNames[static_cast<u32>(m.titles[i].type)]},
                           {"player", m.titles[i].player},
                           {"value", m.titles[i].value}});
     }
@@ -355,7 +355,7 @@ std::string matchJson(u64 seed, const MatchSummary& m) {
 }
 
 int run(int argc, char** argv) {
-    Options o;
+    SimOptions o;
     if (!parseArgs(argc, argv, o)) {
         std::fprintf(stderr,
                      "usage: nb_sim --out DIR [--suites archetypes,floor,random,skill,match]\n"
@@ -369,7 +369,7 @@ int run(int argc, char** argv) {
         std::fprintf(stderr, "no asset directory at %s\n", o.assets.string().c_str());
         return 1;
     }
-    Tuning tuning = defaultTuning();
+    Tuning tuning = createDefaultTuning();
     std::string error;
     if (const std::string text = readFile(o.assets / "tuning.json"); !text.empty()) {
         const nlohmann::json json = nlohmann::json::parse(text, nullptr, false);
@@ -381,7 +381,7 @@ int run(int argc, char** argv) {
             return 1;
         }
     }
-    std::vector<Archetype> lib = builtinArchetypes();
+    std::vector<Archetype> lib = createBuiltinArchetypes();
     if (const std::string text = readFile(o.assets / kArchetypesFile); !text.empty()) {
         if (!parseArchetypes(text, lib, error)) {
             std::fprintf(stderr, "%s: %s\n", kArchetypesFile, error.c_str());
@@ -394,7 +394,7 @@ int run(int argc, char** argv) {
         names.push_back(a.name);
     }
 
-    const std::vector<Job> jobs = buildJobs(o, tuning, lib);
+    const std::vector<TrialJob> jobs = buildJobs(o, tuning, lib);
     if (jobs.empty()) {
         std::fprintf(stderr, "nothing to run: the suites, events and mutators chosen make no trials\n");
         return 1;
@@ -406,13 +406,13 @@ int run(int argc, char** argv) {
     const auto start = std::chrono::steady_clock::now();
     auto worker = [&] {
         for (std::size_t i = next++; i < jobs.size(); i = next++) {
-            const Job& job = jobs[i];
-            if (job.match) {
-                lines[i] = matchJson(job.spec.seed, runHeadlessMatch(tuning, job.spec.seed));
+            const TrialJob& job = jobs[i];
+            if (job.isMatch) {
+                lines[i] = formatMatchJson(job.spec.seed, runHeadlessMatch(tuning, job.spec.seed));
             } else {
                 const TrialResult r = runTrial(tuning, job.spec);
-                lines[i] = trialJson(job.spec, r, names);
-                suspicious[i] = r.suspicious;
+                lines[i] = formatTrialJson(job.spec, r, names);
+                suspicious[i] = r.isSuspicious;
             }
             const std::size_t d = ++done;
             if (d % 50 == 0 || d == jobs.size()) {
@@ -458,7 +458,7 @@ int run(int argc, char** argv) {
         const std::filesystem::path path =
             o.out / "suspicious" /
             (std::string(kSuiteNames[static_cast<u32>(spec.suite)]) + "_" +
-             kEventKeys[static_cast<u32>(spec.event)] + "_seed" + std::to_string(spec.seed) + "_trial" +
+             kContestKeys[static_cast<u32>(spec.contest)] + "_seed" + std::to_string(spec.seed) + "_trial" +
              std::to_string(i) + ".nbrec");
         if (!saveInputLog(path.string().c_str(), log, error)) {
             std::fprintf(stderr, "%s\n", error.c_str());

@@ -82,9 +82,9 @@ Entity findFinger(World& w, u64 id) {
 
 } // namespace
 
-void touchFingerDown(World& w, u64 id, Vec2 pos) {
+void handleFingerDown(World& w, u64 id, Vec2 pos) {
     if (const Entity e = findFinger(w, id); !e.isNull()) {
-        w.get<Finger>(e)->pos = pos;
+        w.get<Finger>(e)->position = pos;
         return;
     }
     if (w.query<Finger>().count() >= kMaxFingers) {
@@ -93,22 +93,22 @@ void touchFingerDown(World& w, u64 id, Vec2 pos) {
     w.spawnWith(Finger{id, pos, pos, true});
 }
 
-void touchFingerMove(World& w, u64 id, Vec2 pos) {
+void handleFingerMove(World& w, u64 id, Vec2 pos) {
     if (const Entity e = findFinger(w, id); !e.isNull()) {
-        w.get<Finger>(e)->pos = pos;
+        w.get<Finger>(e)->position = pos;
     }
 }
 
-void touchFingerUp(World& w, u64 id) {
+void handleFingerUp(World& w, u64 id) {
     if (const Entity e = findFinger(w, id); !e.isNull()) {
         w.destroy(e);
     }
 }
 
-void touchClearFingers(World& w) {
+void clearTouchFingers(World& w) {
     FixedVector<Entity, kMaxFingers> doomed;
     w.query<Finger>().each([&](Entity e, Finger&) {
-        if (!doomed.full()) {
+        if (!doomed.isFull()) {
             doomed.push_back(e);
         }
     });
@@ -121,33 +121,33 @@ void clearPlayerInputSystem(World& w, const TickContext&) {
     w.query<PlayerInputState>().each([](Entity, PlayerInputState& s) { s.frame = InputFrame{}; });
 }
 
-void touchStickSystem(World& w, const TickContext&) {
+void updateTouchStickSystem(World& w, const TickContext&) {
     w.query<TouchStick>().each([&](Entity, TouchStick& s) {
-        if (s.active && !w.alive(s.finger)) {
-            s.active = false; // its finger lifted
+        if (s.isActive && !w.isAlive(s.finger)) {
+            s.isActive = false; // its finger lifted
         }
         // Fresh fingers in query order (not touch order: removals reorder the table); the first
         // one in the zone claims a free stick.
         w.query<Finger>().each([&](Entity e, Finger& f) {
-            if (!f.fresh) {
+            if (!f.isNew) {
                 return;
             }
-            f.fresh = false;
-            s.seen = true;
-            if (!s.active && f.start.x < s.zoneRight) {
-                s.active = true;
+            f.isNew = false;
+            s.hasSeenTouch = true;
+            if (!s.isActive && f.startPosition.x < s.zoneRightEdge) {
+                s.isActive = true;
                 s.finger = e;
-                s.base = f.start;
+                s.base = f.startPosition;
             }
         });
 
         s.moveX = 0;
         s.moveY = 0;
         s.knob = s.base;
-        if (!s.active || s.radius <= 0.0f) {
+        if (!s.isActive || s.radius <= 0.0f) {
             return;
         }
-        const Vec2 d = w.get<Finger>(s.finger)->pos - s.base;
+        const Vec2 d = w.get<Finger>(s.finger)->position - s.base;
         const f32 lenSq = lengthSq(d);
         s.knob = lenSq <= s.radius * s.radius ? s.base + d : s.base + d * (s.radius / std::sqrt(lenSq));
         const f32 dead = s.deadZone * s.radius;
@@ -158,49 +158,49 @@ void touchStickSystem(World& w, const TickContext&) {
     });
 }
 
-void touchButtonSystem(World& w, const TickContext&) {
+void updateTouchButtonSystem(World& w, const TickContext&) {
     Entity stickFinger{};
     w.query<TouchStick>().each([&](Entity, TouchStick& s) {
-        if (s.active) {
+        if (s.isActive) {
             stickFinger = s.finger;
         }
     });
     w.query<TouchButton>().each([&](Entity, TouchButton& b) {
         const f32 hitR = b.radius * b.hitScale;
-        b.held = false;
+        b.isHeld = false;
         w.query<Finger>().each([&](Entity e, Finger& f) {
             // The stick finger never presses buttons, even when it slides over one.
-            if (e != stickFinger && lengthSq(f.pos - b.center) <= hitR * hitR) {
-                b.held = true;
+            if (e != stickFinger && lengthSq(f.position - b.center) <= hitR * hitR) {
+                b.isHeld = true;
             }
         });
     });
 }
 
-InputFrame touchFrame(World& w) {
+InputFrame getTouchInputFrame(World& w) {
     InputFrame frame;
     w.query<TouchStick>().each([&](Entity, TouchStick& s) {
         frame.moveX = s.moveX;
         frame.moveY = s.moveY;
     });
     w.query<TouchButton>().each([&](Entity, TouchButton& b) {
-        if (b.held) {
+        if (b.isHeld) {
             frame.buttons = static_cast<u8>(frame.buttons | b.mask);
         }
     });
     return frame;
 }
 
-bool touchSeen(World& w) {
-    bool seen = false;
-    w.query<TouchStick>().each([&](Entity, TouchStick& s) { seen = seen || s.seen; });
-    return seen;
+bool hasSeenTouch(World& w) {
+    bool hasSeen = false;
+    w.query<TouchStick>().each([&](Entity, TouchStick& s) { hasSeen = hasSeen || s.hasSeenTouch; });
+    return hasSeen;
 }
 
-void touchToPlayersSystem(World& w, const TickContext&) {
-    const InputFrame touch = touchFrame(w);
+void mergeTouchInputSystem(World& w, const TickContext&) {
+    const InputFrame touch = getTouchInputFrame(w);
     w.query<PlayerInputState, TouchBinding>().each(
-        [&](Entity, PlayerInputState& s, TouchBinding&) { s.frame = merge(s.frame, touch); });
+        [&](Entity, PlayerInputState& s, TouchBinding&) { s.frame = mergeInputFrames(s.frame, touch); });
 }
 
 void collectInputFrames(World& w, std::span<InputFrame> out) {

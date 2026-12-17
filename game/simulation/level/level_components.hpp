@@ -10,7 +10,7 @@ class World;
 
 namespace nuts_bolts::game {
 
-// What every playing field is built from, in an event or on the test-drive level.
+// What every playing field is built from, in a contest or on the test-drive level.
 
 // Tag: static level geometry; StaticBox gives its drawn shape.
 struct Terrain {};

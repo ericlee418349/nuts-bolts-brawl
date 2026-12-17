@@ -11,7 +11,7 @@ inline constexpr char32_t kReplacementCharacter = 0xFFFD;
 // Decodes the code point at the front of a non-empty UTF-8 string and removes its bytes. A
 // byte that does not start a complete sequence becomes U+FFFD and only that byte is removed,
 // so a broken string still draws everything after the damage.
-constexpr char32_t nextCodepoint(std::string_view& s) {
+constexpr char32_t readNextCodepoint(std::string_view& s) {
     const auto byte = [&](std::size_t i) { return static_cast<u32>(static_cast<unsigned char>(s[i])); };
     const u32 lead = byte(0);
     if (lead < 0x80u) {

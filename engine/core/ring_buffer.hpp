@@ -24,7 +24,7 @@ public:
     }
 
     u32 size() const { return size_; }
-    bool full() const { return size_ == N; }
+    bool isFull() const { return size_ == N; }
     void clear() {
         head_ = 0;
         size_ = 0;

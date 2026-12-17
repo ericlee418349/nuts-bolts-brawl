@@ -14,7 +14,7 @@ namespace nuts_bolts::game {
 namespace {
 
 constexpr f64 kPlayableDistance = 5.0; // metres in the first 10 seconds (spec 3.4)
-constexpr u32 kTopCount = 3;           // "in an event's top 3"
+constexpr u32 kTopCount = 3;           // "in a contest's top 3"
 
 void addSample(Metric& m, f64 v) {
     m.value += v;
@@ -27,15 +27,15 @@ void finishMean(Metric& m) {
     }
 }
 
-f64 median(std::vector<f64> v) {
+f64 computeMedian(std::vector<f64> v) {
     std::sort(v.begin(), v.end());
     const std::size_t n = v.size();
     return n % 2 == 1 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) * 0.5;
 }
 
-i32 eventIndex(const std::string& key) {
-    for (u32 i = 0; i < kEventCount; ++i) {
-        if (key == kEventKeys[i]) {
+i32 findContestIndex(const std::string& key) {
+    for (u32 i = 0; i < kContestCount; ++i) {
+        if (key == kContestKeys[i]) {
             return static_cast<i32>(i);
         }
     }
@@ -44,12 +44,12 @@ i32 eventIndex(const std::string& key) {
 
 constexpr f64 kViableShare = 0.8;
 
-struct EventWork {
+struct ContestWork {
     u32 trials = 0;
     std::array<f64, kPartTypeCount> winnerParts{};
 };
 
-void finishEvent(EventBalance& e, const EventWork& work) {
+void finishContest(ContestBalance& e, const ContestWork& work) {
     if (work.trials == 0 || e.archetypes.empty()) {
         return;
     }
@@ -93,7 +93,7 @@ void finishEvent(EventBalance& e, const EventWork& work) {
 
 // The best three by win rate, among those that won at all: a design with no wins is not in
 // anybody's top 3, however few designs won.
-std::vector<std::string> topNames(const EventBalance& e) {
+std::vector<std::string> listTopNames(const ContestBalance& e) {
     std::vector<std::pair<std::string, ArchetypeStats>> v(e.archetypes.begin(), e.archetypes.end());
     std::stable_sort(v.begin(), v.end(),
                      [](const auto& a, const auto& b) { return a.second.winRate() > b.second.winRate(); });
@@ -114,7 +114,7 @@ bool isBaseline(const std::string& name) {
 BalanceMetrics computeMetrics(std::span<const std::string> lines, const Tuning& tuning) {
     BalanceMetrics m;
     std::vector<f64> stuck;
-    std::array<EventWork, kEventCount> work{};
+    std::array<ContestWork, kContestCount> work{};
     std::set<std::string> archetypeNames;
 
     for (const std::string& line : lines) {
@@ -147,12 +147,12 @@ BalanceMetrics computeMetrics(std::span<const std::string> lines, const Tuning& 
             ++m.trials;
             const f64 lead = *std::max_element(first.begin(), first.end());
             const f64 champion = *std::max_element(endScores.begin(), endScores.end());
-            bool leaderWon = false;
+            bool hasLeaderWon = false;
             for (std::size_t p = 0; p < first.size(); ++p) {
-                leaderWon = leaderWon || (first[p] == lead && endScores[p] == champion);
+                hasLeaderWon = hasLeaderWon || (first[p] == lead && endScores[p] == champion);
             }
             const f64 best = *std::max_element(last.begin(), last.end());
-            addSample(m.comebackRate, leaderWon ? 0.0 : 1.0);
+            addSample(m.comebackRate, hasLeaderWon ? 0.0 : 1.0);
             const f64 rounds = static_cast<f64>(after->size());
             const f64 maxPerRound = static_cast<f64>(tuning.placementPoints[0] - tuning.placementPoints[3]);
             const f64 worst = *std::min_element(last.begin(), last.end());
@@ -169,7 +169,7 @@ BalanceMetrics computeMetrics(std::span<const std::string> lines, const Tuning& 
         }
         ++m.trials;
         m.suspicious += j.value("suspicious", false) ? 1u : 0u;
-        const i32 ev = eventIndex(j.value("event", std::string()));
+        const i32 ev = findContestIndex(j.value("event", std::string()));
 
         if (suite == "floor") {
             for (const nlohmann::json& s : *seats) {
@@ -177,8 +177,8 @@ BalanceMetrics computeMetrics(std::span<const std::string> lines, const Tuning& 
             }
         } else if (suite == "random") {
             for (const nlohmann::json& s : *seats) {
-                const bool wild = s.value("design", std::string()) == "random-wild";
-                addSample(wild ? m.playableWild : m.playableSensible,
+                const bool isWild = s.value("design", std::string()) == "random-wild";
+                addSample(isWild ? m.playableWild : m.playableSensible,
                           s.value("distance10s", 0.0) >= kPlayableDistance ? 1.0 : 0.0);
             }
         } else if (suite == "skill") {
@@ -188,8 +188,8 @@ BalanceMetrics computeMetrics(std::span<const std::string> lines, const Tuning& 
                 }
             }
         } else if (suite == "archetypes" && ev >= 0) {
-            EventBalance& e = m.events[static_cast<u32>(ev)];
-            EventWork& w = work[static_cast<u32>(ev)];
+            ContestBalance& e = m.contests[static_cast<u32>(ev)];
+            ContestWork& w = work[static_cast<u32>(ev)];
             ++w.trials;
             for (const nlohmann::json& s : *seats) {
                 const std::string name = s.value("design", std::string("unknown"));
@@ -221,20 +221,20 @@ BalanceMetrics computeMetrics(std::span<const std::string> lines, const Tuning& 
     finishMean(m.comebackRate);
     finishMean(m.scoreSpread);
     if (!stuck.empty()) {
-        m.stuckMedian = {median(stuck), static_cast<u32>(stuck.size())};
+        m.stuckMedian = {computeMedian(stuck), static_cast<u32>(stuck.size())};
     }
     std::set<std::string> inTop;
-    u32 eventsWithData = 0;
-    for (u32 i = 0; i < kEventCount; ++i) {
-        finishEvent(m.events[i], work[i]);
+    u32 contestsWithData = 0;
+    for (u32 i = 0; i < kContestCount; ++i) {
+        finishContest(m.contests[i], work[i]);
         if (work[i].trials > 0) {
-            ++eventsWithData;
-            for (const std::string& n : topNames(m.events[i])) {
+            ++contestsWithData;
+            for (const std::string& n : listTopNames(m.contests[i])) {
                 inTop.insert(n);
             }
         }
     }
-    if (eventsWithData > 0 && !archetypeNames.empty()) {
+    if (contestsWithData > 0 && !archetypeNames.empty()) {
         for (const std::string& n : archetypeNames) {
             if (inTop.count(n) == 0) {
                 m.neverTop3.push_back(n);
@@ -279,7 +279,7 @@ bool parseBalanceTargets(const std::string& text, BalanceTargets& out, std::stri
                 error = key + ".gate must be true or false";
                 return false;
             }
-            r.gate = value["gate"].get<bool>();
+            r.isGated = value["gate"].get<bool>();
         }
         parsed[key] = r;
     }
@@ -295,16 +295,17 @@ TargetStatus checkTarget(const Metric& m, const BalanceTargets& targets, const s
     if (it == targets.end()) {
         return TargetStatus::NoTarget;
     }
-    constexpr f64 kEps = 1e-9;
-    return m.value >= it->second.min - kEps && m.value <= it->second.max + kEps ? TargetStatus::InRange
-                                                                                : TargetStatus::OutOfRange;
+    constexpr f64 kEpsilon = 1e-9;
+    return m.value >= it->second.min - kEpsilon && m.value <= it->second.max + kEpsilon
+               ? TargetStatus::InRange
+               : TargetStatus::OutOfRange;
 }
 
-std::vector<std::string> gatedFailures(const BalanceMetrics& m, const BalanceTargets& targets) {
+std::vector<std::string> listGatedFailures(const BalanceMetrics& m, const BalanceTargets& targets) {
     std::vector<std::string> out;
     const auto check = [&](const Metric& metric, const std::string& key, const std::string& name) {
         const auto it = targets.find(key);
-        if (it != targets.end() && it->second.gate &&
+        if (it != targets.end() && it->second.isGated &&
             checkTarget(metric, targets, key) == TargetStatus::OutOfRange) {
             out.push_back(name);
         }
@@ -320,9 +321,9 @@ std::vector<std::string> gatedFailures(const BalanceMetrics& m, const BalanceTar
     for (const auto& [metric, key] : difficulty) {
         check(*metric, key, key);
     }
-    for (u32 i = 0; i < kEventCount; ++i) {
-        const EventBalance& e = m.events[i];
-        const std::string prefix = std::string(kEventKeys[i]) + ".";
+    for (u32 i = 0; i < kContestCount; ++i) {
+        const ContestBalance& e = m.contests[i];
+        const std::string prefix = std::string(kContestKeys[i]) + ".";
         check(e.topArchetypeShare, "topArchetypeShare", prefix + "topArchetypeShare");
         check(e.topArchetypeWinRate, "topArchetypeWinRate", prefix + "topArchetypeWinRate");
         check(e.viableArchetypes, "viableArchetypes", prefix + "viableArchetypes");
@@ -334,7 +335,7 @@ std::vector<std::string> gatedFailures(const BalanceMetrics& m, const BalanceTar
     return out;
 }
 
-std::vector<std::string> linesWithMutator(std::span<const std::string> lines, Mutator mutator) {
+std::vector<std::string> filterLinesByMutator(std::span<const std::string> lines, Mutator mutator) {
     std::vector<std::string> out;
     const std::string want = kMutatorKeys[static_cast<u32>(mutator)];
     for (const std::string& line : lines) {
@@ -351,22 +352,22 @@ std::vector<std::string> linesWithMutator(std::span<const std::string> lines, Mu
 
 namespace {
 
-std::string fmt(const char* f, f64 v) {
+std::string formatNumber(const char* f, f64 v) {
     char buf[64];
     std::snprintf(buf, sizeof buf, f, v);
     return buf;
 }
 
-std::string percent(f64 v) {
-    return fmt("%.0f%%", v * 100.0);
+std::string formatPercent(f64 v) {
+    return formatNumber("%.0f%%", v * 100.0);
 }
 
-std::string rangeText(const BalanceTargets& targets, const std::string& key, bool asPercent) {
+std::string formatTargetRange(const BalanceTargets& targets, const std::string& key, bool isPercent) {
     const auto it = targets.find(key);
     if (it == targets.end()) {
         return "—";
     }
-    auto show = [&](f64 v) { return asPercent ? percent(v) : fmt("%.2g", v); };
+    auto show = [&](f64 v) { return isPercent ? formatPercent(v) : formatNumber("%.2g", v); };
     const bool hasMin = it->second.min > -1e299;
     const bool hasMax = it->second.max < 1e299;
     if (hasMin && hasMax) {
@@ -375,7 +376,7 @@ std::string rangeText(const BalanceTargets& targets, const std::string& key, boo
     return hasMin ? "≥ " + show(it->second.min) : "≤ " + show(it->second.max);
 }
 
-const char* statusText(TargetStatus s) {
+const char* getStatusText(TargetStatus s) {
     switch (s) {
     case TargetStatus::InRange:
         return "✅ 在範圍內";
@@ -389,19 +390,20 @@ const char* statusText(TargetStatus s) {
     return "— 無資料";
 }
 
-bool ungated(const BalanceTargets& targets, const std::string& key) {
+bool isUngated(const BalanceTargets& targets, const std::string& key) {
     const auto it = targets.find(key);
-    return it != targets.end() && !it->second.gate;
+    return it != targets.end() && !it->second.isGated;
 }
 
-void row(std::string& out, const char* label, const Metric& m, const BalanceTargets& targets,
-         const std::string& key, bool asPercent) {
-    const std::string value =
-        m.samples == 0 ? std::string("無資料") : (asPercent ? percent(m.value) : fmt("%.2f", m.value));
+void appendReportRow(std::string& out, const char* label, const Metric& m, const BalanceTargets& targets,
+                     const std::string& key, bool isPercent) {
+    const std::string value = m.samples == 0
+                                  ? std::string("無資料")
+                                  : (isPercent ? formatPercent(m.value) : formatNumber("%.2f", m.value));
     out += "| " + std::string(label) + " | " + value + " | " + std::to_string(m.samples) + " | " +
-           rangeText(targets, key, asPercent) + " | " + statusText(checkTarget(m, targets, key)) +
-           (ungated(targets, key) && checkTarget(m, targets, key) == TargetStatus::OutOfRange ? "（不擋）"
-                                                                                              : "") +
+           formatTargetRange(targets, key, isPercent) + " | " + getStatusText(checkTarget(m, targets, key)) +
+           (isUngated(targets, key) && checkTarget(m, targets, key) == TargetStatus::OutOfRange ? "（不擋）"
+                                                                                                : "") +
            " |\n";
 }
 
@@ -418,37 +420,38 @@ std::string renderReport(const BalanceMetrics& m, const BalanceTargets& targets,
            "超出範圍就失敗，只有標成 `\"gate\": false` 的指標只報告（狀態欄寫「不擋」）。\n\n";
 
     out += "## 難易度\n\n| 指標 | 數值 | 樣本 | 目標 | 狀態 |\n|---|---|---|---|---|\n";
-    row(out, "保底完成率（只有核心，窄橋）", m.floorFinishRate, targets, "floorFinishRate", true);
-    row(out, "亂拼可玩率（隨便拼）", m.playableWild, targets, "playableWild", true);
-    row(out, "亂拼可玩率（合理拼）", m.playableSensible, targets, "playableSensible", true);
-    row(out, "卡住時間比（中位數）", m.stuckMedian, targets, "stuckMedian", true);
-    row(out, "斷肢率（每人每分鐘）", m.breaksPerMinute, targets, "breaksPerMinute", false);
-    row(out, "技巧差距（Utility 對 Sloppy 勝率）", m.skillGap, targets, "skillGap", true);
+    appendReportRow(out, "保底完成率（只有核心，窄橋）", m.floorFinishRate, targets, "floorFinishRate", true);
+    appendReportRow(out, "亂拼可玩率（隨便拼）", m.playableWild, targets, "playableWild", true);
+    appendReportRow(out, "亂拼可玩率（合理拼）", m.playableSensible, targets, "playableSensible", true);
+    appendReportRow(out, "卡住時間比（中位數）", m.stuckMedian, targets, "stuckMedian", true);
+    appendReportRow(out, "斷肢率（每人每分鐘）", m.breaksPerMinute, targets, "breaksPerMinute", false);
+    appendReportRow(out, "技巧差距（Utility 對 Sloppy 勝率）", m.skillGap, targets, "skillGap", true);
 
     out += "\n## 自由度\n\n| 項目 | 最強原型 | 最強原型占比 | 最強原型勝率 | 可行原型數 | 零件使用熵 "
            "|\n|---|---|---|---|---|---|\n";
-    for (u32 i = 0; i < kEventCount; ++i) {
-        const EventBalance& e = m.events[i];
+    for (u32 i = 0; i < kContestCount; ++i) {
+        const ContestBalance& e = m.contests[i];
         if (e.topArchetypeShare.samples == 0) {
-            out += "| " + std::string(kEventKeys[i]) + " | 無資料 | — | — | — | — |\n";
+            out += "| " + std::string(kContestKeys[i]) + " | 無資料 | — | — | — | — |\n";
             continue;
         }
         auto cell = [&](const Metric& v, const char* key, const char* format) {
             const char* mark = checkTarget(v, targets, key) == TargetStatus::OutOfRange ? " ⚠️" : "";
-            return (format == nullptr ? percent(v.value) : fmt(format, v.value)) + mark;
+            return (format == nullptr ? formatPercent(v.value) : formatNumber(format, v.value)) + mark;
         };
-        out += "| " + std::string(kEventKeys[i]) + " | " + e.topArchetype + " | " +
+        out += "| " + std::string(kContestKeys[i]) + " | " + e.topArchetype + " | " +
                cell(e.topArchetypeShare, "topArchetypeShare", nullptr) + " | " +
                cell(e.topArchetypeWinRate, "topArchetypeWinRate", nullptr) + " | " +
                cell(e.viableArchetypes, "viableArchetypes", "%.0f") + " | " +
                cell(e.partEntropy, "partEntropy", "%.2f") + " |\n";
     }
-    out += "\n目標：最強原型占比 " + rangeText(targets, "topArchetypeShare", true) +
-           "，最強原型勝率（它出場的場次中贏的比例） " + rangeText(targets, "topArchetypeWinRate", true) +
-           "，可行原型數 " + rangeText(targets, "viableArchetypes", false) + "，零件使用熵 " +
-           rangeText(targets, "partEntropy", false) + "。\n\n";
+    out += "\n目標：最強原型占比 " + formatTargetRange(targets, "topArchetypeShare", true) +
+           "，最強原型勝率（它出場的場次中贏的比例） " +
+           formatTargetRange(targets, "topArchetypeWinRate", true) + "，可行原型數 " +
+           formatTargetRange(targets, "viableArchetypes", false) + "，零件使用熵 " +
+           formatTargetRange(targets, "partEntropy", false) + "。\n\n";
     out += "| 指標 | 數值 | 樣本 | 目標 | 狀態 |\n|---|---|---|---|---|\n";
-    row(out, "跨項目輪替（進過某項目前 3 名的原型）", m.rotation, targets, "rotation", true);
+    appendReportRow(out, "跨項目輪替（進過某項目前 3 名的原型）", m.rotation, targets, "rotation", true);
     if (!m.neverTop3.empty()) {
         out += "\n沒有進過任何項目前 3 名：";
         for (std::size_t i = 0; i < m.neverTop3.size(); ++i) {
@@ -458,37 +461,37 @@ std::string renderReport(const BalanceMetrics& m, const BalanceTargets& targets,
     }
 
     out += "\n### 各項目的原型勝率\n\n| 原型 |";
-    for (u32 i = 0; i < kEventCount; ++i) {
-        out += " " + std::string(kEventKeys[i]) + " |";
+    for (u32 i = 0; i < kContestCount; ++i) {
+        out += " " + std::string(kContestKeys[i]) + " |";
     }
     out += "\n|---|";
-    for (u32 i = 0; i < kEventCount; ++i) {
+    for (u32 i = 0; i < kContestCount; ++i) {
         out += "---|";
     }
     out += "\n";
     std::set<std::string> names;
-    for (const EventBalance& e : m.events) {
+    for (const ContestBalance& e : m.contests) {
         for (const auto& [name, s] : e.archetypes) {
             names.insert(name);
         }
     }
     for (const std::string& name : names) {
         out += "| " + name + " |";
-        for (const EventBalance& e : m.events) {
+        for (const ContestBalance& e : m.contests) {
             const auto it = e.archetypes.find(name);
             if (it == e.archetypes.end() || it->second.appearances == 0) {
                 out += " — |";
             } else {
-                out += " " + percent(it->second.winRate()) + "（" + std::to_string(it->second.wins) + "/" +
-                       std::to_string(it->second.appearances) + "）|";
+                out += " " + formatPercent(it->second.winRate()) + "（" + std::to_string(it->second.wins) +
+                       "/" + std::to_string(it->second.appearances) + "）|";
             }
         }
         out += "\n";
     }
 
     out += "\n## 派對\n\n| 指標 | 數值 | 樣本 | 目標 | 狀態 |\n|---|---|---|---|---|\n";
-    row(out, "翻盤率", m.comebackRate, targets, "comebackRate", true);
-    row(out, "分差（÷ 理論最大分差）", m.scoreSpread, targets, "scoreSpread", true);
+    appendReportRow(out, "翻盤率", m.comebackRate, targets, "comebackRate", true);
+    appendReportRow(out, "分差（÷ 理論最大分差）", m.scoreSpread, targets, "scoreSpread", true);
 
     out += "\n## 注意\n\n"
            "- 機器人有 Utility（通用）、Sloppy（反應慢、偶爾按錯的新手）和 "
@@ -505,20 +508,20 @@ std::string renderMutatorSection(const std::array<BalanceMetrics, kMutatorCount>
     std::string out = "\n## 依變異分開\n\n同樣的指標，只算某一種變異的場次（不含整場比賽）。"
                       "⚠️ 是超出範圍；混在一起時被其他變異拉平的問題會在這裡看到。\n\n"
                       "| 變異 | 場數 | 保底完成率 | 斷肢率 | 技巧差距 |";
-    for (u32 i = 0; i < kEventCount; ++i) {
-        out += " " + std::string(kEventKeys[i]) + " 最強原型 |";
+    for (u32 i = 0; i < kContestCount; ++i) {
+        out += " " + std::string(kContestKeys[i]) + " 最強原型 |";
     }
     out += "\n|---|---|---|---|---|";
-    for (u32 i = 0; i < kEventCount; ++i) {
+    for (u32 i = 0; i < kContestCount; ++i) {
         out += "---|";
     }
     out += "\n";
-    const auto cell = [&](const Metric& v, const char* key, bool asPercent) {
+    const auto cell = [&](const Metric& v, const char* key, bool isPercent) {
         if (v.samples == 0) {
             return std::string("—");
         }
         const char* mark = checkTarget(v, targets, key) == TargetStatus::OutOfRange ? " ⚠️" : "";
-        return (asPercent ? percent(v.value) : fmt("%.2f", v.value)) + mark;
+        return (isPercent ? formatPercent(v.value) : formatNumber("%.2f", v.value)) + mark;
     };
     for (u32 k = 0; k < kMutatorCount; ++k) {
         const BalanceMetrics& m = byMutator[k];
@@ -526,7 +529,7 @@ std::string renderMutatorSection(const std::array<BalanceMetrics, kMutatorCount>
                cell(m.floorFinishRate, "floorFinishRate", true) + " | " +
                cell(m.breaksPerMinute, "breaksPerMinute", false) + " | " +
                cell(m.skillGap, "skillGap", true) + " |";
-        for (const EventBalance& e : m.events) {
+        for (const ContestBalance& e : m.contests) {
             out += e.topArchetypeShare.samples == 0
                        ? std::string(" — |")
                        : " " + e.topArchetype + " " + cell(e.topArchetypeShare, "topArchetypeShare", true) +

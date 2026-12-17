@@ -19,9 +19,9 @@ struct ReplayScreen {
     InputLog log;
     std::unique_ptr<Arena> arena;
     std::unique_ptr<ArenaView> view;
-    u32 next = 0;               // recorded tick to run next
-    u32 mismatch = kNoMismatch; // first tick whose hash differed
-    f32 hold = 0.0f;            // seconds left showing the end before starting over
+    u32 nextTick = 0;                    // recorded tick to run next
+    u32 firstMismatchTick = kNoMismatch; // first tick whose hash differed
+    f32 endHoldSeconds = 0.0f;           // seconds left showing the end before starting over
 
     ReplayScreen(SDL_Renderer* r, f32 width, f32 height, InputLog recorded);
     void step(f32 dt);

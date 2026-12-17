@@ -29,30 +29,30 @@ struct TouchFixture {
     TouchLayout layout = TouchLayout::standard(1280.0f, 720.0f);
     nuts_bolts::u64 frame = 0;
 
-    explicit TouchFixture(nuts_bolts::u32 players = 1) {
+    explicit TouchFixture(nuts_bolts::u32 playerCount = 1) {
         registerInputComponents(w);
         spawnTouchControls(w, layout);
-        spawnLocalPlayers(w, players, 0);
+        spawnLocalPlayers(w, playerCount, 0);
         s.add(Phase::Input, "clear", &clearPlayerInputSystem);
-        s.add(Phase::Input, "stick", &touchStickSystem);
-        s.add(Phase::Input, "buttons", &touchButtonSystem);
-        s.add(Phase::Input, "toPlayers", &touchToPlayersSystem);
+        s.add(Phase::Input, "stick", &updateTouchStickSystem);
+        s.add(Phase::Input, "buttons", &updateTouchButtonSystem);
+        s.add(Phase::Input, "toPlayers", &mergeTouchInputSystem);
     }
 
-    InputFrame run() {
+    InputFrame runTick() {
         s.tick(w, TickContext{frame++, 0.0f, {}});
-        return touchFrame(w);
+        return getTouchInputFrame(w);
     }
 
-    TouchStick stick() {
+    TouchStick getStick() {
         TouchStick out{};
         w.query<TouchStick>().each([&](Entity, TouchStick& st) { out = st; });
         return out;
     }
 
-    nuts_bolts::u32 fingers() { return w.query<Finger>().count(); }
+    nuts_bolts::u32 countFingers() { return w.query<Finger>().count(); }
 
-    std::array<InputFrame, kMaxLocalPlayers> players() {
+    std::array<InputFrame, kMaxLocalPlayers> runPlayers() {
         std::array<InputFrame, kMaxLocalPlayers> out{};
         collectInputFrames(w, out);
         return out;
@@ -91,120 +91,120 @@ TEST_CASE("touch controls are entities", "[input][touch][ecs]") {
     REQUIRE(f.w.query<TouchStick>().count() == 1);
     REQUIRE(f.w.query<TouchButton>().count() == kTouchButtonCount);
     REQUIRE(f.w.query<LocalPlayer, PlayerInputState, TouchBinding>().count() == 1);
-    REQUIRE(f.run() == InputFrame{});
-    REQUIRE_FALSE(f.stick().active);
-    REQUIRE_FALSE(touchSeen(f.w));
+    REQUIRE(f.runTick() == InputFrame{});
+    REQUIRE_FALSE(f.getStick().isActive);
+    REQUIRE_FALSE(hasSeenTouch(f.w));
 }
 
 TEST_CASE("each finger is an entity for as long as it touches the screen", "[input][touch][ecs]") {
     TouchFixture f;
-    touchFingerDown(f.w, 7, Vec2{700.0f, 100.0f});
-    touchFingerDown(f.w, 8, Vec2{800.0f, 100.0f});
-    REQUIRE(f.fingers() == 2);
-    touchFingerDown(f.w, 7, Vec2{710.0f, 100.0f}); // repeated down is a move
-    REQUIRE(f.fingers() == 2);
-    touchFingerUp(f.w, 7);
-    touchFingerUp(f.w, 42); // unknown ids are ignored
-    touchFingerMove(f.w, 42, Vec2{});
-    REQUIRE(f.fingers() == 1);
+    handleFingerDown(f.w, 7, Vec2{700.0f, 100.0f});
+    handleFingerDown(f.w, 8, Vec2{800.0f, 100.0f});
+    REQUIRE(f.countFingers() == 2);
+    handleFingerDown(f.w, 7, Vec2{710.0f, 100.0f}); // repeated down is a move
+    REQUIRE(f.countFingers() == 2);
+    handleFingerUp(f.w, 7);
+    handleFingerUp(f.w, 42); // unknown ids are ignored
+    handleFingerMove(f.w, 42, Vec2{});
+    REQUIRE(f.countFingers() == 1);
 
     for (nuts_bolts::u64 id = 100; id < 120; ++id) {
-        touchFingerDown(f.w, id, Vec2{700.0f, 100.0f});
+        handleFingerDown(f.w, id, Vec2{700.0f, 100.0f});
     }
-    REQUIRE(f.fingers() == kMaxFingers);
-    touchClearFingers(f.w);
-    REQUIRE(f.fingers() == 0);
+    REQUIRE(f.countFingers() == kMaxFingers);
+    clearTouchFingers(f.w);
+    REQUIRE(f.countFingers() == 0);
 }
 
 TEST_CASE("a finger on the left becomes a floating stick", "[input][touch]") {
     TouchFixture f;
     const nuts_bolts::f32 r = f.layout.stickRadius;
     const Vec2 base{200.0f, 500.0f};
-    touchFingerDown(f.w, 7, base);
-    REQUIRE(f.run() == InputFrame{}); // no deflection yet
-    REQUIRE(f.stick().active);
-    REQUIRE(f.stick().base == base);
-    REQUIRE(touchSeen(f.w));
+    handleFingerDown(f.w, 7, base);
+    REQUIRE(f.runTick() == InputFrame{}); // no deflection yet
+    REQUIRE(f.getStick().isActive);
+    REQUIRE(f.getStick().base == base);
+    REQUIRE(hasSeenTouch(f.w));
 
-    touchFingerMove(f.w, 7, base + Vec2{r, 0.0f});
-    REQUIRE(f.run().moveX == 127);
+    handleFingerMove(f.w, 7, base + Vec2{r, 0.0f});
+    REQUIRE(f.runTick().moveX == 127);
 
-    touchFingerMove(f.w, 7, base + Vec2{0.0f, -r * 0.5f}); // screen up
-    const InputFrame up = f.run();
+    handleFingerMove(f.w, 7, base + Vec2{0.0f, -r * 0.5f}); // screen up
+    const InputFrame up = f.runTick();
     REQUIRE(up.moveX == 0);
     REQUIRE(up.moveY == 64);
 
-    touchFingerMove(f.w, 7, base + Vec2{-3.0f * r, 0.0f}); // beyond the radius clamps
-    REQUIRE(f.run().moveX == -127);
-    REQUIRE(f.stick().knob == base + Vec2{-r, 0.0f});
+    handleFingerMove(f.w, 7, base + Vec2{-3.0f * r, 0.0f}); // beyond the radius clamps
+    REQUIRE(f.runTick().moveX == -127);
+    REQUIRE(f.getStick().knob == base + Vec2{-r, 0.0f});
 
-    touchFingerUp(f.w, 7);
-    REQUIRE(f.run() == InputFrame{});
-    REQUIRE_FALSE(f.stick().active);
+    handleFingerUp(f.w, 7);
+    REQUIRE(f.runTick() == InputFrame{});
+    REQUIRE_FALSE(f.getStick().isActive);
 }
 
 TEST_CASE("the stick base is where the finger landed, even if it moved before the systems ran",
           "[input][touch]") {
     TouchFixture f;
-    touchFingerDown(f.w, 1, Vec2{200.0f, 500.0f});
-    touchFingerMove(f.w, 1, Vec2{200.0f + f.layout.stickRadius, 500.0f});
-    REQUIRE(f.run().moveX == 127);
-    REQUIRE(f.stick().base == Vec2{200.0f, 500.0f});
+    handleFingerDown(f.w, 1, Vec2{200.0f, 500.0f});
+    handleFingerMove(f.w, 1, Vec2{200.0f + f.layout.stickRadius, 500.0f});
+    REQUIRE(f.runTick().moveX == 127);
+    REQUIRE(f.getStick().base == Vec2{200.0f, 500.0f});
 }
 
 TEST_CASE("small stick movements fall in the dead zone", "[input][touch]") {
     TouchFixture f;
-    touchFingerDown(f.w, 1, Vec2{200.0f, 500.0f});
-    touchFingerMove(f.w, 1, Vec2{200.0f + f.layout.stickRadius * 0.1f, 500.0f});
-    REQUIRE(f.run().moveX == 0);
+    handleFingerDown(f.w, 1, Vec2{200.0f, 500.0f});
+    handleFingerMove(f.w, 1, Vec2{200.0f + f.layout.stickRadius * 0.1f, 500.0f});
+    REQUIRE(f.runTick().moveX == 0);
 }
 
 TEST_CASE("buttons are held while a finger is on them", "[input][touch]") {
     TouchFixture f;
     const auto& b = f.layout.buttons;
-    touchFingerDown(f.w, 1, b[0].center);
-    touchFingerDown(f.w, 2, b[3].center + Vec2{b[3].radius * 1.1f, 0.0f}); // just outside, within hitScale
-    REQUIRE(f.run().buttons == (nuts_bolts::kButtonJump | nuts_bolts::kButtonAction2));
+    handleFingerDown(f.w, 1, b[0].center);
+    handleFingerDown(f.w, 2, b[3].center + Vec2{b[3].radius * 1.1f, 0.0f}); // just outside, within hitScale
+    REQUIRE(f.runTick().buttons == (nuts_bolts::kButtonJump | nuts_bolts::kButtonAction2));
 
     // Sliding off a button releases it; sliding onto another presses that one.
-    touchFingerMove(f.w, 1, b[1].center);
-    REQUIRE(f.run().buttons == (nuts_bolts::kButtonPick | nuts_bolts::kButtonAction2));
-    touchFingerUp(f.w, 2);
-    REQUIRE(f.run().buttons == nuts_bolts::kButtonPick);
+    handleFingerMove(f.w, 1, b[1].center);
+    REQUIRE(f.runTick().buttons == (nuts_bolts::kButtonPick | nuts_bolts::kButtonAction2));
+    handleFingerUp(f.w, 2);
+    REQUIRE(f.runTick().buttons == nuts_bolts::kButtonPick);
 }
 
 TEST_CASE("stick and buttons work together, and the stick finger never presses buttons", "[input][touch]") {
     TouchFixture f;
     const auto& b = f.layout.buttons;
-    touchFingerDown(f.w, 1, Vec2{150.0f, 550.0f});
-    touchFingerDown(f.w, 2, b[0].center);
-    REQUIRE(f.run().buttons == nuts_bolts::kButtonJump);
+    handleFingerDown(f.w, 1, Vec2{150.0f, 550.0f});
+    handleFingerDown(f.w, 2, b[0].center);
+    REQUIRE(f.runTick().buttons == nuts_bolts::kButtonJump);
 
-    touchFingerMove(f.w, 1, b[2].center); // the stick finger drags across a button
-    const InputFrame frame = f.run();
+    handleFingerMove(f.w, 1, b[2].center); // the stick finger drags across a button
+    const InputFrame frame = f.runTick();
     REQUIRE(frame.buttons == nuts_bolts::kButtonJump);
     REQUIRE(frame.moveX == 127);
 }
 
 TEST_CASE("a second finger in the stick zone does not steal the stick", "[input][touch]") {
     TouchFixture f;
-    touchFingerDown(f.w, 1, Vec2{100.0f, 500.0f});
-    touchFingerDown(f.w, 2, Vec2{300.0f, 300.0f});
-    (void)f.run();
-    REQUIRE(f.stick().base == Vec2{100.0f, 500.0f});
-    touchFingerUp(f.w, 1);
-    (void)f.run();
-    REQUIRE_FALSE(f.stick().active); // finger 2 stays a plain finger
-    touchFingerDown(f.w, 3, Vec2{120.0f, 520.0f});
-    (void)f.run();
-    REQUIRE(f.stick().base == Vec2{120.0f, 520.0f});
+    handleFingerDown(f.w, 1, Vec2{100.0f, 500.0f});
+    handleFingerDown(f.w, 2, Vec2{300.0f, 300.0f});
+    (void)f.runTick();
+    REQUIRE(f.getStick().base == Vec2{100.0f, 500.0f});
+    handleFingerUp(f.w, 1);
+    (void)f.runTick();
+    REQUIRE_FALSE(f.getStick().isActive); // finger 2 stays a plain finger
+    handleFingerDown(f.w, 3, Vec2{120.0f, 520.0f});
+    (void)f.runTick();
+    REQUIRE(f.getStick().base == Vec2{120.0f, 520.0f});
 }
 
 TEST_CASE("only players with a TouchBinding receive touch input", "[input][touch][ecs]") {
     TouchFixture f(3);
-    touchFingerDown(f.w, 1, f.layout.buttons[0].center);
-    (void)f.run();
-    auto frames = f.players();
+    handleFingerDown(f.w, 1, f.layout.buttons[0].center);
+    (void)f.runTick();
+    auto frames = f.runPlayers();
     REQUIRE(frames[0].buttons == nuts_bolts::kButtonJump);
     REQUIRE(frames[1] == InputFrame{});
     REQUIRE(frames[2] == InputFrame{});
@@ -218,8 +218,8 @@ TEST_CASE("only players with a TouchBinding receive touch input", "[input][touch
     });
     f.w.remove<TouchBinding>(p0);
     f.w.add<TouchBinding>(p2);
-    (void)f.run();
-    frames = f.players();
+    (void)f.runTick();
+    frames = f.runPlayers();
     REQUIRE(frames[0] == InputFrame{});
     REQUIRE(frames[2].buttons == nuts_bolts::kButtonJump);
 }
@@ -232,25 +232,25 @@ TEST_CASE("readPlayerInputSystem copies each tick's input into PlayerInput", "[i
 
     const std::array<InputFrame, 2> tick1{InputFrame{10, 0, nuts_bolts::kButtonJump, 0}, InputFrame{}};
     readPlayerInputSystem(w, TickContext{0, 0.1f, tick1});
-    REQUIRE(w.get<PlayerInput>(a)->now == tick1[0]);
-    REQUIRE(w.get<PlayerInput>(b)->now == InputFrame{});
+    REQUIRE(w.get<PlayerInput>(a)->current == tick1[0]);
+    REQUIRE(w.get<PlayerInput>(b)->current == InputFrame{});
 
     const std::array<InputFrame, 1> tick2{InputFrame{0, 0, 0, 0}};
     readPlayerInputSystem(w, TickContext{1, 0.1f, tick2});
     const PlayerInput& in = *w.get<PlayerInput>(a);
-    REQUIRE(in.prev == tick1[0]);
-    REQUIRE(in.now == InputFrame{});
-    REQUIRE_FALSE(nuts_bolts::pressed(in.now, in.prev, nuts_bolts::kButtonJump));
+    REQUIRE(in.previous == tick1[0]);
+    REQUIRE(in.current == InputFrame{});
+    REQUIRE_FALSE(nuts_bolts::isJustPressed(in.current, in.previous, nuts_bolts::kButtonJump));
 }
 
 TEST_CASE("touch input never allocates once warmed up", "[input][touch][ecs]") {
     TouchFixture f;
     auto step = [&](nuts_bolts::u64 i) {
-        touchFingerDown(f.w, i % 12, Vec2{static_cast<nuts_bolts::f32>(i % 1280), 500.0f});
-        touchFingerMove(f.w, i % 12, Vec2{static_cast<nuts_bolts::f32>((i * 7) % 1280), 400.0f});
-        (void)f.run();
-        if (i % 3 == 0) touchFingerUp(f.w, (i + 5) % 12);
-        if (i % 97 == 0) touchClearFingers(f.w);
+        handleFingerDown(f.w, i % 12, Vec2{static_cast<nuts_bolts::f32>(i % 1280), 500.0f});
+        handleFingerMove(f.w, i % 12, Vec2{static_cast<nuts_bolts::f32>((i * 7) % 1280), 400.0f});
+        (void)f.runTick();
+        if (i % 3 == 0) handleFingerUp(f.w, (i + 5) % 12);
+        if (i % 97 == 0) clearTouchFingers(f.w);
     };
     for (nuts_bolts::u64 i = 0; i < 200; ++i) {
         step(i); // warm-up: the Finger archetype, its chunk and every query cache entry exist
@@ -259,5 +259,5 @@ TEST_CASE("touch input never allocates once warmed up", "[input][touch][ecs]") {
     for (nuts_bolts::u64 i = 200; i < 1200; ++i) {
         step(i);
     }
-    REQUIRE(scope.count() == 0);
+    REQUIRE(scope.countSinceStart() == 0);
 }

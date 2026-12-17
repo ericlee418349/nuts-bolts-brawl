@@ -29,7 +29,7 @@ void drawText(SDL_Renderer* r, Vec2 anchor, f32 px, Color color, std::string_vie
 // impact words).
 void drawOutlinedText(SDL_Renderer* r, Vec2 anchor, f32 px, Color fill, Color edge, std::string_view text,
                       TextAlign align = TextAlign::Left, f32 angle = 0.0f);
-f32 textWidth(std::string_view text, f32 px);
+f32 measureTextWidth(std::string_view text, f32 px);
 // text with line breaks added so no line is wider than width at px (breaks between any two
 // characters: Chinese has no spaces to break at).
 std::string wrapText(std::string_view text, f32 px, f32 width);

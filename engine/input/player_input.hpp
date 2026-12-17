@@ -16,11 +16,11 @@ namespace nuts_bolts::input {
 // Keeping last tick's frame makes edge detection (nuts_bolts::pressed) a pure component read.
 struct PlayerInput {
     u8 player;
-    InputFrame now;
-    InputFrame prev;
+    InputFrame current;
+    InputFrame previous;
 };
 
-// Phase::Input system for the simulation World: prev = now, now = ctx.input(player).
+// Phase::Input system for the simulation World: previous = current, current = ctx.getInput(player).
 // Players without an input this tick read a neutral frame.
 void readPlayerInputSystem(ecs::World& w, const ecs::TickContext& ctx);
 

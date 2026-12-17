@@ -58,23 +58,23 @@ public:
                       "components must be nothrow move constructible");
         static_assert(alignof(T) <= kMaxPayloadAlign,
                       "component alignment exceeds CommandBuffer payload alignment");
-        const ComponentId id = types_.id<T>();
+        const ComponentId id = types_.getId<T>();
         // Allocate everything that can throw before constructing the payload, so a failure
         // leaves neither a leaked value nor an advanced payload cursor.
-        reserveOneMore(ops_);
+        reserveOneMore(commands_);
         const u32 offset = reservePayload(static_cast<u32>(sizeof(T)), static_cast<u32>(alignof(T)));
         ::new (payload_ + offset) T(std::move(value));
-        ops_.push_back(Op{Kind::Add, e, id, offset});
+        commands_.push_back(Command{CommandType::Add, e, id, offset});
     }
 
     // Records removing T from e (a no-op at flush time if e has no T).
     template <class T>
     void remove(Entity e) {
-        ops_.push_back(Op{Kind::Remove, e, types_.id<T>(), 0});
+        commands_.push_back(Command{CommandType::Remove, e, types_.getId<T>(), 0});
     }
 
     // Records destroying e.
-    void destroy(Entity e) { ops_.push_back(Op{Kind::Destroy, e, kInvalidComponent, 0}); }
+    void destroy(Entity e) { commands_.push_back(Command{CommandType::Destroy, e, kInvalidComponent, 0}); }
 
     // Applies all recorded ops in order, then clears. w must be the owning World, and flush
     // must not be called during iteration.
@@ -83,15 +83,15 @@ public:
     // Drops all recorded ops, destroying unapplied payloads. Keeps capacity.
     void clear();
 
-    u32 pending() const { return static_cast<u32>(ops_.size()); }
+    u32 pending() const { return static_cast<u32>(commands_.size()); }
     // Ops skipped because their entity was dead when applied; cumulative since construction.
     u32 skippedOps() const { return skipped_; }
 
 private:
-    enum class Kind : u8 { Add, Remove, Destroy };
+    enum class CommandType : u8 { Add, Remove, Destroy };
 
-    struct Op {
-        Kind kind;
+    struct Command {
+        CommandType type;
         Entity entity;
         ComponentId component;
         u32 offset; // payload offset, Add only
@@ -99,13 +99,13 @@ private:
 
     // Returns the aligned offset of size bytes of new payload space (growing the buffer if needed).
     u32 reservePayload(u32 size, u32 align);
-    void destroyPayload(const Op& op); // no-op unless op is a non-trivial Add
+    void destroyPayload(const Command& command); // no-op unless command is a non-trivial Add
     void growPayload(std::size_t minCapacity);
     void release();
 
     World& owner_;
     const ComponentTypes& types_;
-    std::vector<Op> ops_;
+    std::vector<Command> commands_;
     std::byte* payload_ = nullptr; // aligned to kMaxPayloadAlign
     std::size_t payloadSize_ = 0;
     std::size_t payloadCapacity_ = 0;

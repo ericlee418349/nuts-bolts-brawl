@@ -58,14 +58,14 @@ void ChunkAllocator::release(std::byte* chunk) {
     if (chunk == nullptr) {
         return;
     }
-    const bool owned = std::find(all_.begin(), all_.end(), chunk) != all_.end();
-    NUTS_BOLTS_ASSERT(owned, "ChunkAllocator::release: chunk not owned by this allocator");
-    if (!owned) {
+    const bool isOwned = std::find(all_.begin(), all_.end(), chunk) != all_.end();
+    NUTS_BOLTS_ASSERT(isOwned, "ChunkAllocator::release: chunk not owned by this allocator");
+    if (!isOwned) {
         return;
     }
-    const bool alreadyPooled = std::find(free_.begin(), free_.end(), chunk) != free_.end();
-    NUTS_BOLTS_ASSERT(!alreadyPooled, "ChunkAllocator::release: double release");
-    if (alreadyPooled) {
+    const bool isAlreadyPooled = std::find(free_.begin(), free_.end(), chunk) != free_.end();
+    NUTS_BOLTS_ASSERT(!isAlreadyPooled, "ChunkAllocator::release: double release");
+    if (isAlreadyPooled) {
         return;
     }
     free_.push_back(chunk);

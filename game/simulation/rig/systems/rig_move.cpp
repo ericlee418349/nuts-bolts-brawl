@@ -25,7 +25,7 @@ f32 wrapAngle(f32 a) {
     return (a < 0.0f ? a + 2.0f * kPi : a) - kPi;
 }
 
-f32 rigCenterOfMass(ecs::World& w, ecs::Entity rig, Vec2& com) {
+f32 computeRigCenterOfMass(ecs::World& w, ecs::Entity rig, Vec2& com) {
     f32 mass = 0.0f;
     Vec2 sum{};
     w.query<RigPart, RigidBody>().each([&](ecs::Entity, const RigPart& p, const RigidBody& rb) {
@@ -42,12 +42,12 @@ f32 rigCenterOfMass(ecs::World& w, ecs::Entity rig, Vec2& com) {
 
 // Guaranteed jump: the whole rig gets at least jumpSpeed upwards; a badly tilted rig also
 // gets a rigid-body spin back towards upright (spec 1.7).
-void jump(ecs::World& w, ecs::Entity rig, const Pose& corePose, const CoreTuning& c) {
+void jumpRig(ecs::World& w, ecs::Entity rig, const Pose& corePose, const CoreTuning& c) {
     const f32 tilt = wrapAngle(corePose.angle);
     const f32 spin =
         std::fabs(tilt) > c.selfRightAngle ? (tilt > 0.0f ? -c.selfRightSpeed : c.selfRightSpeed) : 0.0f;
     Vec2 com{};
-    rigCenterOfMass(w, rig, com);
+    computeRigCenterOfMass(w, rig, com);
     w.query<RigPart, RigidBody>().each([&](ecs::Entity, const RigPart& p, const RigidBody& rb) {
         if (p.owner != rig) {
             return;
@@ -62,8 +62,8 @@ void jump(ecs::World& w, ecs::Entity rig, const Pose& corePose, const CoreTuning
 
 } // namespace
 
-void rigMoveSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    const Tuning& t = activeTuning(w);
+void moveRigSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const Tuning& t = getActiveTuning(w);
     const CoreTuning& c = t.core;
     w.query<Rig, PlayerInput, RigidBody, Pose>().each([&](ecs::Entity e, Rig& rig, const PlayerInput& in,
                                                           const RigidBody& rb, const Pose& pose) {
@@ -72,18 +72,18 @@ void rigMoveSystem(ecs::World& w, const ecs::TickContext& ctx) {
         if (rig.needsRespawn != 0) {
             return;
         }
-        const f32 axis = axisToFloat(in.now.moveX);
+        const f32 axis = axisToFloat(in.current.moveX);
         if (std::fabs(axis) > kMoveDeadZone) {
             const f32 dir = axis > 0.0f ? 1.0f : -1.0f;
             const f32 maxSpeed = c.maxMoveSpeed * std::min(1.0f, std::sqrt(c.speedMassRef / rig.totalMass));
             if (b2Body_GetLinearVelocity(rb.id).x * dir < maxSpeed) {
-                const f32 accel = c.moveAccel * (rig.grounded != 0 ? 1.0f : c.airAccelRatio);
+                const f32 accel = c.moveAccel * (rig.isGrounded != 0 ? 1.0f : c.airAccelRatio);
                 b2Body_ApplyForceToCenter(rb.id, b2Vec2{dir * accel * rig.totalMass, 0.0f}, true);
             }
         }
-        if (held(in.now, kButtonJump) && rig.jumpCooldown <= 0.0f && rig.grounded != 0) {
+        if (isHeld(in.current, kButtonJump) && rig.jumpCooldown <= 0.0f && rig.isGrounded != 0) {
             rig.jumpCooldown = c.jumpCooldown;
-            jump(w, e, pose, c);
+            jumpRig(w, e, pose, c);
             pushRigEvent(w, GameEventType::Jump, rig.player, pose.position);
         }
     });

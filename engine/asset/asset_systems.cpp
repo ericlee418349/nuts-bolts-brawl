@@ -46,15 +46,15 @@ bool readTextFile(const std::filesystem::path& path, std::string& out, std::stri
 }
 
 void pollAssetFilesSystem(ecs::World& w, const ecs::TickContext&) {
-    bool poll = false;
+    bool shouldPoll = false;
     w.query<AssetWatch>().each([&](ecs::Entity, AssetWatch& watch) {
         if (watch.framesUntilPoll == 0) {
-            poll = true;
+            shouldPoll = true;
             watch.framesUntilPoll = watch.framesBetweenPolls;
         }
         --watch.framesUntilPoll;
     });
-    if (!poll) {
+    if (!shouldPoll) {
         return;
     }
 
@@ -62,16 +62,16 @@ void pollAssetFilesSystem(ecs::World& w, const ecs::TickContext&) {
         std::error_code ec;
         const auto modified = std::filesystem::last_write_time(file.path, ec);
         if (ec) {
-            if (!file.reportedMissing) {
+            if (!file.hasReportedMissing) {
                 reportAsset(file.path, text.version == 0 ? "not found, using built-in defaults"
                                                          : "not found, keeping the last loaded values");
-                file.reportedMissing = true;
+                file.hasReportedMissing = true;
             }
-            file.found = false; // missing: keep the last text and whatever was parsed from it
+            file.isFound = false; // missing: keep the last text and whatever was parsed from it
             file.modified = {};
             return;
         }
-        if (file.found && modified == file.modified) {
+        if (file.isFound && modified == file.modified) {
             return;
         }
         std::string contents;
@@ -81,8 +81,8 @@ void pollAssetFilesSystem(ecs::World& w, const ecs::TickContext&) {
             w.commands().add<AssetError>(e, AssetError{std::move(error)});
             return;
         }
-        file.found = true;
-        file.reportedMissing = false;
+        file.isFound = true;
+        file.hasReportedMissing = false;
         file.modified = modified;
         text.text = std::move(contents);
         ++text.version;

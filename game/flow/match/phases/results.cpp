@@ -20,51 +20,52 @@
 
 namespace nuts_bolts::game {
 
-void resultsEnter(ecs::World& w) {
-    MatchState& s = matchState(w);
-    const Tuning& t = matchTuning(w);
-    Arena& arena = *matchStage(w).arena;
+void enterResults(ecs::World& w) {
+    MatchState& s = getMatchState(w);
+    const Tuning& t = getMatchTuning(w);
+    Arena& arena = *getMatchStage(w).arena;
     RoundResult& r = s.results[s.round];
-    r.id = s.order[s.round];
-    r.ranking = rankEvent(arena);
-    const bool multi = r.ranking.count > 1;
-    const EventRules& rules = eventRules(r.id);
+    r.contest = s.order[s.round];
+    r.ranking = rankContest(arena);
+    const bool hasManyPlayers = r.ranking.count > 1;
+    const ContestRules& rules = getContestRules(r.contest);
     for (u32 i = 0; i < r.ranking.count; ++i) {
         const u32 place = r.ranking.place[i];
-        r.gains[r.ranking.order[i]] =
-            multi && place < t.placementPoints.size() ? static_cast<u16>(t.placementPoints[place]) : 0;
+        r.gains[r.ranking.order[i]] = hasManyPlayers && place < t.placementPoints.size()
+                                          ? static_cast<u16>(t.placementPoints[place])
+                                          : 0;
     }
-    forSeats(w, [&](MatchPlayer& mp) {
+    forEachSeat(w, [&](MatchPlayer& mp) {
         mp.score = static_cast<u16>(mp.score + r.gains[mp.player]);
         if (const Contestant* c = findContestant(arena.world, mp.player)) {
             mp.falls = static_cast<u16>(mp.falls + c->falls);
-            mp.kos = static_cast<u16>(mp.kos + c->knockouts);
-            mp.longestAir = std::max(mp.longestAir, c->longestAir);
+            mp.knockouts = static_cast<u16>(mp.knockouts + c->knockouts);
+            mp.longestAir = std::max(mp.longestAir, c->longestAirSeconds);
             mp.design = c->design; // what is left of the rig is what the next build starts from
             rules.describe(*c, r.detail[mp.player].data(), r.detail[mp.player].size());
-            r.notes[mp.player] = designNote(mp.tally, *c);
+            r.notes[mp.player] = createDesignNote(mp.tally, *c);
         }
     });
     Fnv1a64 h;
-    h.value(s.hash);
-    h.value(arena.stateHash());
+    h.addValue(s.hash);
+    h.addValue(arena.computeStateHash());
     s.hash = h.digest();
-    matchStage(w).logs[s.round] =
-        std::make_unique<InputLog>(std::move(ecs::singleton<InputLog>(arena.world)));
+    getMatchStage(w).logs[s.round] =
+        std::make_unique<InputLog>(std::move(ecs::getSingleton<InputLog>(arena.world)));
     s.timer = kResultsSeconds;
 }
 
-void resultsTick(ecs::World& w, const ecs::TickContext& ctx) {
-    MatchState& s = matchState(w);
+void tickResults(ecs::World& w, const ecs::TickContext& ctx) {
+    MatchState& s = getMatchState(w);
     s.timer -= ctx.dt;
     if (s.timer <= 0.0f) {
-        s.next = s.round + 1u < s.rounds ? MatchPhase::Market : MatchPhase::Awards;
+        s.nextPhase = s.round + 1u < s.rounds ? MatchPhase::Market : MatchPhase::Awards;
     }
 }
 
-void resultsExit(ecs::World& w) {
-    matchStage(w).arena.reset();
-    ++matchState(w).round;
+void exitResults(ecs::World& w) {
+    getMatchStage(w).arena.reset();
+    ++getMatchState(w).round;
 }
 
 } // namespace nuts_bolts::game

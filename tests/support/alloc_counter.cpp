@@ -19,15 +19,15 @@ void countAllocation(std::size_t size) noexcept {
 }
 thread_local bool g_failAllocations = false;
 
-void* rawAlloc(std::size_t size) noexcept {
+void* allocateRaw(std::size_t size) noexcept {
     return std::malloc(size == 0 ? 1 : size);
 }
 
-void rawFree(void* p) noexcept {
+void freeRaw(void* p) noexcept {
     std::free(p);
 }
 
-void* rawAlignedAlloc(std::size_t size, std::size_t align) noexcept {
+void* allocateAlignedRaw(std::size_t size, std::size_t align) noexcept {
     if (size == 0) size = 1;
 #ifdef _MSC_VER
     return _aligned_malloc(size, align);
@@ -37,7 +37,7 @@ void* rawAlignedAlloc(std::size_t size, std::size_t align) noexcept {
 #endif
 }
 
-void rawAlignedFree(void* p) noexcept {
+void freeAlignedRaw(void* p) noexcept {
 #ifdef _MSC_VER
     _aligned_free(p);
 #else
@@ -45,22 +45,22 @@ void rawAlignedFree(void* p) noexcept {
 #endif
 }
 
-void* allocOrThrow(std::size_t size) {
+void* allocateOrThrow(std::size_t size) {
     countAllocation(size);
     if (g_failAllocations) throw std::bad_alloc();
     for (;;) {
-        if (void* p = rawAlloc(size)) return p;
+        if (void* p = allocateRaw(size)) return p;
         std::new_handler h = std::get_new_handler();
         if (!h) throw std::bad_alloc();
         h();
     }
 }
 
-void* alignedAllocOrThrow(std::size_t size, std::align_val_t al) {
+void* allocateAlignedOrThrow(std::size_t size, std::align_val_t al) {
     countAllocation(size);
     if (g_failAllocations) throw std::bad_alloc();
     for (;;) {
-        if (void* p = rawAlignedAlloc(size, static_cast<std::size_t>(al))) return p;
+        if (void* p = allocateAlignedRaw(size, static_cast<std::size_t>(al))) return p;
         std::new_handler h = std::get_new_handler();
         if (!h) throw std::bad_alloc();
         h();
@@ -70,84 +70,84 @@ void* alignedAllocOrThrow(std::size_t size, std::align_val_t al) {
 } // namespace
 
 namespace nuts_bolts::test {
-u64 allocationCount() {
+u64 getAllocationCount() {
     return g_allocCount;
 }
 
-u64 lastAllocationSize() {
+u64 getLastAllocationSize() {
     return g_lastSize;
 }
 
-bool setFailAllocations(bool fail) {
+bool setFailAllocations(bool shouldFail) {
     const bool previous = g_failAllocations;
-    g_failAllocations = fail;
+    g_failAllocations = shouldFail;
     return previous;
 }
 } // namespace nuts_bolts::test
 
 // ---- Global replacements (only new counts) ----
 void* operator new(std::size_t n) {
-    return allocOrThrow(n);
+    return allocateOrThrow(n);
 }
 void* operator new[](std::size_t n) {
-    return allocOrThrow(n);
+    return allocateOrThrow(n);
 }
 void* operator new(std::size_t n, const std::nothrow_t&) noexcept {
     countAllocation(n);
-    return rawAlloc(n);
+    return allocateRaw(n);
 }
 void* operator new[](std::size_t n, const std::nothrow_t&) noexcept {
     countAllocation(n);
-    return rawAlloc(n);
+    return allocateRaw(n);
 }
 void* operator new(std::size_t n, std::align_val_t a) {
-    return alignedAllocOrThrow(n, a);
+    return allocateAlignedOrThrow(n, a);
 }
 void* operator new[](std::size_t n, std::align_val_t a) {
-    return alignedAllocOrThrow(n, a);
+    return allocateAlignedOrThrow(n, a);
 }
 void* operator new(std::size_t n, std::align_val_t a, const std::nothrow_t&) noexcept {
     countAllocation(n);
-    return rawAlignedAlloc(n, static_cast<std::size_t>(a));
+    return allocateAlignedRaw(n, static_cast<std::size_t>(a));
 }
 void* operator new[](std::size_t n, std::align_val_t a, const std::nothrow_t&) noexcept {
     countAllocation(n);
-    return rawAlignedAlloc(n, static_cast<std::size_t>(a));
+    return allocateAlignedRaw(n, static_cast<std::size_t>(a));
 }
 
 void operator delete(void* p) noexcept {
-    rawFree(p);
+    freeRaw(p);
 }
 void operator delete[](void* p) noexcept {
-    rawFree(p);
+    freeRaw(p);
 }
 void operator delete(void* p, std::size_t) noexcept {
-    rawFree(p);
+    freeRaw(p);
 }
 void operator delete[](void* p, std::size_t) noexcept {
-    rawFree(p);
+    freeRaw(p);
 }
 void operator delete(void* p, const std::nothrow_t&) noexcept {
-    rawFree(p);
+    freeRaw(p);
 }
 void operator delete[](void* p, const std::nothrow_t&) noexcept {
-    rawFree(p);
+    freeRaw(p);
 }
 void operator delete(void* p, std::align_val_t) noexcept {
-    rawAlignedFree(p);
+    freeAlignedRaw(p);
 }
 void operator delete[](void* p, std::align_val_t) noexcept {
-    rawAlignedFree(p);
+    freeAlignedRaw(p);
 }
 void operator delete(void* p, std::size_t, std::align_val_t) noexcept {
-    rawAlignedFree(p);
+    freeAlignedRaw(p);
 }
 void operator delete[](void* p, std::size_t, std::align_val_t) noexcept {
-    rawAlignedFree(p);
+    freeAlignedRaw(p);
 }
 void operator delete(void* p, std::align_val_t, const std::nothrow_t&) noexcept {
-    rawAlignedFree(p);
+    freeAlignedRaw(p);
 }
 void operator delete[](void* p, std::align_val_t, const std::nothrow_t&) noexcept {
-    rawAlignedFree(p);
+    freeAlignedRaw(p);
 }

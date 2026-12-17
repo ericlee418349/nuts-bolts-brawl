@@ -17,49 +17,66 @@ namespace {
 
 using Names = std::vector<std::string>;
 
-Names systemsOf(Arena& arena) {
+Names listSystems(Arena& arena) {
     arena.step({}); // the scheduler reports the systems it ran
     Names names;
-    for (const ecs::SystemStat& s : arena.scheduler.stats()) {
+    for (const ecs::SystemStat& s : arena.scheduler.systemStats()) {
         names.emplace_back(s.name);
     }
     return names;
 }
 
-std::unique_ptr<Arena> eventWith(Mutator mutator) {
-    EventSetup setup;
+std::unique_ptr<Arena> createMutatorArena(Mutator mutator) {
+    ContestSetup setup;
     setup.mutator = mutator;
     for (u32 p = 0; p < kMaxContestants; ++p) {
-        setup.designs[p] = starterBlueprint(p);
+        setup.designs[p] = createStarterBlueprint(p);
     }
-    return createEventArena(defaultTuning(), setup);
+    return createContestArena(createDefaultTuning(), setup);
 }
 
 } // namespace
 
 // Recorded hashes depend on this order; a change here needs a new kInputLogVersion.
 TEST_CASE("simulation: a tick runs its systems in one fixed order", "[game][arena]") {
-    Arena bench(defaultTuning(), ArenaOptions{10.0f});
-    REQUIRE(systemsOf(bench) == Names{"beginTick", "readPlayerInput", "rigGround", "rigMove", "partDrive",
-                                      "hornBlast", "magnetPull", "physicsStep", "poseReadback",
-                                      "hitAccumulate", "grip", "suction", "tape", "break", "pickup",
-                                      "cleanup"});
+    Arena bench(createDefaultTuning(), ArenaOptions{10.0f});
+    REQUIRE(listSystems(bench) == Names{"BeginTick", "ReadPlayerInput", "UpdateRigGrounded", "MoveRig",
+                                        "DrivePart", "ApplyHornBlast", "ApplyMagnetPull", "StepPhysics",
+                                        "SyncPose", "AccumulateHit", "UpdateGrip", "UpdateSuction",
+                                        "UpdateTape", "BreakPart", "AttachDebris", "EnforceBodyLimits"});
 
-    const Names event{"beginTick",    "readPlayerInput", "rigGround",    "rigMove",    "partDrive",
-                      "hornBlast",    "magnetPull",      "hazardMotion", "sumoLips",   "physicsStep",
-                      "poseReadback", "hitAccumulate",   "grip",         "suction",    "tape",
-                      "break",        "pickup",          "cleanup",      "eventRules", "eventLife",
-                      "ghosts",       "eventClock"};
-    REQUIRE(systemsOf(*eventWith(Mutator::None)) == event);
+    const Names event{"BeginTick",
+                      "ReadPlayerInput",
+                      "UpdateRigGrounded",
+                      "MoveRig",
+                      "DrivePart",
+                      "ApplyHornBlast",
+                      "ApplyMagnetPull",
+                      "MoveHazard",
+                      "MoveSumoLip",
+                      "StepPhysics",
+                      "SyncPose",
+                      "AccumulateHit",
+                      "UpdateGrip",
+                      "UpdateSuction",
+                      "UpdateTape",
+                      "BreakPart",
+                      "AttachDebris",
+                      "EnforceBodyLimits",
+                      "EvaluateContestRules",
+                      "UpdateContestantLife",
+                      "UpdateGhost",
+                      "UpdateContestClock"};
+    REQUIRE(listSystems(*createMutatorArena(Mutator::None)) == event);
 
     Names windy = event;
-    windy.insert(windy.begin() + 9, "wind");
-    REQUIRE(systemsOf(*eventWith(Mutator::Wind)) == windy);
+    windy.insert(windy.begin() + 9, "ApplyWind");
+    REQUIRE(listSystems(*createMutatorArena(Mutator::Wind)) == windy);
 }
 
 TEST_CASE("simulation: an arena that records does so after everything else", "[game][arena][replay]") {
-    EventSetup setup;
-    auto arena = eventWith(Mutator::None);
-    attachInputLog(*arena, setup, defaultTuning(), 10);
-    REQUIRE(systemsOf(*arena).back() == "recordInput");
+    ContestSetup setup;
+    auto arena = createMutatorArena(Mutator::None);
+    attachInputLog(*arena, setup, createDefaultTuning(), 10);
+    REQUIRE(listSystems(*arena).back() == "RecordInput");
 }

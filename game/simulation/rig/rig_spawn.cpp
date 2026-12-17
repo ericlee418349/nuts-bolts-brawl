@@ -23,7 +23,7 @@ constexpr f32 kRestitution = 0.05f;
 constexpr f32 kAngularDamping = 0.05f;
 constexpr int kMaxShapesPerBody = 8;
 
-b2ShapeDef shapeDef(f32 density, f32 friction, i32 group) {
+b2ShapeDef makeShapeDef(f32 density, f32 friction, i32 group) {
     b2ShapeDef def = b2DefaultShapeDef();
     def.density = density;
     def.material.friction = friction;
@@ -34,15 +34,16 @@ b2ShapeDef shapeDef(f32 density, f32 friction, i32 group) {
 }
 
 void addPartShapes(b2BodyId body, PartType type, const PartStats& stats, i32 group) {
-    const PartGeometry& g = partGeometry(type);
-    const b2ShapeDef def = shapeDef(stats.density, stats.friction, group);
+    const PartGeometry& g = getPartGeometry(type);
+    const b2ShapeDef def = makeShapeDef(stats.density, stats.friction, group);
     for (u32 i = 0; i < g.shapeCount; ++i) {
         const PartShape& s = g.shapes[i];
-        if (s.circle) {
-            const b2Circle c{physics::toB2(s.center), s.halfW};
+        if (s.isCircle) {
+            const b2Circle c{physics::toB2(s.center), s.halfWidth};
             b2CreateCircleShape(body, &def, &c);
         } else {
-            const b2Polygon p = b2MakeOffsetBox(s.halfW, s.halfH, physics::toB2(s.center), b2Rot_identity);
+            const b2Polygon p =
+                b2MakeOffsetBox(s.halfWidth, s.halfHeight, physics::toB2(s.center), b2Rot_identity);
             b2CreatePolygonShape(body, &def, &p);
         }
     }
@@ -66,17 +67,17 @@ void clampMassRatio(b2BodyId body, b2BodyId parent, f32 limit) {
     b2Body_UpdateMassFromShapes(body);
 }
 
-Vec2 rotate(Vec2 v, f32 angle) {
+Vec2 rotateVec(Vec2 v, f32 angle) {
     const b2Rot q = b2MakeRot(angle);
     return Vec2{q.c * v.x - q.s * v.y, q.s * v.x + q.c * v.y};
 }
 
-Socket localSocket(const Tuning& t, const RigPart& part, u32 socket) {
-    return part.node == kCoreParent ? coreSocket(t.core.radius, socket)
-                                    : partGeometry(part.type).sockets[socket];
+Socket getLocalSocket(const Tuning& t, const RigPart& part, u32 socket) {
+    return part.node == kCoreParent ? getCoreSocket(t.core.radius, socket)
+                                    : getPartGeometry(part.type).sockets[socket];
 }
 
-b2JointId createJoint(b2WorldId world, JointKind kind, const PartStats& stats, b2BodyId parent,
+b2JointId createJoint(b2WorldId world, JointType type, const PartStats& stats, b2BodyId parent,
                       b2BodyId child, Vec2 parentLocalAnchor, f32 socketAngle, Vec2 childLocalAnchor,
                       ecs::Entity owner) {
     b2JointDef base{};
@@ -85,8 +86,8 @@ b2JointId createJoint(b2WorldId world, JointKind kind, const PartStats& stats, b
     base.localFrameA = b2Transform{physics::toB2(parentLocalAnchor), b2MakeRot(socketAngle)};
     base.localFrameB = b2Transform{physics::toB2(childLocalAnchor), b2Rot_identity};
     base.userData = physics::toUserData(owner);
-    switch (kind) {
-    case JointKind::Revolute: {
+    switch (type) {
+    case JointType::Revolute: {
         b2RevoluteJointDef def = b2DefaultRevoluteJointDef();
         def.base.bodyIdA = base.bodyIdA;
         def.base.bodyIdB = base.bodyIdB;
@@ -100,7 +101,7 @@ b2JointId createJoint(b2WorldId world, JointKind kind, const PartStats& stats, b
         def.maxMotorTorque = 0.0f;
         return b2CreateRevoluteJoint(world, &def);
     }
-    case JointKind::Prismatic: {
+    case JointType::Prismatic: {
         b2PrismaticJointDef def = b2DefaultPrismaticJointDef();
         def.base.bodyIdA = base.bodyIdA;
         def.base.bodyIdB = base.bodyIdB;
@@ -114,7 +115,7 @@ b2JointId createJoint(b2WorldId world, JointKind kind, const PartStats& stats, b
         def.maxMotorForce = 0.0f;
         return b2CreatePrismaticJoint(world, &def);
     }
-    case JointKind::Weld: {
+    case JointType::Weld: {
         b2WeldJointDef def = b2DefaultWeldJointDef();
         def.base.bodyIdA = base.bodyIdA;
         def.base.bodyIdB = base.bodyIdB;
@@ -150,18 +151,18 @@ NodeBodies collectBodies(ecs::World& w, ecs::Entity owner) {
 
 } // namespace
 
-SocketPose socketPose(ecs::World& w, ecs::Entity body, u32 socket) {
-    const Tuning& t = ecs::singleton<ActiveTuning>(w).value;
+SocketPose getSocketPose(ecs::World& w, ecs::Entity body, u32 socket) {
+    const Tuning& t = ecs::getSingleton<ActiveTuning>(w).value;
     const RigPart& part = *w.get<RigPart>(body);
     const Pose pose = physics::readPose(w.get<RigidBody>(body)->id);
-    const Socket s = localSocket(t, part, socket);
-    return SocketPose{pose.position + rotate(s.pos, pose.angle), pose.angle + s.angle};
+    const Socket s = getLocalSocket(t, part, socket);
+    return SocketPose{pose.position + rotateVec(s.position, pose.angle), pose.angle + s.angle};
 }
 
 void spawnRigNodes(ecs::World& w, ecs::Entity rig, i32 firstNode) {
-    const Tuning& t = ecs::singleton<ActiveTuning>(w).value;
-    const b2WorldId world = ecs::singleton<physics::PhysicsWorld>(w).id;
-    const u64 tick = ecs::singleton<ArenaState>(w).tick;
+    const Tuning& t = ecs::getSingleton<ActiveTuning>(w).value;
+    const b2WorldId world = ecs::getSingleton<physics::PhysicsWorld>(w).id;
+    const u64 tick = ecs::getSingleton<ArenaState>(w).tick;
     const Rig& rigState = *w.get<Rig>(rig);
     const u8 player = rigState.player;
     const Blueprint bp = w.get<RigDesign>(rig)->blueprint;
@@ -172,9 +173,9 @@ void spawnRigNodes(ecs::World& w, ecs::Entity rig, i32 firstNode) {
             node.parent == kCoreParent ? bodies.core : bodies.parts[static_cast<u32>(node.parent)];
         NUTS_BOLTS_ASSERT(!parentEntity.isNull(), "parent body must exist before its child");
         const b2BodyId parentBody = w.get<RigidBody>(parentEntity)->id;
-        const SocketPose sp = socketPose(w, parentEntity, node.socket);
-        const PartGeometry& g = partGeometry(node.type);
-        const PartStats& stats = partStats(t, node.type);
+        const SocketPose sp = getSocketPose(w, parentEntity, node.socket);
+        const PartGeometry& g = getPartGeometry(node.type);
+        const PartStats& stats = getPartStats(t, node.type);
         const Vec2 dir{std::cos(sp.angle), std::sin(sp.angle)};
         const Vec2 origin = sp.position + dir * g.offset;
 
@@ -188,17 +189,17 @@ void spawnRigNodes(ecs::World& w, ecs::Entity rig, i32 firstNode) {
         bd.angularVelocity = b2Body_GetAngularVelocity(parentBody);
         bd.userData = physics::toUserData(e);
         const b2BodyId body = b2CreateBody(world, &bd);
-        addPartShapes(body, node.type, stats, rigGroup(player));
+        addPartShapes(body, node.type, stats, getRigGroup(player));
         clampMassRatio(body, parentBody, t.massRatioLimit);
 
         // Revolute parts pivot at their own origin; prismatic and welded parts at the socket.
         const RigPart& parentPart = *w.get<RigPart>(parentEntity);
-        const Socket local = localSocket(t, parentPart, node.socket);
-        const bool pivotAtOrigin = g.joint == JointKind::Revolute;
+        const Socket local = getLocalSocket(t, parentPart, node.socket);
+        const bool isPivotAtOrigin = g.joint == JointType::Revolute;
         const Vec2 parentAnchor =
-            pivotAtOrigin ? local.pos + Vec2{std::cos(local.angle), std::sin(local.angle)} * g.offset
-                          : local.pos;
-        const Vec2 childAnchor = pivotAtOrigin ? Vec2{} : Vec2{-g.offset, 0.0f};
+            isPivotAtOrigin ? local.position + Vec2{std::cos(local.angle), std::sin(local.angle)} * g.offset
+                            : local.position;
+        const Vec2 childAnchor = isPivotAtOrigin ? Vec2{} : Vec2{-g.offset, 0.0f};
         const b2JointId joint =
             createJoint(world, g.joint, stats, parentBody, body, parentAnchor, local.angle, childAnchor, e);
 
@@ -207,17 +208,17 @@ void spawnRigNodes(ecs::World& w, ecs::Entity rig, i32 firstNode) {
         w.add<Pose>(e, physics::readPose(body));
         w.add<PartJoint>(e, PartJoint{joint});
         w.add<PartStress>(e, PartStress{0.0f, 0.0f, 1.0f, tick});
-        if (g.drive == DriveKind::Thrust || g.drive == DriveKind::Buoyant) {
+        if (g.drive == DriveType::Thrust || g.drive == DriveType::Buoyant) {
             w.add<Thruster>(e, Thruster{stats.fuel, 0});
-        } else if (g.drive == DriveKind::Grab) {
+        } else if (g.drive == DriveType::Grab) {
             w.add<Grip>(e, Grip{b2_nullJointId, 0.0f, 0});
-        } else if (g.drive == DriveKind::Punch) {
+        } else if (g.drive == DriveType::Punch) {
             w.add<Punch>(e, Punch{-stats.punchTime, 1});
-        } else if (g.drive == DriveKind::Honk) {
+        } else if (g.drive == DriveType::Honk) {
             w.add<Horn>(e, Horn{0.0f, 0});
-        } else if (g.drive == DriveKind::Magnet) {
+        } else if (g.drive == DriveType::Magnet) {
             w.add<Magnet>(e, Magnet{0});
-        } else if (g.drive == DriveKind::Suction) {
+        } else if (g.drive == DriveType::Suction) {
             w.add<Suction>(e, Suction{b2_nullJointId, 0.0f, 0.0f, 0});
         } else if (node.type == PartType::Tape) {
             w.add<Tape>(e, Tape{0});
@@ -227,9 +228,9 @@ void spawnRigNodes(ecs::World& w, ecs::Entity rig, i32 firstNode) {
 }
 
 ecs::Entity spawnRig(ecs::World& w, const Blueprint& blueprint, u8 player, Vec2 at, f32 groundY) {
-    const Tuning& t = ecs::singleton<ActiveTuning>(w).value;
-    const b2WorldId world = ecs::singleton<physics::PhysicsWorld>(w).id;
-    const u64 tick = ecs::singleton<ArenaState>(w).tick;
+    const Tuning& t = ecs::getSingleton<ActiveTuning>(w).value;
+    const b2WorldId world = ecs::getSingleton<physics::PhysicsWorld>(w).id;
+    const u64 tick = ecs::getSingleton<ArenaState>(w).tick;
 
     const ecs::Entity core = w.spawn();
     b2BodyDef bd = b2DefaultBodyDef();
@@ -238,7 +239,7 @@ ecs::Entity spawnRig(ecs::World& w, const Blueprint& blueprint, u8 player, Vec2 
     bd.angularDamping = kAngularDamping;
     bd.userData = physics::toUserData(core);
     const b2BodyId body = b2CreateBody(world, &bd);
-    const b2ShapeDef def = shapeDef(t.core.density, t.core.friction, rigGroup(player));
+    const b2ShapeDef def = makeShapeDef(t.core.density, t.core.friction, getRigGroup(player));
     const b2Circle circle{b2Vec2{0.0f, 0.0f}, t.core.radius};
     b2CreateCircleShape(body, &def, &circle);
 
@@ -273,7 +274,7 @@ ecs::Entity spawnRig(ecs::World& w, const Blueprint& blueprint, u8 player, Vec2 
 }
 
 void recomputeRigMass(ecs::World& w, ecs::Entity rig) {
-    const Tuning& t = ecs::singleton<ActiveTuning>(w).value;
+    const Tuning& t = ecs::getSingleton<ActiveTuning>(w).value;
     const Blueprint& bp = w.get<RigDesign>(rig)->blueprint;
     std::array<f32, kMaxParts> subtree{};
     f32 total = 0.0f;
@@ -310,12 +311,12 @@ void destroyAssembly(ecs::World& w, ecs::Entity owner) {
             bodies[n++] = e;
         }
     });
-    bool ownerHadBody = false;
+    bool hasOwnerBody = false;
     for (u32 i = 0; i < n; ++i) {
-        ownerHadBody = ownerHadBody || bodies[i] == owner;
+        hasOwnerBody = hasOwnerBody || bodies[i] == owner;
         physics::destroyBodyEntity(w, bodies[i]);
     }
-    if (!ownerHadBody && w.alive(owner)) {
+    if (!hasOwnerBody && w.isAlive(owner)) {
         w.destroy(owner);
     }
 }

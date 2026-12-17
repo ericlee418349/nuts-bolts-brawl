@@ -4,16 +4,16 @@
 
 namespace nuts_bolts::game {
 
-// One table of rules per event, each defined in the file of its event. A new event adds its
+// One table of rules per contest, each defined in the file of its contest. A new contest adds its
 // file, a line here and a line in events.cpp.
-extern const EventRules kBridgeRules;
-extern const EventRules kRingRules;
-extern const EventRules kHeistRules;
-extern const EventRules kSumoRules;
-extern const EventRules kHillRules;
+extern const ContestRules kBridgeRules;
+extern const ContestRules kRingRules;
+extern const ContestRules kHeistRules;
+extern const ContestRules kSumoRules;
+extern const ContestRules kHillRules;
 
-// EventRules::onFall for events where a fall only costs time.
-inline bool alwaysRespawn(ecs::World&, Contestant&, u8) {
+// ContestRules::onFall for contests where a fall only costs time.
+inline bool allowRespawn(ecs::World&, Contestant&, u8) {
     return true;
 }
 

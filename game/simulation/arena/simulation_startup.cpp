@@ -17,7 +17,7 @@ void registerSimulationComponents(ecs::World& w) {
     w.registerComponent<input::PlayerInput>("PlayerInput");
     registerRigComponents(w);
     registerLevelComponents(w);
-    registerEventComponents(w);
+    registerContestComponents(w);
     w.registerComponent<InputLog>("InputLog");
 }
 
@@ -26,42 +26,42 @@ void registerSimulationComponents(ecs::World& w) {
 void addSimulationSystems(ecs::Scheduler& s, const ArenaOptions& options) {
     using ecs::Phase;
 
-    s.add(Phase::Input, "beginTick", &beginTickSystem);
-    s.add(Phase::Input, "readPlayerInput", &input::readPlayerInputSystem);
+    s.add(Phase::Input, "BeginTick", &beginTickSystem);
+    s.add(Phase::Input, "ReadPlayerInput", &input::readPlayerInputSystem);
 
-    s.add(Phase::PreSim, "rigGround", &rigGroundSystem);
-    s.add(Phase::PreSim, "rigMove", &rigMoveSystem);
-    s.add(Phase::PreSim, "partDrive", &partDriveSystem);
-    s.add(Phase::PreSim, "hornBlast", &hornBlastSystem);
-    s.add(Phase::PreSim, "magnetPull", &magnetPullSystem);
-    if (options.event) {
-        s.add(Phase::PreSim, "hazardMotion", &hazardMotionSystem);
-        s.add(Phase::PreSim, "sumoLips", &sumoLipSystem);
+    s.add(Phase::PreSim, "UpdateRigGrounded", &updateRigGroundedSystem);
+    s.add(Phase::PreSim, "MoveRig", &moveRigSystem);
+    s.add(Phase::PreSim, "DrivePart", &drivePartSystem);
+    s.add(Phase::PreSim, "ApplyHornBlast", &applyHornBlastSystem);
+    s.add(Phase::PreSim, "ApplyMagnetPull", &applyMagnetPullSystem);
+    if (options.hasContest) {
+        s.add(Phase::PreSim, "MoveHazard", &moveHazardSystem);
+        s.add(Phase::PreSim, "MoveSumoLip", &moveSumoLipSystem);
         if (options.mutator == Mutator::Wind) {
-            s.add(Phase::PreSim, "wind", &windSystem);
+            s.add(Phase::PreSim, "ApplyWind", &applyWindSystem);
         }
     }
 
     physics::addPhysicsSystems(s); // Physics: physicsStep, poseReadback
 
-    s.add(Phase::PostSim, "hitAccumulate", &hitAccumulateSystem);
-    s.add(Phase::PostSim, "grip", &gripSystem);
-    s.add(Phase::PostSim, "suction", &suctionSystem);
-    s.add(Phase::PostSim, "tape", &tapeSystem);
-    s.add(Phase::PostSim, "break", &breakSystem);
-    s.add(Phase::PostSim, "pickup", &pickupSystem);
-    s.add(Phase::PostSim, "cleanup", &cleanupSystem);
+    s.add(Phase::PostSim, "AccumulateHit", &accumulateHitSystem);
+    s.add(Phase::PostSim, "UpdateGrip", &updateGripSystem);
+    s.add(Phase::PostSim, "UpdateSuction", &updateSuctionSystem);
+    s.add(Phase::PostSim, "UpdateTape", &updateTapeSystem);
+    s.add(Phase::PostSim, "BreakPart", &breakPartSystem);
+    s.add(Phase::PostSim, "AttachDebris", &attachDebrisSystem);
+    s.add(Phase::PostSim, "EnforceBodyLimits", &enforceBodyLimitsSystem);
 
-    if (options.event) {
-        s.add(Phase::Rules, "eventRules", &eventRulesSystem);
-        s.add(Phase::Rules, "eventLife", &eventLifeSystem);
-        s.add(Phase::Rules, "ghosts", &ghostSystem);
-        s.add(Phase::Rules, "eventClock", &eventClockSystem);
+    if (options.hasContest) {
+        s.add(Phase::Rules, "EvaluateContestRules", &evaluateContestRulesSystem);
+        s.add(Phase::Rules, "UpdateContestantLife", &updateContestantLifeSystem);
+        s.add(Phase::Rules, "UpdateGhost", &updateGhostSystem);
+        s.add(Phase::Rules, "UpdateContestClock", &updateContestClockSystem);
     }
 }
 
 void addRecordSystems(ecs::Scheduler& s) {
-    s.add(ecs::Phase::Record, "recordInput", &recordInputSystem);
+    s.add(ecs::Phase::Record, "RecordInput", &recordInputSystem);
 }
 
 } // namespace nuts_bolts::game

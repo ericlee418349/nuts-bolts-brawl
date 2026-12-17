@@ -8,7 +8,7 @@ namespace nuts_bolts::game {
 
 namespace {
 
-bool partTypeOf(const std::string& key, PartType& out) {
+bool findPartType(const std::string& key, PartType& out) {
     for (u32 i = 0; i < kPartTypeCount; ++i) {
         if (key == kPartKeys[i]) {
             out = static_cast<PartType>(i);
@@ -36,7 +36,7 @@ bool parseRig(const nlohmann::json& j, Archetype& a, std::string& error) {
         const std::string where = a.name + " part " + std::to_string(index);
         PartType type{};
         if (!p.is_object() || !p.contains("type") || !p["type"].is_string() ||
-            !partTypeOf(p["type"].get<std::string>(), type)) {
+            !findPartType(p["type"].get<std::string>(), type)) {
             error = where + ": unknown or missing \"type\"";
             return false;
         }
@@ -96,8 +96,8 @@ bool parseArchetypes(const std::string& text, std::vector<Archetype>& out, std::
     return true;
 }
 
-std::vector<Archetype> builtinArchetypes() {
-    static constexpr const char* kText = R"({"archetypes":[
+std::vector<Archetype> createBuiltinArchetypes() {
+    static constexpr const char* kArchetypesJson = R"({"archetypes":[
 {"name":"speedster","kind":"speed","parts":[
  {"type":"wheel","parent":-1,"socket":5,"bind":[1,0,0,0]},{"type":"wheel","parent":-1,"socket":6,"bind":[1,0,0,0]},
  {"type":"wheel","parent":-1,"socket":7,"bind":[1,0,0,0]},{"type":"thruster","parent":-1,"socket":4,"bind":[0,1,0,0]}]},
@@ -138,7 +138,7 @@ std::vector<Archetype> builtinArchetypes() {
 ]})";
     std::vector<Archetype> out;
     std::string error;
-    parseArchetypes(kText, out, error);
+    parseArchetypes(kArchetypesJson, out, error);
     return out;
 }
 

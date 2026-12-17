@@ -61,7 +61,7 @@ void writeFile(const fs::path& p, const std::string& text) {
 }
 
 // Moves the write time forward so the next poll sees a change even on coarse file systems.
-void touchLater(const fs::path& p, int seconds) {
+void setLaterWriteTime(const fs::path& p, int seconds) {
     fs::last_write_time(p, fs::last_write_time(p) + std::chrono::seconds(seconds));
 }
 
@@ -106,7 +106,7 @@ TEST_CASE("an edited asset file reloads; an unchanged one is not read again", "[
     REQUIRE(f.w.get<AssetText>(e)->version == 1);
 
     writeFile(p, R"({"value": 2})");
-    touchLater(p, 5);
+    setLaterWriteTime(p, 5);
     f.tick();
     REQUIRE(f.w.get<NumberAsset>(e)->value == 2.0f);
     REQUIRE(f.w.get<AssetText>(e)->version == 2);
@@ -121,14 +121,14 @@ TEST_CASE("a broken edit keeps the last good value and reports an error until fi
     f.tick();
 
     writeFile(p, R"({"value": "oops"})");
-    touchLater(p, 5);
+    setLaterWriteTime(p, 5);
     f.tick();
     REQUIRE(f.w.get<NumberAsset>(e)->value == 1.0f);
     REQUIRE(f.w.has<AssetError>(e));
     REQUIRE(f.w.get<AssetError>(e)->message == "value must be a number");
 
     writeFile(p, R"({"value": 4})");
-    touchLater(p, 10);
+    setLaterWriteTime(p, 10);
     f.tick();
     REQUIRE(f.w.get<NumberAsset>(e)->value == 4.0f);
     REQUIRE_FALSE(f.w.has<AssetError>(e));
@@ -142,7 +142,7 @@ TEST_CASE("a missing asset file keeps the defaults", "[asset]") {
     f.tick();
     REQUIRE(f.w.get<NumberAsset>(e)->value == 7.0f);
     REQUIRE(f.w.get<AssetText>(e)->version == 0);
-    REQUIRE_FALSE(f.w.get<AssetFile>(e)->found);
+    REQUIRE_FALSE(f.w.get<AssetFile>(e)->isFound);
 }
 
 TEST_CASE("files are only polled every framesBetweenPolls frames", "[asset]") {
@@ -158,7 +158,7 @@ TEST_CASE("files are only polled every framesBetweenPolls frames", "[asset]") {
     const Entity e = spawnAsset<NumberAsset>(w, p);
     s.tick(w, TickContext{0, 0.0f, {}}); // polls
     writeFile(p, R"({"value": 2})");
-    touchLater(p, 5);
+    setLaterWriteTime(p, 5);
     s.tick(w, TickContext{1, 0.0f, {}});
     s.tick(w, TickContext{2, 0.0f, {}});
     REQUIRE(w.get<AssetText>(e)->version == 1);

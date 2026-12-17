@@ -9,25 +9,26 @@
 
 namespace nuts_bolts::game {
 
-void finalEnter(ecs::World& w) {
-    matchState(w).timer = kFinalSeconds;
+void enterFinal(ecs::World& w) {
+    getMatchState(w).timer = kFinalSeconds;
 }
 
-void finalTick(ecs::World& w, const ecs::TickContext& ctx) {
-    MatchState& s = matchState(w);
-    bool leave = false;
-    forSeats(w, [&](MatchPlayer& mp) {
-        const InputFrame now = ctx.input(mp.player);
-        leave = leave || (mp.human != 0 && pressed(now, mp.last, actionButton(0)));
+void tickFinal(ecs::World& w, const ecs::TickContext& ctx) {
+    MatchState& s = getMatchState(w);
+    bool shouldLeave = false;
+    forEachSeat(w, [&](MatchPlayer& mp) {
+        const InputFrame now = ctx.getInput(mp.player);
+        shouldLeave =
+            shouldLeave || (mp.isHuman != 0 && isJustPressed(now, mp.lastFrame, getActionButton(0)));
     });
-    for (const MatchCommand& c : commandsOf(w)) {
-        leave = leave || (c.kind == MatchCommandKind::Continue && peopleMask(w) != 0);
+    for (const MatchCommand& c : getCommands(w)) {
+        shouldLeave = shouldLeave || (c.type == MatchCommandType::Continue && getPeopleMask(w) != 0);
     }
     s.timer -= ctx.dt;
-    const bool anyHuman = s.botsOnly == 0;
-    if (leave || (s.timer <= 0.0f && (anyHuman || s.loop != 0))) {
-        s.next = MatchPhase::Lobby;
-        if (s.botsOnly != 0) {
+    const bool hasHuman = s.isBotsOnly == 0;
+    if (shouldLeave || (s.timer <= 0.0f && (hasHuman || s.isLooping != 0))) {
+        s.nextPhase = MatchPhase::Lobby;
+        if (s.isBotsOnly != 0) {
             ++s.seed; // a different match next time round
         }
     }

@@ -50,25 +50,25 @@ struct GamepadDevice {
 };
 
 // One entity per finger currently on the screen, spawned on finger-down and destroyed on
-// finger-up. pos is in render coordinates (+y down).
+// finger-up. position is in render coordinates (+y down).
 struct Finger {
-    u64 id;     // the platform's finger id
-    Vec2 start; // where it landed
-    Vec2 pos;   // where it is now
-    bool fresh; // landed since the touch systems last ran; cleared by touchStickSystem
+    u64 id;             // the platform's finger id
+    Vec2 startPosition; // where it landed
+    Vec2 position;      // where it is now
+    bool isNew;         // landed since the touch systems last ran; cleared by updateTouchStickSystem
 };
 
 // ---- On-screen controls ----
 
-// Singleton: the floating virtual stick. The first fresh finger that lands left of zoneRight
+// Singleton: the floating virtual stick. The first fresh finger that lands left of zoneRightEdge
 // while the stick is free becomes the stick finger; its landing point is the base.
 struct TouchStick {
-    f32 zoneRight;
-    f32 radius;   // distance from the base that maps to full deflection
-    f32 deadZone; // fraction of radius that reads as zero
-    Vec2 rest;    // where to draw the idle stick as a hint
-    bool seen;    // any finger has touched the screen (decides whether to draw the overlay)
-    bool active;
+    f32 zoneRightEdge;
+    f32 radius;        // distance from the base that maps to full deflection
+    f32 deadZone;      // fraction of radius that reads as zero
+    Vec2 restPosition; // where to draw the idle stick as a hint
+    bool hasSeenTouch; // any finger has touched the screen (decides whether to draw the overlay)
+    bool isActive;
     ecs::Entity finger; // the stick finger while active
     Vec2 base;
     Vec2 knob; // finger position clamped to radius around base, for drawing
@@ -83,7 +83,7 @@ struct TouchButton {
     f32 radius;
     f32 hitScale;
     u8 mask; // InputFrame button bit(s) it sets
-    bool held;
+    bool isHeld;
 };
 
 // Registers every component above, in a fixed order.

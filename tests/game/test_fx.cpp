@@ -15,13 +15,13 @@ using namespace nuts_bolts::game;
 
 namespace {
 
-u32 voices(FxContext& fx) {
+u32 countVoices(FxContext& fx) {
     u32 n = 0;
     fx.world.query<Voice>().each([&](ecs::Entity, const Voice&) { ++n; });
     return n;
 }
 
-f32 energy(std::span<const f32> block) {
+f32 computeEnergy(std::span<const f32> block) {
     f32 sum = 0.0f;
     for (const f32 s : block) {
         sum += s * s;
@@ -69,29 +69,29 @@ TEST_CASE("synth: a voice sounds the same however the mix chunks it", "[game][fx
 
 TEST_CASE("fx: a cue becomes a voice and is heard; muted is silent", "[game][fx]") {
     FxContext fx;
-    cue(fx.world, Sound::Honk, 1.0f);
-    REQUIRE(energy(fx.update(nullptr, 1.0f / 60.0f, kFrame)) > 0.0f);
-    REQUIRE(voices(fx) == 1);
+    cueSound(fx.world, Sound::Honk, 1.0f);
+    REQUIRE(computeEnergy(fx.update(nullptr, 1.0f / 60.0f, kFrame)) > 0.0f);
+    REQUIRE(countVoices(fx) == 1);
 
     FxContext quiet;
     quiet.setMuted(true);
-    cue(quiet.world, Sound::Honk, 1.0f);
-    REQUIRE(energy(quiet.update(nullptr, 1.0f / 60.0f, kFrame)) == 0.0f);
+    cueSound(quiet.world, Sound::Honk, 1.0f);
+    REQUIRE(computeEnergy(quiet.update(nullptr, 1.0f / 60.0f, kFrame)) == 0.0f);
 }
 
 TEST_CASE("fx: a pile of the same hit in one moment plays once", "[game][fx]") {
     FxContext fx;
     for (int i = 0; i < 6; ++i) {
-        cue(fx.world, Sound::Thud, 1.0f);
+        cueSound(fx.world, Sound::Thud, 1.0f);
     }
-    cue(fx.world, Sound::Snap, 1.0f); // a different sound still gets through
+    cueSound(fx.world, Sound::Snap, 1.0f); // a different sound still gets through
     fx.update(nullptr, 1.0f / 60.0f, kFrame);
-    REQUIRE(voices(fx) == 2);
+    REQUIRE(countVoices(fx) == 2);
     // Once the gap has passed the same sound may start again.
     for (int f = 0; f < 6; ++f) {
         fx.update(nullptr, 1.0f / 60.0f, kFrame);
     }
-    cue(fx.world, Sound::Thud, 1.0f);
+    cueSound(fx.world, Sound::Thud, 1.0f);
     fx.update(nullptr, 1.0f / 60.0f, kFrame);
     u32 thuds = 0;
     fx.world.query<Voice>().each(
@@ -101,73 +101,73 @@ TEST_CASE("fx: a pile of the same hit in one moment plays once", "[game][fx]") {
 
 TEST_CASE("fx: a hitstop holds, then cools down before the next one", "[game][fx]") {
     FxContext fx;
-    kick(fx.world, 0.5f, 0.05f);
-    REQUIRE(fx.frozen());
+    addHitFeel(fx.world, 0.5f, 0.05f);
+    REQUIRE(fx.isFrozen());
     fx.update(nullptr, 1.0f / 60.0f, 0);
-    REQUIRE(fx.frozen()); // 0.05 s is three 60 Hz frames
+    REQUIRE(fx.isFrozen()); // 0.05 s is three 60 Hz frames
     for (int f = 0; f < 3; ++f) {
         fx.update(nullptr, 1.0f / 60.0f, 0);
     }
-    REQUIRE_FALSE(fx.frozen());
-    kick(fx.world, 0.5f, 0.05f); // too soon after the last
-    REQUIRE_FALSE(fx.frozen());
+    REQUIRE_FALSE(fx.isFrozen());
+    addHitFeel(fx.world, 0.5f, 0.05f); // too soon after the last
+    REQUIRE_FALSE(fx.isFrozen());
     for (int f = 0; f < 30; ++f) {
         fx.update(nullptr, 1.0f / 60.0f, 0);
     }
-    kick(fx.world, 0.5f, 0.05f);
-    REQUIRE(fx.frozen());
+    addHitFeel(fx.world, 0.5f, 0.05f);
+    REQUIRE(fx.isFrozen());
 }
 
 TEST_CASE("fx: shake grows with trauma and fades out", "[game][fx]") {
     FxContext fx;
-    REQUIRE(fx.shake().x == 0.0f);
-    kick(fx.world, 1.0f, 0.0f);
+    REQUIRE(fx.shakeOffset().x == 0.0f);
+    addHitFeel(fx.world, 1.0f, 0.0f);
     f32 most = 0.0f;
     for (int f = 0; f < 10; ++f) {
         fx.update(nullptr, 1.0f / 60.0f, 0);
-        const Vec2 s = fx.shake();
+        const Vec2 s = fx.shakeOffset();
         most = std::max(most, std::max(std::abs(s.x), std::abs(s.y)));
     }
     REQUIRE(most > 0.3f * kShakePixels);
     for (int f = 0; f < 120; ++f) {
         fx.update(nullptr, 1.0f / 60.0f, 0);
     }
-    REQUIRE(fx.shake().x == 0.0f);
-    REQUIRE(fx.shake().y == 0.0f);
+    REQUIRE(fx.shakeOffset().x == 0.0f);
+    REQUIRE(fx.shakeOffset().y == 0.0f);
 }
 
 TEST_CASE("fx: a match sounds out its countdown and events without changing it", "[game][fx]") {
     MatchOptions opt;
-    opt.botsOnly = true;
+    opt.isBotsOnly = true;
     opt.rounds = 1;
-    MatchFlow heard(defaultTuning(), opt);
-    MatchFlow quiet(defaultTuning(), opt);
+    MatchFlow heard(createDefaultTuning(), opt);
+    MatchFlow quiet(createDefaultTuning(), opt);
     FxContext fx;
     const std::array<InputFrame, 4> none{};
-    bool beeped = false;
-    bool went = false;
+    bool hasBeeped = false;
+    bool hasGone = false;
     f32 playEnergy = 0.0f;
     for (int t = 0; t < 60 * 60 && heard.state().phase != MatchPhase::Results; ++t) {
         heard.step(none);
         quiet.step(none);
         fx.update(&heard, 1.0f / 60.0f, kFrame);
         fx.world.query<Voice>().each([&](ecs::Entity, const Voice& v) {
-            beeped = beeped || v.sound == Sound::Beep;
-            went = went || v.sound == Sound::Go;
+            hasBeeped = hasBeeped || v.sound == Sound::Beep;
+            hasGone = hasGone || v.sound == Sound::Go;
         });
         if (heard.state().phase == MatchPhase::Play) {
-            playEnergy += energy(fx.mix);
+            playEnergy += computeEnergy(fx.mix);
         }
     }
-    REQUIRE(beeped);
-    REQUIRE(went);
+    REQUIRE(hasBeeped);
+    REQUIRE(hasGone);
     REQUIRE(playEnergy > 0.0f);
     // Listening reads the match and never writes it: both matches are still the same.
     REQUIRE(heard.tick == quiet.tick);
     REQUIRE(heard.state().phase == quiet.state().phase);
-    for (u32 s = 0; s < heard.players(); ++s) {
-        REQUIRE(heard.player(s).score == quiet.player(s).score);
-        REQUIRE(heard.player(s).breaks == quiet.player(s).breaks);
+    for (u32 s = 0; s < heard.playerCount(); ++s) {
+        REQUIRE(heard.getPlayer(s).score == quiet.getPlayer(s).score);
+        REQUIRE(heard.getPlayer(s).breaks == quiet.getPlayer(s).breaks);
     }
 }
 
@@ -179,13 +179,13 @@ TEST_CASE("fx: a highlight's events sound in slow motion, without trash talk or 
         feed.items[feed.serial % feed.items.size()] = SoundEvent{e, feed.serial};
     };
     push(GameEvent{GameEventType::Fall, 0, Vec2{}, 1}); // left over from an earlier highlight
-    listenReplay(fx.world, feed);                       // a highlight starts: stale events skipped
+    listenToReplay(fx.world, feed);                     // a highlight starts: stale events skipped
     u32 cues = 0;
     fx.world.query<SoundCue>().each([&](ecs::Entity, const SoundCue&) { ++cues; });
     REQUIRE(cues == 0);
 
     push(GameEvent{GameEventType::Fall, 0, Vec2{}, 1}); // 大鐵牛 knocks the person off, replayed
-    listenReplay(fx.world, feed);
+    listenToReplay(fx.world, feed);
     f32 pitch = 0.0f;
     fx.world.query<SoundCue>().each([&](ecs::Entity, const SoundCue& c) {
         if (c.sound == Sound::Whistle) {
@@ -195,7 +195,7 @@ TEST_CASE("fx: a highlight's events sound in slow motion, without trash talk or 
     REQUIRE(pitch > 0.0f);
     REQUIRE(pitch < 1.0f); // the person's whistle is at 1.0 live
     u32 lines = 0;
-    fx.world.query<Chatter>().each([&](ecs::Entity, const Chatter&) { ++lines; });
+    fx.world.query<BanterLine>().each([&](ecs::Entity, const BanterLine&) { ++lines; });
     REQUIRE(lines == 0);
-    REQUIRE_FALSE(fx.frozen());
+    REQUIRE_FALSE(fx.isFrozen());
 }

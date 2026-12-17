@@ -59,9 +59,9 @@ void registerPhysicsComponents(ecs::World& w);
 
 // Entity <-> Box2D user data. The null entity maps to nullptr.
 void* toUserData(ecs::Entity e);
-ecs::Entity entityFromUserData(void* data);
-ecs::Entity entityOf(b2BodyId body);
-ecs::Entity entityOf(b2ShapeId shape);
+ecs::Entity getEntityFromUserData(void* data);
+ecs::Entity getBodyEntity(b2BodyId body);
+ecs::Entity getBodyEntity(b2ShapeId shape);
 
 inline Vec2 toVec2(b2Vec2 v) {
     return Vec2{v.x, v.y};

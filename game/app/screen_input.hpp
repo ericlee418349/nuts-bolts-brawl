@@ -28,40 +28,40 @@ struct InputContext {
     InputContext(const InputContext&) = delete;
     InputContext& operator=(const InputContext&) = delete;
 
-    std::array<InputFrame, kPlayers> sample();
+    std::array<InputFrame, kPlayers> sampleInput();
 };
 
 // Gives player the gamepad in slot (taking it from 1P, who only holds the first pad while
 // nobody else plays). Rebinding is changing GamepadBinding components.
-void bindPad(InputContext& input, u32 player, u8 slot);
+void bindGamepad(InputContext& input, u32 player, u8 slot);
 // The player the gamepad in slot drives, or -1.
-int padPlayer(InputContext& input, u8 slot);
+int findPadPlayer(InputContext& input, u8 slot);
 // The slot of the n-th connected gamepad (in slot order), or -1.
-int connectedPad(InputContext& input, u32 n);
+int findConnectedPad(InputContext& input, u32 n);
 
 // What the person did to the screen itself while events were pumped: clicks on the controls
 // drawn last frame and the screen shortcuts. GameScreen::handle turns it into commands after
 // the pump, before the frame's steps.
 struct ScreenInput {
     struct Click {
-        nuts_bolts::Vec2 at;
-        bool right;
+        nuts_bolts::Vec2 position;
+        bool isRight;
     };
     std::vector<Click> clicks;
     nuts_bolts::Vec2 pointer{-1.0f, -1.0f}; // render coordinates; kept between frames
-    bool confirm = false;                   // Enter, or a gamepad's Start: start building, ready, play again
-    bool remove = false;                    // Delete or Backspace: the selected part
-    int browse = 0;                         // Left / right arrows: another card on the event card screen
-    bool mute = false;                      // M: sound off / on
-    bool copy = false;                      // Ctrl+C: the design's blueprint code to the clipboard
-    bool paste = false;                     // Ctrl+V: build the blueprint code on the clipboard
-    u8 startPads = 0;                       // a bit per gamepad slot that pressed Start
+    bool isConfirmPressed = false;          // Enter, or a gamepad's Start: start building, ready, play again
+    bool isRemovePressed = false;           // Delete or Backspace: the selected part
+    int browse = 0;                         // Left / right arrows: another card on the contest card screen
+    bool isMutePressed = false;             // M: sound off / on
+    bool isCopyPressed = false;             // Ctrl+C: the design's blueprint code to the clipboard
+    bool isPastePressed = false;            // Ctrl+V: build the blueprint code on the clipboard
+    u8 startedPads = 0;                     // a bit per gamepad slot that pressed Start
 
     ScreenInput() { clicks.reserve(kMaxClicksPerFrame); }
     void reset() {
         clicks.clear();
-        confirm = remove = mute = copy = paste = false;
-        startPads = 0;
+        isConfirmPressed = isRemovePressed = isMutePressed = isCopyPressed = isPastePressed = false;
+        startedPads = 0;
         browse = 0;
     }
 };

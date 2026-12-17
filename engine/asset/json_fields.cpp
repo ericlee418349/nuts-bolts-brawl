@@ -4,7 +4,7 @@ namespace nuts_bolts::asset {
 
 namespace {
 
-int hexDigit(char c) {
+int parseHexDigit(char c) {
     if (c >= '0' && c <= '9') {
         return c - '0';
     }
@@ -17,7 +17,7 @@ int hexDigit(char c) {
     return -1;
 }
 
-std::string fieldName(const std::string& where, const char* key) {
+std::string formatFieldName(const std::string& where, const char* key) {
     return where.empty() ? std::string(key) : where + "." + key;
 }
 
@@ -29,8 +29,8 @@ bool parseHexColor(const std::string& s, Color& out) {
     }
     f32 channels[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     for (std::size_t i = 0; i * 2 + 1 < s.size(); ++i) {
-        const int hi = hexDigit(s[1 + i * 2]);
-        const int lo = hexDigit(s[2 + i * 2]);
+        const int hi = parseHexDigit(s[1 + i * 2]);
+        const int lo = parseHexDigit(s[2 + i * 2]);
         if (hi < 0 || lo < 0) {
             return false;
         }
@@ -47,7 +47,7 @@ bool readNumber(const nlohmann::json& obj, const char* key, f32& value, std::str
         return true;
     }
     if (!it->is_number()) {
-        error = fieldName(where, key) + " must be a number";
+        error = formatFieldName(where, key) + " must be a number";
         return false;
     }
     value = it->get<f32>();
@@ -61,7 +61,7 @@ bool readColor(const nlohmann::json& obj, const char* key, Color& value, std::st
         return true;
     }
     if (!it->is_string() || !parseHexColor(it->get<std::string>(), value)) {
-        error = fieldName(where, key) + " must be a colour like \"#ff8c42\"";
+        error = formatFieldName(where, key) + " must be a colour like \"#ff8c42\"";
         return false;
     }
     return true;

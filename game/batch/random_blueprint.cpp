@@ -31,11 +31,11 @@ PartType pickType(Pcg32& rng, BlueprintStyle style) {
     return PartType::Wheel;
 }
 
-bool fits(const Blueprint& bp, PartType type, const Tuning& t) {
-    return totalCost(bp, t) + partStats(t, type).cost <= t.budget.initial + 1e-4f;
+bool canFit(const Blueprint& bp, PartType type, const Tuning& t) {
+    return computeTotalCost(bp, t) + getPartStats(t, type).cost <= t.budget.initial + 1e-4f;
 }
 
-u32 partsOnKey(const Blueprint& bp, u32 key) {
+u32 countPartsOnKey(const Blueprint& bp, u32 key) {
     u32 n = 0;
     for (u32 i = 0; i < bp.count; ++i) {
         n += bp.nodes[i].bind[key] != 0 ? 1u : 0u;
@@ -76,7 +76,7 @@ void bindSensible(Blueprint& bp, Pcg32& rng, i32 node, i32 preferredKey = -1) {
     const u32 first = preferredKey >= 0 ? static_cast<u32>(preferredKey) : rng.nextBelow(kActionButtonCount);
     for (u32 i = 0; i < kActionButtonCount; ++i) {
         const u32 key = (first + i) % kActionButtonCount;
-        if (partsOnKey(bp, key) < kMaxPartsPerKey) {
+        if (countPartsOnKey(bp, key) < kMaxPartsPerKey) {
             n.bind[key] = rng.nextBelow(4) == 0 ? -1 : 1;
             return;
         }
@@ -85,38 +85,38 @@ void bindSensible(Blueprint& bp, Pcg32& rng, i32 node, i32 preferredKey = -1) {
 
 // A way to move: two wheels on one key, or (sometimes) two legs that swing in turn.
 void addLocomotion(Blueprint& bp, Pcg32& rng, const Tuning& t) {
-    const bool legs = rng.nextBelow(10) < 3;
-    const PartType type = legs ? PartType::Arm : PartType::Wheel;
+    const bool hasLegs = rng.nextBelow(10) < 3;
+    const PartType type = hasLegs ? PartType::Arm : PartType::Wheel;
     const u32 key = rng.nextBelow(kActionButtonCount);
     for (const u32 socket : {5u, 7u}) {
         i32 node = kNoNode;
-        if (!fits(bp, type, t) || addPart(bp, kCoreParent, socket, type, &node) != EditResult::Ok) {
+        if (!canFit(bp, type, t) || addPart(bp, kCoreParent, socket, type, &node) != EditResult::Ok) {
             return;
         }
         bp.nodes[static_cast<u32>(node)].bind = {};
-        bp.nodes[static_cast<u32>(node)].bind[key] = static_cast<i8>(legs && socket == 7u ? -1 : 1);
+        bp.nodes[static_cast<u32>(node)].bind[key] = static_cast<i8>(hasLegs && socket == 7u ? -1 : 1);
     }
 }
 
 } // namespace
 
-Blueprint randomBlueprint(Pcg32& rng, BlueprintStyle style, const Tuning& t) {
+Blueprint createRandomBlueprint(Pcg32& rng, BlueprintStyle style, const Tuning& t) {
     Blueprint bp;
-    const bool sensible = style == BlueprintStyle::Sensible;
-    const u32 target = sensible ? 2 + rng.nextBelow(5) : rng.nextBelow(kMaxParts / 2 + 1);
-    if (sensible) {
+    const bool isSensible = style == BlueprintStyle::Sensible;
+    const u32 target = isSensible ? 2 + rng.nextBelow(5) : rng.nextBelow(kMaxParts / 2 + 1);
+    if (isSensible) {
         addLocomotion(bp, rng, t);
     }
     for (u32 attempt = 0; attempt < 48 && bp.count < target; ++attempt) {
         const PartType type = pickType(rng, style);
-        if (!fits(bp, type, t)) {
+        if (!canFit(bp, type, t)) {
             continue;
         }
         const i32 node = placeRandomly(bp, rng, type);
         if (node == kNoNode) {
             continue;
         }
-        if (sensible) {
+        if (isSensible) {
             bindSensible(bp, rng, node);
         } else {
             bindWild(bp, rng, node);

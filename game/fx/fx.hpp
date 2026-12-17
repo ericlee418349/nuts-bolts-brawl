@@ -20,7 +20,7 @@ inline constexpr u32 kSampleRate = 48000;
 inline constexpr u32 kMaxVoices = 24;
 inline constexpr u32 kMaxSameSound = 3; // one more of a sound already playing this often is dropped
 // Seconds between two starts of the same sound: a scrum's dozen hits a second become a few.
-f32 soundGap(Sound s);
+f32 getSoundGap(Sound s);
 
 // A sound asked for this frame. Entity per request; playCues turns it into a Voice entity.
 struct SoundCue {
@@ -35,7 +35,7 @@ struct Mixer {
     f32 master = 1.0f;
     f32 music = 0.7f;      // music bus, under master
     f32 musicLevel = 0.0f; // eases towards the phase's level
-    bool muted = false;
+    bool isMuted = false;
     u32 seed = 0x2545f491u;                   // noise seeds for new voices
     std::array<f32, kSoundCount> lastStart{}; // fx time of each sound's newest voice
     f64 time = 0.0;                           // seconds of audio mixed
@@ -46,28 +46,28 @@ struct Music {
     f32 bpm = 112.0f;
     f32 stepTimer = 0.0f;
     u32 step = 0;
-    f32 level = 0.0f;    // 0 silent, 1 full, from the match phase
-    bool shaker = false; // the shaker joins while an event plays
-    bool hurry = false;  // the last seconds of an event: a quarter faster
+    f32 level = 0.0f;        // 0 silent, 1 full, from the match phase
+    bool hasShaker = false;  // the shaker joins while a contest plays
+    bool isHurrying = false; // the last seconds of a contest: a quarter faster
 };
 
-// Singleton: where listenMatch left off in the match's feeds and phases.
-struct MatchEar {
-    bool primed = false;
+// Singleton: where listenToMatch left off in the match's feeds and phases.
+struct MatchSoundCursor {
+    bool isPrimed = false;
     u32 soundSerial = 0;
     MatchPhase phase = MatchPhase::Lobby;
     u8 round = 0;
-    i32 countdown = -1;  // whole seconds left when last beeped
-    u32 marketTaken = 0; // offers taken so far
-    u32 awardsShown = 0; // titles revealed so far
+    i32 lastCountdownSecond = -1; // whole seconds left when last beeped
+    u32 marketTakenCount = 0;     // offers taken so far
+    u32 awardsShownCount = 0;     // titles revealed so far
     std::array<f32, kMaxContestants> oofCooldown{};
-    u8 people = 1u << kHumanSeat; // a bit per seat a person plays (their sounds are nearer)
+    u8 peopleMask = 1u << kHumanSeat; // a bit per seat a person plays (their sounds are nearer)
 };
 
 // Singleton: how far the highlight replay's sound feed has been heard.
-struct ReplayEar {
+struct ReplaySoundCursor {
     u32 serial = 0;
-    bool listening = false; // a highlight is on; when one starts the ear skips what came before
+    bool isListening = false; // a highlight is on; when one starts the cursor skips what came before
 };
 // The highlight replays at half speed; its sounds play this much lower.
 inline constexpr f32 kReplayPitch = 0.72f;
@@ -77,7 +77,7 @@ inline constexpr f32 kReplayPitch = 0.72f;
 inline constexpr f32 kShakePixels = 10.0f;
 inline constexpr f32 kTraumaFade = 1.6f;      // per second
 inline constexpr f32 kHitstopCooldown = 0.4f; // seconds after a freeze before the next can start
-struct Juice {
+struct HitFeel {
     f32 trauma = 0.0f;
     f32 hitstop = 0.0f;  // seconds the simulation still holds
     f32 cooldown = 0.0f; // seconds before another hitstop may start
@@ -85,15 +85,15 @@ struct Juice {
 };
 
 // Asks for a sound (pitch varied a little unless exact).
-void cue(ecs::World& fx, Sound s, f32 gain, f32 pitch = 1.0f, bool exact = false);
+void cueSound(ecs::World& fx, Sound s, f32 gain, f32 pitch = 1.0f, bool isExact = false);
 // Adds trauma and asks for a freeze (ignored while the last one cools down).
-void kick(ecs::World& fx, f32 trauma, f32 hitstop);
+void addHitFeel(ecs::World& fx, f32 trauma, f32 hitstop);
 
 // Reads the match's sound feed and phase changes since last call and cues what they sound like.
-void listenMatch(ecs::World& fx, MatchFlow& match);
+void listenToMatch(ecs::World& fx, MatchFlow& match);
 // Reads a highlight replay's events since last call and cues them in slow motion: lower,
 // quieter, no trash talk or freeze. The feed's serial only ever grows.
-void listenReplay(ecs::World& fx, const SoundFeed& feed);
+void listenToReplay(ecs::World& fx, const SoundFeed& feed);
 
 struct FxContext {
     ecs::World world;
@@ -106,15 +106,15 @@ struct FxContext {
     FxContext& operator=(const FxContext&) = delete;
 
     // After the frame's steps: listens to the match (if any) and to a highlight replay's feed
-    // (if one is playing), runs the music and the juice for `seconds` of presentation time, and
+    // (if one is playing), runs the music and the hit feel for `seconds` of presentation time, and
     // mixes `frames` stereo frames into mix.
     std::span<const f32> update(MatchFlow* match, f32 seconds, u32 frames, const SoundFeed* replay = nullptr);
     // True while a hitstop holds the simulation.
-    bool frozen();
+    bool isFrozen();
     // This frame's screen shake, in render pixels.
-    Vec2 shake();
-    void setMuted(bool muted);
-    bool muted();
+    Vec2 shakeOffset();
+    void setMuted(bool isMuted);
+    bool isMuted();
 };
 
 } // namespace nuts_bolts::game

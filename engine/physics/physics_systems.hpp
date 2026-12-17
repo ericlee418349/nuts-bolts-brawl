@@ -34,9 +34,9 @@ void spawnPhysicsSingletons(ecs::World& w, b2WorldId world, i32 subSteps, u32 hi
 
 // Physics phase: steps Box2D by ctx.dt, then copies this step's hit events into
 // PhysicsEvents (dropping events past its reserved capacity rather than allocating).
-void physicsStepSystem(ecs::World& w, const ecs::TickContext& ctx);
+void stepPhysicsSystem(ecs::World& w, const ecs::TickContext& ctx);
 // Physics phase, after the step: writes every RigidBody's transform into its Pose.
-void poseReadbackSystem(ecs::World& w, const ecs::TickContext& ctx);
+void syncPoseSystem(ecs::World& w, const ecs::TickContext& ctx);
 // Adds both systems to the Physics phase, step first.
 void addPhysicsSystems(ecs::Scheduler& s);
 

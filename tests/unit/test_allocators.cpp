@@ -73,7 +73,7 @@ TEST_CASE("PoolAllocator reuses freed slots without heap traffic", "[core][pool]
     auto* z = pool.create(4.0);
     REQUIRE(z == x);
     REQUIRE(*y == 2.0);
-    REQUIRE(scope.count() == 0);
+    REQUIRE(scope.countSinceStart() == 0);
 }
 
 namespace {

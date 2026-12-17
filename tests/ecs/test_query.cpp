@@ -70,9 +70,9 @@ TEST_CASE("Query cache picks up archetypes created later", "[ecs][query]") {
     REQUIRE(w.query<Pos>().count() == 4);
     REQUIRE(w.queryCacheStats().archetypesScanned - scannedBefore == created);
 
-    bool sawLate = false;
-    w.query<Pos>().each([&](Entity e, Pos&) { sawLate = sawLate || e == late; });
-    REQUIRE(sawLate);
+    bool hasSeenLate = false;
+    w.query<Pos>().each([&](Entity e, Pos&) { hasSeenLate = hasSeenLate || e == late; });
+    REQUIRE(hasSeenLate);
     // No new archetype since the last scan: nothing is rescanned.
     REQUIRE(w.queryCacheStats().archetypesScanned - scannedBefore == created);
 }
@@ -101,7 +101,7 @@ TEST_CASE("eachChunk yields contiguous spans", "[ecs][query]") {
         ++chunks;
     });
 
-    const u32 capacity = w.archetype(w.archetypeOf(first)).capacityPerChunk();
+    const u32 capacity = w.getArchetype(w.getArchetypeId(first)).capacityPerChunk();
     REQUIRE(total == kCount);
     REQUIRE(chunks == (kCount + capacity - 1) / capacity);
 
@@ -130,7 +130,7 @@ TEST_CASE("Structural change during iteration asserts", "[ecs][query]") {
     }
 
     // The guard unwound with the exception: the World is unchanged and accepts structural changes again.
-    REQUIRE(w.alive(e));
+    REQUIRE(w.isAlive(e));
     REQUIRE_FALSE(w.has<Vel>(e));
     REQUIRE_FALSE(w.has<Stunned>(e));
     REQUIRE(w.entityCount() == 1);
@@ -169,5 +169,5 @@ TEST_CASE("Iteration over existing archetypes does not allocate", "[ecs][query][
 
     AllocScope scope;
     w.query<Pos, Vel>().each(step);
-    REQUIRE(scope.count() == 0);
+    REQUIRE(scope.countSinceStart() == 0);
 }

@@ -4,15 +4,15 @@
 
 namespace nuts_bolts::game {
 
-u32 socketCount(const Blueprint& bp, i32 parent) {
+u32 getSocketCount(const Blueprint& bp, i32 parent) {
     if (parent == kCoreParent) {
         return kCoreSockets;
     }
     NUTS_BOLTS_ASSERT(parent >= 0 && parent < bp.count, "node index out of range");
-    return partGeometry(bp.nodes[static_cast<u32>(parent)].type).socketCount;
+    return getPartGeometry(bp.nodes[static_cast<u32>(parent)].type).socketCount;
 }
 
-i32 childAt(const Blueprint& bp, i32 parent, u32 socket) {
+i32 findChildAt(const Blueprint& bp, i32 parent, u32 socket) {
     for (u32 i = 0; i < bp.count; ++i) {
         if (bp.nodes[i].parent == parent && bp.nodes[i].socket == socket) {
             return static_cast<i32>(i);
@@ -35,10 +35,10 @@ EditResult addPart(Blueprint& bp, i32 parent, u32 socket, PartType type, i32* ou
     if (parent != kCoreParent && (parent < 0 || parent >= bp.count)) {
         return EditResult::NoSuchSocket;
     }
-    if (socket >= socketCount(bp, parent)) {
+    if (socket >= getSocketCount(bp, parent)) {
         return EditResult::NoSuchSocket;
     }
-    if (childAt(bp, parent, socket) != kNoNode) {
+    if (findChildAt(bp, parent, socket) != kNoNode) {
         return EditResult::SocketTaken;
     }
     if (bp.count >= kMaxParts) {
@@ -81,15 +81,15 @@ void removeSubtree(Blueprint& bp, i32 node, Blueprint* extracted, NodeRemap* rem
     }
 }
 
-EditResult graft(Blueprint& bp, i32 parent, u32 socket, const Blueprint& sub, i32* outIndex) {
+EditResult graftSubtree(Blueprint& bp, i32 parent, u32 socket, const Blueprint& sub, i32* outIndex) {
     NUTS_BOLTS_ASSERT(sub.count > 0 && sub.nodes[0].parent == kCoreParent, "sub must be rooted at node 0");
     if (parent != kCoreParent && (parent < 0 || parent >= bp.count)) {
         return EditResult::NoSuchSocket;
     }
-    if (socket >= socketCount(bp, parent)) {
+    if (socket >= getSocketCount(bp, parent)) {
         return EditResult::NoSuchSocket;
     }
-    if (childAt(bp, parent, socket) != kNoNode) {
+    if (findChildAt(bp, parent, socket) != kNoNode) {
         return EditResult::SocketTaken;
     }
     if (bp.count + sub.count > kMaxParts) {
@@ -115,7 +115,7 @@ EditResult graft(Blueprint& bp, i32 parent, u32 socket, const Blueprint& sub, i3
 void replacePart(Blueprint& bp, i32 node, PartType type, u32* droppedParts, f32* droppedCost,
                  const Tuning* tuning) {
     NUTS_BOLTS_ASSERT(node >= 0 && node < bp.count, "node index out of range");
-    const u32 sockets = partGeometry(type).socketCount;
+    const u32 sockets = getPartGeometry(type).socketCount;
     // Remove children on sockets the new type lacks, highest index first so lower indices
     // (including node itself, which precedes its children) stay valid.
     for (i32 i = static_cast<i32>(bp.count) - 1; i > node; --i) {
@@ -127,30 +127,30 @@ void replacePart(Blueprint& bp, i32 node, PartType type, u32* droppedParts, f32*
                 *droppedParts += removed.count;
             }
             if (droppedCost != nullptr && tuning != nullptr) {
-                *droppedCost += totalCost(removed, *tuning);
+                *droppedCost += computeTotalCost(removed, *tuning);
             }
         }
     }
     PartNode& n = bp.nodes[static_cast<u32>(node)];
     n.type = type;
     n.flags = 0;
-    const PartGeometry& g = partGeometry(type);
+    const PartGeometry& g = getPartGeometry(type);
     for (i8& b : n.bind) {
-        if (g.drive == DriveKind::None) {
+        if (g.drive == DriveType::None) {
             b = 0;
-        } else if (!g.polar && b != 0) {
+        } else if (!g.isPolar && b != 0) {
             b = 1;
         }
     }
 }
 
 void cycleBinding(PartNode& node, u32 key) {
-    const PartGeometry& g = partGeometry(node.type);
-    if (g.drive == DriveKind::None || key >= kActionButtonCount) {
+    const PartGeometry& g = getPartGeometry(node.type);
+    if (g.drive == DriveType::None || key >= kActionButtonCount) {
         return;
     }
     i8& b = node.bind[key];
-    if (g.polar) {
+    if (g.isPolar) {
         b = b == 0 ? i8{1} : (b == 1 ? i8{-1} : i8{0});
     } else {
         b = b == 0 ? i8{1} : i8{0};
@@ -166,7 +166,7 @@ bool hasBinding(const PartNode& node) {
     return false;
 }
 
-u32 leastUsedKey(const Blueprint& bp) {
+u32 findLeastUsedKey(const Blueprint& bp) {
     std::array<u32, kActionButtonCount> uses{};
     for (u32 i = 0; i < bp.count; ++i) {
         for (u32 k = 0; k < kActionButtonCount; ++k) {
@@ -182,23 +182,23 @@ u32 leastUsedKey(const Blueprint& bp) {
     return best;
 }
 
-void markFree(Blueprint& bp) {
+void markPartsFree(Blueprint& bp) {
     for (u32 i = 0; i < bp.count; ++i) {
         bp.nodes[i].flags |= kNodeFree;
     }
 }
 
-f32 totalCost(const Blueprint& bp, const Tuning& t) {
+f32 computeTotalCost(const Blueprint& bp, const Tuning& t) {
     f32 cost = 0.0f;
     for (u32 i = 0; i < bp.count; ++i) {
         if ((bp.nodes[i].flags & kNodeFree) == 0) {
-            cost += partStats(t, bp.nodes[i].type).cost;
+            cost += getPartStats(t, bp.nodes[i].type).cost;
         }
     }
     return cost;
 }
 
-u32 paidParts(const Blueprint& bp, PartType type) {
+u32 countPaidParts(const Blueprint& bp, PartType type) {
     u32 n = 0;
     for (u32 i = 0; i < bp.count; ++i) {
         n += bp.nodes[i].type == type && (bp.nodes[i].flags & kNodeFree) == 0 ? 1u : 0u;
@@ -206,20 +206,20 @@ u32 paidParts(const Blueprint& bp, PartType type) {
     return n;
 }
 
-f32 couponDiscount(const Blueprint& bp, const Tuning& t, const Coupon& coupon) {
-    if (coupon.type >= PartType::Count || paidParts(bp, coupon.type) <= coupon.owned) {
+f32 computeCouponDiscount(const Blueprint& bp, const Tuning& t, const Coupon& coupon) {
+    if (coupon.type >= PartType::Count || countPaidParts(bp, coupon.type) <= coupon.owned) {
         return 0.0f;
     }
-    return partStats(t, coupon.type).cost * t.market.discount;
+    return getPartStats(t, coupon.type).cost * t.market.discount;
 }
 
 namespace {
 
 void appendSlots(const Blueprint& bp, i32 parent, u8 depth, SlotList& out) {
-    const u32 sockets = socketCount(bp, parent);
+    const u32 sockets = getSocketCount(bp, parent);
     for (u32 s = 0; s < sockets; ++s) {
         out.slots[out.count++] = Slot{static_cast<i8>(parent), static_cast<u8>(s), depth};
-        const i32 child = childAt(bp, parent, s);
+        const i32 child = findChildAt(bp, parent, s);
         if (child != kNoNode) {
             appendSlots(bp, child, static_cast<u8>(depth + 1), out);
         }
@@ -234,7 +234,7 @@ SlotList listSlots(const Blueprint& bp) {
     return out;
 }
 
-bool validate(const Blueprint& bp, u32 maxParts) {
+bool isValidBlueprint(const Blueprint& bp, u32 maxParts) {
     if (bp.count > maxParts || bp.count > kMaxParts) {
         return false;
     }
@@ -243,7 +243,7 @@ bool validate(const Blueprint& bp, u32 maxParts) {
         if (n.type >= PartType::Count || n.parent >= static_cast<i32>(i) || n.parent < kCoreParent) {
             return false;
         }
-        if (n.socket >= socketCount(bp, n.parent) || (n.flags & ~kNodeFlagsKnown) != 0) {
+        if (n.socket >= getSocketCount(bp, n.parent) || (n.flags & ~kNodeFlagsKnown) != 0) {
             return false;
         }
         for (const i8 b : n.bind) {

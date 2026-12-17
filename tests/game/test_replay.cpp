@@ -26,14 +26,14 @@ using namespace nuts_bolts::game;
 
 namespace {
 
-// One bots-only event, recorded by the match flow.
-const InputLog& recordedEvent() {
+// One bots-only contest, recorded by the match flow.
+const InputLog& getRecordedContest() {
     static const InputLog kLog = [] {
         MatchOptions o;
-        o.botsOnly = true;
+        o.isBotsOnly = true;
         o.rounds = 1;
         o.seed = 5;
-        MatchFlow m(defaultTuning(), o);
+        MatchFlow m(createDefaultTuning(), o);
         while (m.state().phase != MatchPhase::Results && m.tick < 60ull * 60ull * 5ull) {
             m.step({});
         }
@@ -43,15 +43,15 @@ const InputLog& recordedEvent() {
     return kLog;
 }
 
-std::string tempPath(const char* name) {
+std::string makeTempPath(const char* name) {
     return (std::filesystem::temp_directory_path() / name).string();
 }
 
 } // namespace
 
-TEST_CASE("replay: a recorded event re-simulates with the same hash every tick", "[game][replay]") {
-    const InputLog& log = recordedEvent();
-    REQUIRE(log.truncated == 0);
+TEST_CASE("replay: a recorded contest re-simulates with the same hash every tick", "[game][replay]") {
+    const InputLog& log = getRecordedContest();
+    REQUIRE(log.isTruncated == 0);
     REQUIRE(log.playStart != kNotStarted);
     REQUIRE(log.ticks.size() > log.playStart);
     const ReplayCheck first = verifyInputLog(log);
@@ -64,7 +64,7 @@ TEST_CASE("replay: a recorded event re-simulates with the same hash every tick",
 }
 
 TEST_CASE("replay: a changed input is caught at the tick it changes", "[game][replay]") {
-    InputLog log = recordedEvent();
+    InputLog log = getRecordedContest();
     const u32 at = log.playStart + 30;
     log.ticks[at].frames[0].moveX =
         static_cast<i8>(log.ticks[at].frames[0].moveX == 0 ? 127 : -log.ticks[at].frames[0].moveX);
@@ -75,13 +75,13 @@ TEST_CASE("replay: a changed input is caught at the tick it changes", "[game][re
 }
 
 TEST_CASE("replay: input logs survive a save and load", "[game][replay]") {
-    const InputLog& log = recordedEvent();
-    const std::string path = tempPath("nb_test_roundtrip.nbrec");
+    const InputLog& log = getRecordedContest();
+    const std::string path = makeTempPath("nb_test_roundtrip.nbrec");
     std::string error;
     REQUIRE(saveInputLog(path.c_str(), log, error));
     InputLog loaded;
     REQUIRE(loadInputLog(path.c_str(), loaded, error));
-    REQUIRE(loaded.setup.id == log.setup.id);
+    REQUIRE(loaded.setup.contest == log.setup.contest);
     REQUIRE(loaded.setup.seed == log.setup.seed);
     REQUIRE(loaded.playStart == log.playStart);
     REQUIRE(loaded.ticks.size() == log.ticks.size());
@@ -93,8 +93,8 @@ TEST_CASE("replay: input logs survive a save and load", "[game][replay]") {
 }
 
 TEST_CASE("replay: damaged input log files are rejected", "[game][replay]") {
-    const InputLog& log = recordedEvent();
-    const std::string path = tempPath("nb_test_damaged.nbrec");
+    const InputLog& log = getRecordedContest();
+    const std::string path = makeTempPath("nb_test_damaged.nbrec");
     std::string error;
     REQUIRE(saveInputLog(path.c_str(), log, error));
     std::vector<char> bytes;
@@ -132,13 +132,13 @@ TEST_CASE("replay: damaged input log files are rejected", "[game][replay]") {
     REQUIRE(error.find("version 1") != std::string::npos);
     std::filesystem::remove(path);
     InputLog none;
-    REQUIRE_FALSE(loadInputLog(tempPath("nb_test_missing.nbrec").c_str(), none, error));
+    REQUIRE_FALSE(loadInputLog(makeTempPath("nb_test_missing.nbrec").c_str(), none, error));
 }
 
-TEST_CASE("replay: the event's mutator is saved with the log", "[game][replay]") {
-    InputLog log = recordedEvent();
+TEST_CASE("replay: the contest's mutator is saved with the log", "[game][replay]") {
+    InputLog log = getRecordedContest();
     log.setup.mutator = Mutator::LowGravity;
-    const std::string path = tempPath("nb_test_mutator.nbrec");
+    const std::string path = makeTempPath("nb_test_mutator.nbrec");
     std::string error;
     REQUIRE(saveInputLog(path.c_str(), log, error));
     InputLog loaded;
@@ -160,35 +160,35 @@ struct Structure {
     bool operator==(const Structure&) const = default;
 };
 
-Structure structureOf(const ecs::World& w) {
+Structure captureStructure(const ecs::World& w) {
     return Structure{w.archetypeCount(), w.entitySlotCount(), w.queryCacheStats().archetypesScanned,
                      w.chunks().liveChunks() + w.chunks().pooledChunks()};
 }
 
-TEST_CASE("replay: event ticks allocate only while the World grows", "[game][replay][alloc]") {
-    EventSetup setup;
-    setup.id = GENERATE(EventId::Bridge, EventId::Ring, EventId::Heist, EventId::Hill);
+TEST_CASE("replay: contest ticks allocate only while the World grows", "[game][replay][alloc]") {
+    ContestSetup setup;
+    setup.contest = GENERATE(ContestType::Bridge, ContestType::Ring, ContestType::Heist, ContestType::Hill);
     for (u32 p = 0; p < kMaxContestants; ++p) {
-        setup.designs[p] = starterBlueprint(p);
+        setup.designs[p] = createStarterBlueprint(p);
     }
-    const Tuning tuning = defaultTuning();
-    auto arena = createEventArena(tuning, setup);
-    attachInputLog(*arena, setup, tuning, eventTickBudget(tuning));
-    startEvent(*arena);
+    const Tuning tuning = createDefaultTuning();
+    auto arena = createContestArena(tuning, setup);
+    attachInputLog(*arena, setup, tuning, getContestTickBudget(tuning));
+    startContest(*arena);
     std::array<InputFrame, kMaxContestants> frames{};
     u32 steadyTicks = 0;
     for (u32 t = 0; t < 1800; ++t) {
         for (u32 p = 0; p < kMaxContestants; ++p) {
-            frames[p] = scriptedDriveInput(t, p);
+            frames[p] = createScriptedDriveInput(t, p);
         }
-        const Structure before = structureOf(arena->world);
+        const Structure before = captureStructure(arena->world);
         const test::AllocScope scope;
         arena->step(frames);
-        const u64 allocs = scope.count();
-        const u64 lastSize = test::lastAllocationSize(); // before INFO allocates
-        if (structureOf(arena->world) == before) {
-            INFO("tick " << t << ", event " << static_cast<int>(setup.id) << ", last allocation " << lastSize
-                         << " bytes");
+        const u64 allocs = scope.countSinceStart();
+        const u64 lastSize = test::getLastAllocationSize(); // before INFO allocates
+        if (captureStructure(arena->world) == before) {
+            INFO("tick " << t << ", event " << static_cast<int>(setup.contest) << ", last allocation "
+                         << lastSize << " bytes");
             REQUIRE(allocs == 0);
             ++steadyTicks;
         }
@@ -197,18 +197,18 @@ TEST_CASE("replay: event ticks allocate only while the World grows", "[game][rep
 }
 
 TEST_CASE("replay: the state hash sees rig timers and meters, not only bodies", "[game][replay]") {
-    EventSetup setup;
-    setup.id = EventId::Bridge;
-    setup.players = 2;
-    setup.designs[0] = starterBlueprint(1); // has a thruster
-    setup.designs[1] = starterBlueprint(1);
+    ContestSetup setup;
+    setup.contest = ContestType::Bridge;
+    setup.playerCount = 2;
+    setup.designs[0] = createStarterBlueprint(1); // has a thruster
+    setup.designs[1] = createStarterBlueprint(1);
     setup.seed = 4;
-    auto arena = createEventArena(defaultTuning(), setup);
+    auto arena = createContestArena(createDefaultTuning(), setup);
     ecs::World& w = arena->world;
-    const u64 base = simulationHash(w);
+    const u64 base = computeSimulationHash(w);
     const auto changes = [&](auto&& poke) {
         poke();
-        return simulationHash(w) != base;
+        return computeSimulationHash(w) != base;
     };
     Rig* rig = nullptr;
     w.query<Rig>().each([&](ecs::Entity, Rig& r) { rig = rig == nullptr ? &r : rig; });
@@ -216,7 +216,7 @@ TEST_CASE("replay: the state hash sees rig timers and meters, not only bodies", 
     const f32 cooldown = rig->jumpCooldown;
     REQUIRE(changes([&] { rig->jumpCooldown = cooldown + 0.5f; }));
     rig->jumpCooldown = cooldown;
-    REQUIRE(simulationHash(w) == base);
+    REQUIRE(computeSimulationHash(w) == base);
     Thruster* jet = nullptr;
     w.query<Thruster>().each([&](ecs::Entity, Thruster& t) { jet = jet == nullptr ? &t : jet; });
     REQUIRE(jet != nullptr);

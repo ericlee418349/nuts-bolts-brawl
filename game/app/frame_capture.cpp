@@ -12,12 +12,12 @@ bool saveScreenshot(SDL_Renderer* r, const char* path) {
         SDL_Log("SDL_RenderReadPixels failed: %s", SDL_GetError());
         return false;
     }
-    const bool ok = SDL_SaveBMP(surface, path);
-    if (!ok) {
+    const bool isOk = SDL_SaveBMP(surface, path);
+    if (!isOk) {
         SDL_Log("SDL_SaveBMP failed: %s", SDL_GetError());
     }
     SDL_DestroySurface(surface);
-    return ok;
+    return isOk;
 }
 
 bool writeVideoFrame(SDL_Renderer* r, std::ofstream& out) {
@@ -26,8 +26,8 @@ bool writeVideoFrame(SDL_Renderer* r, std::ofstream& out) {
         SDL_Log("SDL_RenderReadPixels failed: %s", SDL_GetError());
         return false;
     }
-    if (shot->w != kWindowW || shot->h != kWindowH) {
-        SDL_Surface* sized = SDL_ScaleSurface(shot, kWindowW, kWindowH, SDL_SCALEMODE_LINEAR);
+    if (shot->w != kWindowWidth || shot->h != kWindowHeight) {
+        SDL_Surface* sized = SDL_ScaleSurface(shot, kWindowWidth, kWindowHeight, SDL_SCALEMODE_LINEAR);
         SDL_DestroySurface(shot);
         shot = sized;
     }
@@ -42,12 +42,12 @@ bool writeVideoFrame(SDL_Renderer* r, std::ofstream& out) {
     for (int y = 0; y < rgb->h && out.good(); ++y) {
         out.write(pixels + static_cast<std::ptrdiff_t>(y) * rgb->pitch, row);
     }
-    const bool ok = out.good();
+    const bool isOk = out.good();
     SDL_DestroySurface(rgb);
-    if (!ok) {
+    if (!isOk) {
         SDL_Log("writing a video frame failed");
     }
-    return ok;
+    return isOk;
 }
 
 } // namespace nuts_bolts::app

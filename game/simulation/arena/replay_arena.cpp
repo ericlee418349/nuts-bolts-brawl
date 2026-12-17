@@ -9,7 +9,7 @@
 
 namespace nuts_bolts::game {
 
-void attachInputLog(Arena& arena, const EventSetup& setup, const Tuning& tuning, u32 reserveTicks) {
+void attachInputLog(Arena& arena, const ContestSetup& setup, const Tuning& tuning, u32 reserveTicks) {
     InputLog log;
     log.setup = setup;
     log.tuning = tuning;
@@ -18,22 +18,22 @@ void attachInputLog(Arena& arena, const EventSetup& setup, const Tuning& tuning,
     addRecordSystems(arena.scheduler);
 }
 
-std::unique_ptr<Arena> replayArena(const InputLog& log) {
-    return createEventArena(log.tuning, log.setup);
+std::unique_ptr<Arena> createReplayArena(const InputLog& log) {
+    return createContestArena(log.tuning, log.setup);
 }
 
 u64 replayTick(Arena& arena, const InputLog& log, u32 i) {
     if (i == log.playStart) {
-        startEvent(arena);
+        startContest(arena);
     }
-    const u32 players = std::min(log.setup.players, kMaxContestants);
+    const u32 players = std::min(log.setup.playerCount, kMaxContestants);
     arena.step(std::span<const InputFrame>(log.ticks[i].frames.data(), players));
-    return arena.stateHash();
+    return arena.computeStateHash();
 }
 
 ReplayCheck verifyInputLog(const InputLog& log) {
     ReplayCheck check;
-    const std::unique_ptr<Arena> arena = replayArena(log);
+    const std::unique_ptr<Arena> arena = createReplayArena(log);
     for (u32 i = 0; i < log.ticks.size(); ++i) {
         const u64 h = replayTick(*arena, log, i);
         if (h != log.ticks[i].hash && check.firstMismatch == kNoMismatch) {

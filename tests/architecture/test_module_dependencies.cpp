@@ -25,7 +25,7 @@ struct Layer {
     std::string_view folder;      // files under it belong to the layer (the longest match wins)
     std::string_view includeRoot; // its headers are included relative to this folder
     std::string_view uses;        // the layers it may include, besides itself
-    bool sdl;                     // may include SDL
+    bool canUseSdl;               // may include SDL
 };
 
 constexpr std::array<Layer, 9> kLayers{{
@@ -49,17 +49,17 @@ struct Include {
     std::string from; // file, relative to the repository
     std::size_t line;
     std::string target; // as written between the quotes or brackets
-    bool system;        // <...>
+    bool isSystem;      // <...>
 };
 
-bool under(std::string_view path, std::string_view folder) {
+bool isUnder(std::string_view path, std::string_view folder) {
     return path.size() > folder.size() && path.starts_with(folder) && path[folder.size()] == '/';
 }
 
-const Layer* layerOf(std::string_view path) {
+const Layer* findLayer(std::string_view path) {
     const Layer* best = nullptr;
     for (const Layer& l : kLayers) {
-        if (under(path, l.folder) && (best == nullptr || l.folder.size() > best->folder.size())) {
+        if (isUnder(path, l.folder) && (best == nullptr || l.folder.size() > best->folder.size())) {
             best = &l;
         }
     }
@@ -67,14 +67,14 @@ const Layer* layerOf(std::string_view path) {
 }
 
 // The folder under the layer's include root ("rig", "match"), or the layer for a file right in it.
-std::string moduleOf(std::string_view path) {
-    const Layer& layer = *layerOf(path);
+std::string getModule(std::string_view path) {
+    const Layer& layer = *findLayer(path);
     const std::string_view inside = path.substr(layer.includeRoot.size() + 1);
     const std::size_t slash = inside.find('/');
     return std::string(slash == std::string_view::npos ? layer.name : inside.substr(0, slash));
 }
 
-bool mayUse(const Layer& from, const Layer& to) {
+bool canUse(const Layer& from, const Layer& to) {
     if (from.name == to.name) {
         return true;
     }
@@ -83,10 +83,10 @@ bool mayUse(const Layer& from, const Layer& to) {
 }
 
 // The file an include names, or nothing when no layer's root has it.
-std::optional<std::string> resolve(const fs::path& root, const std::string& target) {
+std::optional<std::string> resolveInclude(const fs::path& root, const std::string& target) {
     for (const Layer& l : kLayers) {
         const std::string path = std::string(l.includeRoot) + "/" + target;
-        const Layer* owner = layerOf(path);
+        const Layer* owner = findLayer(path);
         if (owner != nullptr && owner->includeRoot == l.includeRoot && fs::exists(root / path)) {
             return path;
         }
@@ -110,26 +110,26 @@ std::vector<Include> readIncludes(const fs::path& root) {
         std::ifstream in(root / file);
         std::string line;
         for (std::size_t n = 1; std::getline(in, line); ++n) {
-            constexpr std::string_view kWord = "#include ";
-            if (!line.starts_with(kWord) || line.size() < kWord.size() + 2) {
+            constexpr std::string_view kIncludeDirective = "#include ";
+            if (!line.starts_with(kIncludeDirective) || line.size() < kIncludeDirective.size() + 2) {
                 continue;
             }
-            const bool system = line[kWord.size()] == '<';
-            const std::size_t end = line.find(system ? '>' : '"', kWord.size() + 1);
+            const bool isSystem = line[kIncludeDirective.size()] == '<';
+            const std::size_t end = line.find(isSystem ? '>' : '"', kIncludeDirective.size() + 1);
             if (end != std::string::npos) {
-                const std::size_t start = kWord.size() + 1;
-                out.push_back(Include{file, n, line.substr(start, end - start), system});
+                const std::size_t start = kIncludeDirective.size() + 1;
+                out.push_back(Include{file, n, line.substr(start, end - start), isSystem});
             }
         }
     }
     return out;
 }
 
-std::string where(const Include& i) {
+std::string formatInclude(const Include& i) {
     return i.from + ":" + std::to_string(i.line) + " includes " + i.target;
 }
 
-std::string joined(const std::vector<std::string>& lines) {
+std::string joinLines(const std::vector<std::string>& lines) {
     std::string all;
     for (const std::string& l : lines) {
         all += "\n  " + l;
@@ -162,44 +162,44 @@ void findCycles(const ModuleGraph& graph, const std::string& at, std::vector<std
     done.insert(at);
 }
 
-const std::vector<Include>& allIncludes() {
-    static const std::vector<Include> kAll = readIncludes(NUTS_BOLTS_TEST_SOURCE_DIR);
-    return kAll;
+const std::vector<Include>& getAllIncludes() {
+    static const std::vector<Include> kAllEntries = readIncludes(NUTS_BOLTS_TEST_SOURCE_DIR);
+    return kAllEntries;
 }
 
 } // namespace
 
 TEST_CASE("architecture: includes only go down the layers", "[architecture]") {
     const fs::path root = NUTS_BOLTS_TEST_SOURCE_DIR;
-    REQUIRE(allIncludes().size() > 500); // the scan found the sources
+    REQUIRE(getAllIncludes().size() > 500); // the scan found the sources
     std::vector<std::string> wrong;
-    for (const Include& i : allIncludes()) {
-        if (i.system) {
+    for (const Include& i : getAllIncludes()) {
+        if (i.isSystem) {
             continue;
         }
-        const std::optional<std::string> to = resolve(root, i.target);
+        const std::optional<std::string> to = resolveInclude(root, i.target);
         if (!to.has_value()) {
-            wrong.push_back(where(i) + ": not a path from a layer's include root");
+            wrong.push_back(formatInclude(i) + ": not a path from a layer's include root");
             continue;
         }
-        const Layer& from = *layerOf(i.from);
-        const Layer& used = *layerOf(*to);
-        if (!mayUse(from, used)) {
-            wrong.push_back(where(i) + ": " + std::string(from.name) + " must not use " +
+        const Layer& from = *findLayer(i.from);
+        const Layer& used = *findLayer(*to);
+        if (!canUse(from, used)) {
+            wrong.push_back(formatInclude(i) + ": " + std::string(from.name) + " must not use " +
                             std::string(used.name));
         }
     }
-    INFO(joined(wrong));
+    INFO(joinLines(wrong));
     REQUIRE(wrong.empty());
 }
 
 TEST_CASE("architecture: modules have no cycles", "[architecture]") {
     const fs::path root = NUTS_BOLTS_TEST_SOURCE_DIR;
     ModuleGraph graph;
-    for (const Include& i : allIncludes()) {
-        const std::optional<std::string> to = i.system ? std::nullopt : resolve(root, i.target);
-        if (to.has_value() && moduleOf(i.from) != moduleOf(*to)) {
-            graph[moduleOf(i.from)].try_emplace(moduleOf(*to), where(i));
+    for (const Include& i : getAllIncludes()) {
+        const std::optional<std::string> to = i.isSystem ? std::nullopt : resolveInclude(root, i.target);
+        if (to.has_value() && getModule(i.from) != getModule(*to)) {
+            graph[getModule(i.from)].try_emplace(getModule(*to), formatInclude(i));
         }
     }
     std::vector<std::string> cycles;
@@ -210,7 +210,7 @@ TEST_CASE("architecture: modules have no cycles", "[architecture]") {
             findCycles(graph, name, path, done, cycles);
         }
     }
-    INFO(joined(cycles));
+    INFO(joinLines(cycles));
     REQUIRE(cycles.empty());
 }
 
@@ -220,29 +220,29 @@ TEST_CASE("architecture: simulation modules only use the ones before them", "[ar
         return std::find(kSimulationOrder.begin(), kSimulationOrder.end(), module) - kSimulationOrder.begin();
     };
     std::vector<std::string> wrong;
-    for (const Include& i : allIncludes()) {
-        if (layerOf(i.from)->name != "simulation") {
+    for (const Include& i : getAllIncludes()) {
+        if (findLayer(i.from)->name != "simulation") {
             continue;
         }
-        INFO(moduleOf(i.from) << " belongs in kSimulationOrder");
-        REQUIRE(rankOf(moduleOf(i.from)) < static_cast<std::ptrdiff_t>(kSimulationOrder.size()));
-        const std::optional<std::string> to = i.system ? std::nullopt : resolve(root, i.target);
-        if (to.has_value() && layerOf(*to)->name == "simulation" &&
-            rankOf(moduleOf(*to)) > rankOf(moduleOf(i.from))) {
-            wrong.push_back(where(i));
+        INFO(getModule(i.from) << " belongs in kSimulationOrder");
+        REQUIRE(rankOf(getModule(i.from)) < static_cast<std::ptrdiff_t>(kSimulationOrder.size()));
+        const std::optional<std::string> to = i.isSystem ? std::nullopt : resolveInclude(root, i.target);
+        if (to.has_value() && findLayer(*to)->name == "simulation" &&
+            rankOf(getModule(*to)) > rankOf(getModule(i.from))) {
+            wrong.push_back(formatInclude(i));
         }
     }
-    INFO(joined(wrong));
+    INFO(joinLines(wrong));
     REQUIRE(wrong.empty());
 }
 
 TEST_CASE("architecture: only the platform, the view and the program know SDL", "[architecture]") {
     std::vector<std::string> wrong;
-    for (const Include& i : allIncludes()) {
-        if (i.system && i.target.starts_with("SDL3/") && !layerOf(i.from)->sdl) {
-            wrong.push_back(where(i));
+    for (const Include& i : getAllIncludes()) {
+        if (i.isSystem && i.target.starts_with("SDL3/") && !findLayer(i.from)->canUseSdl) {
+            wrong.push_back(formatInclude(i));
         }
     }
-    INFO(joined(wrong));
+    INFO(joinLines(wrong));
     REQUIRE(wrong.empty());
 }

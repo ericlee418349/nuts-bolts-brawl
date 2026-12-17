@@ -11,12 +11,12 @@ namespace nuts_bolts::app {
 int runHeadless(u64 ticks);
 
 // Plays a whole bots-only match on the built-in tuning and prints the scores and state hash.
-// With a record directory, also saves every event's input log there (one .nbrec per event),
+// With a record directory, also saves every contest's input log there (one .nbrec per contest),
 // creating the directory if needed.
 int runHeadlessMatch(u64 seed, const char* recordDir);
 
 // Plays a bots-only match and reports how long the simulation takes: every tick of the
-// events timed (mean, p99, worst) and each arena system's share. Run it on a Release build.
+// contests timed (mean, p99, worst) and each arena system's share. Run it on a Release build.
 int runProfileMatch(u64 seed);
 
 // Re-simulates a saved input log and checks every tick's hash against the recording.

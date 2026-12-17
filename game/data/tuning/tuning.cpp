@@ -73,7 +73,7 @@ struct Range {
     f32 max;
 };
 
-std::string trim(std::string_view s) {
+std::string trimSpaces(std::string_view s) {
     std::size_t a = 0;
     std::size_t b = s.size();
     while (a < b && (s[a] == ' ' || s[a] == '\t')) ++a;
@@ -83,7 +83,7 @@ std::string trim(std::string_view s) {
 
 } // namespace
 
-Tuning defaultTuning() {
+Tuning createDefaultTuning() {
     Tuning t;
     t.gravity = 18.0f;
     t.maxLinearSpeed = 32.0f;
@@ -317,9 +317,9 @@ Tuning defaultTuning() {
 
 bool parseTuning(const nlohmann::json& json, Tuning& t, std::string& error) {
     Tuning parsed = t;
-    bool ok = true;
+    bool isOk = true;
     visitTuning(parsed, [&](const char* path, f32& field) {
-        if (!ok) {
+        if (!isOk) {
             return;
         }
         const nlohmann::json* node = find(json, path);
@@ -328,19 +328,19 @@ bool parseTuning(const nlohmann::json& json, Tuning& t, std::string& error) {
         }
         if (!node->is_number()) {
             error = std::string(path) + " must be a number";
-            ok = false;
+            isOk = false;
             return;
         }
         const double value = node->get<double>();
         if (!std::isfinite(value) ||
             std::fabs(value) > static_cast<double>(std::numeric_limits<f32>::max())) {
             error = std::string(path) + " must be a finite number";
-            ok = false;
+            isOk = false;
             return;
         }
         field = static_cast<f32>(value);
     });
-    if (!ok) {
+    if (!isOk) {
         return false;
     }
     std::vector<std::string> known;
@@ -362,14 +362,14 @@ bool parseTuning(const nlohmann::json& json, Tuning& t, std::string& error) {
 
 bool validateTuning(const Tuning& t, std::string& error) {
     Tuning copy = t;
-    bool ok = true;
+    bool isOk = true;
     visitTuning(copy, [&](const char* path, f32& field) {
-        if (ok && !std::isfinite(field)) {
+        if (isOk && !std::isfinite(field)) {
             error = std::string(path) + " must be a finite number";
-            ok = false;
+            isOk = false;
         }
     });
-    if (!ok) {
+    if (!isOk) {
         return false;
     }
     constexpr f32 kLongest = 3600.0f; // seconds: an hour is longer than any phase should be
@@ -422,8 +422,8 @@ bool applyOverrides(std::string_view text, Tuning& t, std::string& error) {
     std::size_t start = 0;
     while (start <= text.size()) {
         const std::size_t comma = text.find(',', start);
-        const std::string item =
-            trim(text.substr(start, comma == std::string_view::npos ? text.size() - start : comma - start));
+        const std::string item = trimSpaces(
+            text.substr(start, comma == std::string_view::npos ? text.size() - start : comma - start));
         start = comma == std::string_view::npos ? text.size() + 1 : comma + 1;
         if (item.empty()) {
             continue;
@@ -433,8 +433,8 @@ bool applyOverrides(std::string_view text, Tuning& t, std::string& error) {
             error = "expected path=value, got \"" + item + "\"";
             return false;
         }
-        const std::string path = trim(std::string_view(item).substr(0, eq));
-        const std::string value = trim(std::string_view(item).substr(eq + 1));
+        const std::string path = trimSpaces(std::string_view(item).substr(0, eq));
+        const std::string value = trimSpaces(std::string_view(item).substr(eq + 1));
         char* end = nullptr;
         errno = 0;
         const f32 number = std::strtof(value.c_str(), &end);
@@ -445,14 +445,14 @@ bool applyOverrides(std::string_view text, Tuning& t, std::string& error) {
             error += "\" is not a number";
             return false;
         }
-        bool found = false;
+        bool isFound = false;
         visitTuning(changed, [&](const char* p, f32& field) {
-            if (!found && path == p) {
+            if (!isFound && path == p) {
                 field = number;
-                found = true;
+                isFound = true;
             }
         });
-        if (!found) {
+        if (!isFound) {
             error = "no tuning value named " + path;
             return false;
         }
@@ -485,7 +485,7 @@ std::string describeChanges(const Tuning& t, const Tuning& base) {
 u64 hashTuning(const Tuning& t) {
     Fnv1a64 h;
     Tuning copy = t;
-    visitTuning(copy, [&](const char*, f32& v) { h.value(v); });
+    visitTuning(copy, [&](const char*, f32& v) { h.addValue(v); });
     return h.digest();
 }
 

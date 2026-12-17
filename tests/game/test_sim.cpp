@@ -47,7 +47,7 @@ TEST_CASE("archetypes: the built-in library matches assets/archetypes.json", "[g
     std::vector<Archetype> fromFile;
     std::string error;
     REQUIRE(parseArchetypes(readAsset(kArchetypesFile), fromFile, error));
-    const std::vector<Archetype> builtin = builtinArchetypes();
+    const std::vector<Archetype> builtin = createBuiltinArchetypes();
     REQUIRE(fromFile.size() == builtin.size());
     for (std::size_t i = 0; i < builtin.size(); ++i) {
         INFO(builtin[i].name);
@@ -58,17 +58,17 @@ TEST_CASE("archetypes: the built-in library matches assets/archetypes.json", "[g
 }
 
 TEST_CASE("archetypes: eleven legal rigs within budget, every style and both baselines", "[game][sim]") {
-    const Tuning t = defaultTuning();
-    const std::vector<Archetype> all = builtinArchetypes();
+    const Tuning t = createDefaultTuning();
+    const std::vector<Archetype> all = createBuiltinArchetypes();
     REQUIRE(all.size() == 11);
-    std::set<std::string> kinds;
+    std::set<std::string> types;
     for (const Archetype& a : all) {
         INFO(a.name);
-        REQUIRE(validate(a.blueprint, kMaxParts));
-        REQUIRE(totalCost(a.blueprint, t) <= t.budget.initial);
-        kinds.insert(a.kind);
+        REQUIRE(isValidBlueprint(a.blueprint, kMaxParts));
+        REQUIRE(computeTotalCost(a.blueprint, t) <= t.budget.initial);
+        types.insert(a.kind);
     }
-    REQUIRE(kinds.size() == 10); // nine styles and "baseline"
+    REQUIRE(types.size() == 10); // nine styles and "baseline"
     REQUIRE(all[9].name == "core-only");
     REQUIRE(all[9].blueprint.count == 0);
     for (u32 i = 0; i < all[10].blueprint.count; ++i) {
@@ -102,15 +102,15 @@ TEST_CASE("archetypes: broken files name the rig and the part", "[game][sim]") {
 }
 
 TEST_CASE("random blueprints: always legal and within budget", "[game][sim]") {
-    const Tuning t = defaultTuning();
+    const Tuning t = createDefaultTuning();
     for (const BlueprintStyle style : {BlueprintStyle::Wild, BlueprintStyle::Sensible}) {
         u32 nonEmpty = 0;
         for (u64 seed = 1; seed <= 2000; ++seed) {
             Pcg32 rng(seed, 3);
-            const Blueprint bp = randomBlueprint(rng, style, t);
+            const Blueprint bp = createRandomBlueprint(rng, style, t);
             INFO("seed " << seed);
-            REQUIRE(validate(bp, kMaxParts));
-            REQUIRE(totalCost(bp, t) <= t.budget.initial + 1e-4f);
+            REQUIRE(isValidBlueprint(bp, kMaxParts));
+            REQUIRE(computeTotalCost(bp, t) <= t.budget.initial + 1e-4f);
             nonEmpty += bp.count > 0 ? 1u : 0u;
         }
         REQUIRE(nonEmpty > 1500);
@@ -118,10 +118,10 @@ TEST_CASE("random blueprints: always legal and within budget", "[game][sim]") {
 }
 
 TEST_CASE("random blueprints: sensible ones can move and use their keys", "[game][sim]") {
-    const Tuning t = defaultTuning();
+    const Tuning t = createDefaultTuning();
     for (u64 seed = 1; seed <= 500; ++seed) {
         Pcg32 rng(seed, 3);
-        const Blueprint bp = randomBlueprint(rng, BlueprintStyle::Sensible, t);
+        const Blueprint bp = createRandomBlueprint(rng, BlueprintStyle::Sensible, t);
         INFO("seed " << seed);
         REQUIRE(hasLocomotion(bp));
         for (u32 i = 0; i < bp.count; ++i) {
@@ -140,35 +140,35 @@ TEST_CASE("random blueprints: sensible ones can move and use their keys", "[game
 }
 
 TEST_CASE("random blueprints: no budget, no parts", "[game][sim]") {
-    Tuning t = defaultTuning();
+    Tuning t = createDefaultTuning();
     t.budget.initial = 0.5f;
     Pcg32 rng(9, 3);
-    REQUIRE(randomBlueprint(rng, BlueprintStyle::Wild, t).count == 0);
-    REQUIRE(randomBlueprint(rng, BlueprintStyle::Sensible, t).count == 0);
+    REQUIRE(createRandomBlueprint(rng, BlueprintStyle::Wild, t).count == 0);
+    REQUIRE(createRandomBlueprint(rng, BlueprintStyle::Sensible, t).count == 0);
 }
 
 TEST_CASE("random blueprints: the same seed gives the same design", "[game][sim]") {
-    const Tuning t = defaultTuning();
+    const Tuning t = createDefaultTuning();
     Pcg32 a(42, 3);
     Pcg32 b(42, 3);
-    const Blueprint x = randomBlueprint(a, BlueprintStyle::Wild, t);
-    const Blueprint y = randomBlueprint(b, BlueprintStyle::Wild, t);
+    const Blueprint x = createRandomBlueprint(a, BlueprintStyle::Wild, t);
+    const Blueprint y = createRandomBlueprint(b, BlueprintStyle::Wild, t);
     REQUIRE(std::memcmp(&x, &y, sizeof(Blueprint)) == 0);
 }
 
 namespace {
 
-TrialSpec archetypeTrial(EventId event, u64 seed, f32 seconds) {
-    const std::vector<Archetype> lib = builtinArchetypes();
+TrialSpec makeArchetypeTrial(ContestType contest, u64 seed, f32 seconds) {
+    const std::vector<Archetype> lib = createBuiltinArchetypes();
     TrialSpec spec;
-    spec.event = event;
+    spec.contest = contest;
     spec.seed = seed;
     spec.seconds = seconds;
     for (u32 p = 0; p < kMaxContestants; ++p) {
         const u32 id = (p * 3 + static_cast<u32>(seed)) % static_cast<u32>(lib.size());
         spec.designs[p] = lib[id].blueprint;
         spec.designIds[p] = static_cast<i16>(id);
-        spec.bots[p] = BotKind::Utility;
+        spec.botTypes[p] = BotType::Utility;
     }
     return spec;
 }
@@ -176,12 +176,12 @@ TrialSpec archetypeTrial(EventId event, u64 seed, f32 seconds) {
 } // namespace
 
 TEST_CASE("trials: the same spec gives the same result", "[game][sim]") {
-    const Tuning t = defaultTuning();
-    for (const EventId event : {EventId::Bridge, EventId::Ring, EventId::Heist}) {
-        const TrialSpec spec = archetypeTrial(event, 3, 12.0f);
+    const Tuning t = createDefaultTuning();
+    for (const ContestType contest : {ContestType::Bridge, ContestType::Ring, ContestType::Heist}) {
+        const TrialSpec spec = makeArchetypeTrial(contest, 3, 12.0f);
         const TrialResult a = runTrial(t, spec);
         const TrialResult b = runTrial(t, spec);
-        INFO(kEventKeys[static_cast<u32>(event)]);
+        INFO(kContestKeys[static_cast<u32>(contest)]);
         REQUIRE(a.ticks == b.ticks);
         REQUIRE(a.hash == b.hash);
         REQUIRE(a.ticks <= static_cast<u64>(12.0f * t.physics.tickHz));
@@ -190,9 +190,9 @@ TEST_CASE("trials: the same spec gives the same result", "[game][sim]") {
         for (u32 p = 0; p < kMaxContestants; ++p) {
             u32 ahead = 0;
             for (u32 q = 0; q < kMaxContestants; ++q) {
-                ahead += a.seats[q].place < a.seats[p].place ? 1u : 0u;
+                ahead += a.seats[q].finishPlace < a.seats[p].finishPlace ? 1u : 0u;
             }
-            REQUIRE(a.seats[p].place == ahead + 1);
+            REQUIRE(a.seats[p].finishPlace == ahead + 1);
             REQUIRE(a.seats[p].stuckFraction >= 0.0f);
             REQUIRE(a.seats[p].stuckFraction <= 1.0f);
         }
@@ -200,20 +200,20 @@ TEST_CASE("trials: the same spec gives the same result", "[game][sim]") {
 }
 
 TEST_CASE("trials: core-only rigs and random designs run to the limit", "[game][sim]") {
-    const Tuning t = defaultTuning();
+    const Tuning t = createDefaultTuning();
     TrialSpec spec;
     spec.suite = TrialSuite::Random;
     spec.seconds = 10.0f;
     Pcg32 rng(5, 3);
     for (u32 p = 0; p < kMaxContestants; ++p) {
-        spec.designs[p] = p == 0 ? Blueprint{} : randomBlueprint(rng, BlueprintStyle::Wild, t);
+        spec.designs[p] = p == 0 ? Blueprint{} : createRandomBlueprint(rng, BlueprintStyle::Wild, t);
         spec.designIds[p] = p == 0 ? i16{8} : kRandomWild;
-        spec.bots[p] = p % 2 == 0 ? BotKind::Utility : BotKind::Masher;
+        spec.botTypes[p] = p % 2 == 0 ? BotType::Utility : BotType::Masher;
     }
     const TrialResult r = runTrial(t, spec);
     REQUIRE(r.ticks == static_cast<u64>(10.0f * t.physics.tickHz));
     const std::vector<std::string> names{"a", "b", "c", "d", "e", "f", "g", "h", "core-only"};
-    const std::string line = trialJson(spec, r, names);
+    const std::string line = formatTrialJson(spec, r, names);
     REQUIRE(line.find("\"suite\":\"random\"") != std::string::npos);
     REQUIRE(line.find("\"design\":\"core-only\"") != std::string::npos);
     REQUIRE(line.find("\"design\":\"random-wild\"") != std::string::npos);
@@ -221,18 +221,18 @@ TEST_CASE("trials: core-only rigs and random designs run to the limit", "[game][
 }
 
 TEST_CASE("trials: a recorded trial verifies as a replay", "[game][sim]") {
-    const Tuning t = defaultTuning();
-    const TrialSpec spec = archetypeTrial(EventId::Bridge, 4, 8.0f);
+    const Tuning t = createDefaultTuning();
+    const TrialSpec spec = makeArchetypeTrial(ContestType::Bridge, 4, 8.0f);
     InputLog log;
     const TrialResult r = runTrial(t, spec, &log);
-    REQUIRE(log.truncated == 0);
+    REQUIRE(log.isTruncated == 0);
     const ReplayCheck check = verifyInputLog(log);
     REQUIRE(check.firstMismatch == kNoMismatch);
     REQUIRE(check.finalHash == r.hash);
 }
 
 TEST_CASE("balance: metrics match a hand count", "[game][sim]") {
-    const Tuning t = defaultTuning();
+    const Tuning t = createDefaultTuning();
     const std::vector<std::string> lines{
         // floor: 1 of 4 finished
         R"({"suite":"floor","event":"bridge","seconds":30,"seats":[{"finished":true},{"finished":false},{"finished":false},{"finished":false}]})",
@@ -260,7 +260,7 @@ TEST_CASE("balance: metrics match a hand count", "[game][sim]") {
     REQUIRE(m.skillGap.samples == 2);
     REQUIRE(m.stuckMedian.value == Catch::Approx(0.25));
     REQUIRE(m.breaksPerMinute.value == Catch::Approx(3.0));
-    const EventBalance& bridge = m.events[static_cast<u32>(EventId::Bridge)];
+    const ContestBalance& bridge = m.contests[static_cast<u32>(ContestType::Bridge)];
     REQUIRE(bridge.topArchetype == "a");
     REQUIRE(bridge.topArchetypeShare.value == 1.0);
     REQUIRE(bridge.viableArchetypes.value == 1.0);
@@ -272,11 +272,11 @@ TEST_CASE("balance: metrics match a hand count", "[game][sim]") {
     REQUIRE(m.comebackRate.value == 0.5);
     REQUIRE(m.comebackRate.samples == 2);
     REQUIRE(m.scoreSpread.value == Catch::Approx(6.0 / 15.0));
-    REQUIRE(m.events[static_cast<u32>(EventId::Ring)].topArchetypeShare.samples == 0);
+    REQUIRE(m.contests[static_cast<u32>(ContestType::Ring)].topArchetypeShare.samples == 0);
 }
 
 TEST_CASE("balance: empty runs report no data", "[game][sim]") {
-    const BalanceMetrics m = computeMetrics({}, defaultTuning());
+    const BalanceMetrics m = computeMetrics({}, createDefaultTuning());
     BalanceTargets targets;
     std::string error;
     std::ifstream in(NUTS_BOLTS_TEST_ASSET_DIR "/balance_targets.json");
@@ -302,13 +302,13 @@ TEST_CASE("balance: lines split by mutator, matches stay out of the split", "[ga
         R"({"suite":"floor","event":"bridge","mutator":"none","seconds":30,"seats":[{"finished":true}]})",
         R"({"suite":"floor","event":"bridge","seconds":30,"seats":[{"finished":true}]})", // older runs: none
         R"({"suite":"match","scoreAfter":[[3,2,1,0]],"scores":[3,2,1,0]})", "not json"};
-    const auto none = linesWithMutator(lines, Mutator::None);
-    const auto wind = linesWithMutator(lines, Mutator::Wind);
+    const auto none = filterLinesByMutator(lines, Mutator::None);
+    const auto wind = filterLinesByMutator(lines, Mutator::Wind);
     REQUIRE(none.size() == 2);
     REQUIRE(wind.size() == 1);
-    REQUIRE(computeMetrics(wind, defaultTuning()).floorFinishRate.value == 0.0);
-    REQUIRE(computeMetrics(none, defaultTuning()).floorFinishRate.value == 1.0);
-    REQUIRE(linesWithMutator(lines, Mutator::Ice).empty());
+    REQUIRE(computeMetrics(wind, createDefaultTuning()).floorFinishRate.value == 0.0);
+    REQUIRE(computeMetrics(none, createDefaultTuning()).floorFinishRate.value == 1.0);
+    REQUIRE(filterLinesByMutator(lines, Mutator::Ice).empty());
 }
 
 TEST_CASE("balance: strict runs fail on gated metrics out of range only", "[game][sim]") {
@@ -317,8 +317,8 @@ TEST_CASE("balance: strict runs fail on gated metrics out of range only", "[game
     REQUIRE(parseBalanceTargets(
         R"({"floorFinishRate":{"min":0.6},"skillGap":{"min":0.6,"max":0.8,"gate":false},"viableArchetypes":{"min":3}})",
         targets, error));
-    REQUIRE(targets.at("floorFinishRate").gate);
-    REQUIRE_FALSE(targets.at("skillGap").gate);
+    REQUIRE(targets.at("floorFinishRate").isGated);
+    REQUIRE_FALSE(targets.at("skillGap").isGated);
     REQUIRE_FALSE(parseBalanceTargets(R"({"x":{"min":1,"gate":"no"}})", targets, error));
     REQUIRE(error.find("x.gate") != std::string::npos);
     REQUIRE(parseBalanceTargets(
@@ -328,10 +328,10 @@ TEST_CASE("balance: strict runs fail on gated metrics out of range only", "[game
     BalanceMetrics m;
     m.floorFinishRate = {0.9, 10};
     m.skillGap = {0.95, 10}; // out of range, but not gated
-    m.events[static_cast<u32>(EventId::Bridge)].viableArchetypes = {2.0, 40};
-    m.events[static_cast<u32>(EventId::Ring)].viableArchetypes = {4.0, 40};
-    REQUIRE(gatedFailures(m, targets) == std::vector<std::string>{"bridge.viableArchetypes"});
+    m.contests[static_cast<u32>(ContestType::Bridge)].viableArchetypes = {2.0, 40};
+    m.contests[static_cast<u32>(ContestType::Ring)].viableArchetypes = {4.0, 40};
+    REQUIRE(listGatedFailures(m, targets) == std::vector<std::string>{"bridge.viableArchetypes"});
     m.floorFinishRate = {0.4, 10};
-    REQUIRE(gatedFailures(m, targets) ==
+    REQUIRE(listGatedFailures(m, targets) ==
             std::vector<std::string>{"floorFinishRate", "bridge.viableArchetypes"});
 }

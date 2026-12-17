@@ -12,7 +12,7 @@ struct LifetimeTracker {
     static inline int destroyed_ = 0;
 
     static void reset() { constructed_ = copied_ = moved_ = destroyed_ = 0; }
-    static int alive() { return constructed_ + copied_ + moved_ - destroyed_; }
+    static int isAlive() { return constructed_ + copied_ + moved_ - destroyed_; }
     static int constructCount() { return constructed_; }
     static int copyCount() { return copied_; }
     static int moveCount() { return moved_; }

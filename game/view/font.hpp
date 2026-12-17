@@ -29,7 +29,7 @@ public:
     Font& operator=(const Font&) = delete;
 
     // Width in pixels of the widest line of text at a line height of px.
-    f32 width(std::string_view text, f32 px);
+    f32 measureWidth(std::string_view text, f32 px);
     // Draws text whose first line's top sits at anchor; align places the lines left of,
     // around or right of anchor.x. The block is turned by angle radians about anchor.
     void draw(SDL_Renderer* r, Vec2 anchor, f32 px, Color color, std::string_view text, TextAlign align,
@@ -37,11 +37,11 @@ public:
 
     // Running totals, for the window loop's slow-frame log: a new glyph is rasterized and
     // uploaded to the atlas texture; a reset throws the whole atlas away.
-    struct Stats {
+    struct FontStats {
         u64 glyphsMade = 0;
         u64 atlasResets = 0;
     };
-    const Stats& stats() const { return stats_; }
+    const FontStats& stats() const { return stats_; }
 
 private:
     struct Glyph {
@@ -52,17 +52,17 @@ private:
     struct Impl;
 
     explicit Font(std::unique_ptr<Impl> impl);
-    const Glyph& glyph(char32_t cp, u32 size);
-    f32 lineWidth(std::string_view line, u32 size);
+    const Glyph& getGlyph(char32_t cp, u32 size);
+    f32 measureLineWidth(std::string_view line, u32 size);
 
     std::unique_ptr<Impl> impl_;
     std::unordered_map<u64, Glyph> glyphs_;
-    Stats stats_;
+    FontStats stats_;
     std::vector<SDL_Vertex> vertices_;
     std::vector<int> indices_;
 };
 
 // Font size actually rasterised for a requested line height in pixels.
-u32 fontSizeStep(f32 px);
+u32 getFontSizeStep(f32 px);
 
 } // namespace nuts_bolts::game

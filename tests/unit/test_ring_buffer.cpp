@@ -8,7 +8,7 @@ TEST_CASE("RingBuffer overwrites oldest when full", "[core][ring]") {
     nuts_bolts::RingBuffer<int, 4> r;
     for (int i = 0; i < 6; ++i) r.push(i);
     REQUIRE(r.size() == 4);
-    REQUIRE(r.full());
+    REQUIRE(r.isFull());
     REQUIRE(r[0] == 2);
     REQUIRE(r[3] == 5);
     REQUIRE(r.back() == 5);
@@ -20,7 +20,7 @@ TEST_CASE("RingBuffer clear resets", "[core][ring]") {
     r.push(2);
     r.clear();
     REQUIRE(r.size() == 0);
-    REQUIRE_FALSE(r.full());
+    REQUIRE_FALSE(r.isFull());
     r.push(7);
     REQUIRE(r[0] == 7);
     REQUIRE(r.back() == 7);
@@ -30,7 +30,7 @@ TEST_CASE("RingBuffer push never allocates", "[core][ring][alloc]") {
     nuts_bolts::RingBuffer<int, 1024> r;
     nuts_bolts::test::AllocScope scope;
     for (int i = 0; i < 5000; ++i) r.push(i);
-    const auto n = scope.count();
+    const auto n = scope.countSinceStart();
     REQUIRE(n == 0);
 }
 
@@ -55,6 +55,6 @@ TEST_CASE("AllocScope counts new/delete forms", "[core][alloc]") {
     delete[] b;
     delete c;
     delete d;
-    const auto n = scope.count();
+    const auto n = scope.countSinceStart();
     REQUIRE(n == 4);
 }

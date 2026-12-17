@@ -4,9 +4,9 @@
 
 namespace nuts_bolts::game {
 
-void registerEventComponents(ecs::World& w) {
+void registerContestComponents(ecs::World& w) {
     w.registerComponent<Contestant>("Contestant");
-    w.registerComponent<EventClock>("EventClock");
+    w.registerComponent<ContestClock>("EventClock");
     w.registerComponent<KinematicPath>("KinematicPath");
     w.registerComponent<Ball>("Ball");
     w.registerComponent<RingState>("RingState");

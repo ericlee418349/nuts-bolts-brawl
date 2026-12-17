@@ -28,12 +28,12 @@ constexpr std::array<u32, kQuipCount> kChance{
 };
 
 // Lines about the person come first: they bypass the room's quiet spell.
-bool aboutPerson(Quip q) {
+bool isAboutPerson(Quip q) {
     return q == Quip::KnockedYou || q == Quip::Revenge || q == Quip::KnockedOutByYou || q == Quip::Won ||
            q == Quip::YouWon;
 }
 
-u32 roll(BanterState& b, u32 bound) {
+u32 rollRandom(BanterState& b, u32 bound) {
     b.seed ^= b.seed << 13;
     b.seed ^= b.seed >> 17;
     b.seed ^= b.seed << 5;
@@ -41,16 +41,16 @@ u32 roll(BanterState& b, u32 bound) {
 }
 
 bool isPerson(const BanterState& b, u8 seat) {
-    return seat < kMaxContestants && (b.people & (1u << seat)) != 0;
+    return seat < kMaxContestants && (b.peopleMask & (1u << seat)) != 0;
 }
 
-bool talks(const BanterState& b, u8 seat) {
-    return seat < kMaxContestants && !isPerson(b, seat) && seatPersona(seat) != Persona::None;
+bool canTalk(const BanterState& b, u8 seat) {
+    return seat < kMaxContestants && !isPerson(b, seat) && getSeatPersona(seat) != Persona::None;
 }
 
 // Each persona's voice for its babble: the brute low, the coward high.
-f32 voiceOf(u8 seat) {
-    switch (seatPersona(seat)) {
+f32 getVoicePitch(u8 seat) {
+    switch (getSeatPersona(seat)) {
     case Persona::Brute:
         return 0.72f;
     case Persona::Coward:
@@ -62,33 +62,34 @@ f32 voiceOf(u8 seat) {
     }
 }
 
-void say(ecs::World& fx, u8 seat, Quip q) {
-    if (!talks(ecs::singleton<BanterState>(fx), seat)) {
+void sayLine(ecs::World& fx, u8 seat, Quip q) {
+    if (!canTalk(ecs::getSingleton<BanterState>(fx), seat)) {
         return;
     }
-    BanterState& b = ecs::singleton<BanterState>(fx);
+    BanterState& b = ecs::getSingleton<BanterState>(fx);
     const u32 k = static_cast<u32>(q);
-    const bool urgent = aboutPerson(q);
-    if (b.quiet[seat] > 0.0f || (!urgent && b.roomQuiet > 0.0f) || roll(b, 100) >= kChance[k]) {
+    const bool isUrgent = isAboutPerson(q);
+    if (b.quietSeconds[seat] > 0.0f || (!isUrgent && b.roomQuietSeconds > 0.0f) ||
+        rollRandom(b, 100) >= kChance[k]) {
         return;
     }
     u32 showing = 0;
-    fx.query<Chatter>().each([&](ecs::Entity, const Chatter&) { ++showing; });
+    fx.query<BanterLine>().each([&](ecs::Entity, const BanterLine&) { ++showing; });
     if (showing >= kMaxChatter) {
         return;
     }
-    fx.spawnWith(Chatter{seat, q, static_cast<u8>(roll(b, kQuipVariants)), 0.0f});
-    b.quiet[seat] = kSeatQuiet;
-    b.roomQuiet = kRoomQuiet;
-    cue(fx, Sound::Babble, 0.8f, voiceOf(seat));
+    fx.spawnWith(BanterLine{seat, q, static_cast<u8>(rollRandom(b, kQuipVariants)), 0.0f});
+    b.quietSeconds[seat] = kSeatQuiet;
+    b.roomQuietSeconds = kRoomQuiet;
+    cueSound(fx, Sound::Babble, 0.8f, getVoicePitch(seat));
 }
 
 // A computer seat, picked at random (one nobody plays; kNoPlayer when people fill every seat).
-u8 anyComputer(BanterState& b) {
-    const u8 first = static_cast<u8>(1u + roll(b, kMaxContestants - 1u));
+u8 pickComputerSeat(BanterState& b) {
+    const u8 first = static_cast<u8>(1u + rollRandom(b, kMaxContestants - 1u));
     for (u32 k = 0; k < kMaxContestants; ++k) {
         const u8 seat = static_cast<u8>((first + k) % kMaxContestants);
-        if (talks(b, seat)) {
+        if (canTalk(b, seat)) {
             return seat;
         }
     }
@@ -98,62 +99,62 @@ u8 anyComputer(BanterState& b) {
 } // namespace
 
 void registerBanter(ecs::World& fx) {
-    fx.registerComponent<Chatter>("Chatter");
+    fx.registerComponent<BanterLine>("Chatter");
     fx.registerComponent<BanterState>("BanterState");
     fx.spawnWith(BanterState{});
 }
 
-void banterHear(ecs::World& fx, const GameEvent& e) {
-    BanterState& b = ecs::singleton<BanterState>(fx);
+void reactToGameEvent(ecs::World& fx, const GameEvent& e) {
+    BanterState& b = ecs::getSingleton<BanterState>(fx);
     switch (e.type) {
     case GameEventType::Fall:
         if (e.other == kNoPlayer || e.other == e.player) {
             break;
         }
-        if (isPerson(b, e.player) && talks(b, e.other)) {
+        if (isPerson(b, e.player) && canTalk(b, e.other)) {
             // The computer that knocked the person out gloats, or settles a score.
-            if (b.grudge[e.other] > 0) {
-                --b.grudge[e.other];
-                say(fx, e.other, Quip::Revenge);
+            if (b.grudgeCounts[e.other] > 0) {
+                --b.grudgeCounts[e.other];
+                sayLine(fx, e.other, Quip::Revenge);
             } else {
-                say(fx, e.other, Quip::KnockedYou);
+                sayLine(fx, e.other, Quip::KnockedYou);
             }
-        } else if (isPerson(b, e.other) && talks(b, e.player)) {
-            b.grudge[e.player] = static_cast<u8>(std::min<u32>(b.grudge[e.player] + 1u, 9u));
-            say(fx, e.player, Quip::KnockedOutByYou);
+        } else if (isPerson(b, e.other) && canTalk(b, e.player)) {
+            b.grudgeCounts[e.player] = static_cast<u8>(std::min<u32>(b.grudgeCounts[e.player] + 1u, 9u));
+            sayLine(fx, e.player, Quip::KnockedOutByYou);
         } else {
-            say(fx, e.other, Quip::KnockedOther);
+            sayLine(fx, e.other, Quip::KnockedOther);
         }
         break;
     case GameEventType::Break:
-        say(fx, e.player, Quip::LostPart);
+        sayLine(fx, e.player, Quip::LostPart);
         break;
     case GameEventType::Eliminated:
-        say(fx, e.player, Quip::Eliminated);
+        sayLine(fx, e.player, Quip::Eliminated);
         break;
     case GameEventType::Goal:
-        say(fx, e.player, Quip::Scored);
+        sayLine(fx, e.player, Quip::Scored);
         break;
     case GameEventType::Finish:
         if (e.other == 1) { // first place
-            say(fx, e.player, Quip::Finished);
+            sayLine(fx, e.player, Quip::Finished);
         }
         break;
     case GameEventType::Respawn:
-        say(fx, e.player, Quip::Respawned);
+        sayLine(fx, e.player, Quip::Respawned);
         break;
     case GameEventType::GhostDrop:
-        say(fx, e.player, Quip::Haunt);
+        sayLine(fx, e.player, Quip::Haunt);
         break;
     default:
         break;
     }
 }
 
-void banterPhase(ecs::World& fx, MatchFlow& match, MatchPhase phase) {
-    BanterState& b = ecs::singleton<BanterState>(fx);
+void reactToPhase(ecs::World& fx, MatchFlow& match, MatchPhase phase) {
+    BanterState& b = ecs::getSingleton<BanterState>(fx);
     if (phase == MatchPhase::Countdown) {
-        say(fx, anyComputer(b), Quip::RoundStart);
+        sayLine(fx, pickComputerSeat(b), Quip::RoundStart);
     } else if (phase == MatchPhase::Results) {
         const MatchState& s = match.state();
         const Ranking& r = s.results[s.round].ranking;
@@ -162,24 +163,24 @@ void banterPhase(ecs::World& fx, MatchFlow& match, MatchPhase phase) {
         }
         const u8 winner = r.order[0];
         if (isPerson(b, winner)) {
-            say(fx, anyComputer(b), Quip::YouWon);
+            sayLine(fx, pickComputerSeat(b), Quip::YouWon);
         } else {
-            say(fx, winner, Quip::Won);
+            sayLine(fx, winner, Quip::Won);
         }
     }
 }
 
-void banterSystem(ecs::World& fx, const ecs::TickContext& ctx) {
-    BanterState& b = ecs::singleton<BanterState>(fx);
-    for (f32& q : b.quiet) {
+void updateBanterSystem(ecs::World& fx, const ecs::TickContext& ctx) {
+    BanterState& b = ecs::getSingleton<BanterState>(fx);
+    for (f32& q : b.quietSeconds) {
         q = std::max(0.0f, q - ctx.dt);
     }
-    b.roomQuiet = std::max(0.0f, b.roomQuiet - ctx.dt);
+    b.roomQuietSeconds = std::max(0.0f, b.roomQuietSeconds - ctx.dt);
     std::array<ecs::Entity, 16> done{};
     u32 n = 0;
-    fx.query<Chatter>().each([&](ecs::Entity e, Chatter& c) {
-        c.age += ctx.dt;
-        if (c.age >= kChatterSeconds && n < done.size()) {
+    fx.query<BanterLine>().each([&](ecs::Entity e, BanterLine& c) {
+        c.ageSeconds += ctx.dt;
+        if (c.ageSeconds >= kChatterSeconds && n < done.size()) {
             done[n++] = e;
         }
     });

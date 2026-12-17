@@ -19,25 +19,25 @@ constexpr f32 kTwoPi = 6.28318530718f;
 
 } // namespace
 
-void hazardMotionSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    const EventClock& clock = eventClock(w);
-    const f32 t = clock.started != 0 ? clock.time + ctx.dt : 0.0f; // where to be after this step
+void moveHazardSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const ContestClock& clock = getContestClock(w);
+    const f32 t = clock.isStarted != 0 ? clock.time + ctx.dt : 0.0f; // where to be after this step
     w.query<KinematicPath, RigidBody>().each([&](ecs::Entity, const KinematicPath& path,
                                                  const RigidBody& rb) {
         Vec2 pos = path.anchor;
         f32 angle = 0.0f;
-        switch (path.kind) {
-        case PathKind::Pendulum:
+        switch (path.type) {
+        case PathType::Pendulum:
             angle = path.amplitude * std::sin(kTwoPi * t / path.period + path.phase);
             break;
-        case PathKind::Pusher:
+        case PathType::Pusher:
             pos.x += path.amplitude * std::sin(kTwoPi * t / path.period + path.phase);
             break;
-        case PathKind::Sweeper: {
-            const RingState& ring = ecs::singleton<RingState>(w);
-            angle =
-                ring.sweepAngle +
-                (clock.started != 0 ? sweepSpeed(activeTuning(w).levels.ring, clock.time) * ctx.dt : 0.0f);
+        case PathType::Sweeper: {
+            const RingState& ring = ecs::getSingleton<RingState>(w);
+            angle = ring.sweepAngle +
+                    (clock.isStarted != 0 ? getSweepSpeed(getActiveTuning(w).levels.ring, clock.time) * ctx.dt
+                                          : 0.0f);
             break;
         }
         }

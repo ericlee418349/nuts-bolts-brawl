@@ -32,18 +32,18 @@ int runHeadless(nuts_bolts::u64 ticks) {
 
 int runHeadlessMatch(nuts_bolts::u64 seed, const char* recordDir) {
     const nuts_bolts::game::MatchSummary m =
-        nuts_bolts::game::runHeadlessMatch(nuts_bolts::game::defaultTuning(), seed);
+        nuts_bolts::game::runHeadlessMatch(nuts_bolts::game::createDefaultTuning(), seed);
     std::printf("seed=%llu events=", static_cast<unsigned long long>(seed));
     for (nuts_bolts::u32 r = 0; r < m.rounds; ++r) {
-        std::printf("%s%s", r == 0 ? "" : ",", nuts_bolts::game::eventRules(m.order[r]).name);
+        std::printf("%s%s", r == 0 ? "" : ",", nuts_bolts::game::getContestRules(m.order[r]).name);
     }
     std::printf(" scores=%u,%u,%u,%u ticks=%llu hash=%016llx\n", m.scores[0], m.scores[1], m.scores[2],
                 m.scores[3], static_cast<unsigned long long>(m.ticks),
                 static_cast<unsigned long long>(m.hash));
-    if (m.timedOut) {
+    if (m.hasTimedOut) {
         std::fprintf(stderr, "match did not reach the final before the tick limit\n");
     }
-    const int status = m.timedOut ? 1 : 0;
+    const int status = m.hasTimedOut ? 1 : 0;
     if (recordDir == nullptr) {
         return status;
     }
@@ -73,17 +73,17 @@ int runHeadlessMatch(nuts_bolts::u64 seed, const char* recordDir) {
 int runProfileMatch(nuts_bolts::u64 seed) {
     using Clock = std::chrono::steady_clock;
     nuts_bolts::game::MatchOptions o;
-    o.botsOnly = true;
+    o.isBotsOnly = true;
     o.seed = seed;
-    nuts_bolts::game::MatchFlow m(nuts_bolts::game::defaultTuning(), o);
+    nuts_bolts::game::MatchFlow m(nuts_bolts::game::createDefaultTuning(), o);
     const std::array<nuts_bolts::InputFrame, 4> none{};
     std::vector<double> playMs;
     playMs.reserve(std::size_t{60} * 60 * 6);
-    struct Share {
+    struct SystemShare {
         const char* name;
         double ms;
     };
-    std::vector<Share> shares;
+    std::vector<SystemShare> shares;
     double totalMs = 0.0;
     constexpr nuts_bolts::u64 kLimit = 60ULL * 60ULL * 30ULL;
     while (m.state().phase != nuts_bolts::game::MatchPhase::Final && m.tick < kLimit) {
@@ -95,11 +95,11 @@ int runProfileMatch(nuts_bolts::u64 seed) {
             continue;
         }
         playMs.push_back(ms);
-        for (const nuts_bolts::ecs::SystemStat& st : m.stage().arena->scheduler.stats()) {
+        for (const nuts_bolts::ecs::SystemStat& st : m.stage().arena->scheduler.systemStats()) {
             auto it = std::find_if(shares.begin(), shares.end(),
-                                   [&](const Share& sh) { return std::strcmp(sh.name, st.name) == 0; });
+                                   [&](const SystemShare& sh) { return std::strcmp(sh.name, st.name) == 0; });
             if (it == shares.end()) {
-                shares.push_back(Share{st.name, 0.0});
+                shares.push_back(SystemShare{st.name, 0.0});
                 it = shares.end() - 1;
             }
             it->ms += st.lastMs;
@@ -120,8 +120,9 @@ int runProfileMatch(nuts_bolts::u64 seed) {
     std::printf("event ticks=%zu mean %.1f us p99 %.1f us max %.1f us (budget 16667 us)\n", playMs.size(),
                 1000.0 * playTotal / static_cast<double>(playMs.size()), 1000.0 * p99,
                 1000.0 * playMs.back());
-    std::sort(shares.begin(), shares.end(), [](const Share& a, const Share& b) { return a.ms > b.ms; });
-    for (const Share& sh : shares) {
+    std::sort(shares.begin(), shares.end(),
+              [](const SystemShare& a, const SystemShare& b) { return a.ms > b.ms; });
+    for (const SystemShare& sh : shares) {
         std::printf("  %-20s %6.2f us/tick %5.1f%%\n", sh.name,
                     1000.0 * sh.ms / static_cast<double>(playMs.size()), 100.0 * sh.ms / playTotal);
     }
@@ -146,7 +147,7 @@ int verifyReplay(const char* path) {
 }
 
 int printBlueprintCodes() {
-    for (const game::Archetype& a : game::builtinArchetypes()) {
+    for (const game::Archetype& a : game::createBuiltinArchetypes()) {
         std::printf("%-10s %s\n", a.name.c_str(), game::encodeBlueprint(a.blueprint).c_str());
     }
     return 0;

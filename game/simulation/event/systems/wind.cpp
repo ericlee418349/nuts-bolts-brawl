@@ -19,10 +19,10 @@ constexpr f32 kTwoPi = 6.28318530718f;
 
 } // namespace
 
-void windSystem(ecs::World& w, const ecs::TickContext&) {
-    const EventClock& clock = eventClock(w);
-    const MutatorTuning& m = activeTuning(w).mutators;
-    if (clock.started == 0 || m.windPeriod <= 0.0f) {
+void applyWindSystem(ecs::World& w, const ecs::TickContext&) {
+    const ContestClock& clock = getContestClock(w);
+    const MutatorTuning& m = getActiveTuning(w).mutators;
+    if (clock.isStarted == 0 || m.windPeriod <= 0.0f) {
         return;
     }
     // Starts calm at the whistle, so nobody is blown off before they can steer.

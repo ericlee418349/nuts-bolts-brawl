@@ -13,28 +13,28 @@
 
 namespace nuts_bolts::game {
 
-u32 eventTickBudget(const Tuning& t) {
+u32 getContestTickBudget(const Tuning& t) {
     const f32 seconds = t.durations.countdown + t.durations.event + t.durations.outro + 5.0f;
     return static_cast<u32>(seconds * t.physics.tickHz);
 }
 
 void recordInputSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    InputLog& log = ecs::singleton<InputLog>(w);
-    if (log.truncated != 0) {
+    InputLog& log = ecs::getSingleton<InputLog>(w);
+    if (log.isTruncated != 0) {
         return;
     }
     if (log.ticks.size() == log.ticks.capacity()) {
-        log.truncated = 1;
+        log.isTruncated = 1;
         return;
     }
-    if (log.playStart == kNotStarted && eventClock(w).started != 0) {
+    if (log.playStart == kNotStarted && getContestClock(w).isStarted != 0) {
         log.playStart = static_cast<u32>(log.ticks.size());
     }
     TickRecord r;
     for (u32 p = 0; p < kMaxContestants; ++p) {
-        r.frames[p] = ctx.input(p);
+        r.frames[p] = ctx.getInput(p);
     }
-    r.hash = simulationHash(w);
+    r.hash = computeSimulationHash(w);
     log.ticks.push_back(r);
 }
 
@@ -43,8 +43,8 @@ void recordInputSystem(ecs::World& w, const ecs::TickContext& ctx) {
 namespace {
 
 constexpr std::array<char, 5> kMagic{'N', 'B', 'R', 'E', 'C'};
-// Half an hour at 60 Hz. A file may also be as long as its own tuning lets one event record
-// (a fast tick rate or a long event), so the loader takes whichever is larger.
+// Half an hour at 60 Hz. A file may also be as long as its own tuning lets one contest record
+// (a fast tick rate or a long contest), so the loader takes whichever is larger.
 constexpr u32 kMaxFileTicks = 60u * 60u * 30u;
 
 struct Writer {
@@ -60,24 +60,24 @@ struct Writer {
 
 struct Reader {
     const std::vector<u8>& bytes;
-    std::size_t at = 0;
-    bool ok = true;
+    std::size_t offset = 0;
+    bool isOk = true;
     template <class T>
     T get() {
         static_assert(std::is_trivially_copyable_v<T>);
         T v{};
-        if (!ok || bytes.size() - at < sizeof(T)) {
-            ok = false;
+        if (!isOk || bytes.size() - offset < sizeof(T)) {
+            isOk = false;
             return v;
         }
-        std::memcpy(&v, bytes.data() + at, sizeof(T));
-        at += sizeof(T);
+        std::memcpy(&v, bytes.data() + offset, sizeof(T));
+        offset += sizeof(T);
         return v;
     }
 };
 
-u32 tuningFieldCount() {
-    Tuning t = defaultTuning();
+u32 countTuningFields() {
+    Tuning t = createDefaultTuning();
     u32 n = 0;
     visitTuning(t, [&](const char*, f32&) { ++n; });
     return n;
@@ -91,8 +91,8 @@ bool saveInputLog(const char* path, const InputLog& log, std::string& error) {
         w.put(c);
     }
     w.put(kInputLogVersion);
-    w.put(static_cast<u8>(log.setup.id));
-    w.put(static_cast<u8>(log.setup.players));
+    w.put(static_cast<u8>(log.setup.contest));
+    w.put(static_cast<u8>(log.setup.playerCount));
     w.put(log.setup.seed);
     w.put(static_cast<u8>(log.setup.mutator));
     for (const Blueprint& bp : log.setup.designs) {
@@ -102,11 +102,11 @@ bool saveInputLog(const char* path, const InputLog& log, std::string& error) {
         }
     }
     Tuning t = log.tuning;
-    w.put(tuningFieldCount());
+    w.put(countTuningFields());
     visitTuning(t, [&](const char*, f32& v) { w.put(v); });
     w.put(hashTuning(t));
     w.put(log.playStart);
-    w.put(log.truncated);
+    w.put(log.isTruncated);
     w.put(static_cast<u32>(log.ticks.size()));
     for (const TickRecord& r : log.ticks) {
         for (const InputFrame& f : r.frames) {
@@ -152,30 +152,31 @@ bool loadInputLog(const char* path, InputLog& out, std::string& error) {
     const u8 players = r.get<u8>();
     log.setup.seed = r.get<u64>();
     const u8 mutator = r.get<u8>();
-    if (!r.ok || id >= kEventCount || players == 0 || players > kMaxContestants || mutator >= kMutatorCount) {
+    if (!r.isOk || id >= kContestCount || players == 0 || players > kMaxContestants ||
+        mutator >= kMutatorCount) {
         error = "bad event header";
         return false;
     }
-    log.setup.id = static_cast<EventId>(id);
-    log.setup.players = players;
+    log.setup.contest = static_cast<ContestType>(id);
+    log.setup.playerCount = players;
     log.setup.mutator = static_cast<Mutator>(mutator);
     for (Blueprint& bp : log.setup.designs) {
         bp.count = r.get<u8>();
         for (PartNode& node : bp.nodes) {
             node = r.get<PartNode>();
         }
-        if (!r.ok || bp.count > kMaxParts || !validate(bp, kMaxParts)) {
+        if (!r.isOk || bp.count > kMaxParts || !isValidBlueprint(bp, kMaxParts)) {
             error = "bad blueprint";
             return false;
         }
     }
-    if (r.get<u32>() != tuningFieldCount()) {
+    if (r.get<u32>() != countTuningFields()) {
         error = "tuning layout differs from this build";
         return false;
     }
-    Tuning t = defaultTuning();
+    Tuning t = createDefaultTuning();
     visitTuning(t, [&](const char*, f32& v) { v = r.get<f32>(); });
-    if (r.get<u64>() != hashTuning(t) || !r.ok) {
+    if (r.get<u64>() != hashTuning(t) || !r.isOk) {
         error = "tuning block is corrupt";
         return false;
     }
@@ -185,15 +186,15 @@ bool loadInputLog(const char* path, InputLog& out, std::string& error) {
     }
     log.tuning = t;
     log.playStart = r.get<u32>();
-    log.truncated = r.get<u8>();
+    log.isTruncated = r.get<u8>();
     const u32 count = r.get<u32>();
-    const u32 maxTicks = std::max(kMaxFileTicks, eventTickBudget(t));
-    if (!r.ok || count > maxTicks || (log.playStart != kNotStarted && log.playStart >= count)) {
+    const u32 maxTicks = std::max(kMaxFileTicks, getContestTickBudget(t));
+    if (!r.isOk || count > maxTicks || (log.playStart != kNotStarted && log.playStart >= count)) {
         error = "bad tick count";
         return false;
     }
     constexpr std::size_t kTickBytes = sizeof(InputFrame) * kMaxContestants + sizeof(u64);
-    if (bytes.size() - r.at != static_cast<std::size_t>(count) * kTickBytes) {
+    if (bytes.size() - r.offset != static_cast<std::size_t>(count) * kTickBytes) {
         error = "file length does not match its tick count";
         return false;
     }

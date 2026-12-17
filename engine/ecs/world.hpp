@@ -56,7 +56,7 @@ public:
     // Destroys Table components, removes e from every sparse storage, bumps the
     // generation and queues the index for reuse (FIFO).
     void destroy(Entity e);
-    [[nodiscard]] bool alive(Entity e) const;
+    [[nodiscard]] bool isAlive(Entity e) const;
 
     // Constructs T from args; overwrites the value if e already has a T.
     template <class T, class... A>
@@ -74,9 +74,9 @@ public:
     // Entity slots ever handed out (live, dead and free): grows only past the high-water mark.
     u32 entitySlotCount() const { return static_cast<u32>(records_.size()); }
     u32 archetypeCount() const { return static_cast<u32>(archetypes_.size()); }
-    const Archetype& archetype(u32 id) const;
+    const Archetype& getArchetype(u32 id) const;
     // Archetype id of a live entity, kNoArchetype if e is not alive.
-    [[nodiscard]] u32 archetypeOf(Entity e) const;
+    [[nodiscard]] u32 getArchetypeId(Entity e) const;
 
     const ComponentTypes& types() const { return types_; }
     ChunkAllocator& chunks() { return chunks_; }
@@ -128,7 +128,7 @@ private:
 
     // Index into queryCache_ of the entry for this shape (created on first use), after
     // testing every archetype created since the entry was last brought up to date.
-    u32 queryCacheEntry(ComponentMask includeTable, ComponentMask excludeTable);
+    u32 findOrAddQueryCacheEntry(ComponentMask includeTable, ComponentMask excludeTable);
 
     static constexpr u32 kEmptyArchetype = 0;
     static constexpr u32 kNoFreeIndex = 0xFFFFFFFF;
@@ -136,7 +136,7 @@ private:
     // Returns the archetype for exactly this set of Table components, creating it if needed.
     u32 findOrCreateArchetype(ComponentMask tableMask);
     // Archetype reached from src by adding (add=true) or removing id; uses and fills the edge cache.
-    u32 neighbour(u32 src, ComponentId id, bool add);
+    u32 findNeighbour(u32 src, ComponentId id, bool isAdding);
     // Moves e's row into archetype dst: shared components are relocated, components missing
     // from dst are destroyed. Columns that exist only in dst are left uninitialized.
     RowSlot migrate(Entity e, u32 dst);
@@ -147,10 +147,10 @@ private:
     // Appends a row for e in archetype arch and records it. Columns are left uninitialized.
     RowSlot place(Entity e, u32 arch);
     // Address of component id in row slot of archetype arch; the archetype must have that column.
-    void* componentAt(u32 arch, RowSlot slot, ComponentId id);
+    void* getComponentAt(u32 arch, RowSlot slot, ComponentId id);
 
     template <class T>
-    SparseSet<T>& sparseOf(ComponentId id);
+    SparseSet<T>& getSparseSet(ComponentId id);
 
     // Member order matters: archetypes_ return chunks to chunks_ when destroyed, so
     // chunks_ must be declared first (destroyed last).

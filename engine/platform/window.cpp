@@ -54,19 +54,19 @@ Window& Window::operator=(Window&& other) noexcept {
 }
 
 bool Window::pumpEvents(EventHandler handler, void* user) {
-    bool keepRunning = true;
+    bool isRunning = true;
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) {
         SDL_ConvertEventToRenderCoordinates(renderer_, &ev);
         if (handler != nullptr) {
             handler(user, ev);
         }
-        const bool escape = ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE;
-        if (ev.type == SDL_EVENT_QUIT || ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || escape) {
-            keepRunning = false;
+        const bool isEscape = ev.type == SDL_EVENT_KEY_DOWN && ev.key.key == SDLK_ESCAPE;
+        if (ev.type == SDL_EVENT_QUIT || ev.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED || isEscape) {
+            isRunning = false;
         }
     }
-    return keepRunning;
+    return isRunning;
 }
 
 } // namespace nuts_bolts

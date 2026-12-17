@@ -38,9 +38,9 @@ GameAssets::GameAssets(const std::filesystem::path& directory) {
     asset::spawnAssetWatch(world, kFramesBetweenPolls);
     theme = asset::spawnAsset<Theme>(world, directory / kThemeFile);
     tuning = asset::spawnAsset<TuningAsset>(world, directory / kTuningFile);
-    scheduler.add(asset::AssetPhase::Watch, "pollAssetFiles", &asset::pollAssetFilesSystem);
-    scheduler.add(asset::AssetPhase::Parse, "parseTheme", &parseThemeSystem);
-    scheduler.add(asset::AssetPhase::Parse, "parseTuning", &parseTuningSystem);
+    scheduler.add(asset::AssetPhase::Watch, "PollAssetFiles", &asset::pollAssetFilesSystem);
+    scheduler.add(asset::AssetPhase::Parse, "ParseTheme", &parseThemeSystem);
+    scheduler.add(asset::AssetPhase::Parse, "ParseTuning", &parseTuningSystem);
 }
 
 u32 GameAssets::tuningVersion() {

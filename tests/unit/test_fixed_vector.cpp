@@ -17,11 +17,11 @@ TEST_CASE("FixedVector constructs and destroys exactly once", "[core][fixedvecto
         v.emplace_back();
         v.eraseSwap(0);
         REQUIRE(v.size() == 2);
-        REQUIRE(LifetimeTracker::alive() == 2);
+        REQUIRE(LifetimeTracker::isAlive() == 2);
         auto copy = v;
-        REQUIRE(LifetimeTracker::alive() == 4);
+        REQUIRE(LifetimeTracker::isAlive() == 4);
     }
-    REQUIRE(LifetimeTracker::alive() == 0);
+    REQUIRE(LifetimeTracker::isAlive() == 0);
 }
 
 TEST_CASE("FixedVector ordered erase keeps order", "[core][fixedvector]") {
@@ -36,7 +36,7 @@ TEST_CASE("FixedVector overflow asserts", "[core][fixedvector]") {
     nuts_bolts::FixedVector<int, 2> v;
     v.push_back(1);
     v.push_back(2);
-    REQUIRE(v.full());
+    REQUIRE(v.isFull());
     REQUIRE_THROWS(v.push_back(3));
     REQUIRE(v.size() == 2);
 }
@@ -57,7 +57,7 @@ TEST_CASE("FixedVector move and assignment keep lifetimes balanced", "[core][fix
         c = std::move(b);
         a.clear();
     }
-    REQUIRE(LifetimeTracker::alive() == 0);
+    REQUIRE(LifetimeTracker::isAlive() == 0);
 }
 
 TEST_CASE("FixedVector copy constructor cleans up when an element copy throws", "[core][fixedvector]") {
@@ -69,14 +69,14 @@ TEST_CASE("FixedVector copy constructor cleans up when an element copy throws", 
         for (int i = 0; i < 5; ++i) {
             src.emplace_back(i);
         }
-        const int alive = LifetimeTracker::alive();
+        const int alive = LifetimeTracker::isAlive();
         ThrowOnCopy::copiesBeforeThrow = 2; // the third copy throws
         using Vec = nuts_bolts::FixedVector<ThrowOnCopy, 8>;
         REQUIRE_THROWS_AS(Vec(src), std::runtime_error);
         ThrowOnCopy::copiesBeforeThrow = -1;
-        REQUIRE(LifetimeTracker::alive() == alive); // the two finished copies were destroyed
+        REQUIRE(LifetimeTracker::isAlive() == alive); // the two finished copies were destroyed
     }
-    REQUIRE(LifetimeTracker::alive() == 0);
+    REQUIRE(LifetimeTracker::isAlive() == 0);
 }
 
 TEST_CASE("FixedVector move operations propagate noexcept", "[core][fixedvector]") {

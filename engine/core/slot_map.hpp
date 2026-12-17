@@ -21,8 +21,8 @@ public:
     // Strong guarantee: every allocation, and the move of value into storage, happens before
     // any bookkeeping changes, so a throw leaves the map unchanged.
     [[nodiscard]] HandleType insert(T value) {
-        const bool fresh = freeHead_ == kNoSlot;
-        if (fresh) {
+        const bool isFresh = freeHead_ == kNoSlot;
+        if (isFresh) {
             NUTS_BOLTS_ASSERT(slots_.size() <= HandleType::kMaxIndex, "SlotMap index overflow");
             reserveOneMore(slots_);
         }
@@ -32,7 +32,7 @@ public:
 
         // Nothing below can throw: capacity is reserved.
         u32 slot;
-        if (!fresh) {
+        if (!isFresh) {
             slot = freeHead_;
             freeHead_ = slots_[slot].denseOrNextFree;
         } else {
@@ -59,7 +59,7 @@ public:
         }
         values_.pop_back();
         denseToSlot_.pop_back();
-        slots_[slot].generation = nextGeneration(slots_[slot].generation);
+        slots_[slot].generation = getNextGeneration(slots_[slot].generation);
         slots_[slot].denseOrNextFree = freeHead_;
         freeHead_ = slot;
         return true;
@@ -85,7 +85,7 @@ public:
     std::span<T> values() { return values_; }
     std::span<const T> values() const { return values_; }
 
-    HandleType handleAt(u32 denseIndex) const {
+    HandleType getHandleAt(u32 denseIndex) const {
         NUTS_BOLTS_ASSERT(denseIndex < values_.size(), "SlotMap::handleAt out of range");
         const u32 slot = denseToSlot_[denseIndex];
         return HandleType::make(slot, slots_[slot].generation);

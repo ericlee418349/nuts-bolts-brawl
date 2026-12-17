@@ -26,7 +26,7 @@ void Scheduler::addAt(u8 phase, u8 phaseCount, const char* name, SystemFn fn) {
     reserveOneMore(systems_);
     reserveOneMore(stats_);
     const auto idx = static_cast<std::ptrdiff_t>(pos);
-    systems_.insert(systems_.begin() + idx, Entry{fn, false});
+    systems_.insert(systems_.begin() + idx, SystemEntry{fn, false});
     stats_.insert(stats_.begin() + idx, SystemStat{name, phase, 0.0, 0.0});
 }
 
@@ -41,8 +41,8 @@ void Scheduler::tick(World& w, const TickContext& ctx) {
         t0 = t1;
         SystemStat& st = stats_[i];
         // The first sample seeds the average.
-        st.avgMs = systems_[i].sampled ? st.avgMs + kEmaAlpha * (ms - st.avgMs) : ms;
-        systems_[i].sampled = true;
+        st.avgMs = systems_[i].hasSample ? st.avgMs + kEmaAlpha * (ms - st.avgMs) : ms;
+        systems_[i].hasSample = true;
         st.lastMs = ms;
     }
     w.commands().flush(w);

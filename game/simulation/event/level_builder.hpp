@@ -7,26 +7,26 @@
 
 namespace nuts_bolts::game {
 
-// The pieces an event's build function puts its playing field together from. Creation order is
-// part of the simulation: the same calls in the same order replay the same event.
+// The pieces a contest's build function puts its playing field together from. Creation order is
+// part of the simulation: the same calls in the same order replay the same contest.
 
 // The ice mutator caps the friction of everything the level is built from (not hazards or the ball).
-f32 groundFriction(ecs::World& w, f32 friction);
+f32 getGroundFriction(ecs::World& w, f32 friction);
 
 // A static box that is part of the level; tangentSpeed != 0 makes it a conveyor belt.
-ecs::Entity levelBox(ecs::World& w, Vec2 center, Vec2 half, f32 friction = 0.9f, f32 tangentSpeed = 0.0f,
-                     f32 angle = 0.0f);
+ecs::Entity spawnLevelBox(ecs::World& w, Vec2 center, Vec2 halfSize, f32 friction = 0.9f,
+                          f32 tangentSpeed = 0.0f, f32 angle = 0.0f);
 
 inline constexpr f32 kPlatformHalfThickness = 0.35f;
-// Platform whose top surface is at y = top between x0 and x1 (the prototype's platform()).
-ecs::Entity platform(ecs::World& w, f32 x0, f32 x1, f32 top, f32 conveyor = 0.0f);
+// Platform whose top surface is at y = top between x0 and x1 (the prototype's spawnPlatform()).
+ecs::Entity spawnPlatform(ecs::World& w, f32 x0, f32 x1, f32 top, f32 conveyor = 0.0f);
 // Slope whose top surface runs from (x0, y0) up to (x1, y1), resting on the platform below.
-ecs::Entity ramp(ecs::World& w, Vec2 from, Vec2 to);
-ecs::Entity wall(ecs::World& w, f32 x, f32 y0, f32 y1, f32 halfWidth = 0.5f);
+ecs::Entity spawnRamp(ecs::World& w, Vec2 from, Vec2 to);
+ecs::Entity spawnWall(ecs::World& w, f32 x, f32 y0, f32 y1, f32 halfWidth = 0.5f);
 
-// A hazard that hazardMotionSystem moves along path; its shapes are added by the caller.
-ecs::Entity kinematicBody(ecs::World& w, Vec2 at, const KinematicPath& path);
-void addBox(b2BodyId body, Vec2 half, Vec2 center, f32 friction, bool sensor);
+// A hazard that moveHazardSystem moves along path; its shapes are added by the caller.
+ecs::Entity spawnKinematicBody(ecs::World& w, Vec2 at, const KinematicPath& path);
+void addBox(b2BodyId body, Vec2 halfSize, Vec2 center, f32 friction, bool isSensor);
 void addCircle(b2BodyId body, f32 radius, Vec2 center, f32 friction);
 
 } // namespace nuts_bolts::game

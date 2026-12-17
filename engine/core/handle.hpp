@@ -9,9 +9,9 @@ namespace nuts_bolts {
 template <class Tag>
 struct Handle {
     static constexpr u32 kIndexBits = 20;
-    static constexpr u32 kGenBits = 12;
+    static constexpr u32 kGenerationBits = 12;
     static constexpr u32 kMaxIndex = (1u << kIndexBits) - 1;
-    static constexpr u32 kMaxGeneration = (1u << kGenBits) - 1;
+    static constexpr u32 kMaxGeneration = (1u << kGenerationBits) - 1;
 
     u32 bits = 0;
 
@@ -26,7 +26,7 @@ struct Handle {
 };
 
 // Cycles 1..4095, skipping 0.
-constexpr u32 nextGeneration(u32 g) {
+constexpr u32 getNextGeneration(u32 g) {
     return g >= Handle<void>::kMaxGeneration ? 1u : g + 1u;
 }
 

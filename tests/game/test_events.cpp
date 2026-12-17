@@ -22,18 +22,18 @@ using namespace nuts_bolts::game;
 
 namespace {
 
-EventSetup setupFor(EventId id, u32 players, bool starters) {
-    EventSetup s;
-    s.id = id;
-    s.players = players;
-    for (u32 p = 0; p < players; ++p) {
-        s.designs[p] = starters ? starterBlueprint(p) : Blueprint{};
+ContestSetup makeSetup(ContestType contest, u32 playerCount, bool hasStarters) {
+    ContestSetup s;
+    s.contest = contest;
+    s.playerCount = playerCount;
+    for (u32 p = 0; p < playerCount; ++p) {
+        s.designs[p] = hasStarters ? createStarterBlueprint(p) : Blueprint{};
     }
     s.seed = 7;
     return s;
 }
 
-void run(Arena& arena, u32 ticks, InputFrame input = {}) {
+void runTicks(Arena& arena, u32 ticks, InputFrame input = {}) {
     std::array<InputFrame, 4> frames{};
     frames.fill(input);
     for (u32 i = 0; i < ticks; ++i) {
@@ -45,20 +45,20 @@ void run(Arena& arena, u32 ticks, InputFrame input = {}) {
 void teleport(Arena& arena, u8 player, Vec2 to) {
     Contestant* c = findContestant(arena.world, player);
     REQUIRE(c != nullptr);
-    REQUIRE(arena.world.alive(c->rig));
+    REQUIRE(arena.world.isAlive(c->rig));
     const b2BodyId body = arena.world.get<physics::RigidBody>(c->rig)->id;
     b2Body_SetTransform(body, physics::toB2(to), b2Rot_identity);
     b2Body_SetLinearVelocity(body, b2Vec2{0.0f, 0.0f});
     b2Body_SetAngularVelocity(body, 0.0f);
 }
 
-Vec2 corePos(Arena& arena, u8 player) {
+Vec2 getCorePosition(Arena& arena, u8 player) {
     Contestant* c = findContestant(arena.world, player);
     return arena.world.get<physics::Pose>(c->rig)->position;
 }
 
 bool hasEvent(Arena& arena, GameEventType type, u8 player) {
-    for (const GameEvent& e : ecs::singleton<GameEvents>(arena.world).events) {
+    for (const GameEvent& e : ecs::getSingleton<GameEvents>(arena.world).events) {
         if (e.type == type && e.player == player) {
             return true;
         }
@@ -68,15 +68,15 @@ bool hasEvent(Arena& arena, GameEventType type, u8 player) {
 
 } // namespace
 
-TEST_CASE("events: every event builds and runs ten seconds with full rigs", "[game][event]") {
-    const Tuning t = defaultTuning();
-    for (u32 id = 0; id < kEventCount; ++id) {
-        auto arena = createEventArena(t, setupFor(static_cast<EventId>(id), 4, true));
-        startEvent(*arena);
+TEST_CASE("contests: every contest builds and runs ten seconds with full rigs", "[game][contest]") {
+    const Tuning t = createDefaultTuning();
+    for (u32 id = 0; id < kContestCount; ++id) {
+        auto arena = createContestArena(t, makeSetup(static_cast<ContestType>(id), 4, true));
+        startContest(*arena);
         std::array<InputFrame, 4> frames{};
         for (u64 tick = 0; tick < 600; ++tick) {
             for (u32 p = 0; p < 4; ++p) {
-                frames[p] = scriptedDriveInput(tick, p);
+                frames[p] = createScriptedDriveInput(tick, p);
             }
             arena->step(frames);
         }
@@ -84,59 +84,60 @@ TEST_CASE("events: every event builds and runs ten seconds with full rigs", "[ga
             REQUIRE(std::isfinite(p.position.x));
             REQUIRE(std::isfinite(p.position.y));
         });
-        const Ranking r = rankEvent(*arena);
+        const Ranking r = rankContest(*arena);
         REQUIRE(r.count == 4);
-        INFO(eventRules(static_cast<EventId>(id)).name);
-        REQUIRE(eventClock(arena->world).time > 9.9f);
+        INFO(getContestRules(static_cast<ContestType>(id)).name);
+        REQUIRE(getContestClock(arena->world).time > 9.9f);
     }
 }
 
-TEST_CASE("events: the bridge conveyor carries a resting rig backwards", "[game][event]") {
-    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Bridge, 1, false));
+TEST_CASE("contests: the bridge conveyor carries a resting rig backwards", "[game][contest]") {
+    auto arena = createContestArena(createDefaultTuning(), makeSetup(ContestType::Bridge, 1, false));
     teleport(*arena, 0, Vec2{34.0f, 0.6f});
-    run(*arena, 30);
-    const f32 x0 = corePos(*arena, 0).x;
-    run(*arena, 60);
-    REQUIRE(corePos(*arena, 0).x < x0 - 1.0f);
+    runTicks(*arena, 30);
+    const f32 x0 = getCorePosition(*arena, 0).x;
+    runTicks(*arena, 60);
+    REQUIRE(getCorePosition(*arena, 0).x < x0 - 1.0f);
 }
 
-TEST_CASE("events: a bare core rolls up to the bridge's high section", "[game][event]") {
-    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Bridge, 1, false));
-    startEvent(*arena);
+TEST_CASE("contests: a bare core rolls up to the bridge's high section", "[game][contest]") {
+    auto arena = createContestArena(createDefaultTuning(), makeSetup(ContestType::Bridge, 1, false));
+    startContest(*arena);
     teleport(*arena, 0, Vec2{58.5f, 0.6f});
     InputFrame right{};
     right.moveX = kAxisMax;
-    run(*arena, 3 * 60, right);
+    runTicks(*arena, 3 * 60, right);
     // A sheer 1.3 m step held ground rigs up for ten seconds or more; the ramp takes two.
-    REQUIRE(corePos(*arena, 0).x > 63.0f);
-    REQUIRE(corePos(*arena, 0).y > 1.3f);
+    REQUIRE(getCorePosition(*arena, 0).x > 63.0f);
+    REQUIRE(getCorePosition(*arena, 0).y > 1.3f);
 }
 
-TEST_CASE("events: crossing the bridge finish line places the rig", "[game][event]") {
-    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Bridge, 2, false));
-    startEvent(*arena);
+TEST_CASE("contests: crossing the bridge finish line places the rig", "[game][contest]") {
+    auto arena = createContestArena(createDefaultTuning(), makeSetup(ContestType::Bridge, 2, false));
+    startContest(*arena);
     teleport(*arena, 1, Vec2{93.0f, 2.0f});
     InputFrame right{};
     right.moveX = 127;
-    bool sawFinish = false;
-    for (int i = 0; i < 180 && !sawFinish; ++i) {
-        run(*arena, 1, right);
-        sawFinish = hasEvent(*arena, GameEventType::Finish, 1);
+    bool hasSeenFinish = false;
+    for (int i = 0; i < 180 && !hasSeenFinish; ++i) {
+        runTicks(*arena, 1, right);
+        hasSeenFinish = hasEvent(*arena, GameEventType::Finish, 1);
     }
-    REQUIRE(sawFinish);
+    REQUIRE(hasSeenFinish);
     const Contestant& c = *findContestant(arena->world, 1);
-    REQUIRE(c.finished == 1);
+    REQUIRE(c.isFinished == 1);
     REQUIRE(c.finishPlace == 1);
-    REQUIRE(eventClock(arena->world).firstFinishTime >= 0.0f);
-    const Ranking r = rankEvent(*arena);
-    REQUIRE(r.order[0] == 1);         // finished beats further progress
-    REQUIRE_FALSE(eventOver(*arena)); // player 0 still racing
+    REQUIRE(getContestClock(arena->world).firstFinishTime >= 0.0f);
+    const Ranking r = rankContest(*arena);
+    REQUIRE(r.order[0] == 1);             // finished beats further progress
+    REQUIRE_FALSE(isContestOver(*arena)); // player 0 still racing
 }
 
-TEST_CASE("events: hill boulders roll down from the summit and are cleared at the foot", "[game][event]") {
-    const Tuning t = defaultTuning();
-    auto arena = createEventArena(t, setupFor(EventId::Hill, 1, false));
-    startEvent(*arena);
+TEST_CASE("contests: hill boulders roll down from the summit and are cleared at the foot",
+          "[game][contest]") {
+    const Tuning t = createDefaultTuning();
+    auto arena = createContestArena(t, makeSetup(ContestType::Hill, 1, false));
+    startContest(*arena);
     auto boulders = [&] {
         u32 n = 0;
         f32 lowest = 1e9f;
@@ -148,13 +149,13 @@ TEST_CASE("events: hill boulders roll down from the summit and are cleared at th
         return std::pair{n, lowest};
     };
     REQUIRE(boulders().first == 0);
-    run(*arena, static_cast<u32>((t.hill.firstBoulder + 0.1f) * 60.0f));
+    runTicks(*arena, static_cast<u32>((t.hill.firstBoulder + 0.1f) * 60.0f));
     REQUIRE(boulders().first == 1);
     REQUIRE(boulders().second > kHillSlopes.back().x); // on the summit
     u32 most = 0;
     f32 lowest = 1e9f;
     for (int s = 0; s < 30; ++s) {
-        run(*arena, 60);
+        runTicks(*arena, 60);
         most = std::max(most, boulders().first);
         lowest = std::min(lowest, boulders().second);
     }
@@ -164,193 +165,196 @@ TEST_CASE("events: hill boulders roll down from the summit and are cleared at th
     REQUIRE(most <= static_cast<u32>(t.hill.boulderLife / gap) + 1u);
 }
 
-TEST_CASE("events: crossing the hill's summit flag places the rig", "[game][event]") {
-    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Hill, 2, false));
-    startEvent(*arena);
+TEST_CASE("contests: crossing the hill's summit flag places the rig", "[game][contest]") {
+    auto arena = createContestArena(createDefaultTuning(), makeSetup(ContestType::Hill, 2, false));
+    startContest(*arena);
     teleport(*arena, 0, Vec2{kHillFinishX - 3.0f, kHillSlopes.back().y + 0.6f});
     InputFrame right{};
     right.moveX = kAxisMax;
-    bool sawFinish = false;
-    for (int i = 0; i < 240 && !sawFinish; ++i) {
-        run(*arena, 1, right);
-        sawFinish = hasEvent(*arena, GameEventType::Finish, 0);
+    bool hasSeenFinish = false;
+    for (int i = 0; i < 240 && !hasSeenFinish; ++i) {
+        runTicks(*arena, 1, right);
+        hasSeenFinish = hasEvent(*arena, GameEventType::Finish, 0);
     }
-    REQUIRE(sawFinish);
+    REQUIRE(hasSeenFinish);
     REQUIRE(findContestant(arena->world, 0)->finishPlace == 1);
-    REQUIRE(rankEvent(*arena).order[0] == 0);
+    REQUIRE(rankContest(*arena).order[0] == 0);
 }
 
-TEST_CASE("events: a fall on the hill respawns at the last landing reached", "[game][event]") {
-    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Hill, 1, false));
-    startEvent(*arena);
+TEST_CASE("contests: a fall on the hill respawns at the last landing reached", "[game][contest]") {
+    auto arena = createContestArena(createDefaultTuning(), makeSetup(ContestType::Hill, 1, false));
+    startContest(*arena);
     findContestant(arena->world, 0)->checkpoint = 2;
     const SpawnPoint at =
-        eventRules(EventId::Hill).respawnPoint(arena->world, *findContestant(arena->world, 0));
+        getContestRules(ContestType::Hill).respawnPoint(arena->world, *findContestant(arena->world, 0));
     REQUIRE(std::fabs(at.x - kHillCheckpoints[2].x) < 2.0f);
     REQUIRE(at.groundY == kHillCheckpoints[2].y);
 }
 
-TEST_CASE("events: bridge ranking puts finishers first by time, then by progress", "[game][event]") {
-    const EventRules& rules = eventRules(EventId::Bridge);
+TEST_CASE("contests: bridge ranking puts finishers first by time, then by progress", "[game][contest]") {
+    const ContestRules& rules = getContestRules(ContestType::Bridge);
     Contestant a{}, b{}, c{};
-    a.finished = 1;
+    a.isFinished = 1;
     a.finishTime = 40.0f;
-    b.finished = 1;
+    b.isFinished = 1;
     b.finishTime = 35.0f;
     c.progress = 90.0f;
-    REQUIRE(rules.before(b, a));
-    REQUIRE(rules.before(a, c));
+    REQUIRE(rules.isAhead(b, a));
+    REQUIRE(rules.isAhead(a, c));
     Contestant d{};
     d.progress = 30.0f;
-    REQUIRE(rules.before(c, d));
-    REQUIRE_FALSE(rules.before(d, c));
+    REQUIRE(rules.isAhead(c, d));
+    REQUIRE_FALSE(rules.isAhead(d, c));
 }
 
-TEST_CASE("events: ring falls cost lives, credit the attacker and end with one standing", "[game][event]") {
-    const Tuning t = defaultTuning();
-    auto arena = createEventArena(t, setupFor(EventId::Ring, 2, false));
-    startEvent(*arena);
-    run(*arena, 10);
+TEST_CASE("contests: ring falls cost lives, credit the attacker and end with one standing",
+          "[game][contest]") {
+    const Tuning t = createDefaultTuning();
+    auto arena = createContestArena(t, makeSetup(ContestType::Ring, 2, false));
+    startContest(*arena);
+    runTicks(*arena, 10);
     for (int life = 0; life < 3; ++life) {
         Contestant* c = findContestant(arena->world, 0);
-        REQUIRE(arena->world.alive(c->rig));
+        REQUIRE(arena->world.isAlive(c->rig));
         Rig* rig = arena->world.get<Rig>(c->rig);
         rig->lastHitBy = 1;
         rig->lastHitTick = arena->tick;
         teleport(*arena, 0, Vec2{0.0f, -20.0f});
-        run(*arena, 2);
+        runTicks(*arena, 2);
         REQUIRE(findContestant(arena->world, 0)->lives == static_cast<u8>(2 - life));
-        run(*arena, static_cast<u32>(t.respawnDelay * 60.0f) + 5);
+        runTicks(*arena, static_cast<u32>(t.respawnDelay * 60.0f) + 5);
     }
     const Contestant& out = *findContestant(arena->world, 0);
-    REQUIRE(out.eliminated == 1);
+    REQUIRE(out.isEliminated == 1);
     REQUIRE(out.eliminatedOrder == 1);
-    REQUIRE_FALSE(arena->world.alive(out.rig));
-    REQUIRE(findContestant(arena->world, 1)->kos == 3);
-    REQUIRE(findContestant(arena->world, 1)->knockouts == 3); // the awards' count, kept in every event
-    REQUIRE(eventOver(*arena));
-    const Ranking r = rankEvent(*arena);
+    REQUIRE_FALSE(arena->world.isAlive(out.rig));
+    REQUIRE(findContestant(arena->world, 1)->ringKnockouts == 3);
+    REQUIRE(findContestant(arena->world, 1)->knockouts == 3); // the awards' count, kept in every contest
+    REQUIRE(isContestOver(*arena));
+    const Ranking r = rankContest(*arena);
     REQUIRE(r.order[0] == 1);
     REQUIRE(r.order[1] == 0);
 }
 
-TEST_CASE("events: a fall during the countdown respawns without costing a life", "[game][event]") {
-    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Ring, 2, false));
+TEST_CASE("contests: a fall during the countdown respawns without costing a life", "[game][contest]") {
+    auto arena = createContestArena(createDefaultTuning(), makeSetup(ContestType::Ring, 2, false));
     teleport(*arena, 0, Vec2{0.0f, -20.0f});
-    run(*arena, 120);
+    runTicks(*arena, 120);
     const Contestant& c = *findContestant(arena->world, 0);
     REQUIRE(c.lives == 3);
-    REQUIRE(arena->world.alive(c.rig));
+    REQUIRE(arena->world.isAlive(c.rig));
 }
 
-TEST_CASE("events: the event ends itself when the time is up, and nothing scores after", "[game][event]") {
-    const Tuning t = defaultTuning();
-    auto arena = createEventArena(t, setupFor(EventId::Heist, 2, false));
-    startEvent(*arena);
-    run(*arena, 1);
-    REQUIRE_FALSE(eventEnded(*arena));
-    eventClock(arena->world).time = t.durations.event;
-    run(*arena, 1);
-    REQUIRE(eventEnded(*arena));
+TEST_CASE("contests: the contest ends itself when the time is up, and nothing scores after",
+          "[game][contest]") {
+    const Tuning t = createDefaultTuning();
+    auto arena = createContestArena(t, makeSetup(ContestType::Heist, 2, false));
+    startContest(*arena);
+    runTicks(*arena, 1);
+    REQUIRE_FALSE(hasContestEnded(*arena));
+    getContestClock(arena->world).time = t.durations.event;
+    runTicks(*arena, 1);
+    REQUIRE(hasContestEnded(*arena));
 
-    HeistState& h = ecs::singleton<HeistState>(arena->world);
-    h.lastTouch = 1;
+    HeistState& h = ecs::getSingleton<HeistState>(arena->world);
+    h.lastTouchPlayer = 1;
     b2Body_SetTransform(arena->world.get<physics::RigidBody>(h.ball)->id, b2Vec2{18.0f, 1.5f},
                         b2Rot_identity);
-    run(*arena, 1);
+    runTicks(*arena, 1);
     REQUIRE(findContestant(arena->world, 1)->goals == 0);
     REQUIRE_FALSE(hasEvent(*arena, GameEventType::Goal, 1));
 }
 
-TEST_CASE("events: a fall in the outro costs no life and counts no fall", "[game][event]") {
-    const Tuning t = defaultTuning();
-    auto arena = createEventArena(t, setupFor(EventId::Ring, 2, false));
-    startEvent(*arena);
-    eventClock(arena->world).time = t.durations.event;
-    run(*arena, 1);
-    REQUIRE(eventEnded(*arena));
+TEST_CASE("contests: a fall in the outro costs no life and counts no fall", "[game][contest]") {
+    const Tuning t = createDefaultTuning();
+    auto arena = createContestArena(t, makeSetup(ContestType::Ring, 2, false));
+    startContest(*arena);
+    getContestClock(arena->world).time = t.durations.event;
+    runTicks(*arena, 1);
+    REQUIRE(hasContestEnded(*arena));
     teleport(*arena, 0, Vec2{0.0f, -20.0f});
-    run(*arena, 2);
+    runTicks(*arena, 2);
     const Contestant& c = *findContestant(arena->world, 0);
     REQUIRE(c.lives == static_cast<u8>(t.levels.ring.lives));
     REQUIRE(c.falls == 0);
-    REQUIRE(c.eliminated == 0);
+    REQUIRE(c.isEliminated == 0);
 }
 
-TEST_CASE("events: the first finish cuts the bridge to finishRush seconds", "[game][event]") {
-    const Tuning t = defaultTuning();
-    EventClock clock{};
+TEST_CASE("contests: the first finish cuts the bridge to finishRush seconds", "[game][contest]") {
+    const Tuning t = createDefaultTuning();
+    ContestClock clock{};
     clock.firstFinishTime = -1.0f;
-    REQUIRE(eventTimeLimit(t, clock) == t.durations.event);
+    REQUIRE(getContestTimeLimit(t, clock) == t.durations.event);
     clock.firstFinishTime = 5.0f;
-    REQUIRE(eventTimeLimit(t, clock) == 5.0f + t.durations.finishRush);
+    REQUIRE(getContestTimeLimit(t, clock) == 5.0f + t.durations.finishRush);
     clock.firstFinishTime = t.durations.event - 1.0f;
-    REQUIRE(eventTimeLimit(t, clock) == t.durations.event);
+    REQUIRE(getContestTimeLimit(t, clock) == t.durations.event);
 }
 
-TEST_CASE("events: an old hit earns no knockout", "[game][event]") {
-    const Tuning t = defaultTuning();
-    auto arena = createEventArena(t, setupFor(EventId::Ring, 2, false));
-    startEvent(*arena);
-    run(*arena, static_cast<u32>(t.lastHitMemorySeconds * 60.0f) + 30);
+TEST_CASE("contests: an old hit earns no knockout", "[game][contest]") {
+    const Tuning t = createDefaultTuning();
+    auto arena = createContestArena(t, makeSetup(ContestType::Ring, 2, false));
+    startContest(*arena);
+    runTicks(*arena, static_cast<u32>(t.lastHitMemorySeconds * 60.0f) + 30);
     Rig* rig = arena->world.get<Rig>(findContestant(arena->world, 0)->rig);
     rig->lastHitBy = 1;
     rig->lastHitTick = 0; // long ago
     teleport(*arena, 0, Vec2{0.0f, -20.0f});
-    run(*arena, 2);
-    REQUIRE(findContestant(arena->world, 1)->kos == 0);
+    runTicks(*arena, 2);
+    REQUIRE(findContestant(arena->world, 1)->ringKnockouts == 0);
     REQUIRE(findContestant(arena->world, 1)->knockouts == 0);
     REQUIRE(findContestant(arena->world, 0)->lives == 2);
 }
 
-TEST_CASE("events: a goal counts for the last toucher; an untouched ball scores nobody", "[game][event]") {
-    const Tuning t = defaultTuning();
-    auto arena = createEventArena(t, setupFor(EventId::Heist, 3, false));
-    startEvent(*arena);
-    HeistState& h = ecs::singleton<HeistState>(arena->world);
+TEST_CASE("contests: a goal counts for the last toucher; an untouched ball scores nobody",
+          "[game][contest]") {
+    const Tuning t = createDefaultTuning();
+    auto arena = createContestArena(t, makeSetup(ContestType::Heist, 3, false));
+    startContest(*arena);
+    HeistState& h = ecs::getSingleton<HeistState>(arena->world);
     const b2BodyId ball = arena->world.get<physics::RigidBody>(h.ball)->id;
 
-    h.lastTouch = 2;
+    h.lastTouchPlayer = 2;
     b2Body_SetTransform(ball, b2Vec2{18.0f, 1.5f}, b2Rot_identity);
-    run(*arena, 1);
+    runTicks(*arena, 1);
     REQUIRE(findContestant(arena->world, 2)->goals == 1);
     REQUIRE(hasEvent(*arena, GameEventType::Goal, 2));
 
-    run(*arena, static_cast<u32>(t.levels.heist.goalResetSeconds * 60.0f) + 2);
+    runTicks(*arena, static_cast<u32>(t.levels.heist.goalResetSeconds * 60.0f) + 2);
     const b2Vec2 back = b2Body_GetPosition(ball);
     REQUIRE(std::fabs(back.x) < 1.0f);
-    REQUIRE(ecs::singleton<HeistState>(arena->world).lastTouch == kNoPlayer);
+    REQUIRE(ecs::getSingleton<HeistState>(arena->world).lastTouchPlayer == kNoPlayer);
 
     b2Body_SetTransform(ball, b2Vec2{-18.0f, 1.5f}, b2Rot_identity);
-    run(*arena, 1);
+    runTicks(*arena, 1);
     REQUIRE(hasEvent(*arena, GameEventType::OwnGoal, kNoPlayer));
     u32 goals = 0;
     for (u8 p = 0; p < 3; ++p) {
         goals += findContestant(arena->world, p)->goals;
     }
     REQUIRE(goals == 1);
-    REQUIRE(rankEvent(*arena).order[0] == 2);
+    REQUIRE(rankContest(*arena).order[0] == 2);
 }
 
-TEST_CASE("events: tied contestants share the better place", "[game][event]") {
-    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Heist, 4, false));
-    startEvent(*arena);
-    Ranking r = rankEvent(*arena);
+TEST_CASE("contests: tied contestants share the better place", "[game][contest]") {
+    auto arena = createContestArena(createDefaultTuning(), makeSetup(ContestType::Heist, 4, false));
+    startContest(*arena);
+    Ranking r = rankContest(*arena);
     REQUIRE(r.count == 4);
     REQUIRE(r.place == std::array<u8, kMaxContestants>{0, 0, 0, 0}); // 0:0, nobody scored
     findContestant(arena->world, 2)->goals = 1;
     findContestant(arena->world, 3)->goals = 1;
-    r = rankEvent(*arena);
+    r = rankContest(*arena);
     REQUIRE(r.order == std::array<u8, kMaxContestants>{2, 3, 0, 1});
     REQUIRE(r.place == std::array<u8, kMaxContestants>{0, 0, 2, 2});
 }
 
-TEST_CASE("events: a broken part leaves the contestant's design and stays gone after respawn",
-          "[game][event]") {
-    Tuning t = defaultTuning();
+TEST_CASE("contests: a broken part leaves the contestant's design and stays gone after respawn",
+          "[game][contest]") {
+    Tuning t = createDefaultTuning();
     t.autoPickupDelay = 1e6f; // the respawned rig would take its part back where it fell
-    auto arena = createEventArena(t, setupFor(EventId::Bridge, 1, true));
-    run(*arena, 10);
+    auto arena = createContestArena(t, makeSetup(ContestType::Bridge, 1, true));
+    runTicks(*arena, 10);
     Contestant* c = findContestant(arena->world, 0);
     const u8 before = c->design.count;
     ecs::Entity part{};
@@ -361,84 +365,85 @@ TEST_CASE("events: a broken part leaves the contestant's design and stays gone a
     });
     REQUIRE_FALSE(part.isNull());
     detachPart(arena->world, part);
-    run(*arena, 1);
+    runTicks(*arena, 1);
     REQUIRE(findContestant(arena->world, 0)->design.count == before - 1);
     teleport(*arena, 0, Vec2{0.0f, -20.0f});
-    run(*arena, 200);
+    runTicks(*arena, 200);
     c = findContestant(arena->world, 0);
-    REQUIRE(arena->world.alive(c->rig));
+    REQUIRE(arena->world.isAlive(c->rig));
     REQUIRE(arena->world.get<RigDesign>(c->rig)->blueprint.count == before - 1);
 }
 
-TEST_CASE("events: the same inputs replay to the same state", "[game][event][determinism]") {
-    for (u32 id = 0; id < kEventCount; ++id) {
+TEST_CASE("contests: the same inputs replay to the same state", "[game][contest][determinism]") {
+    for (u32 id = 0; id < kContestCount; ++id) {
         u64 hashes[2] = {};
         for (u64& out : hashes) {
-            auto arena = createEventArena(defaultTuning(), setupFor(static_cast<EventId>(id), 4, true));
-            startEvent(*arena);
+            auto arena =
+                createContestArena(createDefaultTuning(), makeSetup(static_cast<ContestType>(id), 4, true));
+            startContest(*arena);
             std::array<InputFrame, 4> frames{};
             for (u64 tick = 0; tick < 360; ++tick) {
                 for (u32 p = 0; p < 4; ++p) {
-                    frames[p] = scriptedDriveInput(tick, p);
+                    frames[p] = createScriptedDriveInput(tick, p);
                 }
                 arena->step(frames);
             }
-            out = arena->stateHash();
+            out = arena->computeStateHash();
         }
         REQUIRE(hashes[0] == hashes[1]);
     }
 }
 
-TEST_CASE("events: sumo with one life is one fall and out, last rig in the ring wins", "[game][event]") {
-    Tuning t = defaultTuning();
+TEST_CASE("contests: sumo with one life is one fall and out, last rig in the ring wins", "[game][contest]") {
+    Tuning t = createDefaultTuning();
     t.sumo.lives = 1;
-    auto arena = createEventArena(t, setupFor(EventId::Sumo, 3, false));
-    startEvent(*arena);
-    run(*arena, 10);
-    REQUIRE_FALSE(eventOver(*arena));
+    auto arena = createContestArena(t, makeSetup(ContestType::Sumo, 3, false));
+    startContest(*arena);
+    runTicks(*arena, 10);
+    REQUIRE_FALSE(isContestOver(*arena));
     Rig* rig = arena->world.get<Rig>(findContestant(arena->world, 0)->rig);
     rig->lastHitBy = 2;
     rig->lastHitTick = arena->tick;
     teleport(*arena, 0, Vec2{0.0f, -20.0f});
-    run(*arena, static_cast<u32>(t.respawnDelay * 60.0f) + 10);
-    REQUIRE(findContestant(arena->world, 0)->eliminated == 1);
-    REQUIRE_FALSE(arena->world.alive(findContestant(arena->world, 0)->rig));
-    REQUIRE(findContestant(arena->world, 2)->kos == 1);
-    REQUIRE_FALSE(eventOver(*arena));
+    runTicks(*arena, static_cast<u32>(t.respawnDelay * 60.0f) + 10);
+    REQUIRE(findContestant(arena->world, 0)->isEliminated == 1);
+    REQUIRE_FALSE(arena->world.isAlive(findContestant(arena->world, 0)->rig));
+    REQUIRE(findContestant(arena->world, 2)->ringKnockouts == 1);
+    REQUIRE_FALSE(isContestOver(*arena));
     teleport(*arena, 1, Vec2{t.sumo.halfWidth + 3.0f, -20.0f});
-    run(*arena, 5);
-    REQUIRE(eventOver(*arena));
-    const Ranking r = rankEvent(*arena);
+    runTicks(*arena, 5);
+    REQUIRE(isContestOver(*arena));
+    const Ranking r = rankContest(*arena);
     REQUIRE(r.order[0] == 2);
     REQUIRE(r.order[1] == 1);
     REQUIRE(r.order[2] == 0);
 }
 
-TEST_CASE("events: a rig standing on the sumo ring stays in", "[game][event]") {
-    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Sumo, 4, true));
-    startEvent(*arena);
-    run(*arena, 300);
+TEST_CASE("contests: a rig standing on the sumo ring stays in", "[game][contest]") {
+    auto arena = createContestArena(createDefaultTuning(), makeSetup(ContestType::Sumo, 4, true));
+    startContest(*arena);
+    runTicks(*arena, 300);
     arena->world.query<Contestant>().each(
-        [](ecs::Entity, const Contestant& c) { REQUIRE(c.eliminated == 0); });
+        [](ecs::Entity, const Contestant& c) { REQUIRE(c.isEliminated == 0); });
 }
 
-TEST_CASE("events: low gravity lets the same jump go higher", "[game][event]") {
-    const Tuning t = defaultTuning();
+TEST_CASE("contests: low gravity lets the same jump go higher", "[game][contest]") {
+    const Tuning t = createDefaultTuning();
     auto peak = [&](Mutator m) {
-        EventSetup s = setupFor(EventId::Sumo, 1, false);
+        ContestSetup s = makeSetup(ContestType::Sumo, 1, false);
         s.mutator = m;
-        auto arena = createEventArena(t, s);
-        startEvent(*arena);
-        run(*arena, 60);
-        REQUIRE(eventClock(arena->world).mutator == m);
-        const f32 ground = corePos(*arena, 0).y;
+        auto arena = createContestArena(t, s);
+        startContest(*arena);
+        runTicks(*arena, 60);
+        REQUIRE(getContestClock(arena->world).mutator == m);
+        const f32 ground = getCorePosition(*arena, 0).y;
         f32 top = ground;
         std::array<InputFrame, 4> frames{};
         frames[0].buttons = kButtonJump;
         for (int i = 0; i < 90; ++i) {
             arena->step(frames);
             frames[0].buttons = 0;
-            top = std::max(top, corePos(*arena, 0).y);
+            top = std::max(top, getCorePosition(*arena, 0).y);
         }
         return top - ground;
     };
@@ -448,12 +453,12 @@ TEST_CASE("events: low gravity lets the same jump go higher", "[game][event]") {
     REQUIRE(low > normal * 1.5f);
 }
 
-TEST_CASE("events: ice makes the whole level slippery", "[game][event]") {
-    const Tuning t = defaultTuning();
+TEST_CASE("contests: ice makes the whole level slippery", "[game][contest]") {
+    const Tuning t = createDefaultTuning();
     auto mostGrip = [&](Mutator m) {
-        EventSetup s = setupFor(EventId::Bridge, 1, false);
+        ContestSetup s = makeSetup(ContestType::Bridge, 1, false);
         s.mutator = m;
-        auto arena = createEventArena(t, s);
+        auto arena = createContestArena(t, s);
         ecs::World& w = arena->world;
         f32 most = 0.0f;
         w.query<physics::RigidBody>().each([&](ecs::Entity e, const physics::RigidBody& rb) {
@@ -472,37 +477,39 @@ TEST_CASE("events: ice makes the whole level slippery", "[game][event]") {
     REQUIRE(mostGrip(Mutator::Ice) <= t.mutators.iceFriction);
 }
 
-TEST_CASE("events: strong wind blows an idle rig along", "[game][event]") {
+TEST_CASE("contests: strong wind blows an idle rig along", "[game][contest]") {
     auto drift = [](Mutator m) {
-        EventSetup s = setupFor(EventId::Sumo, 1, false);
+        ContestSetup s = makeSetup(ContestType::Sumo, 1, false);
         s.mutator = m;
-        auto arena = createEventArena(defaultTuning(), s);
-        startEvent(*arena);
-        run(*arena, 30);
-        const f32 x0 = corePos(*arena, 0).x;
-        run(*arena, 60);
-        return corePos(*arena, 0).x - x0;
+        auto arena = createContestArena(createDefaultTuning(), s);
+        startContest(*arena);
+        runTicks(*arena, 30);
+        const f32 x0 = getCorePosition(*arena, 0).x;
+        runTicks(*arena, 60);
+        return getCorePosition(*arena, 0).x - x0;
     };
     REQUIRE(std::fabs(drift(Mutator::None)) < 0.2f);
     REQUIRE(drift(Mutator::Wind) > 0.5f); // the first gust blows towards +x, into the ring
 }
 
-TEST_CASE("events: start slots are a seeded shuffle, not the seat order", "[game][event][fairness]") {
-    const Tuning t = defaultTuning();
+TEST_CASE("contests: start slots are a seeded shuffle, not the seat order", "[game][contest][fairness]") {
+    const Tuning t = createDefaultTuning();
     std::array<std::array<u32, kMaxContestants>, kMaxContestants> slotCount{}; // [seat][slot]
     for (u64 seed = 1; seed <= 64; ++seed) {
-        EventSetup s = setupFor(EventId::Bridge, 4, false);
+        ContestSetup s = makeSetup(ContestType::Bridge, 4, false);
         s.seed = seed;
-        auto arena = createEventArena(t, s);
+        auto arena = createContestArena(t, s);
         std::array<u8, kMaxContestants> seen{};
         for (u8 p = 0; p < 4; ++p) {
             const Contestant* c = findContestant(arena->world, p);
-            REQUIRE(c->slot < kMaxContestants);
-            ++seen[c->slot];
-            ++slotCount[p][c->slot];
+            REQUIRE(c->startSlotIndex < kMaxContestants);
+            ++seen[c->startSlotIndex];
+            ++slotCount[p][c->startSlotIndex];
             // The rig stands on its slot's spawn point.
-            REQUIRE(std::fabs(corePos(*arena, p).x -
-                              eventRules(EventId::Bridge).spawnPoint(arena->world, c->slot).x) < 0.5f);
+            REQUIRE(std::fabs(
+                        getCorePosition(*arena, p).x -
+                        getContestRules(ContestType::Bridge).spawnPoint(arena->world, c->startSlotIndex).x) <
+                    0.5f);
         }
         REQUIRE(seen == std::array<u8, kMaxContestants>{1, 1, 1, 1}); // a permutation
     }
@@ -514,17 +521,17 @@ TEST_CASE("events: start slots are a seeded shuffle, not the seat order", "[game
     }
 }
 
-TEST_CASE("events: the same seed gives the same start slots", "[game][event][fairness]") {
-    const Tuning t = defaultTuning();
-    auto a = createEventArena(t, setupFor(EventId::Sumo, 4, false));
-    auto b = createEventArena(t, setupFor(EventId::Sumo, 4, false));
+TEST_CASE("contests: the same seed gives the same start slots", "[game][contest][fairness]") {
+    const Tuning t = createDefaultTuning();
+    auto a = createContestArena(t, makeSetup(ContestType::Sumo, 4, false));
+    auto b = createContestArena(t, makeSetup(ContestType::Sumo, 4, false));
     for (u8 p = 0; p < 4; ++p) {
-        REQUIRE(findContestant(a->world, p)->slot == findContestant(b->world, p)->slot);
+        REQUIRE(findContestant(a->world, p)->startSlotIndex == findContestant(b->world, p)->startSlotIndex);
     }
 }
 
-TEST_CASE("events: a contested crown stays with its holder, else goes to a random toucher",
-          "[game][event][fairness]") {
+TEST_CASE("contests: a contested crown stays with its holder, else goes to a random toucher",
+          "[game][contest][fairness]") {
     Pcg32 rng(5, 9);
     REQUIRE(pickToucher(0u, 2, rng) == kNoPlayer);
     REQUIRE(pickToucher(1u << 3, kNoPlayer, rng) == 3);
@@ -539,41 +546,42 @@ TEST_CASE("events: a contested crown stays with its holder, else goes to a rando
     }
 }
 
-TEST_CASE("events: a sumo fall costs a life and comes back while lives last", "[game][event]") {
-    const Tuning t = defaultTuning();
+TEST_CASE("contests: a sumo fall costs a life and comes back while lives last", "[game][contest]") {
+    const Tuning t = createDefaultTuning();
     REQUIRE(t.sumo.lives >= 2);
-    auto arena = createEventArena(t, setupFor(EventId::Sumo, 3, false));
-    startEvent(*arena);
-    run(*arena, 10);
+    auto arena = createContestArena(t, makeSetup(ContestType::Sumo, 3, false));
+    startContest(*arena);
+    runTicks(*arena, 10);
     teleport(*arena, 0, Vec2{0.0f, -20.0f});
-    run(*arena, static_cast<u32>(t.respawnDelay * 60.0f) + 10);
+    runTicks(*arena, static_cast<u32>(t.respawnDelay * 60.0f) + 10);
     const Contestant* c = findContestant(arena->world, 0);
-    REQUIRE(c->eliminated == 0);
+    REQUIRE(c->isEliminated == 0);
     REQUIRE(c->lives == static_cast<u8>(t.sumo.lives) - 1);
-    REQUIRE(arena->world.alive(c->rig));
+    REQUIRE(arena->world.isAlive(c->rig));
 }
 
-TEST_CASE("events: at time up, the sumo rig nearer the middle places first", "[game][event][fairness]") {
-    const Tuning t = defaultTuning();
-    auto arena = createEventArena(t, setupFor(EventId::Sumo, 2, false));
-    startEvent(*arena);
+TEST_CASE("contests: at time up, the sumo rig nearer the middle places first", "[game][contest][fairness]") {
+    const Tuning t = createDefaultTuning();
+    auto arena = createContestArena(t, makeSetup(ContestType::Sumo, 2, false));
+    startContest(*arena);
     teleport(*arena, 0, Vec2{t.sumo.halfWidth - 1.0f, 0.6f});
     teleport(*arena, 1, Vec2{0.5f, 0.6f});
-    run(*arena, 2);
-    const Ranking r = rankEvent(*arena);
+    runTicks(*arena, 2);
+    const Ranking r = rankContest(*arena);
     REQUIRE(r.order[0] == 1);
     REQUIRE(r.place == std::array<u8, kMaxContestants>{0, 1, 0, 0});
 }
 
-TEST_CASE("events: level heist goals go to the rig that held the crown longer", "[game][event][fairness]") {
-    auto arena = createEventArena(defaultTuning(), setupFor(EventId::Heist, 3, false));
-    startEvent(*arena);
-    HeistState& h = ecs::singleton<HeistState>(arena->world);
-    h.lastTouch = 2;
-    run(*arena, 30);
+TEST_CASE("contests: level heist goals go to the rig that held the crown longer",
+          "[game][contest][fairness]") {
+    auto arena = createContestArena(createDefaultTuning(), makeSetup(ContestType::Heist, 3, false));
+    startContest(*arena);
+    HeistState& h = ecs::getSingleton<HeistState>(arena->world);
+    h.lastTouchPlayer = 2;
+    runTicks(*arena, 30);
     REQUIRE(findContestant(arena->world, 2)->holdTime > 0.4f);
     REQUIRE(findContestant(arena->world, 0)->holdTime == 0.0f);
-    const Ranking r = rankEvent(*arena);
+    const Ranking r = rankContest(*arena);
     REQUIRE(r.order[0] == 2);
     REQUIRE(r.place[0] == 0);
     REQUIRE(r.place[1] == 1); // 0:0 on goals, but seat 2 held it
@@ -582,7 +590,7 @@ TEST_CASE("events: level heist goals go to the rig that held the crown longer", 
 namespace {
 
 // Left and right edge of every body of a rig, from Box2D's shape bounds.
-std::array<f32, 2> rigSpan(Arena& arena, ecs::Entity core) {
+std::array<f32, 2> measureRigSpan(Arena& arena, ecs::Entity core) {
     std::array<f32, 2> span{1e9f, -1e9f};
     arena.world.query<RigPart, physics::RigidBody>().each(
         [&](ecs::Entity, const RigPart& part, const physics::RigidBody& rb) {
@@ -598,98 +606,98 @@ std::array<f32, 2> rigSpan(Arena& arena, ecs::Entity core) {
 
 } // namespace
 
-TEST_CASE("events: four of the widest designs start apart, with room between them", "[game][event]") {
-    const Tuning t = defaultTuning();
-    for (const Archetype& a : builtinArchetypes()) {
-        for (u32 id = 0; id < kEventCount; ++id) {
-            EventSetup s;
-            s.id = static_cast<EventId>(id);
-            s.players = 4;
+TEST_CASE("contests: four of the widest designs start apart, with room between them", "[game][contest]") {
+    const Tuning t = createDefaultTuning();
+    for (const Archetype& a : createBuiltinArchetypes()) {
+        for (u32 id = 0; id < kContestCount; ++id) {
+            ContestSetup s;
+            s.contest = static_cast<ContestType>(id);
+            s.playerCount = 4;
             s.designs.fill(a.blueprint);
             s.seed = 3;
-            auto arena = createEventArena(t, s);
+            auto arena = createContestArena(t, s);
             std::array<std::array<f32, 2>, 4> spans{};
             for (u8 p = 0; p < 4; ++p) {
-                spans[p] = rigSpan(*arena, findContestant(arena->world, p)->rig);
+                spans[p] = measureRigSpan(*arena, findContestant(arena->world, p)->rig);
             }
             std::sort(spans.begin(), spans.end());
-            const SpawnRoom room = eventRules(s.id).spawnRoom(arena->world);
-            INFO(a.name << " room in " << eventRules(s.id).name);
-            CHECK(spans[0][0] >= room.left - 0.01f);
-            CHECK(spans[3][1] <= room.right + 0.01f);
+            const SpawnRoom room = getContestRules(s.contest).spawnRoom(arena->world);
+            INFO(a.name << " room in " << getContestRules(s.contest).name);
+            CHECK(spans[0][0] >= room.leftWall - 0.01f);
+            CHECK(spans[3][1] <= room.rightWall + 0.01f);
             for (u32 i = 1; i < 4; ++i) {
-                INFO(a.name << " in " << eventRules(s.id).name);
+                INFO(a.name << " in " << getContestRules(s.contest).name);
                 CHECK(spans[i][0] - spans[i - 1][1] > 0.1f);
             }
         }
     }
 }
 
-TEST_CASE("events: the sumo ring narrows to its minimum, lips and respawns follow", "[game][event]") {
-    const Tuning t = defaultTuning();
-    auto arena = createEventArena(t, setupFor(EventId::Sumo, 2, false));
-    startEvent(*arena);
+TEST_CASE("contests: the sumo ring narrows to its minimum, lips and respawns follow", "[game][contest]") {
+    const Tuning t = createDefaultTuning();
+    auto arena = createContestArena(t, makeSetup(ContestType::Sumo, 2, false));
+    startContest(*arena);
     ecs::World& w = arena->world;
-    REQUIRE(ecs::singleton<SumoState>(w).half == t.sumo.halfWidth);
+    REQUIRE(ecs::getSingleton<SumoState>(w).halfWidth == t.sumo.halfWidth);
     const f32 seconds = t.sumo.shrinkDelay + (t.sumo.halfWidth - t.sumo.minHalf) / t.sumo.shrinkRate + 1.0f;
-    for (u32 i = 0; i < static_cast<u32>(seconds * t.physics.tickHz) && !eventEnded(*arena); ++i) {
+    for (u32 i = 0; i < static_cast<u32>(seconds * t.physics.tickHz) && !hasContestEnded(*arena); ++i) {
         teleport(*arena, 0, Vec2{-0.5f, 0.6f}); // two core-only rigs kept apart in the middle
         teleport(*arena, 1, Vec2{0.5f, 0.6f});
-        run(*arena, 1);
+        runTicks(*arena, 1);
     }
-    const SumoState& sumo = ecs::singleton<SumoState>(w);
-    REQUIRE(sumo.half == t.sumo.minHalf);
+    const SumoState& sumo = ecs::getSingleton<SumoState>(w);
+    REQUIRE(sumo.halfWidth == t.sumo.minHalf);
     REQUIRE(w.get<StaticBox>(sumo.floor)->halfSize.x == t.sumo.minHalf); // what the view draws
     const Vec2 rightLip = w.get<physics::Pose>(sumo.lips[1])->position;
     REQUIRE(rightLip.x < t.sumo.minHalf);
     REQUIRE(rightLip.x > t.sumo.minHalf - 0.5f);
-    const SpawnPoint back = eventRules(EventId::Sumo).respawnPoint(w, *findContestant(w, 1));
+    const SpawnPoint back = getContestRules(ContestType::Sumo).respawnPoint(w, *findContestant(w, 1));
     REQUIRE(std::fabs(back.x) < t.sumo.minHalf - 0.5f);
 }
 
-TEST_CASE("events: a sumo stand-off ends in sudden death before time up", "[game][event]") {
-    const Tuning t = defaultTuning();
-    auto arena = createEventArena(t, setupFor(EventId::Sumo, 2, false));
-    startEvent(*arena);
+TEST_CASE("contests: a sumo stand-off ends in sudden death before time up", "[game][contest]") {
+    const Tuning t = createDefaultTuning();
+    auto arena = createContestArena(t, makeSetup(ContestType::Sumo, 2, false));
+    startContest(*arena);
     ecs::World& w = arena->world;
     const f32 atMin = t.sumo.shrinkDelay + (t.sumo.halfWidth - t.sumo.minHalf) / t.sumo.shrinkRate;
     const f32 gone = atMin + t.sumo.suddenDeath + (t.sumo.minHalf - t.sumo.finalHalf) / t.sumo.shrinkRate;
     REQUIRE(gone + t.respawnDelay + 4.0f < t.durations.event);
     // Two core-only rigs kept apart in the middle until the ring is gone, then left alone.
-    while (eventClock(w).time < gone + 0.1f && !eventEnded(*arena)) {
+    while (getContestClock(w).time < gone + 0.1f && !hasContestEnded(*arena)) {
         teleport(*arena, 0, Vec2{-0.3f, 0.6f});
         teleport(*arena, 1, Vec2{0.3f, 0.6f});
-        run(*arena, 1);
+        runTicks(*arena, 1);
     }
-    const SumoState& sumo = ecs::singleton<SumoState>(w);
-    REQUIRE(sumo.half == t.sumo.finalHalf);
-    REQUIRE(b2Body_GetShapeCount(w.get<physics::RigidBody>(sumo.floor)->id) == 0); // no floor left
-    REQUIRE(w.get<physics::Pose>(sumo.lips[1])->position.y < eventClock(w).killY); // nothing to perch on
-    for (u32 i = 0; i < static_cast<u32>((t.respawnDelay + 4.0f) * t.physics.tickHz) && !eventEnded(*arena);
-         ++i) {
-        run(*arena, 1);
+    const SumoState& sumo = ecs::getSingleton<SumoState>(w);
+    REQUIRE(sumo.halfWidth == t.sumo.finalHalf);
+    REQUIRE(b2Body_GetShapeCount(w.get<physics::RigidBody>(sumo.floor)->id) == 0);      // no floor left
+    REQUIRE(w.get<physics::Pose>(sumo.lips[1])->position.y < getContestClock(w).killY); // nothing to perch on
+    for (u32 i = 0;
+         i < static_cast<u32>((t.respawnDelay + 4.0f) * t.physics.tickHz) && !hasContestEnded(*arena); ++i) {
+        runTicks(*arena, 1);
     }
-    REQUIRE(eventEnded(*arena)); // over well before time up
-    REQUIRE(eventClock(w).time < t.durations.event);
+    REQUIRE(hasContestEnded(*arena)); // over well before time up
+    REQUIRE(getContestClock(w).time < t.durations.event);
 }
 
-TEST_CASE("events: the narrowing sumo lips push a rig at the edge inwards", "[game][event]") {
-    const Tuning t = defaultTuning();
-    auto arena = createEventArena(t, setupFor(EventId::Sumo, 2, false));
-    startEvent(*arena);
+TEST_CASE("contests: the narrowing sumo lips push a rig at the edge inwards", "[game][contest]") {
+    const Tuning t = createDefaultTuning();
+    auto arena = createContestArena(t, makeSetup(ContestType::Sumo, 2, false));
+    startContest(*arena);
     ecs::World& w = arena->world;
     // Rig 1 waits right at the lip; rig 0 is held in the middle, out of the way.
     teleport(*arena, 1, Vec2{t.sumo.halfWidth - 0.9f, 0.6f});
     const f32 seconds = t.sumo.shrinkDelay + (t.sumo.halfWidth - t.sumo.minHalf) / t.sumo.shrinkRate + 1.0f;
     f32 fastest = 0.0f;
     f32 widestGap = 0.0f;
-    for (u32 i = 0; i < static_cast<u32>(seconds * t.physics.tickHz) && !eventEnded(*arena); ++i) {
+    for (u32 i = 0; i < static_cast<u32>(seconds * t.physics.tickHz) && !hasContestEnded(*arena); ++i) {
         teleport(*arena, 0, Vec2{-0.5f, 0.6f});
-        run(*arena, 1);
+        runTicks(*arena, 1);
         const Contestant* c = findContestant(w, 1);
-        REQUIRE(w.alive(c->rig));
+        REQUIRE(w.isAlive(c->rig));
         const f32 x = w.get<physics::Pose>(c->rig)->position.x;
-        const f32 lip = w.get<physics::Pose>(ecs::singleton<SumoState>(w).lips[1])->position.x;
+        const f32 lip = w.get<physics::Pose>(ecs::getSingleton<SumoState>(w).lips[1])->position.x;
         fastest =
             std::max(fastest, std::fabs(b2Body_GetLinearVelocity(w.get<physics::RigidBody>(c->rig)->id).x));
         widestGap = std::max(widestGap, lip - x);

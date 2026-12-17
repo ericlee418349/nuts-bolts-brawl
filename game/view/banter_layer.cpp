@@ -17,31 +17,31 @@ namespace {
 
 constexpr f32 kTextPx = 20.0f;
 constexpr f32 kNamePx = 14.0f;
-constexpr f32 kPad = 10.0f;
-constexpr f32 kAbove = 46.0f; // bubble bottom this far above the rig's centre
+constexpr f32 kBubblePadding = 10.0f;
+constexpr f32 kBubbleLift = 46.0f; // bubble bottom this far above the rig's centre
 constexpr f32 kPopSeconds = 0.12f;
-constexpr f32 kTopBar = 56.0f;     // the event's title strip
+constexpr f32 kTopBar = 56.0f;     // the contest's title strip
 constexpr f32 kBottomBar = 120.0f; // the player cards and the key line
 
-bool arenaOnScreen(const MatchView& view, MatchFlow& match) {
+bool isArenaOnScreen(const MatchView& view, MatchFlow& match) {
     const MatchPhase p = view.shownPhase;
-    return view.event != nullptr && match.stage().arena != nullptr &&
+    return view.contestView != nullptr && match.stage().arena != nullptr &&
            (p == MatchPhase::Countdown || p == MatchPhase::Play || p == MatchPhase::Outro);
 }
 
 // Where the speaker is drawn this frame, in screen pixels.
-std::optional<Vec2> speakerSpot(MatchView& view, MatchFlow& match, u8 seat) {
-    if (!arenaOnScreen(view, match)) {
+std::optional<Vec2> findSpeakerSpot(MatchView& view, MatchFlow& match, u8 seat) {
+    if (!isArenaOnScreen(view, match)) {
         return std::nullopt;
     }
     ecs::World& arena = match.stage().arena->world;
-    if (const Contestant* c = findContestant(arena, seat); c != nullptr && arena.alive(c->rig)) {
-        if (const std::optional<Vec2> at = view.event->smoothPosition(c->rig)) {
-            return view.event->toScreen(*at);
+    if (const Contestant* c = findContestant(arena, seat); c != nullptr && arena.isAlive(c->rig)) {
+        if (const std::optional<Vec2> at = view.contestView->getSmoothPosition(c->rig)) {
+            return view.contestView->toScreen(*at);
         }
     }
     if (const Ghost* g = findGhost(arena, seat)) {
-        return view.event->toScreen(g->pos);
+        return view.contestView->toScreen(g->position);
     }
     return std::nullopt;
 }
@@ -50,19 +50,20 @@ std::optional<Vec2> speakerSpot(MatchView& view, MatchFlow& match, u8 seat) {
 
 void drawBanter(SDL_Renderer* r, ecs::World& fx, MatchFlow& match, MatchView& view, const Theme& theme) {
     u32 stacked = 0;
-    fx.query<Chatter>().each([&](ecs::Entity, const Chatter& c) {
-        const char* text = quipLine(seatPersona(c.seat), c.quip, c.line);
-        const char* name = seatLabel(false, c.seat);
-        const f32 w = std::max(textWidth(text, kTextPx), textWidth(name, kNamePx)) + 2.0f * kPad;
-        const f32 h = kNamePx + kTextPx + 2.0f * kPad + 4.0f;
+    fx.query<BanterLine>().each([&](ecs::Entity, const BanterLine& c) {
+        const char* text = getQuipLine(getSeatPersona(c.seat), c.quip, c.variantIndex);
+        const char* name = getSeatLabel(false, c.seat);
+        const f32 w = std::max(measureTextWidth(text, kTextPx), measureTextWidth(name, kNamePx)) +
+                      2.0f * kBubblePadding;
+        const f32 h = kNamePx + kTextPx + 2.0f * kBubblePadding + 4.0f;
         // Pops up from a little lower in its first moment.
-        const f32 rise = std::min(1.0f, c.age / kPopSeconds);
-        const std::optional<Vec2> spot = speakerSpot(view, match, c.seat);
+        const f32 rise = std::min(1.0f, c.ageSeconds / kPopSeconds);
+        const std::optional<Vec2> spot = findSpeakerSpot(view, match, c.seat);
         Vec2 tail;
         Vec2 center;
         if (spot.has_value()) {
-            tail = *spot - Vec2{0.0f, 0.6f * kAbove};
-            center = *spot - Vec2{0.0f, kAbove + 0.5f * h + 10.0f * (1.0f - rise)};
+            tail = *spot - Vec2{0.0f, 0.6f * kBubbleLift};
+            center = *spot - Vec2{0.0f, kBubbleLift + 0.5f * h + 10.0f * (1.0f - rise)};
         } else {
             // Nobody to point at (results, market...): a column at the right edge, away from the
             // centre banner, with no tail, so it never seems to point at someone else's card.
@@ -76,7 +77,7 @@ void drawBanter(SDL_Renderer* r, ecs::World& fx, MatchFlow& match, MatchView& vi
                               view.screen.x + view.screen.w - 0.5f * w - 6.0f);
         center.y = std::clamp(center.y, view.screen.y + kTopBar + 0.5f * h,
                               view.screen.y + view.screen.h - kBottomBar - 0.5f * h);
-        const f32 angle = tilt(static_cast<u32>(c.seat) * 31u + c.line, 2.0f);
+        const f32 angle = getTilt(static_cast<u32>(c.seat) * 31u + c.variantIndex, 2.0f);
         const Color color = theme.players[c.seat % theme.players.size()];
         // The tail first, so the card covers its root.
         if (spot.has_value()) {
@@ -86,8 +87,8 @@ void drawBanter(SDL_Renderer* r, ecs::World& fx, MatchFlow& match, MatchView& vi
             fillConvex(r, tri, theme.paper);
         }
         drawCard(r, center, Vec2{w, h}, angle, theme.paper, theme);
-        fillQuad(r, turnedRect(center - Vec2{0.5f * w - 3.0f, 0.0f}, Vec2{6.0f, h}, angle), color);
-        const Vec2 top = center - Vec2{0.5f * w - kPad, 0.5f * h - kPad + 2.0f};
+        fillQuad(r, makeTurnedRect(center - Vec2{0.5f * w - 3.0f, 0.0f}, Vec2{6.0f, h}, angle), color);
+        const Vec2 top = center - Vec2{0.5f * w - kBubblePadding, 0.5f * h - kBubblePadding + 2.0f};
         drawText(r, top, kNamePx, scaleColor(color, 0.75f), name);
         drawText(r, top + Vec2{0.0f, kNamePx + 4.0f}, kTextPx, theme.text, text);
     });

@@ -21,32 +21,32 @@ constexpr f32 kHonkMinDistance = 0.05f; // closer than this, a blast pushes stra
 
 } // namespace
 
-void hornBlastSystem(ecs::World& w, const ecs::TickContext&) {
-    struct Blast {
-        Vec2 at;
+void applyHornBlastSystem(ecs::World& w, const ecs::TickContext&) {
+    struct HornSource {
+        Vec2 position;
         ecs::Entity owner;
     };
     // One blast per rig per tick: a rig covered in horns is louder, not stronger.
-    FixedVector<Blast, kMaxRigs> blasts;
+    FixedVector<HornSource, kMaxRigs> blasts;
     w.query<Horn, RigPart, Pose>().each([&](ecs::Entity, Horn& h, const RigPart& p, const Pose& pose) {
-        if (h.fired == 0) {
+        if (h.hasFired == 0) {
             return;
         }
-        h.fired = 0;
-        const bool counted =
-            std::any_of(blasts.begin(), blasts.end(), [&](const Blast& b) { return b.owner == p.owner; });
-        if (!counted && !blasts.full()) {
-            blasts.push_back(Blast{pose.position, p.owner});
+        h.hasFired = 0;
+        const bool isCounted = std::any_of(blasts.begin(), blasts.end(),
+                                           [&](const HornSource& b) { return b.owner == p.owner; });
+        if (!isCounted && !blasts.isFull()) {
+            blasts.push_back(HornSource{pose.position, p.owner});
         }
     });
     if (blasts.empty()) {
         return;
     }
-    const PartStats& s = partStats(activeTuning(w), PartType::Horn);
+    const PartStats& s = getPartStats(getActiveTuning(w), PartType::Horn);
     w.query<Rig, RigidBody, Pose>().each([&](ecs::Entity e, const Rig& rig, const RigidBody& rb,
                                              const Pose& pose) {
-        for (const Blast& b : blasts) {
-            const Vec2 off = pose.position - b.at;
+        for (const HornSource& b : blasts) {
+            const Vec2 off = pose.position - b.position;
             const f32 dist = std::sqrt(lengthSq(off));
             if (b.owner == e || dist >= s.honkRadius) {
                 continue;

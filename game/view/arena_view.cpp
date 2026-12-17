@@ -35,17 +35,17 @@ Vec2 rotateVec(Vec2 v, f32 c, f32 s) {
 }
 
 void syncArenaViewSystem(ecs::World& w, const ecs::TickContext&) {
-    ArenaViewSource& src = ecs::singleton<ArenaViewSource>(w);
+    ArenaViewSource& src = ecs::getSingleton<ArenaViewSource>(w);
     Arena& arena = *src.arena;
-    const bool stepped = arena.tick != src.syncedTick;
+    const bool hasStepped = arena.tick != src.syncedTick;
     src.syncedTick = arena.tick;
 
     // Every mirrored body is unseen until the simulation query below finds it again.
     w.query<MirrorOf, PoseSnapshot>().each([&](ecs::Entity, MirrorOf& m, PoseSnapshot& snap) {
-        if (stepped) {
+        if (hasStepped) {
             snap.previous = snap.current;
         }
-        m.seen = 0;
+        m.isSeen = 0;
     });
 
     ecs::World& sim = arena.world;
@@ -55,7 +55,7 @@ void syncArenaViewSystem(ecs::World& w, const ecs::TickContext&) {
             src.byIndex.resize(index + 1);
         }
         ecs::Entity view = src.byIndex[index];
-        MirrorOf* mirror = w.alive(view) ? w.get<MirrorOf>(view) : nullptr;
+        MirrorOf* mirror = w.isAlive(view) ? w.get<MirrorOf>(view) : nullptr;
         if (mirror == nullptr || mirror->id != e) {
             // New body, or a recycled index: (re)create its view entity. Only the simulation
             // World is being iterated here, so changing the view World is safe.
@@ -66,27 +66,28 @@ void syncArenaViewSystem(ecs::World& w, const ecs::TickContext&) {
             src.byIndex[index] = view;
             return;
         }
-        mirror->seen = 1;
+        mirror->isSeen = 1;
         w.get<PoseSnapshot>(view)->current = pose;
         *w.get<BodyVisual>(view) = describeBody(sim, e, rb.id);
     });
 
     // Drop view entities whose body is gone.
-    src.dead.clear();
+    src.deadVisuals.clear();
     w.query<MirrorOf>().each([&](ecs::Entity v, const MirrorOf& m) {
-        if (m.seen == 0) {
-            src.dead.push_back(v);
+        if (m.isSeen == 0) {
+            src.deadVisuals.push_back(v);
         }
     });
-    for (const ecs::Entity v : src.dead) {
+    for (const ecs::Entity v : src.deadVisuals) {
         w.destroy(v);
     }
 }
 
-Color partColor(const BodyVisual& v, const Theme& theme) {
-    Color base = v.kind == VisualKind::Debris ? theme.debris : theme.players[v.player % theme.players.size()];
-    if (v.kind == VisualKind::Part) {
-        base = scaleColor(base, v.active != 0 ? 1.0f : 0.78f);
+Color getPartColor(const BodyVisual& v, const Theme& theme) {
+    Color base =
+        v.visualType == VisualType::Debris ? theme.debris : theme.players[v.player % theme.players.size()];
+    if (v.visualType == VisualType::Part) {
+        base = scaleColor(base, v.isActive != 0 ? 1.0f : 0.78f);
     }
     const f32 stress = v.stress > 1.0f ? 1.0f : (v.stress < 0.0f ? 0.0f : v.stress);
     return mixColor(base, theme.hazard, stress * 0.7f);
@@ -105,7 +106,7 @@ Pose lerpPose(const Pose& a, const Pose& b, f32 t) {
     return Pose{a.position + (b.position - a.position) * t, a.angle + da * t};
 }
 
-Vec2 cameraToScreen(const ArenaCamera& cam, Vec2 p) {
+Vec2 worldToScreen(const ArenaCamera& cam, Vec2 p) {
     return Vec2{cam.pane.x + cam.pane.w * 0.5f + (p.x - cam.center.x) * cam.pixelsPerUnit,
                 cam.pane.y + cam.pane.h * 0.5f - (p.y - cam.center.y) * cam.pixelsPerUnit};
 }
@@ -127,7 +128,7 @@ void drawGhostSheet(SDL_Renderer* r, Vec2 at, f32 pixelsPerUnit, Color color, co
 namespace {
 
 // A convex outline pushed out by grow pixels (from its centroid), for sticker edges and shadows.
-std::array<Vec2, kMaxShapePoints> grown(std::span<const Vec2> pts, f32 grow) {
+std::array<Vec2, kMaxShapePoints> growPolygon(std::span<const Vec2> pts, f32 grow) {
     Vec2 c{};
     for (const Vec2 p : pts) {
         c = c + p;
@@ -143,14 +144,14 @@ std::array<Vec2, kMaxShapePoints> grown(std::span<const Vec2> pts, f32 grow) {
 }
 
 // Corrugation across the long side of a four-sided piece of cardboard.
-void corrugate(SDL_Renderer* r, std::span<const Vec2> q, Color color) {
+void drawCorrugation(SDL_Renderer* r, std::span<const Vec2> q, Color color) {
     const Vec2 e0 = q[1] - q[0];
     const Vec2 e1 = q[2] - q[1];
-    const bool longFirst = e0.x * e0.x + e0.y * e0.y >= e1.x * e1.x + e1.y * e1.y;
-    const Vec2 a0 = longFirst ? q[0] : q[1];
-    const Vec2 a1 = longFirst ? q[1] : q[2];
-    const Vec2 b0 = longFirst ? q[3] : q[0];
-    const Vec2 b1 = longFirst ? q[2] : q[3];
+    const bool isFirstSideLong = e0.x * e0.x + e0.y * e0.y >= e1.x * e1.x + e1.y * e1.y;
+    const Vec2 a0 = isFirstSideLong ? q[0] : q[1];
+    const Vec2 a1 = isFirstSideLong ? q[1] : q[2];
+    const Vec2 b0 = isFirstSideLong ? q[3] : q[0];
+    const Vec2 b1 = isFirstSideLong ? q[2] : q[3];
     const Vec2 along = a1 - a0;
     const f32 len = std::sqrt(along.x * along.x + along.y * along.y);
     const int stripes = static_cast<int>(len / kStripeSpacing);
@@ -167,106 +168,107 @@ void drawBody(SDL_Renderer* r, const ArenaCamera& cam, const Pose& pose, const B
     const f32 c = std::cos(pose.angle);
     const f32 s = std::sin(pose.angle);
     Color fill = theme.terrain;
-    switch (v.kind) {
-    case VisualKind::Terrain:
+    switch (v.visualType) {
+    case VisualType::Terrain:
         break;
-    case VisualKind::Prop:
+    case VisualType::Prop:
         fill = v.round == 2 ? theme.hazard : mixColor(theme.terrain, theme.cursor, 0.35f);
         break;
-    case VisualKind::Ball:
+    case VisualType::Ball:
         fill = theme.cursor;
         break;
     default:
-        fill = partColor(v, theme);
+        fill = getPartColor(v, theme);
         break;
     }
     // Stickers (rigs, debris, the crown) get a white edge; everything solid casts a shadow.
-    const bool sticker = v.kind != VisualKind::Terrain && v.kind != VisualKind::Prop;
+    const bool isSticker = v.visualType != VisualType::Terrain && v.visualType != VisualType::Prop;
     const Color shadow = withAlpha(theme.shadow, kShadowAlpha);
     for (const ShapeDesc& shape : shapes) {
         // Sensors (a pendulum's rod) never collide: drawn faint so they read as decoration.
-        const bool solid = shape.sensor == 0;
-        const Color shapeFill = solid ? fill : Color{fill.r, fill.g, fill.b, 0.45f};
+        const bool isSolid = shape.sensor == 0;
+        const Color shapeFill = isSolid ? fill : Color{fill.r, fill.g, fill.b, 0.45f};
         if (shape.radius > 0.0f) {
             const Vec2 center = pose.position + rotateVec(shape.center, c, s);
-            const Vec2 screen = cameraToScreen(cam, center);
+            const Vec2 screen = worldToScreen(cam, center);
             const f32 radius = shape.radius * cam.pixelsPerUnit;
-            if (solid) {
-                fillDisc(r, screen + kShadowOffset, radius + (sticker ? kStickerEdge : 0.0f), shadow);
-                if (sticker) {
+            if (isSolid) {
+                fillDisc(r, screen + kShadowOffset, radius + (isSticker ? kStickerEdge : 0.0f), shadow);
+                if (isSticker) {
                     fillDisc(r, screen, radius + kStickerEdge, theme.outline);
                 }
             }
-            const bool balloon = v.type == PartType::Balloon;
-            fillDisc(r, screen, radius, balloon ? mixColor(shapeFill, theme.paper, 0.24f) : shapeFill);
-            if (v.kind == VisualKind::Ball) {
+            const bool isBalloon = v.partType == PartType::Balloon;
+            fillDisc(r, screen, radius, isBalloon ? mixColor(shapeFill, theme.paper, 0.24f) : shapeFill);
+            if (v.visualType == VisualType::Ball) {
                 drawCrownMark(r, screen, radius, 0.0f, theme);
-            } else if (balloon) {
+            } else if (isBalloon) {
                 drawBalloonMark(r, screen, radius, -pose.angle, theme);
             } else {
                 // A spoke shows the wheel turning.
                 const Vec2 rim =
-                    cameraToScreen(cam, center + rotateVec(Vec2{shape.radius * 0.8f, 0.0f}, c, s));
+                    worldToScreen(cam, center + rotateVec(Vec2{shape.radius * 0.8f, 0.0f}, c, s));
                 drawLine(r, screen, rim, 2.0f, withAlpha(theme.text, 0.35f));
             }
             continue;
         }
         std::array<Vec2, kMaxShapePoints> pts{};
         for (u32 k = 0; k < shape.count; ++k) {
-            pts[k] = cameraToScreen(cam, pose.position + rotateVec(shape.points[k], c, s));
+            pts[k] = worldToScreen(cam, pose.position + rotateVec(shape.points[k], c, s));
         }
         const std::span<const Vec2> outline(pts.data(), shape.count);
-        if (solid) {
-            std::array<Vec2, kMaxShapePoints> under = grown(outline, sticker ? kStickerEdge : 0.0f);
+        if (isSolid) {
+            std::array<Vec2, kMaxShapePoints> under = growPolygon(outline, isSticker ? kStickerEdge : 0.0f);
             const std::span<const Vec2> edge(under.data(), shape.count);
             std::array<Vec2, kMaxShapePoints> cast = under;
             for (u32 k = 0; k < shape.count; ++k) {
                 cast[k] = cast[k] + kShadowOffset;
             }
             fillConvex(r, std::span<const Vec2>(cast.data(), shape.count), shadow);
-            if (sticker) {
+            if (isSticker) {
                 fillConvex(r, edge, theme.outline);
             }
         }
         fillConvex(r, outline, shapeFill);
-        if (v.kind == VisualKind::Terrain && shape.count == 4) {
-            corrugate(r, outline, withAlpha(theme.terrainDark, 0.45f));
+        if (v.visualType == VisualType::Terrain && shape.count == 4) {
+            drawCorrugation(r, outline, withAlpha(theme.terrainDark, 0.45f));
         }
-        if (!sticker) {
+        if (!isSticker) {
             for (u32 k = 0; k < shape.count; ++k) {
                 drawLine(r, pts[k], pts[(k + 1) % shape.count], 2.0f, scaleColor(shapeFill, 0.75f));
             }
         }
     }
-    if ((v.kind == VisualKind::Part || v.kind == VisualKind::Debris) && v.type < PartType::Count) {
+    if ((v.visualType == VisualType::Part || v.visualType == VisualType::Debris) &&
+        v.partType < PartType::Count) {
         Vec2 lo{1e9f, 1e9f};
         Vec2 hi{-1e9f, -1e9f};
         for (const ShapeDesc& shape : shapes) {
             if (shape.radius > 0.0f) {
-                const Vec2 p = cameraToScreen(cam, pose.position + rotateVec(shape.center, c, s));
+                const Vec2 p = worldToScreen(cam, pose.position + rotateVec(shape.center, c, s));
                 const f32 radius = shape.radius * cam.pixelsPerUnit;
                 lo = Vec2{std::min(lo.x, p.x - radius), std::min(lo.y, p.y - radius)};
                 hi = Vec2{std::max(hi.x, p.x + radius), std::max(hi.y, p.y + radius)};
             } else {
                 for (u32 k = 0; k < shape.count; ++k) {
-                    const Vec2 p = cameraToScreen(cam, pose.position + rotateVec(shape.points[k], c, s));
+                    const Vec2 p = worldToScreen(cam, pose.position + rotateVec(shape.points[k], c, s));
                     lo = Vec2{std::min(lo.x, p.x), std::min(lo.y, p.y)};
                     hi = Vec2{std::max(hi.x, p.x), std::max(hi.y, p.y)};
                 }
             }
         }
         if (lo.x < hi.x && lo.y < hi.y) {
-            drawPartMark(r, v.type, (lo + hi) * 0.5f, hi - lo, -pose.angle, fill, v.active != 0, theme);
+            drawPartMark(r, v.partType, (lo + hi) * 0.5f, hi - lo, -pose.angle, fill, v.isActive != 0, theme);
         }
     }
-    if (v.kind == VisualKind::Core) {
+    if (v.visualType == VisualType::Core) {
         // Eyes look along the core's local +x so the player can see which way it is tipped.
         const f32 radius = 0.6f;
         for (const f32 side : {-1.0f, 1.0f}) {
             const Vec2 eye = pose.position + rotateVec(Vec2{radius * 0.25f, radius * 0.3f * side}, c, s);
-            fillDisc(r, cameraToScreen(cam, eye), radius * 0.22f * cam.pixelsPerUnit, theme.outline);
+            fillDisc(r, worldToScreen(cam, eye), radius * 0.22f * cam.pixelsPerUnit, theme.outline);
             const Vec2 pupil = eye + rotateVec(Vec2{radius * 0.08f, 0.0f}, c, s);
-            fillDisc(r, cameraToScreen(cam, pupil), radius * 0.1f * cam.pixelsPerUnit, theme.text);
+            fillDisc(r, worldToScreen(cam, pupil), radius * 0.1f * cam.pixelsPerUnit, theme.text);
         }
     }
 }
@@ -279,17 +281,17 @@ ArenaView::ArenaView(SDL_Renderer* r, Arena& arena, SDL_FRect pane, f32 pixelsPe
     world.registerComponent<ArenaCamera>("ArenaCamera");
     ArenaViewSource src{&arena, ~u64{0}, {}, {}};
     src.byIndex.reserve(256);
-    src.dead.reserve(64);
+    src.deadVisuals.reserve(64);
     world.spawnWith(std::move(src));
     world.spawnWith(ArenaCamera{pane, Vec2{0.0f, 4.0f}, pixelsPerUnit, ecs::Entity{}, Vec2{}, 1.0f});
-    scheduler.add(ArenaViewPhase::Sync, "syncArenaView", &syncArenaViewSystem);
+    scheduler.add(ArenaViewPhase::Sync, "SyncArenaView", &syncArenaViewSystem);
 }
 
 void ArenaView::setArena(Arena& arena) {
-    ArenaViewSource& src = ecs::singleton<ArenaViewSource>(world);
-    src.dead.clear();
-    world.query<MirrorOf>().each([&](ecs::Entity v, const MirrorOf&) { src.dead.push_back(v); });
-    for (const ecs::Entity v : src.dead) {
+    ArenaViewSource& src = ecs::getSingleton<ArenaViewSource>(world);
+    src.deadVisuals.clear();
+    world.query<MirrorOf>().each([&](ecs::Entity v, const MirrorOf&) { src.deadVisuals.push_back(v); });
+    for (const ecs::Entity v : src.deadVisuals) {
         world.destroy(v);
     }
     src.byIndex.clear();
@@ -308,28 +310,28 @@ void ArenaView::follow(ecs::Entity simulationEntity, Vec2 offset) {
     camera().followOffset = offset;
 }
 
-f32 easeShare(f32 perFrameAt60, f32 seconds) {
+f32 computeEaseShare(f32 perFrameAt60, f32 seconds) {
     return 1.0f - std::pow(1.0f - perFrameAt60, std::max(seconds, 0.0f) * 60.0f);
 }
 
-void ArenaView::frame(Vec2 lo, Vec2 hi, f32 minPpu, f32 maxPpu, bool snap) {
+void ArenaView::frameArea(Vec2 lo, Vec2 hi, f32 minPpu, f32 maxPpu, bool shouldSnap) {
     ArenaCamera& cam = camera();
     cam.follow = ecs::Entity{};
     const f32 w = std::max(hi.x - lo.x, 1.0f);
     const f32 h = std::max(hi.y - lo.y, 1.0f);
     const f32 ppu = std::clamp(std::min(cam.pane.w / w, cam.pane.h / h), minPpu, maxPpu);
     const Vec2 center = (lo + hi) * 0.5f;
-    const f32 k = snap ? 1.0f : easeShare(0.08f, cam.frameSeconds);
+    const f32 k = shouldSnap ? 1.0f : computeEaseShare(0.08f, cam.frameSeconds);
     cam.center = cam.center + (center - cam.center) * k;
     cam.pixelsPerUnit += (ppu - cam.pixelsPerUnit) * k;
 }
 
 ArenaCamera& ArenaView::camera() {
-    return ecs::singleton<ArenaCamera>(world);
+    return ecs::getSingleton<ArenaCamera>(world);
 }
 
 Vec2 ArenaView::toScreen(Vec2 p) {
-    return cameraToScreen(camera(), p);
+    return worldToScreen(camera(), p);
 }
 
 void ArenaView::sync(f32 alpha, f32 frameSeconds) {
@@ -339,13 +341,13 @@ void ArenaView::sync(f32 alpha, f32 frameSeconds) {
     cam.frameSeconds = frameSeconds;
 }
 
-std::optional<Vec2> ArenaView::smoothPosition(ecs::Entity simulationEntity) {
-    const ArenaViewSource& src = ecs::singleton<ArenaViewSource>(world);
+std::optional<Vec2> ArenaView::getSmoothPosition(ecs::Entity simulationEntity) {
+    const ArenaViewSource& src = ecs::getSingleton<ArenaViewSource>(world);
     if (simulationEntity.isNull() || simulationEntity.index() >= src.byIndex.size()) {
         return std::nullopt;
     }
     const ecs::Entity v = src.byIndex[simulationEntity.index()];
-    const MirrorOf* mirror = world.alive(v) ? world.get<MirrorOf>(v) : nullptr;
+    const MirrorOf* mirror = world.isAlive(v) ? world.get<MirrorOf>(v) : nullptr;
     if (mirror == nullptr || mirror->id != simulationEntity) {
         return std::nullopt;
     }
@@ -356,15 +358,15 @@ std::optional<Vec2> ArenaView::smoothPosition(ecs::Entity simulationEntity) {
 void ArenaView::render(f32 alpha, const Theme& theme) {
     sync(alpha, camera().frameSeconds);
     ArenaCamera& cam = camera();
-    ArenaViewSource& src = ecs::singleton<ArenaViewSource>(world);
+    ArenaViewSource& src = ecs::getSingleton<ArenaViewSource>(world);
     ecs::World& sim = src.arena->world;
 
     // Follow the tracked body, easing so the camera does not jitter with the rig.
     if (!cam.follow.isNull() && cam.follow.index() < src.byIndex.size()) {
         const ecs::Entity v = src.byIndex[cam.follow.index()];
-        if (const PoseSnapshot* snap = world.alive(v) ? world.get<PoseSnapshot>(v) : nullptr) {
+        if (const PoseSnapshot* snap = world.isAlive(v) ? world.get<PoseSnapshot>(v) : nullptr) {
             const Vec2 target = lerpPose(snap->previous, snap->current, alpha).position + cam.followOffset;
-            cam.center = cam.center + (target - cam.center) * easeShare(0.15f, cam.frameSeconds);
+            cam.center = cam.center + (target - cam.center) * computeEaseShare(0.15f, cam.frameSeconds);
         }
     }
 
@@ -375,15 +377,15 @@ void ArenaView::render(f32 alpha, const Theme& theme) {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     // The paper's dots drift at half the camera's speed, so a moving camera reads as moving.
     const f32 drift = cam.pixelsPerUnit * kBackgroundParallax;
-    if (paper) {
+    if (hasPaper) {
         drawKraft(r, cam.pane, theme, Vec2{-cam.center.x * drift, cam.center.y * drift});
     }
 
     // Back to front; each body's shapes are read from Box2D (read only).
-    for (const VisualKind pass : kDrawOrder) {
+    for (const VisualType pass : kDrawOrder) {
         world.query<MirrorOf, PoseSnapshot, BodyVisual>().each(
             [&](ecs::Entity, const MirrorOf& m, const PoseSnapshot& snap, const BodyVisual& v) {
-                const RigidBody* rb = v.kind == pass ? sim.get<RigidBody>(m.id) : nullptr;
+                const RigidBody* rb = v.visualType == pass ? sim.get<RigidBody>(m.id) : nullptr;
                 if (rb == nullptr) {
                     return;
                 }

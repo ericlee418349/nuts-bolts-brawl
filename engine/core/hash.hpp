@@ -14,7 +14,7 @@ class Fnv1a64 {
 public:
     u64 state = 0xcbf29ce484222325ULL;
 
-    void bytes(const void* data, std::size_t size) {
+    void addBytes(const void* data, std::size_t size) {
         const auto* p = static_cast<const unsigned char*>(data);
         for (std::size_t i = 0; i < size; ++i) {
             state ^= static_cast<u64>(p[i]);
@@ -28,21 +28,21 @@ public:
     // (enforced via std::has_unique_object_representations_v): structs with padding
     // would hash indeterminate bytes and break determinism. Hash such structs field by field.
     template <class T>
-    void value(const T& v) {
+    void addValue(const T& v) {
         static_assert(std::is_trivially_copyable_v<T>, "Fnv1a64::value requires a trivially copyable type");
         if constexpr (std::is_same_v<T, f32>) {
             const f32 n = (v == 0.0f) ? 0.0f : v;
             const u32 bits = std::bit_cast<u32>(n);
-            bytes(&bits, sizeof bits);
+            addBytes(&bits, sizeof bits);
         } else if constexpr (std::is_same_v<T, f64>) {
             const f64 n = (v == 0.0) ? 0.0 : v;
             const u64 bits = std::bit_cast<u64>(n);
-            bytes(&bits, sizeof bits);
+            addBytes(&bits, sizeof bits);
         } else {
             static_assert(
                 std::has_unique_object_representations_v<T>,
                 "Fnv1a64::value: type has padding or non-unique representation; hash fields individually");
-            bytes(&v, sizeof(T));
+            addBytes(&v, sizeof(T));
         }
     }
 

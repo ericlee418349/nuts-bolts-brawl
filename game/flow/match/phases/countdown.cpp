@@ -13,25 +13,26 @@
 
 namespace nuts_bolts::game {
 
-void countdownEnter(ecs::World& w) {
-    MatchState& s = matchState(w);
-    EventSetup setup;
-    setup.id = s.order[s.round];
-    setup.players = ecs::singleton<MatchSettings>(w).players;
+void enterCountdown(ecs::World& w) {
+    MatchState& s = getMatchState(w);
+    ContestSetup setup;
+    setup.contest = s.order[s.round];
+    setup.playerCount = ecs::getSingleton<MatchSettings>(w).playerCount;
     setup.seed = s.seed * 1000u + s.round;
-    setup.mutator = roundMutator(s.seed, s.round, matchTuning(w));
-    forSeats(w, [&](MatchPlayer& mp) { setup.designs[mp.player] = mp.design; });
-    matchStage(w).arena = createEventArena(matchTuning(w), setup);
-    attachInputLog(*matchStage(w).arena, setup, matchTuning(w), eventTickBudget(matchTuning(w)));
-    s.timer = matchTuning(w).durations.countdown;
+    setup.mutator = getRoundMutator(s.seed, s.round, getMatchTuning(w));
+    forEachSeat(w, [&](MatchPlayer& mp) { setup.designs[mp.player] = mp.design; });
+    getMatchStage(w).arena = createContestArena(getMatchTuning(w), setup);
+    attachInputLog(*getMatchStage(w).arena, setup, getMatchTuning(w),
+                   getContestTickBudget(getMatchTuning(w)));
+    s.timer = getMatchTuning(w).durations.countdown;
 }
 
-void countdownTick(ecs::World& w, const ecs::TickContext& ctx) {
-    MatchState& s = matchState(w);
-    matchStage(w).arena->step(seatsOf(w, neutralFrames()));
+void tickCountdown(ecs::World& w, const ecs::TickContext& ctx) {
+    MatchState& s = getMatchState(w);
+    getMatchStage(w).arena->step(getSeatFrames(w, createNeutralFrames()));
     s.timer -= ctx.dt;
     if (s.timer <= 0.0f) {
-        s.next = MatchPhase::Play;
+        s.nextPhase = MatchPhase::Play;
     }
 }
 

@@ -5,29 +5,29 @@
 namespace nuts_bolts {
 
 SdlContext::SdlContext() {
-    active_ = SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD);
-    if (!active_) {
+    isActive_ = SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD);
+    if (!isActive_) {
         SDL_Log("SDL_Init failed: %s", SDL_GetError());
     }
 }
 
 SdlContext::~SdlContext() {
-    if (active_) {
+    if (isActive_) {
         SDL_Quit();
     }
 }
 
-SdlContext::SdlContext(SdlContext&& other) noexcept : active_(other.active_) {
-    other.active_ = false;
+SdlContext::SdlContext(SdlContext&& other) noexcept : isActive_(other.isActive_) {
+    other.isActive_ = false;
 }
 
 SdlContext& SdlContext::operator=(SdlContext&& other) noexcept {
     if (this != &other) {
-        if (active_) {
+        if (isActive_) {
             SDL_Quit();
         }
-        active_ = other.active_;
-        other.active_ = false;
+        isActive_ = other.isActive_;
+        other.isActive_ = false;
     }
     return *this;
 }

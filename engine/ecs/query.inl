@@ -20,7 +20,7 @@ template <class T>
 using QueryColumn = std::conditional_t<kComponentStorage<T> == Storage::Table, T*, SparseSet<T>*>;
 
 template <class T>
-bool queryHas(QueryColumn<T> column, Entity e) {
+bool hasInColumn(QueryColumn<T> column, Entity e) {
     if constexpr (kComponentStorage<T> == Storage::Table) {
         (void)column;
         (void)e;
@@ -31,7 +31,7 @@ bool queryHas(QueryColumn<T> column, Entity e) {
 }
 
 template <class T>
-T& queryAt(QueryColumn<T> column, Entity e, u32 row) {
+T& getFromColumn(QueryColumn<T> column, Entity e, u32 row) {
     if constexpr (kComponentStorage<T> == Storage::Table) {
         (void)e;
         return column[row];
@@ -51,9 +51,9 @@ QueryView<Include...> World::query(Without<Exclude...>) {
     (
         [&] {
             if constexpr (kComponentStorage<Exclude> == Storage::Table) {
-                excludeTable.set(types_.id<Exclude>());
+                excludeTable.set(types_.getId<Exclude>());
             } else {
-                excludeSparse.set(types_.id<Exclude>());
+                excludeSparse.set(types_.getId<Exclude>());
             }
         }(),
         ...);
@@ -62,7 +62,7 @@ QueryView<Include...> World::query(Without<Exclude...>) {
 
 template <class... Ts>
 QueryView<Ts...>::QueryView(World& world, ComponentMask excludeTable, ComponentMask excludeSparse)
-    : world_(&world), ids_{world.types().template id<Ts>()...}, excludeTable_(excludeTable),
+    : world_(&world), ids_{world.types().template getId<Ts>()...}, excludeTable_(excludeTable),
       excludeSparse_(excludeSparse) {
     std::size_t k = 0;
     ((kComponentStorage<Ts> == Storage::Table ? includeTable_.set(ids_[k++]) : void(++k)), ...);
@@ -87,7 +87,7 @@ void QueryView<Ts...>::eachChunk(Fn&& fn) {
     NUTS_BOLTS_ASSERT(excludeSparse_.bits == 0,
                       "eachChunk: Sparse exclusions are filtered per entity; use each");
     World::IterationGuard guard(*world_);
-    const u32 cache = world_->queryCacheEntry(includeTable_, excludeTable_);
+    const u32 cache = world_->findOrAddQueryCacheEntry(includeTable_, excludeTable_);
     // Re-read through the index: a nested query in fn may grow queryCache_. The entry itself
     // cannot change because no archetype can be created while iterating.
     const std::size_t archetypeCount = world_->queryCache_[cache].archetypes.size();
@@ -95,12 +95,12 @@ void QueryView<Ts...>::eachChunk(Fn&& fn) {
         Archetype& arch = *world_->archetypes_[world_->queryCache_[cache].archetypes[i]];
         const u32 chunks = arch.chunkCount();
         for (u32 c = 0; c < chunks; ++c) {
-            const u32 rows = arch.rowsInChunk(c);
+            const u32 rows = arch.getRowsInChunk(c);
             if (rows == 0) {
                 continue;
             }
             [&]<std::size_t... I>(std::index_sequence<I...>) {
-                fn(std::span<const Entity>(arch.entities(c), rows), arch.template span<Ts>(c, ids_[I])...);
+                fn(std::span<const Entity>(arch.getEntities(c), rows), arch.template getColumnSpan<Ts>(c, ids_[I])...);
             }(std::index_sequence_for<Ts...>{});
         }
     }
@@ -111,7 +111,7 @@ u32 QueryView<Ts...>::count() {
     if constexpr (!kAnySparse) {
         if (excludeSparse_.bits == 0) {
             // Pure Table query: every row of every matching archetype counts.
-            const u32 cache = world_->queryCacheEntry(includeTable_, excludeTable_);
+            const u32 cache = world_->findOrAddQueryCacheEntry(includeTable_, excludeTable_);
             u32 n = 0;
             for (const u32 id : world_->queryCache_[cache].archetypes) {
                 n += world_->archetypes_[id]->size();
@@ -140,7 +140,7 @@ bool QueryView<Ts...>::passesSparseExclusions(Entity e) const {
 template <class... Ts>
 template <class Fn>
 void QueryView<Ts...>::eachInArchetypes(Fn& fn) {
-    const u32 cache = world_->queryCacheEntry(includeTable_, excludeTable_);
+    const u32 cache = world_->findOrAddQueryCacheEntry(includeTable_, excludeTable_);
     // See eachChunk for why the entry is re-read through its index.
     const std::size_t archetypeCount = world_->queryCache_[cache].archetypes.size();
     for (std::size_t i = 0; i < archetypeCount; ++i) {
@@ -150,24 +150,24 @@ void QueryView<Ts...>::eachInArchetypes(Fn& fn) {
             [&]<std::size_t... I>(std::index_sequence<I...>) {
                 const std::tuple<detail::QueryColumn<Ts>...> columns{[&]() -> detail::QueryColumn<Ts> {
                     if constexpr (kComponentStorage<Ts> == Storage::Table) {
-                        return static_cast<Ts*>(arch.column(c, ids_[I]));
+                        return static_cast<Ts*>(arch.getColumn(c, ids_[I]));
                     } else {
-                        return &world_->template sparseOf<Ts>(ids_[I]);
+                        return &world_->template getSparseSet<Ts>(ids_[I]);
                     }
                 }()...};
-                const Entity* entities = arch.entities(c);
-                const u32 rows = arch.rowsInChunk(c);
+                const Entity* entities = arch.getEntities(c);
+                const u32 rows = arch.getRowsInChunk(c);
                 for (u32 row = 0; row < rows; ++row) {
                     const Entity e = entities[row];
                     if constexpr (kAnySparse) {
-                        if (!(detail::queryHas<Ts>(std::get<I>(columns), e) && ...)) {
+                        if (!(detail::hasInColumn<Ts>(std::get<I>(columns), e) && ...)) {
                             continue;
                         }
                     }
                     if (excludeSparse_.bits != 0 && !passesSparseExclusions(e)) {
                         continue;
                     }
-                    fn(e, detail::queryAt<Ts>(std::get<I>(columns), e, row)...);
+                    fn(e, detail::getFromColumn<Ts>(std::get<I>(columns), e, row)...);
                 }
             }(std::index_sequence_for<Ts...>{});
         }
@@ -178,7 +178,7 @@ template <class... Ts>
 template <class Fn>
 void QueryView<Ts...>::eachInSmallestSparse(Fn& fn) {
     [&]<std::size_t... I>(std::index_sequence<I...>) {
-        const std::tuple<SparseSet<Ts>*...> sets{&world_->template sparseOf<Ts>(ids_[I])...};
+        const std::tuple<SparseSet<Ts>*...> sets{&world_->template getSparseSet<Ts>(ids_[I])...};
         const std::array<u32, sizeof...(Ts)> sizes{std::get<I>(sets)->size()...};
         std::size_t smallest = 0;
         for (std::size_t k = 1; k < sizes.size(); ++k) {

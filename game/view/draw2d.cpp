@@ -76,7 +76,7 @@ void drawText(SDL_Renderer* r, Vec2 anchor, f32 px, Color color, std::string_vie
         return;
     }
     const f32 scale = px / kDebugGlyph;
-    const f32 width = textWidth(text, px);
+    const f32 width = measureTextWidth(text, px);
     const f32 x = align == TextAlign::Left
                       ? anchor.x
                       : (align == TextAlign::Center ? anchor.x - 0.5f * width : anchor.x - width);
@@ -95,7 +95,7 @@ std::string wrapText(std::string_view text, f32 px, f32 width) {
     std::size_t lineStart = 0;
     while (!text.empty()) {
         const std::string_view before = text;
-        const char32_t cp = nextCodepoint(text);
+        const char32_t cp = readNextCodepoint(text);
         const std::string_view glyph = before.substr(0, before.size() - text.size());
         if (cp == U'\n') {
             out += '\n';
@@ -103,7 +103,7 @@ std::string wrapText(std::string_view text, f32 px, f32 width) {
             continue;
         }
         const std::string_view line(out.data() + lineStart, out.size() - lineStart);
-        if (!line.empty() && textWidth(std::string(line).append(glyph), px) > width) {
+        if (!line.empty() && measureTextWidth(std::string(line).append(glyph), px) > width) {
             out += '\n';
             lineStart = out.size();
         }
@@ -123,9 +123,9 @@ void drawOutlinedText(SDL_Renderer* r, Vec2 anchor, f32 px, Color fill, Color ed
     drawText(r, anchor, px, fill, text, align, angle);
 }
 
-f32 textWidth(std::string_view text, f32 px) {
+f32 measureTextWidth(std::string_view text, f32 px) {
     if (uiFont != nullptr) {
-        return uiFont->width(text, px);
+        return uiFont->measureWidth(text, px);
     }
     return static_cast<f32>(text.size()) * px;
 }

@@ -11,15 +11,15 @@
 
 namespace nuts_bolts::game {
 
-const Tuning& activeTuning(ecs::World& w) {
-    return ecs::singleton<ActiveTuning>(w).value;
+const Tuning& getActiveTuning(ecs::World& w) {
+    return ecs::getSingleton<ActiveTuning>(w).value;
 }
 
 void pushRigEvent(ecs::World& w, GameEventType type, u8 player, Vec2 at, u8 part) {
     pushGameEvent(w, GameEvent{type, player, at, kNoPlayer, part});
 }
 
-b2JointId weldAt(b2WorldId world, b2BodyId a, b2BodyId b, Vec2 at) {
+b2JointId createWeldAt(b2WorldId world, b2BodyId a, b2BodyId b, Vec2 at) {
     const b2Vec2 point = physics::toB2(at);
     b2WeldJointDef def = b2DefaultWeldJointDef();
     def.base.bodyIdA = a;
@@ -31,7 +31,7 @@ b2JointId weldAt(b2WorldId world, b2BodyId a, b2BodyId b, Vec2 at) {
     return b2CreateWeldJoint(world, &def);
 }
 
-bool tornLoose(b2JointId joint, f32 rigMass, f32 limitDv, f32 dt) {
+bool isTornLoose(b2JointId joint, f32 rigMass, f32 limitDv, f32 dt) {
     const b2Vec2 f = b2Joint_GetConstraintForce(joint);
     return std::sqrt(f.x * f.x + f.y * f.y) * dt / rigMass > limitDv;
 }

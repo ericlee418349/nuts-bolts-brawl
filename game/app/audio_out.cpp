@@ -11,12 +11,12 @@ namespace {
 constexpr u32 kChannels = 2;
 constexpr u32 kMaxMixFrames = 4096; // after a long stall, catch up this much at most
 
-void put32(std::ofstream& out, u32 v) {
+void writeU32(std::ofstream& out, u32 v) {
     const std::array<char, 4> b{static_cast<char>(v), static_cast<char>(v >> 8), static_cast<char>(v >> 16),
                                 static_cast<char>(v >> 24)};
     out.write(b.data(), b.size());
 }
-void put16(std::ofstream& out, u16 v) {
+void writeU16(std::ofstream& out, u16 v) {
     const std::array<char, 2> b{static_cast<char>(v), static_cast<char>(v >> 8)};
     out.write(b.data(), b.size());
 }
@@ -45,7 +45,7 @@ AudioOut::~AudioOut() {
     }
 }
 
-u32 AudioOut::framesWanted() const {
+u32 AudioOut::countFramesWanted() const {
     if (stream_ == nullptr) {
         return 0;
     }
@@ -66,17 +66,17 @@ WavFile::WavFile(const char* path, u32 rate) : out_(path, std::ios::binary | std
         return;
     }
     out_.write("RIFF", 4);
-    put32(out_, 0); // filled in by the destructor
+    writeU32(out_, 0); // filled in by the destructor
     out_.write("WAVEfmt ", 8);
-    put32(out_, 16);
-    put16(out_, 1); // PCM
-    put16(out_, static_cast<u16>(kChannels));
-    put32(out_, rate);
-    put32(out_, rate * kChannels * 2);
-    put16(out_, static_cast<u16>(kChannels * 2));
-    put16(out_, 16);
+    writeU32(out_, 16);
+    writeU16(out_, 1); // PCM
+    writeU16(out_, static_cast<u16>(kChannels));
+    writeU32(out_, rate);
+    writeU32(out_, rate * kChannels * 2);
+    writeU16(out_, static_cast<u16>(kChannels * 2));
+    writeU16(out_, 16);
     out_.write("data", 4);
-    put32(out_, 0); // filled in by the destructor
+    writeU32(out_, 0); // filled in by the destructor
 }
 
 WavFile::~WavFile() {
@@ -84,15 +84,15 @@ WavFile::~WavFile() {
         return;
     }
     out_.seekp(4);
-    put32(out_, 36 + bytes_);
+    writeU32(out_, 36 + bytes_);
     out_.seekp(40);
-    put32(out_, bytes_);
+    writeU32(out_, bytes_);
 }
 
 void WavFile::write(std::span<const f32> interleaved) {
     for (const f32 s : interleaved) {
         const f32 c = std::clamp(s, -1.0f, 1.0f);
-        put16(out_, static_cast<u16>(static_cast<i16>(std::lround(c * 32767.0f))));
+        writeU16(out_, static_cast<u16>(static_cast<i16>(std::lround(c * 32767.0f))));
     }
     bytes_ += static_cast<u32>(interleaved.size() * 2);
 }

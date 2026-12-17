@@ -15,25 +15,25 @@
 
 namespace nuts_bolts::game {
 
-void playEnter(ecs::World& w) {
-    HighlightReel& reel = ecs::singleton<HighlightReel>(w);
+void enterPlay(ecs::World& w) {
+    HighlightReel& reel = ecs::getSingleton<HighlightReel>(w);
     reel.count = 0;
-    forSeats(w, [](MatchPlayer& mp) { mp.tally = PartTally{}; });
-    startEvent(*matchStage(w).arena);
-    matchState(w).timer = matchTuning(w).durations.event;
+    forEachSeat(w, [](MatchPlayer& mp) { mp.tally = PartTally{}; });
+    startContest(*getMatchStage(w).arena);
+    getMatchState(w).timer = getMatchTuning(w).durations.event;
 }
 
-void playTick(ecs::World& w, const ecs::TickContext& ctx) {
-    MatchState& s = matchState(w);
-    Arena& arena = *matchStage(w).arena;
-    arena.step(seatsOf(w, playFrames(w, ctx)));
+void tickPlay(ecs::World& w, const ecs::TickContext& ctx) {
+    MatchState& s = getMatchState(w);
+    Arena& arena = *getMatchStage(w).arena;
+    arena.step(getSeatFrames(w, createPlayFrames(w, ctx)));
     readArenaEvents(w, arena.world);
-    // The simulation decides when the event ends (so replays end on the same tick); the match
+    // The simulation decides when the contest ends (so replays end on the same tick); the match
     // only shows the time left and moves on.
-    const EventClock& clock = eventClock(arena.world);
-    s.timer = eventTimeLimit(ecs::singleton<ActiveTuning>(arena.world).value, clock) - clock.time;
-    if (eventEnded(arena)) {
-        s.next = MatchPhase::Outro;
+    const ContestClock& clock = getContestClock(arena.world);
+    s.timer = getContestTimeLimit(ecs::getSingleton<ActiveTuning>(arena.world).value, clock) - clock.time;
+    if (hasContestEnded(arena)) {
+        s.nextPhase = MatchPhase::Outro;
     }
 }
 

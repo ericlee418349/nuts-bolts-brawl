@@ -9,10 +9,10 @@
 
 namespace nuts_bolts::game {
 
-// What several rig systems share. Other modules only need activeTuning.
+// What several rig systems share. Other modules only need getActiveTuning.
 
 // The numbers this arena plays with (the ActiveTuning singleton).
-const Tuning& activeTuning(ecs::World& w);
+const Tuning& getActiveTuning(ecs::World& w);
 
 inline constexpr u32 kMaxRigs = 8;
 inline constexpr f32 kPunchLift = 0.35f; // share of a punch's knockback that also lifts the target
@@ -22,9 +22,9 @@ inline constexpr int kContactCapacity = 16;
 void pushRigEvent(ecs::World& w, GameEventType type, u8 player, Vec2 at, u8 part = kNoPart);
 
 // Welds body b to body a where they touch, keeping their current poses.
-b2JointId weldAt(b2WorldId world, b2BodyId a, b2BodyId b, Vec2 at);
+b2JointId createWeldAt(b2WorldId world, b2BodyId a, b2BodyId b, Vec2 at);
 // Pulled hard enough on this step (as a change of the rig's speed) to tear loose.
-bool tornLoose(b2JointId joint, f32 rigMass, f32 limitDv, f32 dt);
+bool isTornLoose(b2JointId joint, f32 rigMass, f32 limitDv, f32 dt);
 void releaseGrip(Grip& g);
 // Puts every shape of body in a Box2D collision group.
 void setGroup(b2BodyId body, i32 group);
@@ -41,11 +41,12 @@ void forEachTouching(b2BodyId body, Fn&& fn) {
             continue;
         }
         const b2BodyId bodyA = b2Shape_GetBody(c.shapeIdA);
-        const bool aIsMine = B2_ID_EQUALS(bodyA, body);
+        const bool isShapeAMine = B2_ID_EQUALS(bodyA, body);
         // Manifold anchors are relative to body A's centre of mass.
         const b2Vec2 centreA = b2Body_GetWorldCenter(bodyA);
         const b2Vec2 anchor = c.manifold.points[0].anchorA;
-        fn(aIsMine ? c.shapeIdB : c.shapeIdA, Vec2{centreA.x + anchor.x, centreA.y + anchor.y}, c.manifold);
+        fn(isShapeAMine ? c.shapeIdB : c.shapeIdA, Vec2{centreA.x + anchor.x, centreA.y + anchor.y},
+           c.manifold);
     }
 }
 

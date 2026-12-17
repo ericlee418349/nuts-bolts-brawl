@@ -7,7 +7,7 @@
 namespace nuts_bolts::game {
 
 void pushGameEvent(ecs::World& w, const GameEvent& e) {
-    GameEvents& ev = ecs::singleton<GameEvents>(w);
+    GameEvents& ev = ecs::getSingleton<GameEvents>(w);
     if (ev.events.size() < ev.events.capacity()) {
         ev.events.push_back(e);
     }
@@ -17,7 +17,7 @@ void reportHit(ecs::World& w, const Rig& victim, u8 attacker, u8 part, Vec2 at, 
     if (victim.lastHitBy == attacker && tick - victim.lastHitTick < kHitRepeatTicks) {
         return;
     }
-    GameEvents& ev = ecs::singleton<GameEvents>(w);
+    GameEvents& ev = ecs::getSingleton<GameEvents>(w);
     if (ev.events.size() * 2 >= ev.events.capacity()) {
         return;
     }

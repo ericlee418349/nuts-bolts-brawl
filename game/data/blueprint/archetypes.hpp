@@ -23,6 +23,6 @@ inline constexpr const char* kArchetypesFile = "archetypes.json";
 bool parseArchetypes(const std::string& text, std::vector<Archetype>& out, std::string& error);
 
 // The contents of assets/archetypes.json, compiled in (used when the file cannot be read).
-std::vector<Archetype> builtinArchetypes();
+std::vector<Archetype> createBuiltinArchetypes();
 
 } // namespace nuts_bolts::game

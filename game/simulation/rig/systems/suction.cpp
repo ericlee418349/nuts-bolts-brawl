@@ -16,32 +16,32 @@ using physics::RigidBody;
 
 } // namespace
 
-void suctionSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    const Tuning& t = activeTuning(w);
-    const PartStats& s = partStats(t, PartType::Suction);
-    const b2WorldId world = ecs::singleton<physics::PhysicsWorld>(w).id;
+void updateSuctionSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const Tuning& t = getActiveTuning(w);
+    const PartStats& s = getPartStats(t, PartType::Suction);
+    const b2WorldId world = ecs::getSingleton<physics::PhysicsWorld>(w).id;
     w.query<RigPart, RigidBody, Suction>().each([&](ecs::Entity, const RigPart& p, const RigidBody& rb,
                                                     Suction& cup) {
         if (!b2Joint_IsValid(cup.joint)) {
             cup.joint = b2_nullJointId; // the surface went away
         }
-        cup.rest = std::max(0.0f, cup.rest - ctx.dt);
+        cup.restSeconds = std::max(0.0f, cup.restSeconds - ctx.dt);
         const Rig* rig = w.get<Rig>(p.owner);
-        const bool stuck = B2_IS_NON_NULL(cup.joint);
-        if (stuck) {
-            cup.stuck += ctx.dt;
+        const bool isStuck = B2_IS_NON_NULL(cup.joint);
+        if (isStuck) {
+            cup.stuckSeconds += ctx.dt;
             // Let go when the key is released, the time is up, it is torn off, or the foot came off its
             // rig.
-            if (rig == nullptr || cup.want == 0 || cup.stuck >= s.holdTime ||
-                tornLoose(cup.joint, rig->totalMass, s.grabDv * t.breakMultiplier, ctx.dt)) {
+            if (rig == nullptr || cup.wantsStick == 0 || cup.stuckSeconds >= s.holdTime ||
+                isTornLoose(cup.joint, rig->totalMass, s.grabDv * t.breakMultiplier, ctx.dt)) {
                 b2DestroyJoint(cup.joint);
                 cup.joint = b2_nullJointId;
-                cup.rest = s.regrabDelay;
+                cup.restSeconds = s.regrabDelay;
             }
             return;
         }
-        cup.stuck = 0.0f;
-        if (rig == nullptr || cup.want == 0 || cup.rest > 0.0f) {
+        cup.stuckSeconds = 0.0f;
+        if (rig == nullptr || cup.wantsStick == 0 || cup.restSeconds > 0.0f) {
             return;
         }
         // Only the level sticks: floors, walls, hazards. Rigs and loose pieces are the claw's job.
@@ -51,7 +51,7 @@ void suctionSystem(ecs::World& w, const ecs::TickContext& ctx) {
                 b2Body_GetType(surface) == b2_dynamicBody) {
                 return;
             }
-            cup.joint = weldAt(world, surface, rb.id, contact);
+            cup.joint = createWeldAt(world, surface, rb.id, contact);
             pushRigEvent(w, GameEventType::Grab, rig->player, contact, static_cast<u8>(PartType::Suction));
         });
     });

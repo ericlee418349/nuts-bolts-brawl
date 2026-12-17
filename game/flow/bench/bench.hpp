@@ -20,7 +20,7 @@ namespace nuts_bolts::game {
 //
 // The two hands never share a job: the mouse edits (BenchCommands from clicks: pick a socket,
 // pick a part for it, set its keys, remove it, reset the test rig) and the keyboard always
-// drives the test rig with the same keys as an event. There is no mode to switch.
+// drives the test rig with the same keys as a contest. There is no mode to switch.
 
 enum class BenchMessage : u8 {
     None,
@@ -40,15 +40,15 @@ enum class BenchMessage : u8 {
 struct BenchPlayer {
     Blueprint design;
     f32 budget;
-    f32 messageTime; // seconds left to show message
+    f32 messageSeconds; // seconds left to show message
     u8 player;
-    u8 cursor;   // index into listSlots(design) of the chosen socket
-    u8 selected; // a socket is chosen (cursor means something)
+    u8 cursor;       // index into listSlots(design) of the chosen socket
+    u8 hasSelection; // a socket is chosen (cursor means something)
     PartType preview;
     BenchMessage message;
-    u8 dirty;      // design changed or reset asked: rebuild the test rig
-    Coupon coupon; // market pick: the first one bought costs less (couponDiscount)
-    u8 trayPage;   // the part tray's tab: 0 the common parts, 1 the rest
+    u8 needsRebuild; // design changed or reset asked: rebuild the test rig
+    Coupon coupon;   // market pick: the first one bought costs less (computeCouponDiscount)
+    u8 trayPage;     // the part tray's tab: 0 the common parts, 1 the rest
 };
 
 // The part tray's first tab: parts a new player makes sense of at once. The rest wait on the
@@ -59,7 +59,7 @@ bool isCommonPart(PartType type);
 
 // Which of the three steps the player is on: 1 choose a socket, 2 put a part in it, 3 drive
 // the test rig (the chosen socket holds a part).
-u32 benchStep(const BenchPlayer& bp);
+u32 getBenchStep(const BenchPlayer& bp);
 
 // The player's private test arena and the rig in it.
 struct BenchSandbox {
@@ -76,7 +76,7 @@ struct BenchSettings {
 enum class BenchPhase : u8 { Edit, Simulate, Count };
 
 // One click on the bench screen.
-enum class BenchCommandKind : u8 {
+enum class BenchCommandType : u8 {
     SelectSocket, // arg: index into listSlots(design)
     ChoosePart,   // arg: PartType; placed in the selected socket (or replacing its part)
     CycleKey,     // arg: action key 0-3 of the selected part: off -> on -> reversed -> off
@@ -87,7 +87,7 @@ enum class BenchCommandKind : u8 {
     Note,         // arg: a BenchMessage to show (the clipboard lives outside the bench)
 };
 struct BenchCommand {
-    BenchCommandKind kind;
+    BenchCommandType type;
     u8 arg = 0;
     Blueprint design{}; // Load
 };
@@ -99,25 +99,25 @@ void applyBenchCommand(BenchPlayer& bp, BenchCommand command, const Tuning& tuni
 u32 suggestKey(const Blueprint& bp, PartType type);
 
 // Edit: counts down every player's message.
-void benchEditSystem(ecs::World& w, const ecs::TickContext& ctx);
+void updateBenchMessageSystem(ecs::World& w, const ecs::TickContext& ctx);
 // Simulate: rebuilds changed or fallen test rigs and steps every sandbox one tick, each rig
 // driven by its player's frame.
-void benchSimulateSystem(ecs::World& w, const ecs::TickContext& ctx);
+void simulateBenchSystem(ecs::World& w, const ecs::TickContext& ctx);
 
 struct BuildBench {
     ecs::World world;
     ecs::Scheduler scheduler;
     u64 tick = 0;
 
-    BuildBench(const Tuning& tuning, u32 players);
+    BuildBench(const Tuning& tuning, u32 playerCount);
     BuildBench(const BuildBench&) = delete;
     BuildBench& operator=(const BuildBench&) = delete;
 
     void step(std::span<const InputFrame> inputs);
     // Applies a click on player p's bench at once (between steps).
-    void command(u32 p, BenchCommand command);
+    void pushCommand(u32 p, BenchCommand command);
     // Entity of player p (BenchPlayer + BenchSandbox).
-    ecs::Entity playerEntity(u32 p) const;
+    ecs::Entity getPlayerEntity(u32 p) const;
     void setDesign(u32 p, const Blueprint& bp);
 
 private:

@@ -9,14 +9,14 @@
 
 namespace nuts_bolts::game {
 
-u32 tallySlot(u8 part) {
+u32 getTallySlot(u8 part) {
     if (part == kBodyPart) {
         return kCoreSlot;
     }
     return part < kPartTypeCount ? part : kPartSlots;
 }
 
-DesignNote designNote(const PartTally& tally, const Contestant& c) {
+DesignNote createDesignNote(const PartTally& tally, const Contestant& c) {
     // The busiest slot; a part wins a tie with the core (every rig has a core).
     auto busiest = [](const std::array<u8, kPartSlots>& counts) {
         u8 best = 0;
@@ -27,14 +27,14 @@ DesignNote designNote(const PartTally& tally, const Contestant& c) {
         }
         return counts[kCoreSlot] > counts[best] ? kCoreSlot : best;
     };
-    if (const u8 s = busiest(tally.kos); tally.kos[s] > 0) {
-        return DesignNote{NoteKind::Knockouts, s, tally.kos[s]};
+    if (const u8 s = busiest(tally.knockouts); tally.knockouts[s] > 0) {
+        return DesignNote{NoteType::Knockouts, s, tally.knockouts[s]};
     }
-    if (c.longestAir >= kNoteMinFlight) {
+    if (c.longestAirSeconds >= kNoteMinFlight) {
         for (const PartType flier : {PartType::Thruster, PartType::Balloon}) {
             for (u32 i = 0; i < c.design.count; ++i) {
                 if (c.design.nodes[i].type == flier) {
-                    return DesignNote{NoteKind::Flight, static_cast<u8>(flier), 0, c.longestAir};
+                    return DesignNote{NoteType::Flight, static_cast<u8>(flier), 0, c.longestAirSeconds};
                 }
             }
         }
@@ -49,7 +49,7 @@ DesignNote designNote(const PartTally& tally, const Contestant& c) {
         }
     }
     if (strikes >= kNoteMinHits) {
-        return DesignNote{NoteKind::Hits, striker, strikes};
+        return DesignNote{NoteType::Hits, striker, strikes};
     }
     // What carried the rig: nearly every rig rolls on wheels, so the part that sets a design
     // apart (thruster, balloon, piston, legs) is named when it did enough; then wheels, then
@@ -67,13 +67,13 @@ DesignNote designNote(const PartTally& tally, const Contestant& c) {
                                                                                                   : kCoreSlot;
     }
     if (tally.carried[carrier] >= kNoteMinCarry) {
-        return DesignNote{NoteKind::Carried, carrier, 0, 0.0f, tally.carried[carrier]};
+        return DesignNote{NoteType::Carried, carrier, 0, 0.0f, tally.carried[carrier]};
     }
     if (tally.picks > 0) {
-        return DesignNote{NoteKind::Picks, 0, tally.picks};
+        return DesignNote{NoteType::Picks, 0, tally.picks};
     }
-    if (tally.breaks >= kNoteMinBreaks && c.eliminated == 0) {
-        return DesignNote{NoteKind::Battered, 0, tally.breaks};
+    if (tally.breaks >= kNoteMinBreaks && c.isEliminated == 0) {
+        return DesignNote{NoteType::Battered, 0, tally.breaks};
     }
     return {};
 }

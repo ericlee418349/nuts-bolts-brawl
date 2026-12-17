@@ -56,12 +56,12 @@ void spawnLocalPlayers(ecs::World& w, u32 count, u32 keyboardSchemes);
 
 // Spawns a Finger entity. A down for an id already on screen is treated as a move; beyond
 // kMaxFingers fingers the event is ignored.
-void touchFingerDown(ecs::World& w, u64 id, Vec2 pos);
-void touchFingerMove(ecs::World& w, u64 id, Vec2 pos);
+void handleFingerDown(ecs::World& w, u64 id, Vec2 pos);
+void handleFingerMove(ecs::World& w, u64 id, Vec2 pos);
 // Destroys the Finger entity; unknown ids are ignored.
-void touchFingerUp(ecs::World& w, u64 id);
+void handleFingerUp(ecs::World& w, u64 id);
 // Destroys every Finger (focus lost or app backgrounded: their finger-ups may never come).
-void touchClearFingers(ecs::World& w);
+void clearTouchFingers(ecs::World& w);
 
 // ---- Systems, run in this order in Phase::Input of the input World ----
 
@@ -69,11 +69,11 @@ void touchClearFingers(ecs::World& w);
 void clearPlayerInputSystem(ecs::World& w, const ecs::TickContext& ctx);
 // Claims a fresh finger for the stick, releases it when its finger is gone, and computes
 // the deflection.
-void touchStickSystem(ecs::World& w, const ecs::TickContext& ctx);
+void updateTouchStickSystem(ecs::World& w, const ecs::TickContext& ctx);
 // Updates TouchButton::held from the fingers.
-void touchButtonSystem(ecs::World& w, const ecs::TickContext& ctx);
+void updateTouchButtonSystem(ecs::World& w, const ecs::TickContext& ctx);
 // Merges the stick and held buttons into every player with a TouchBinding.
-void touchToPlayersSystem(ecs::World& w, const ecs::TickContext& ctx);
+void mergeTouchInputSystem(ecs::World& w, const ecs::TickContext& ctx);
 
 // ---- Output ----
 
@@ -82,9 +82,9 @@ void touchToPlayersSystem(ecs::World& w, const ecs::TickContext& ctx);
 void collectInputFrames(ecs::World& w, std::span<InputFrame> out);
 
 // The frame the touch controls alone produce right now (after the systems ran).
-[[nodiscard]] InputFrame touchFrame(ecs::World& w);
+[[nodiscard]] InputFrame getTouchInputFrame(ecs::World& w);
 
 // True once any finger has touched the screen (after the systems ran).
-[[nodiscard]] bool touchSeen(ecs::World& w);
+[[nodiscard]] bool hasSeenTouch(ecs::World& w);
 
 } // namespace nuts_bolts::input

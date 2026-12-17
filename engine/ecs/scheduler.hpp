@@ -28,7 +28,7 @@ struct TickContext {
     std::span<const InputFrame> inputs;
 
     // Player p's input, or a neutral frame if there is no such player.
-    [[nodiscard]] InputFrame input(u32 player) const {
+    [[nodiscard]] InputFrame getInput(u32 player) const {
         return player < inputs.size() ? inputs[player] : InputFrame{};
     }
 };
@@ -58,17 +58,17 @@ public:
     void tick(World& w, const TickContext& ctx);
 
     // Parallel to execution order.
-    std::span<const SystemStat> stats() const { return stats_; }
+    std::span<const SystemStat> systemStats() const { return stats_; }
 
 private:
     void addAt(u8 phase, u8 phaseCount, const char* name, SystemFn fn);
 
-    struct Entry {
+    struct SystemEntry {
         SystemFn fn;
-        bool sampled;
+        bool hasSample;
     };
     // Kept sorted by phase (stable) so tick() is a plain linear walk.
-    std::vector<Entry> systems_;
+    std::vector<SystemEntry> systems_;
     std::vector<SystemStat> stats_;
 };
 

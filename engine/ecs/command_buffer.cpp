@@ -27,15 +27,15 @@ void CommandBuffer::growPayload(std::size_t minCapacity) {
         capacity *= 2;
     }
     auto* fresh = static_cast<std::byte*>(::operator new(capacity, std::align_val_t{kMaxPayloadAlign}));
-    for (const Op& op : ops_) {
-        if (op.kind != Kind::Add) {
+    for (const Command& command : commands_) {
+        if (command.type != CommandType::Add) {
             continue;
         }
-        const ComponentInfo& info = types_.info(op.component);
-        if (info.trivial) {
-            std::memcpy(fresh + op.offset, payload_ + op.offset, info.size);
+        const ComponentInfo& info = types_.getInfo(command.component);
+        if (info.isTrivial) {
+            std::memcpy(fresh + command.offset, payload_ + command.offset, info.size);
         } else {
-            info.moveConstruct(fresh + op.offset, payload_ + op.offset); // also destroys the source
+            info.moveConstruct(fresh + command.offset, payload_ + command.offset); // also destroys the source
         }
     }
     release();
@@ -52,10 +52,10 @@ void CommandBuffer::release() {
 }
 
 void CommandBuffer::clear() {
-    for (const Op& op : ops_) {
-        destroyPayload(op);
+    for (const Command& command : commands_) {
+        destroyPayload(command);
     }
-    ops_.clear();
+    commands_.clear();
     payloadSize_ = 0;
 }
 
@@ -64,29 +64,30 @@ void CommandBuffer::flush(World& w) {
     w.assertNotIterating();
     std::size_t i = 0;
     try {
-        for (; i < ops_.size(); ++i) {
-            const Op& op = ops_[i];
-            const bool live = w.alive(op.entity);
-            switch (op.kind) {
-            case Kind::Add:
-                if (live) {
-                    w.addErased(op.entity, op.component, payload_ + op.offset); // consumes the payload
+        for (; i < commands_.size(); ++i) {
+            const Command& command = commands_[i];
+            const bool isLive = w.isAlive(command.entity);
+            switch (command.type) {
+            case CommandType::Add:
+                if (isLive) {
+                    w.addErased(command.entity, command.component,
+                                payload_ + command.offset); // consumes the payload
                 } else {
-                    destroyPayload(op);
+                    destroyPayload(command);
                 }
                 break;
-            case Kind::Remove:
-                if (live) {
-                    w.removeErased(op.entity, op.component);
+            case CommandType::Remove:
+                if (isLive) {
+                    w.removeErased(command.entity, command.component);
                 }
                 break;
-            case Kind::Destroy:
-                if (live) {
-                    w.destroy(op.entity);
+            case CommandType::Destroy:
+                if (isLive) {
+                    w.destroy(command.entity);
                 }
                 break;
             }
-            if (!live) {
+            if (!isLive) {
                 ++skipped_;
             }
         }
@@ -94,23 +95,23 @@ void CommandBuffer::flush(World& w) {
         // Op i failed before consuming its payload (addErased only constructs from the source
         // as its last step), so payloads of ops i.. are still alive; earlier ones are consumed.
         // Discard the rest so nothing is destroyed twice or re-applied by a later flush.
-        for (; i < ops_.size(); ++i) {
-            destroyPayload(ops_[i]);
+        for (; i < commands_.size(); ++i) {
+            destroyPayload(commands_[i]);
         }
-        ops_.clear();
+        commands_.clear();
         payloadSize_ = 0;
         throw;
     }
     // Every payload was consumed or destroyed above; drop the ops without destroying again.
-    ops_.clear();
+    commands_.clear();
     payloadSize_ = 0;
 }
 
-void CommandBuffer::destroyPayload(const Op& op) {
-    if (op.kind == Kind::Add) {
-        const ComponentInfo& info = types_.info(op.component);
-        if (!info.trivial) {
-            info.destroy(payload_ + op.offset);
+void CommandBuffer::destroyPayload(const Command& command) {
+    if (command.type == CommandType::Add) {
+        const ComponentInfo& info = types_.getInfo(command.component);
+        if (!info.isTrivial) {
+            info.destroy(payload_ + command.offset);
         }
     }
 }
