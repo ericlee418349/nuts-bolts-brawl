@@ -22,7 +22,12 @@ add_library(nuts_bolts_simulation STATIC
     simulation/arena/replay_arena.cpp
     simulation/arena/simulation_startup.cpp
     simulation/bot/bot.cpp
+    simulation/bot/bot_claws.cpp
     simulation/bot/bot_design.cpp
+    simulation/bot/bot_ghost.cpp
+    simulation/bot/bot_goals.cpp
+    simulation/bot/bot_move.cpp
+    simulation/bot/bot_parts.cpp
     simulation/event/events.cpp
     simulation/event/event_components.cpp
     simulation/event/event_hash.cpp

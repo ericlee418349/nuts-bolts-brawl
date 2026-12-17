@@ -18,7 +18,7 @@ namespace nuts_bolts::game {
 //   Utility: steers by the event's goal (go right, chase the nearest rival, push the crown into
 //            a goal), jumps gaps, pushers and when stuck, hops the ring's sweeper, and presses
 //            each part's keys when that part helps (wheels and gait while travelling, strikes
-//            in reach, thrusters to climb); see useParts in bot.cpp.
+//            in reach, thrusters to climb); see useParts in bot_parts.cpp.
 
 enum class BotKind : u8 { Masher, Utility, Sloppy };
 
