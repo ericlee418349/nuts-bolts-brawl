@@ -55,8 +55,8 @@ game/
 ### 模擬層的模組（對應 majo 的 SimulationModules 與 Simulation 傘層）
 
 ```
-level → rig → event → replay ─┐
-                  └──→ bot    ├→ arena → sandbox
+level → rig → event → replay → arena → sandbox
+                  └──→ bot
 ```
 
 - `level`（場地方塊）、`rig`、`event`、`replay`、`bot` 只操作 `ecs::World`，不知道 `Arena`。
@@ -66,9 +66,9 @@ level → rig → event → replay ─┐
 
 ### 比賽流程
 
-- `match.hpp` 仍是對外的入口，內容拆成 `match_components`、`market`、`awards`、`highlight`、`design_note`、`standings` 幾個標頭。
+- `match.hpp` 仍是對外的入口，內容拆成 `match_components`、`commands`、`feeds`、`brief`、`market`、`awards`、`highlight`、`design_note`、`standings` 幾個標頭。
 - `match/phases/`：每個階段一個檔（進入、每 tick、離開），`match_flow.cpp` 只剩階段表與切換。
-- `announce()` 拆成每種用途一個函式，清單寫在 `feed_systems.cpp`：精彩時刻、音效、零件統計、頒獎統計、公告、撞擊特效。它們互不讀取對方的資料。
+- `announce()` 拆成每種用途一個函式，清單寫在 `feed_systems.cpp`：精彩時刻、音效、零件統計、頒獎統計、公告、撞擊特效、行進距離。它們互不讀取對方的資料。
 
 ## 必須保持不變的順序
 
@@ -83,7 +83,7 @@ level → rig → event → replay ─┐
 - `nb_sim` 四種變異的 `results.jsonl`。
 - 三段 `--demo` 影片的每一幀像素與聲音，加上四張截圖。
 
-新增一個測試 `module_dependencies`：掃描原始碼的 include，檢查層的方向、模組沒有循環、SDL 只出現在允許的地方。
+新增測試 `tests/architecture/test_module_dependencies.cpp`：掃描原始碼的 include，檢查層的方向、模組沒有循環、模擬層的模組順序、SDL 只出現在允許的地方。`test_simulation_startup.cpp` 則固定系統的名稱與順序。
 
 ## 代價
 
