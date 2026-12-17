@@ -5,14 +5,15 @@
 #include <cstdio>
 
 #include "Contest/ContestComponents.hpp"
+#include "Contest/ContestEvents.hpp"
 #include "Contest/ContestRules.hpp"
 #include "Contest/LevelBuilder.hpp"
 #include "Contest/Rules/ContestRuleTable.hpp"
 #include "Core/Rng.hpp"
+#include "Ecs/EventWorld.hpp"
 #include "Ecs/Singleton.hpp"
 #include "Ecs/World.hpp"
 #include "Physics/PhysicsSystems.hpp"
-#include "Rig/GameEvents.hpp"
 #include "Rig/RigComponents.hpp"
 #include "Rig/RigUtil.hpp"
 #include "Tuning/Tuning.hpp"
@@ -128,9 +129,9 @@ void TickHeist(ecs::World& w, const ecs::TickContext& ctx) {
         Contestant* scorer = IsContestLive(clock) ? FindContestant(w, h.lastTouchPlayer) : nullptr;
         if (scorer != nullptr) {
             ++scorer->goals;
-            PushGameEvent(w, GameEvent{GameEventType::Goal, scorer->player, p});
+            ecs::SendEvent(w, GoalEvent{scorer->player, p});
         } else {
-            PushGameEvent(w, GameEvent{GameEventType::OwnGoal, NO_PLAYER, p});
+            ecs::SendEvent(w, OwnGoalEvent{p});
         }
     } else if (p.y < clock.killY) {
         ResetBall(w, h);

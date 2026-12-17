@@ -30,6 +30,7 @@ add_library(nuts_bolts_simulation STATIC
     Simulation/Bot/BotParts.cpp
     Simulation/Contest/ContestRules.cpp
     Simulation/Contest/ContestComponents.cpp
+    Simulation/Contest/ContestEvents.cpp
     Simulation/Contest/ContestHash.cpp
     Simulation/Contest/Ghosts.cpp
     Simulation/Contest/LevelBuilder.cpp
@@ -48,9 +49,9 @@ add_library(nuts_bolts_simulation STATIC
     Simulation/Level/LevelComponents.cpp
     Simulation/Replay/InputLog.cpp
     Simulation/Replay/StateHash.cpp
-    Simulation/Rig/GameEvents.cpp
     Simulation/Rig/RigAssembly.cpp
     Simulation/Rig/RigComponents.cpp
+    Simulation/Rig/RigEvents.cpp
     Simulation/Rig/RigHash.cpp
     Simulation/Rig/RigSpawn.cpp
     Simulation/Rig/RigUtil.cpp

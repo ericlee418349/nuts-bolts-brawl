@@ -33,7 +33,7 @@ ClickZones::ClickZones() {
     items.reserve(ZONE_CAPACITY);
 }
 
-void ClickZones::Add(SDL_FRect rect, MatchCommand left, std::optional<MatchCommand> right) {
+void ClickZones::Add(SDL_FRect rect, MatchRequest left, std::optional<MatchRequest> right) {
     items.push_back(ClickZone{rect, left, right});
 }
 
@@ -41,17 +41,17 @@ bool ClickZones::IsHovered(SDL_FRect rect) const {
     return IsInside(rect, pointer);
 }
 
-std::optional<MatchCommand> ClickZones::FindCommandAt(Vec2 p, bool isRightButton) const {
+std::optional<MatchRequest> ClickZones::FindRequestAt(Vec2 p, bool isRightButton) const {
     for (auto it = items.rbegin(); it != items.rend(); ++it) {
         if (IsInside(it->rect, p)) {
-            return isRightButton ? it->rightCommand : std::optional<MatchCommand>(it->leftCommand);
+            return isRightButton ? it->rightRequest : std::optional<MatchRequest>(it->leftRequest);
         }
     }
     return std::nullopt;
 }
 
 void DrawButton(SDL_Renderer* r, ClickZones& zones, SDL_FRect rect, std::string_view label, f32 px,
-                const Theme& theme, Color accent, bool isOn, MatchCommand command) {
+                const Theme& theme, Color accent, bool isOn, MatchRequest request) {
     const bool isPointedAt = zones.IsHovered(rect);
     const f32 rise = isPointedAt ? 2.0f : 0.0f; // under the pointer the card lifts off its shadow
     const Vec2 center{rect.x + rect.w * 0.5f, rect.y + rect.h * 0.5f - rise};
@@ -70,7 +70,7 @@ void DrawButton(SDL_Renderer* r, ClickZones& zones, SDL_FRect rect, std::string_
                           ? theme.text
                           : theme.paper;
     DrawUiText(r, Vec2{center.x, center.y - px * 0.62f}, px, ink, label, TextAlign::Center, angle);
-    zones.Add(rect, command);
+    zones.Add(rect, request);
 }
 
 } // namespace nuts_bolts::game

@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <array>
 
+#include "Ecs/EventWorld.hpp"
 #include "Ecs/Singleton.hpp"
 #include "Ecs/World.hpp"
 #include "Physics/PhysicsSystems.hpp"
 #include "Rig/RigComponents.hpp"
+#include "Rig/RigEvents.hpp"
 #include "Rig/RigUtil.hpp"
 
 namespace nuts_bolts::game {
@@ -85,7 +87,7 @@ void UpdateTapeSystem(ecs::World& w, const ecs::TickContext&) {
                 ++tape.count;
                 // The piece joins the rig's collision group so it does not grind against the rig.
                 SetAssemblyGroup(w, w.Get<RigPart>(piece)->owner, GetRigGroup(rig->player));
-                PushRigEvent(w, GameEventType::Grab, rig->player, contact, static_cast<u8>(PartType::Tape));
+                ecs::SendEvent(w, GrabEvent{rig->player, PartType::Tape, contact});
             });
         });
     for (u32 i = 0; i < caughtCount; ++i) {

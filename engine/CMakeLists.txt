@@ -10,6 +10,7 @@ add_library(nuts_bolts_engine STATIC
     Ecs/ChunkAllocator.cpp
     Ecs/CommandBuffer.cpp
     Ecs/Component.cpp
+    Ecs/EventWorld.cpp
     Ecs/Scheduler.cpp
     Ecs/World.cpp
     Input/PlayerInput.cpp

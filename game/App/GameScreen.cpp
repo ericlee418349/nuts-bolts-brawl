@@ -121,8 +121,8 @@ void GameScreen::HandleInput(const ScreenInput& in, InputContext& input) {
                              match->State().round == 0 && match->PeopleCount() < match->PlayerCount() &&
                              (player <= 0); // a pad nobody plays, or 1P's spare one
         if (canJoin) {
-            BindGamepad(input, match->PeopleCount(), slot); // the seat the Join command is about to turn over
-            SendCommand(MatchCommand{MatchCommandType::Join});
+            BindGamepad(input, match->PeopleCount(), slot); // the seat the Join request is about to turn over
+            SendRequest(MatchRequest{MatchRequestType::Join});
         } else if (player >= 0) {
             isConfirmed = true;
         }
@@ -130,14 +130,14 @@ void GameScreen::HandleInput(const ScreenInput& in, InputContext& input) {
     ClickZones& zones = match != nullptr ? view.zones : benchZones;
     zones.pointer = in.pointer;
     for (const ScreenInput::Click& c : in.clicks) {
-        if (const std::optional<MatchCommand> command = zones.FindCommandAt(c.position, c.isRight)) {
-            SendCommand(*command);
+        if (const std::optional<MatchRequest> request = zones.FindRequestAt(c.position, c.isRight)) {
+            SendRequest(*request);
         }
     }
     if (in.isRemovePressed) {
         if (const BenchPlayer* bp = FindPersonBench()) {
-            SendCommand(
-                MatchCommand{MatchCommandType::Bench, 0, BenchCommand{BenchCommandType::Remove, bp->cursor}});
+            SendRequest(
+                MatchRequest{MatchRequestType::Bench, 0, BenchCommand{BenchCommandType::Remove, bp->cursor}});
         }
     }
     if (in.isCopyPressed || in.isPastePressed) {
@@ -147,27 +147,27 @@ void GameScreen::HandleInput(const ScreenInput& in, InputContext& input) {
         const BriefOptions options = CreateBriefOptions(match->world, match->ScreenSeat());
         const int choice = static_cast<int>(match->GetPlayer(match->ScreenSeat()).choiceIndex) + in.browse;
         if (options.count > 0) {
-            SendCommand(
-                MatchCommand{MatchCommandType::Choose,
+            SendRequest(
+                MatchRequest{MatchRequestType::Choose,
                              static_cast<u8>(std::clamp(choice, 0, static_cast<int>(options.count) - 1))});
         }
     }
     if (isConfirmed && match != nullptr) {
         const MatchPhase phase = match->State().phase;
         if (phase == MatchPhase::Brief || phase == MatchPhase::Build) {
-            SendCommand(MatchCommand{MatchCommandType::Ready});
+            SendRequest(MatchRequest{MatchRequestType::Ready});
         } else if (phase == MatchPhase::Final || phase == MatchPhase::Awards ||
                    phase == MatchPhase::Highlight) {
-            SendCommand(MatchCommand{MatchCommandType::Continue});
+            SendRequest(MatchRequest{MatchRequestType::Continue});
         }
     }
 }
 
-void GameScreen::SendCommand(const game::MatchCommand& c) {
+void GameScreen::SendRequest(const game::MatchRequest& request) {
     if (match != nullptr) {
-        match->PushCommand(c);
-    } else if (bench != nullptr && c.type == game::MatchCommandType::Bench) {
-        bench->PushCommand(game::HUMAN_SEAT, c.bench);
+        match->PushRequest(request);
+    } else if (bench != nullptr && request.type == game::MatchRequestType::Bench) {
+        bench->PushCommand(game::HUMAN_SEAT, request.bench);
     }
 }
 
@@ -195,7 +195,7 @@ void GameScreen::ShareBlueprint(bool shouldCopy) {
             c.arg = static_cast<u8>(BenchMessage::BadCode);
         }
     }
-    SendCommand(MatchCommand{MatchCommandType::Bench, 0, c});
+    SendRequest(MatchRequest{MatchRequestType::Bench, 0, c});
 }
 
 const game::BenchPlayer* GameScreen::FindPersonBench() {

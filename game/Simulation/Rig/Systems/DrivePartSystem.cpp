@@ -2,11 +2,13 @@
 
 #include <algorithm>
 
+#include "Ecs/EventWorld.hpp"
 #include "Ecs/World.hpp"
 #include "Input/PlayerInput.hpp"
 #include "Parts/PartCatalog.hpp"
 #include "Physics/PhysicsSystems.hpp"
 #include "Rig/RigComponents.hpp"
+#include "Rig/RigEvents.hpp"
 #include "Rig/RigUtil.hpp"
 
 namespace nuts_bolts::game {
@@ -59,8 +61,7 @@ void DrivePunch(ecs::World& w, ecs::Entity e, RigPart& p, const RigidBody& rb, c
     if (d.isRising && punch.timer <= -s.punchTime) {
         punch.timer = s.punchTime;
         punch.hasLanded = 0;
-        PushRigEvent(w, GameEventType::Piston, w.Get<Rig>(p.owner)->player, w.Get<Pose>(e)->position,
-                     static_cast<u8>(p.type));
+        ecs::SendEvent(w, PartFiredEvent{w.Get<Rig>(p.owner)->player, p.type, w.Get<Pose>(e)->position});
     }
     const PartJoint& j = *w.Get<PartJoint>(e);
     const bool isOut = punch.timer > 0.0f;
@@ -165,8 +166,7 @@ void DrivePartSystem(ecs::World& w, const ecs::TickContext& ctx) {
                         j.id, ComputeScaledForce(s.retractForcePerKg, s.forceMax, mass, t.motorMultiplier));
                 }
                 if (d.isRising) {
-                    PushRigEvent(w, GameEventType::Piston, rig->player, w.Get<Pose>(e)->position,
-                                 static_cast<u8>(p.type));
+                    ecs::SendEvent(w, PartFiredEvent{rig->player, p.type, w.Get<Pose>(e)->position});
                 }
                 break;
             case DriveType::Thrust: {
@@ -215,8 +215,7 @@ void DrivePartSystem(ecs::World& w, const ecs::TickContext& ctx) {
                 if (d.isRising && horn.cooldown <= 0.0f) {
                     horn.cooldown = s.honkCooldown;
                     horn.hasFired = 1; // ApplyHornBlastSystem pushes the others away and clears it
-                    PushRigEvent(w, GameEventType::Piston, rig->player, w.Get<Pose>(e)->position,
-                                 static_cast<u8>(p.type));
+                    ecs::SendEvent(w, PartFiredEvent{rig->player, p.type, w.Get<Pose>(e)->position});
                 }
                 p.isActive = horn.cooldown > s.honkCooldown - HONK_FLASH ? 1 : 0;
                 break;

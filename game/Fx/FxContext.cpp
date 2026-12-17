@@ -3,8 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <variant>
 
 #include "Arena/ContestArena.hpp"
+#include "Arena/GameEvents.hpp"
+#include "Core/Overloaded.hpp"
 #include "Ecs/Singleton.hpp"
 #include "Fx/Banter.hpp"
 
@@ -203,10 +206,6 @@ bool IsPerson(const MatchSoundCursor& cursor, u8 seat) {
     return seat < MAX_CONTESTANTS && (cursor.peopleMask & (1u << seat)) != 0;
 }
 
-bool IsPersonInvolved(const MatchSoundCursor& cursor, const GameEvent& e) {
-    return IsPerson(cursor, e.player) || IsPerson(cursor, e.other);
-}
-
 // How an event is heard: live, or in the highlight's slow motion (lower, a little quieter,
 // no trash talk, no freeze, half the shake).
 struct SoundPlayback {
@@ -217,10 +216,10 @@ struct SoundPlayback {
 constexpr SoundPlayback LIVE_PLAYBACK{};
 constexpr SoundPlayback SLOW_MOTION_PLAYBACK{false, REPLAY_PITCH, 0.85f};
 
-void PlayGameEventSound(ecs::World& fx, MatchSoundCursor& cursor, const GameEvent& e,
+void PlayGameEventSound(ecs::World& fx, MatchSoundCursor& cursor, const GameEvent& event,
                         const SoundPlayback& playback = LIVE_PLAYBACK) {
     if (playback.isLive) {
-        ReactToGameEvent(fx, e);
+        ReactToGameEvent(fx, event);
     }
     const auto play = [&](Sound sound, f32 gain, f32 pitch = 1.0f, bool isExact = false) {
         CueSound(fx, sound, gain * playback.gain, pitch * playback.pitch, isExact);
@@ -232,73 +231,64 @@ void PlayGameEventSound(ecs::World& fx, MatchSoundCursor& cursor, const GameEven
             AddHitFeel(fx, 0.5f * trauma, 0.0f);
         }
     };
-    const bool isMine = IsPerson(cursor, e.player);
+    const bool isMine = IsPerson(cursor, GetEventPlayer(event));
     const f32 near = isMine ? 1.0f : 0.7f;
-    switch (e.type) {
-    case GameEventType::Jump:
-        play(Sound::Jump, isMine ? 0.55f : 0.25f);
-        break;
-    case GameEventType::Piston:
-        if (e.part == static_cast<u8>(PartType::Glove)) {
-            play(Sound::Punch, 0.8f * near);
-        } else if (e.part == static_cast<u8>(PartType::Horn)) {
-            play(Sound::Honk, 0.9f * near);
-        } else {
-            play(Sound::Spring, 0.55f * near);
-        }
-        break;
-    case GameEventType::Grab:
-        if (e.part == static_cast<u8>(PartType::Tape)) {
-            play(Sound::Tape, 0.8f * near); // a piece stuck to the tape roll
-        } else if (e.part == static_cast<u8>(PartType::Suction)) {
-            play(Sound::Spring, 0.5f * near, 1.6f); // a high, short thwop
-        } else {
-            play(Sound::Clamp, 0.8f * near);
-        }
-        break;
-    case GameEventType::Hit:
-        play(Sound::Thud, IsPersonInvolved(cursor, e) ? 1.0f : 0.7f);
-        if (e.player < MAX_CONTESTANTS && cursor.oofCooldown[e.player] <= 0.0f) {
-            cursor.oofCooldown[e.player] = 0.3f;
-            play(Sound::Oof, isMine ? 0.9f : 0.6f, VOICE_PITCH[e.player]);
-        }
-        shakeBy(IsPersonInvolved(cursor, e) ? 0.3f : 0.18f, 0.0f);
-        break;
-    case GameEventType::Break:
-        play(e.part == static_cast<u8>(PartType::Balloon) ? Sound::Pop : Sound::Snap, isMine ? 1.0f : 0.8f);
-        shakeBy(isMine ? 0.5f : 0.35f, 0.05f);
-        break;
-    case GameEventType::Attach:
-        play(Sound::Tape, 0.8f * near);
-        break;
-    case GameEventType::Respawn:
-        play(Sound::Respawn, 0.7f * near);
-        break;
-    case GameEventType::Fall:
-        play(Sound::Whistle, isMine ? 0.9f : 0.6f, VOICE_PITCH[e.player % MAX_CONTESTANTS]);
-        if (e.other != NO_PLAYER) {
-            shakeBy(0.7f, 0.09f); // a knockout
-        }
-        break;
-    case GameEventType::Eliminated:
-        play(Sound::Wah, isMine ? 1.0f : 0.55f, 1.0f, true);
-        break;
-    case GameEventType::Finish:
-        // other is the place (1-based): first rings highest.
-        play(Sound::Ding, isMine ? 1.0f : 0.6f, 1.0f / (1.0f + 0.12f * static_cast<f32>(e.other - 1)), true);
-        break;
-    case GameEventType::Goal:
-        play(Sound::Goal, 1.0f, 1.0f, true);
-        shakeBy(0.5f, 0.07f);
-        break;
-    case GameEventType::OwnGoal:
-        play(Sound::OwnGoal, 1.0f, 1.0f, true);
-        shakeBy(0.4f, 0.0f);
-        break;
-    case GameEventType::GhostDrop:
-        play(Sound::Spook, isMine ? 0.9f : 0.5f);
-        break;
-    }
+    std::visit(
+        Overloaded{[&](const JumpEvent&) { play(Sound::Jump, isMine ? 0.55f : 0.25f); },
+                   [&](const PartFiredEvent& e) {
+                       if (e.part == PartType::Glove) {
+                           play(Sound::Punch, 0.8f * near);
+                       } else if (e.part == PartType::Horn) {
+                           play(Sound::Honk, 0.9f * near);
+                       } else {
+                           play(Sound::Spring, 0.55f * near);
+                       }
+                   },
+                   [&](const GrabEvent& e) {
+                       if (e.part == PartType::Tape) {
+                           play(Sound::Tape, 0.8f * near); // a piece stuck to the tape roll
+                       } else if (e.part == PartType::Suction) {
+                           play(Sound::Spring, 0.5f * near, 1.6f); // a high, short thwop
+                       } else {
+                           play(Sound::Clamp, 0.8f * near);
+                       }
+                   },
+                   [&](const RigHitEvent& e) {
+                       const bool hasPerson = isMine || IsPerson(cursor, e.attacker);
+                       play(Sound::Thud, hasPerson ? 1.0f : 0.7f);
+                       if (e.player < MAX_CONTESTANTS && cursor.oofCooldown[e.player] <= 0.0f) {
+                           cursor.oofCooldown[e.player] = 0.3f;
+                           play(Sound::Oof, isMine ? 0.9f : 0.6f, VOICE_PITCH[e.player]);
+                       }
+                       shakeBy(hasPerson ? 0.3f : 0.18f, 0.0f);
+                   },
+                   [&](const BreakEvent& e) {
+                       play(e.part == PartType::Balloon ? Sound::Pop : Sound::Snap, isMine ? 1.0f : 0.8f);
+                       shakeBy(isMine ? 0.5f : 0.35f, 0.05f);
+                   },
+                   [&](const AttachEvent&) { play(Sound::Tape, 0.8f * near); },
+                   [&](const RespawnEvent&) { play(Sound::Respawn, 0.7f * near); },
+                   [&](const FallEvent& e) {
+                       play(Sound::Whistle, isMine ? 0.9f : 0.6f, VOICE_PITCH[e.player % MAX_CONTESTANTS]);
+                       if (e.knockout) {
+                           shakeBy(0.7f, 0.09f);
+                       }
+                   },
+                   [&](const EliminatedEvent&) { play(Sound::Wah, isMine ? 1.0f : 0.55f, 1.0f, true); },
+                   [&](const FinishEvent& e) { // first place rings highest
+                       play(Sound::Ding, isMine ? 1.0f : 0.6f,
+                            1.0f / (1.0f + 0.12f * static_cast<f32>(e.place - 1)), true);
+                   },
+                   [&](const GoalEvent&) {
+                       play(Sound::Goal, 1.0f, 1.0f, true);
+                       shakeBy(0.5f, 0.07f);
+                   },
+                   [&](const OwnGoalEvent&) {
+                       play(Sound::OwnGoal, 1.0f, 1.0f, true);
+                       shakeBy(0.4f, 0.0f);
+                   },
+                   [&](const GhostDropEvent&) { play(Sound::Spook, isMine ? 0.9f : 0.5f); }},
+        event);
 }
 
 void PlayPhaseSound(ecs::World& fx, MatchFlow& match, MatchPhase phase) {

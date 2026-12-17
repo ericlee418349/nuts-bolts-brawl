@@ -2,6 +2,7 @@
 
 #include <array>
 
+#include "Arena/GameEvents.hpp"
 #include "Bot/BotBrain.hpp"
 #include "Core/Types.hpp"
 #include "Ecs/World.hpp"
@@ -57,7 +58,7 @@ struct BanterState {
 
 void RegisterBanter(ecs::World& fx);
 // Reacts to one match event (from ListenToMatch).
-void ReactToGameEvent(ecs::World& fx, const GameEvent& e);
+void ReactToGameEvent(ecs::World& fx, const GameEvent& event);
 // Reacts to entering a match phase.
 void ReactToPhase(ecs::World& fx, MatchFlow& match, MatchPhase phase);
 // Ages the lines on screen and drops finished ones.

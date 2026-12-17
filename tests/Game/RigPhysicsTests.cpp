@@ -5,12 +5,14 @@
 #include <array>
 #include <cmath>
 #include <initializer_list>
+#include <vector>
 
 #include "Arena/Arena.hpp"
+#include "Ecs/EventWorld.hpp"
 #include "Ecs/Singleton.hpp"
-#include "Rig/GameEvents.hpp"
 #include "Rig/RigAssembly.hpp"
 #include "Rig/RigComponents.hpp"
+#include "Rig/RigEvents.hpp"
 #include "Rig/RigSpawn.hpp"
 
 using namespace nuts_bolts;
@@ -530,48 +532,42 @@ TEST_CASE("a glove punch goes out, comes back and shoves the rig it hits", "[rig
     CHECK(s.GetRig(target).breakCount == 0);
 }
 
-namespace {
-
-u32 CountEvents(ecs::World& w, GameEventType type) {
-    const auto& events = ecs::GetSingleton<GameEvents>(w).events;
-    return static_cast<u32>(
-        std::count_if(events.begin(), events.end(), [&](const GameEvent& e) { return e.type == type; }));
-}
-
-} // namespace
-
 TEST_CASE("hits: a rival's hard hit is reported once per 0.2 s", "[rig]") {
     Arena arena{CreateDefaultTuning(), ArenaOptions{CreateDefaultTuning().gravity}};
     Rig victim{};
     victim.player = 1;
     victim.lastHitBy = NO_PLAYER;
-    ReportHit(arena.world, victim, 2, BODY_PART, Vec2{1.0f, 2.0f}, 100);
+    ReportHit(arena.world, victim, 2, HitWeapon{HitWeaponType::Core}, Vec2{1.0f, 2.0f}, 100);
     victim.lastHitBy = 2;
     victim.lastHitTick = 100;
-    ReportHit(arena.world, victim, 2, BODY_PART, Vec2{}, 100 + HIT_REPEAT_TICKS - 1); // same rival, too soon
-    ReportHit(arena.world, victim, 3, BODY_PART, Vec2{}, 105);                        // another rival counts
-    ReportHit(arena.world, victim, 2, BODY_PART, Vec2{}, 100 + HIT_REPEAT_TICKS);     // long enough after
-    REQUIRE(CountEvents(arena.world, GameEventType::Hit) == 3);
-    const GameEvent& first = ecs::GetSingleton<GameEvents>(arena.world).events.front();
-    REQUIRE(first.player == 1);
-    REQUIRE(first.other == 2);
-    REQUIRE(first.position == Vec2{1.0f, 2.0f});
+    ReportHit(arena.world, victim, 2, HitWeapon{HitWeaponType::Core}, Vec2{},
+              100 + HIT_REPEAT_TICKS - 1);                                          // same rival, too soon
+    ReportHit(arena.world, victim, 3, HitWeapon{HitWeaponType::Core}, Vec2{}, 105); // another rival counts
+    ReportHit(arena.world, victim, 2, HitWeapon{HitWeaponType::Core}, Vec2{},
+              100 + HIT_REPEAT_TICKS); // long enough after
+    std::vector<RigHitEvent> hits;
+    ecs::ForEachEvent<RigHitEvent>(arena.world, [&](const RigHitEvent& e) { hits.push_back(e); });
+    REQUIRE(hits.size() == 3);
+    REQUIRE(hits[0].player == 1);
+    REQUIRE(hits[0].attacker == 2);
+    REQUIRE(hits[0].weapon.type == HitWeaponType::Core);
+    REQUIRE(hits[0].position == Vec2{1.0f, 2.0f});
 }
 
-TEST_CASE("hits never crowd out rule events", "[rig]") {
+TEST_CASE("hits never crowd out the other events", "[rig]") {
     ArenaOptions options{CreateDefaultTuning().gravity};
     options.eventCapacity = 8;
     Arena arena{CreateDefaultTuning(), options};
     Rig victim{};
     victim.lastHitBy = NO_PLAYER;
     for (u8 attacker = 0; attacker < 10; ++attacker) {
-        ReportHit(arena.world, victim, attacker, BODY_PART, Vec2{}, 0);
+        ReportHit(arena.world, victim, attacker, HitWeapon{HitWeaponType::Core}, Vec2{}, 0);
     }
-    REQUIRE(CountEvents(arena.world, GameEventType::Hit) == 4);
+    REQUIRE(arena.events.Query<RigHitEvent>().Count() == 4);
     for (int i = 0; i < 4; ++i) {
-        PushGameEvent(arena.world, GameEvent{GameEventType::Fall, 1, Vec2{}});
+        ecs::SendEvent(arena.world, BreakEvent{1, PartType::Arm, Vec2{}});
     }
-    REQUIRE(CountEvents(arena.world, GameEventType::Fall) == 4);
+    REQUIRE(arena.events.Query<BreakEvent>().Count() == 4);
 }
 
 TEST_CASE("a held magnet pulls a rival and a loose piece in, not rigs out of reach", "[rig][L3]") {

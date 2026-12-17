@@ -1,19 +1,18 @@
 #pragma once
 
 #include <array>
+#include <variant>
 
-#include "Rig/RigComponents.hpp"
+#include "Arena/GameEvents.hpp"
 
 namespace nuts_bolts::game {
 
-// Moments worth announcing (knockouts, finishes, goals), copied out of the arena's per-tick
-// GameEvents so the view sees every one even when a frame runs several ticks.
+// Moments worth announcing, copied out of the arena's events, which only last a tick, so the view
+// sees every one even when a frame runs several ticks.
+using AnnouncedEvent = std::variant<FallEvent, EliminatedEvent, FinishEvent, GoalEvent, OwnGoalEvent>;
 struct Announcement {
-    GameEventType type;
-    u8 player;
-    u8 other;
-    u32 serial;        // 1, 2, 3, ... in the order they happened
-    u8 isTrapFall = 0; // a fall a ghost's trap caused
+    AnnouncedEvent event;
+    u32 serial; // 1, 2, 3, ... in the order they happened
 };
 
 struct MatchFeed {
@@ -22,7 +21,7 @@ struct MatchFeed {
 };
 
 // Hard hits and broken parts, where they happened, for the view's impact stars. Copied out of
-// the arena's GameEvents like MatchFeed; nothing in the match reads it back.
+// the arena's events like MatchFeed; nothing in the match reads it back.
 struct Impact {
     Vec2 position; // world position
     u8 player;     // the rig that was hit or lost a part
@@ -35,7 +34,7 @@ struct EffectFeed {
     u32 serial = 0;
 };
 
-// Every arena GameEvent, for the sound and the hit feel (game/fx). Copied out like EffectFeed;
+// Every event of the arena, for the sound and the hit feel (game/fx). Copied out like EffectFeed;
 // nothing in the match reads it back, so it is not part of any hash.
 struct SoundEvent {
     GameEvent event;

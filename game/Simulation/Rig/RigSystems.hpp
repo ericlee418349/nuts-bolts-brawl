@@ -12,7 +12,7 @@ namespace nuts_bolts::game {
 // components in Rig/Systems/; cross-tick state lives in Rig, PartStress, Thruster, Grip and
 // singletons. Arena/SimulationStartup.cpp gives them their order.
 
-// Input: clears GameEvents and advances ArenaState::tick.
+// Input: clears the last tick's events and advances ArenaState::tick.
 void BeginTickSystem(ecs::World& w, const ecs::TickContext& ctx);
 // PreSim: Rig::grounded from the bodies' current contacts.
 void UpdateRigGroundedSystem(ecs::World& w, const ecs::TickContext& ctx);

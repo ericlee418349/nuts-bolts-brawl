@@ -40,7 +40,7 @@ int FindPadPlayer(InputContext& input, u8 slot);
 int FindConnectedPad(InputContext& input, u32 n);
 
 // What the person did to the screen itself while events were pumped: clicks on the controls
-// drawn last frame and the screen shortcuts. GameScreen::handle turns it into commands after
+// drawn last frame and the screen shortcuts. GameScreen::handle turns it into requests after
 // the pump, before the frame's steps.
 struct ScreenInput {
     struct Click {

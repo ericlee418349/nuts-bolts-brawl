@@ -7,8 +7,10 @@
 
 #include "Arena/ContestArena.hpp"
 #include "Bot/BotBrain.hpp"
+#include "Contest/ContestEvents.hpp"
 #include "Contest/ContestRules.hpp"
 #include "Contest/Ghosts.hpp"
+#include "Ecs/EventWorld.hpp"
 #include "Ecs/Singleton.hpp"
 #include "Rig/RigComponents.hpp"
 
@@ -189,13 +191,14 @@ TEST_CASE("ghosts: a fall soon after touching a ghost's trap credits the ghost",
     bool isCredited = false;
     for (u32 i = 0; i < 60 && !isCredited; ++i) {
         arena->Step(frames);
-        for (const GameEvent& e : ecs::GetSingleton<GameEvents>(arena->world).events) {
-            if (e.type == GameEventType::Fall && e.player == 0) {
-                REQUIRE(e.other == 1);
-                REQUIRE(e.part == TRAP_FALL); // the ghost's trap, not its rig
+        ecs::ForEachEvent<FallEvent>(arena->world, [&](const FallEvent& e) {
+            if (e.player == 0) {
+                REQUIRE(e.knockout.has_value());
+                REQUIRE(e.knockout->by == 1);
+                REQUIRE(e.knockout->weapon.type == HitWeaponType::Trap); // not its rig
                 isCredited = true;
             }
-        }
+        });
     }
     REQUIRE(isCredited);
     REQUIRE(FindContestant(arena->world, 1)->knockouts == 1);

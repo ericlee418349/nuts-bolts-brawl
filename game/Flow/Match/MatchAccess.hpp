@@ -3,11 +3,12 @@
 #include <array>
 #include <span>
 
+#include "Core/FixedVector.hpp"
 #include "Core/InputFrame.hpp"
 #include "Ecs/Scheduler.hpp"
 #include "Ecs/World.hpp"
-#include "Match/MatchCommands.hpp"
 #include "Match/MatchComponents.hpp"
+#include "Match/MatchRequests.hpp"
 
 namespace nuts_bolts::game {
 
@@ -25,8 +26,9 @@ void ForEachSeat(ecs::World& w, Fn&& fn) {
 // nullptr if nobody sits there.
 MatchPlayer* FindPlayer(ecs::World& w, u8 player);
 
-// The commands queued for this tick, from the person's screen.
-std::span<const MatchCommand> GetCommands(ecs::World& w);
+// This tick's requests from the person's screen, oldest first. A copy, so that handling one may
+// spawn and destroy entities.
+FixedVector<MatchRequest, MAX_MATCH_REQUESTS> GetRequests(ecs::World& w);
 
 // The person whose turn it is at the screen (brief, build), or nullptr in a bots-only match.
 MatchPlayer* FindHumanSeat(ecs::World& w);

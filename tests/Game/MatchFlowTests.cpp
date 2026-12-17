@@ -4,8 +4,10 @@
 #include <array>
 #include <cstdio>
 #include <string>
+#include <variant>
 
 #include "Arena/ContestArena.hpp"
+#include "Arena/GameEvents.hpp"
 #include "Blueprint/StarterBlueprint.hpp"
 #include "Contest/ContestRules.hpp"
 #include "Ecs/Singleton.hpp"
@@ -99,12 +101,12 @@ TEST_CASE("match: the person plays seat 1 and computers take the other seats", "
 
 TEST_CASE("match: bench clicks reach the person's bench and ready ends the build", "[game][match]") {
     MatchFlow m(CreateDefaultTuning(), MatchOptions{});
-    m.PushCommand(MatchCommand{MatchCommandType::Ready}); // start from the first template
+    m.PushRequest(MatchRequest{MatchRequestType::Ready}); // start from the first template
     m.Step(std::array<InputFrame, 4>{});
     REQUIRE(m.State().phase == MatchPhase::Build);
     BuildBench& bench = *m.Stage().bench;
     const BenchPlayer& bp = *bench.world.Get<BenchPlayer>(bench.GetPlayerEntity(HUMAN_SEAT));
-    m.PushCommand(MatchCommand{MatchCommandType::Bench, 0, BenchCommand{BenchCommandType::SelectSocket, 1}});
+    m.PushRequest(MatchRequest{MatchRequestType::Bench, 0, BenchCommand{BenchCommandType::SelectSocket, 1}});
     m.Step(std::array<InputFrame, 4>{});
     REQUIRE(bp.hasSelection == 1);
     REQUIRE(bp.cursor == 1);
@@ -115,7 +117,7 @@ TEST_CASE("match: bench clicks reach the person's bench and ready ends the build
     m.Step(std::array<InputFrame, 4>{keys});
     m.Step(std::array<InputFrame, 4>{});
     REQUIRE(m.State().phase == MatchPhase::Build);
-    m.PushCommand(MatchCommand{MatchCommandType::Ready});
+    m.PushRequest(MatchRequest{MatchRequestType::Ready});
     m.Step(std::array<InputFrame, 4>{});
     REQUIRE(m.State().phase == MatchPhase::Countdown);
     REQUIRE(m.Stage().bench == nullptr);
@@ -166,7 +168,7 @@ TEST_CASE("brief offers only affordable designs", "[game][match]") {
     }
     m.GetPlayer(HUMAN_SEAT).budget = 0.0f;
     REQUIRE(CreateBriefOptions(m.world, HUMAN_SEAT).count == 0);
-    m.PushCommand(MatchCommand{MatchCommandType::Ready}); // still lets the person build
+    m.PushRequest(MatchRequest{MatchRequestType::Ready}); // still lets the person build
     m.Step(std::array<InputFrame, 4>{});
     REQUIRE(m.State().phase == MatchPhase::Build);
 }
@@ -174,12 +176,12 @@ TEST_CASE("brief offers only affordable designs", "[game][match]") {
 TEST_CASE("brief: choose then ready sets the design and opens the build", "[game][match]") {
     MatchFlow m(CreateDefaultTuning(), MatchOptions{});
     const BriefOptions o = CreateBriefOptions(m.world, HUMAN_SEAT);
-    m.PushCommand(MatchCommand{MatchCommandType::Choose, 2});
-    m.PushCommand(MatchCommand{MatchCommandType::Choose, 7}); // no such option: ignored
+    m.PushRequest(MatchRequest{MatchRequestType::Choose, 2});
+    m.PushRequest(MatchRequest{MatchRequestType::Choose, 7}); // no such option: ignored
     m.Step(std::array<InputFrame, 4>{});
     REQUIRE(m.GetPlayer(HUMAN_SEAT).choiceIndex == 2);
     REQUIRE(m.State().phase == MatchPhase::Brief);
-    m.PushCommand(MatchCommand{MatchCommandType::Ready});
+    m.PushRequest(MatchRequest{MatchRequestType::Ready});
     m.Step(std::array<InputFrame, 4>{});
     REQUIRE(m.State().phase == MatchPhase::Build);
     REQUIRE(m.GetPlayer(HUMAN_SEAT).design.count == o.items[2].design.count);
@@ -190,8 +192,8 @@ TEST_CASE("brief: choose then ready sets the design and opens the build", "[game
 
 TEST_CASE("enter on the brief confirms once", "[game][match]") {
     MatchFlow m(CreateDefaultTuning(), MatchOptions{});
-    m.PushCommand(MatchCommand{MatchCommandType::Ready});
-    m.PushCommand(MatchCommand{MatchCommandType::Ready}); // a second press in the same tick
+    m.PushRequest(MatchRequest{MatchRequestType::Ready});
+    m.PushRequest(MatchRequest{MatchRequestType::Ready}); // a second press in the same tick
     m.Step(std::array<InputFrame, 4>{});
     REQUIRE(m.State().phase == MatchPhase::Build);
     REQUIRE(m.GetPlayer(HUMAN_SEAT).isReady == 0); // the build still waits for its own ready
@@ -210,28 +212,27 @@ TEST_CASE("brief: a bots-only match passes through in one tick", "[game][match]"
 
 TEST_CASE("build: with a person the build waits for ready however long it takes", "[game][match]") {
     MatchFlow m(CreateDefaultTuning(), MatchOptions{});
-    m.PushCommand(MatchCommand{MatchCommandType::Ready});
+    m.PushRequest(MatchRequest{MatchRequestType::Ready});
     m.Step(std::array<InputFrame, 4>{});
     REQUIRE(m.State().phase == MatchPhase::Build);
     for (u32 i = 0; i < 60u * 90u; ++i) { // longer than the old 60 s limit
         m.Step(std::array<InputFrame, 4>{});
     }
     REQUIRE(m.State().phase == MatchPhase::Build);
-    m.PushCommand(MatchCommand{MatchCommandType::Ready});
+    m.PushRequest(MatchRequest{MatchRequestType::Ready});
     m.Step(std::array<InputFrame, 4>{});
     REQUIRE(m.State().phase == MatchPhase::Countdown);
 }
 
-TEST_CASE("match: a command lasts one tick, whatever the phase", "[game][match]") {
+TEST_CASE("match: a request lasts one tick, whatever the phase", "[game][match]") {
     MatchFlow m(CreateDefaultTuning(), MatchOptions{});
-    m.PushCommand(MatchCommand{MatchCommandType::Continue}); // means nothing on the contest card
+    m.PushRequest(MatchRequest{MatchRequestType::Continue}); // means nothing on the contest card
     m.Step(std::array<InputFrame, 4>{});
-    REQUIRE(ecs::GetSingleton<MatchCommands>(m.world).count == 0);
+    REQUIRE(m.world.Query<MatchRequest>().Count() == 0);
     for (u32 i = 0; i < 20; ++i) {
-        m.PushCommand(MatchCommand{MatchCommandType::Pass});
+        m.PushRequest(MatchRequest{MatchRequestType::Pass});
     }
-    REQUIRE(ecs::GetSingleton<MatchCommands>(m.world).count ==
-            ecs::GetSingleton<MatchCommands>(m.world).items.size());
+    REQUIRE(m.world.Query<MatchRequest>().Count() == MAX_MATCH_REQUESTS);
 }
 
 TEST_CASE("match: the budget grows every round and broken parts stay broken", "[game][match]") {
@@ -316,10 +317,10 @@ TEST_CASE("match: the first finisher cuts the clock to the finish rush", "[game]
 
 TEST_CASE("match: bots never press for a person's seat", "[game][match]") {
     MatchFlow m(CreateDefaultTuning(), MatchOptions{});
-    m.PushCommand(MatchCommand{MatchCommandType::Ready}); // start from the first template
+    m.PushRequest(MatchRequest{MatchRequestType::Ready}); // start from the first template
     m.Step(std::array<InputFrame, 4>{});
     REQUIRE(m.State().phase == MatchPhase::Build);
-    m.PushCommand(MatchCommand{MatchCommandType::Ready}); // and race it as it is
+    m.PushRequest(MatchRequest{MatchRequestType::Ready}); // and race it as it is
     REQUIRE(RunUntil(m, MatchPhase::Play));
     InputFrame right{};
     right.moveX = 127;
@@ -376,8 +377,8 @@ TEST_CASE("match: goals and knockouts reach the announcement feed", "[game][matc
     const MatchFeed& feed = ecs::GetSingleton<MatchFeed>(m.world);
     REQUIRE(feed.serial == before + 1);
     const Announcement& a = feed.items[feed.serial % feed.items.size()];
-    REQUIRE(a.type == GameEventType::Goal);
-    REQUIRE(a.player == 3);
+    REQUIRE(std::holds_alternative<GoalEvent>(a.event));
+    REQUIRE(GetEventPlayer(a.event) == 3);
 }
 
 TEST_CASE("match: a one-round match goes straight to the final standings", "[game][match]") {
@@ -411,7 +412,7 @@ TEST_CASE("market: the person buys an offer with a click or lets the turn go", "
     MatchFlow m(CreateDefaultTuning(), o);
     const u8 picker = PutPersonFirst(m);
     const MarketState& mk = ecs::GetSingleton<MarketState>(m.world);
-    m.PushCommand(MatchCommand{MatchCommandType::Buy, 2});
+    m.PushRequest(MatchRequest{MatchRequestType::Buy, 2});
     m.Step(std::array<InputFrame, 4>{});
     REQUIRE(mk.takenBy[2] == picker);
     REQUIRE(m.GetPlayer(picker).coupon == mk.offers[2]);
@@ -425,8 +426,8 @@ TEST_CASE("market: a pass gives the turn away without a coupon", "[game][match]"
     MatchFlow m(CreateDefaultTuning(), o);
     const u8 picker = PutPersonFirst(m);
     const MarketState& mk = ecs::GetSingleton<MarketState>(m.world);
-    m.PushCommand(MatchCommand{MatchCommandType::Buy, static_cast<u8>(MARKET_OFFERS)}); // no such offer
-    m.PushCommand(MatchCommand{MatchCommandType::Pass});
+    m.PushRequest(MatchRequest{MatchRequestType::Buy, static_cast<u8>(MARKET_OFFERS)}); // no such offer
+    m.PushRequest(MatchRequest{MatchRequestType::Pass});
     m.Step(std::array<InputFrame, 4>{});
     REQUIRE(mk.turnIndex == 1);
     REQUIRE(m.GetPlayer(picker).coupon == PartType::Count);
@@ -442,7 +443,7 @@ TEST_CASE("match: play again from the final standings starts a new build", "[gam
     m.Step(std::array<InputFrame, 4>{});
     REQUIRE(m.State().phase == MatchPhase::Final); // waits for the person
     m.GetPlayer(HUMAN_SEAT).isHuman = 1;
-    m.PushCommand(MatchCommand{MatchCommandType::Continue});
+    m.PushRequest(MatchRequest{MatchRequestType::Continue});
     m.Step(std::array<InputFrame, 4>{});
     REQUIRE(m.State().phase == MatchPhase::Build);
     REQUIRE(m.State().round == 0);
@@ -566,11 +567,11 @@ TEST_CASE("awards: Continue shows every title, then moves on", "[game][match]") 
     m.GetPlayer(HUMAN_SEAT).isHuman = 1;
     const AwardState& a = ecs::GetSingleton<AwardState>(m.world);
     REQUIRE(a.count > 0);
-    m.PushCommand(MatchCommand{MatchCommandType::Continue});
+    m.PushRequest(MatchRequest{MatchRequestType::Continue});
     m.Step(std::array<InputFrame, 4>{});
     REQUIRE(m.State().phase == MatchPhase::Awards);
     REQUIRE(a.time >= static_cast<f32>(a.count) * AWARD_REVEAL_SECONDS);
-    m.PushCommand(MatchCommand{MatchCommandType::Continue});
+    m.PushRequest(MatchRequest{MatchRequestType::Continue});
     m.Step(std::array<InputFrame, 4>{});
     m.Step(std::array<InputFrame, 4>{});
     REQUIRE(m.State().phase == MatchPhase::Final);
@@ -658,29 +659,29 @@ TEST_CASE("local multiplayer: the contest card and the bench pass from person to
     MatchFlow m(CreateDefaultTuning(), o);
     REQUIRE(RunUntil(m, MatchPhase::Brief));
     CHECK(m.ScreenSeat() == 0);
-    m.PushCommand(MatchCommand{MatchCommandType::Choose, 1});
-    m.PushCommand(MatchCommand{MatchCommandType::Ready});
+    m.PushRequest(MatchRequest{MatchRequestType::Choose, 1});
+    m.PushRequest(MatchRequest{MatchRequestType::Ready});
     m.Step(std::array<InputFrame, 4>{});
     CHECK(m.State().phase == MatchPhase::Brief); // 2P has not picked yet
     CHECK(m.ScreenSeat() == 1);
-    m.PushCommand(MatchCommand{MatchCommandType::Ready});
+    m.PushRequest(MatchRequest{MatchRequestType::Ready});
     REQUIRE(RunUntil(m, MatchPhase::Build, {}, 3));
     CHECK(m.ScreenSeat() == 0);
     // A bench click lands on the bench of whoever is at the screen.
     BuildBench& bench = *m.Stage().bench;
     const u8 before1 = bench.world.Get<BenchPlayer>(bench.GetPlayerEntity(1))->trayPage;
-    m.PushCommand(MatchCommand{MatchCommandType::Bench, 0, BenchCommand{BenchCommandType::ShowTray, 1}});
+    m.PushRequest(MatchRequest{MatchRequestType::Bench, 0, BenchCommand{BenchCommandType::ShowTray, 1}});
     m.Step(std::array<InputFrame, 4>{});
     CHECK(bench.world.Get<BenchPlayer>(bench.GetPlayerEntity(0))->trayPage == 1);
     CHECK(bench.world.Get<BenchPlayer>(bench.GetPlayerEntity(1))->trayPage == before1);
-    m.PushCommand(MatchCommand{MatchCommandType::Ready});
+    m.PushRequest(MatchRequest{MatchRequestType::Ready});
     m.Step(std::array<InputFrame, 4>{});
     CHECK(m.State().phase == MatchPhase::Build); // 2P still building
     CHECK(m.ScreenSeat() == 1);
-    m.PushCommand(MatchCommand{MatchCommandType::Bench, 0, BenchCommand{BenchCommandType::ShowTray, 1}});
+    m.PushRequest(MatchRequest{MatchRequestType::Bench, 0, BenchCommand{BenchCommandType::ShowTray, 1}});
     m.Step(std::array<InputFrame, 4>{});
     CHECK(bench.world.Get<BenchPlayer>(bench.GetPlayerEntity(1))->trayPage == 1);
-    m.PushCommand(MatchCommand{MatchCommandType::Ready});
+    m.PushRequest(MatchRequest{MatchRequestType::Ready});
     REQUIRE(RunUntil(m, MatchPhase::Countdown, {}, 3));
 }
 
@@ -688,19 +689,19 @@ TEST_CASE("local multiplayer: a gamepad joins on the first contest card only", "
     MatchFlow m(CreateDefaultTuning(), MatchOptions{});
     REQUIRE(RunUntil(m, MatchPhase::Brief));
     REQUIRE(m.PeopleCount() == 1);
-    m.PushCommand(MatchCommand{MatchCommandType::Join});
+    m.PushRequest(MatchRequest{MatchRequestType::Join});
     m.Step(std::array<InputFrame, 4>{});
     CHECK(m.PeopleCount() == 2);
     CHECK(m.GetPlayer(1).isHuman != 0);
     CHECK_FALSE(HasBrain(m, 1));
     for (int i = 0; i < 5; ++i) { // more than the seats: the last ones are ignored
-        m.PushCommand(MatchCommand{MatchCommandType::Join});
+        m.PushRequest(MatchRequest{MatchRequestType::Join});
         m.Step(std::array<InputFrame, 4>{});
     }
     CHECK(m.PeopleCount() == 4);
     // Everyone picks; from the second round on nobody can join.
     for (int i = 0; i < 4; ++i) {
-        m.PushCommand(MatchCommand{MatchCommandType::Ready});
+        m.PushRequest(MatchRequest{MatchRequestType::Ready});
         m.Step(std::array<InputFrame, 4>{});
     }
     REQUIRE(m.State().phase == MatchPhase::Build);
@@ -716,7 +717,7 @@ TEST_CASE("local multiplayer: a gamepad joins on the first contest card only", "
         later.Step(ThinkAutopilot(pilot, later, dt));
     }
     REQUIRE(later.State().round == 1);
-    later.PushCommand(MatchCommand{MatchCommandType::Join});
+    later.PushRequest(MatchRequest{MatchRequestType::Join});
     later.Step(std::array<InputFrame, 4>{});
     CHECK(later.PeopleCount() == 2);
 }
@@ -741,7 +742,7 @@ TEST_CASE("local multiplayer: the autopilot plays a two-person match through", "
 }
 
 TEST_CASE("local multiplayer: a moment counts more for any person in it", "[game][match][people]") {
-    const GameEvent knock{GameEventType::Fall, 2, Vec2{}, 3};
+    const HighlightEvent knock = FallEvent{2, Vec2{}, Knockout{3, HitWeapon{}}};
     CHECK(ComputeMomentScore(knock, 1u << 0) < ComputeMomentScore(knock, (1u << 0) | (1u << 2)));
     CHECK(ComputeMomentScore(knock, 1u << 3) == ComputeMomentScore(knock, 1u << 2));
 }
@@ -802,9 +803,10 @@ TEST_CASE("design note: a part wins a tie with the core, the core wins when ahea
     REQUIRE(CreateDesignNote(t, c).slot == static_cast<u8>(PartType::Glove));
     t.knockouts[CORE_SLOT] = 3;
     REQUIRE(CreateDesignNote(t, c).slot == CORE_SLOT);
-    REQUIRE(GetTallySlot(BODY_PART) == CORE_SLOT);
-    REQUIRE(GetTallySlot(TRAP_FALL) == PART_SLOTS); // a ghost trap is no part of the design
-    REQUIRE(GetTallySlot(static_cast<u8>(PartType::Horn)) == static_cast<u32>(PartType::Horn));
+    REQUIRE(GetTallySlot(HitWeapon{HitWeaponType::Core}) == CORE_SLOT);
+    REQUIRE_FALSE(GetTallySlot(HitWeapon{HitWeaponType::Trap}).has_value()); // no part of the design
+    REQUIRE_FALSE(GetTallySlot(HitWeapon{}).has_value());
+    REQUIRE(GetTallySlot(HitWeapon{HitWeaponType::Part, PartType::Horn}) == static_cast<u8>(PartType::Horn));
 }
 
 TEST_CASE("match: results carry design notes that agree with the contest", "[game][match][note]") {

@@ -2,8 +2,10 @@
 
 #include <array>
 
+#include "Arena/GameEvents.hpp"
 #include "Arena/ReplayArena.hpp"
 #include "Ecs/Singleton.hpp"
+#include "Match/HighlightReel.hpp"
 #include "Match/MatchFlow.hpp"
 #include "Replay/InputLog.hpp"
 #include "Rig/RigComponents.hpp"
@@ -14,8 +16,12 @@ using namespace nuts_bolts::game;
 
 namespace {
 
-GameEvent MakeFall(u8 fallen, u8 by) {
-    return GameEvent{GameEventType::Fall, fallen, Vec2{}, by};
+HighlightEvent MakeFall(u8 fallen, u8 by) {
+    return FallEvent{fallen, Vec2{}, Knockout{by, HitWeapon{}}};
+}
+
+HighlightEvent MakeBreak(u8 player) {
+    return BreakEvent{player, PartType::Arm, Vec2{}};
 }
 
 bool RunUntil(MatchFlow& m, MatchPhase phase, u64 limit = u64{60} * 300) {
@@ -29,17 +35,23 @@ bool RunUntil(MatchFlow& m, MatchPhase phase, u64 limit = u64{60} * 300) {
 
 TEST_CASE("highlight: knockouts outscore broken parts, and the person's moments count more",
           "[game][highlight]") {
-    REQUIRE(ComputeMomentScore(MakeFall(2, 1)) >
-            ComputeMomentScore(GameEvent{GameEventType::Break, 2, Vec2{}}));
+    REQUIRE(ComputeMomentScore(MakeFall(2, 1)) > ComputeMomentScore(MakeBreak(2)));
     REQUIRE(ComputeMomentScore(MakeFall(0, 1)) > ComputeMomentScore(MakeFall(2, 1)));
-    REQUIRE(ComputeMomentScore(GameEvent{GameEventType::Hit, 2, Vec2{}, 1}) == 0);
-    REQUIRE(ComputeMomentScore(GameEvent{GameEventType::Finish, 2, Vec2{}, 2}) == 0); // only first place
+    REQUIRE(ComputeMomentScore(FinishEvent{2, 2, Vec2{}}) == 0); // only first place
+}
+
+TEST_CASE("highlight: a finish place is no seat", "[game][highlight]") {
+    const u8 secondSeat = 1u << 1; // a person in seat 1, which is not who came first
+    REQUIRE(ComputeMomentScore(FinishEvent{3, 1, Vec2{}}, secondSeat) ==
+            ComputeMomentScore(FinishEvent{3, 1, Vec2{}}, 0));
+    REQUIRE(ComputeMomentScore(FinishEvent{1, 1, Vec2{}}, secondSeat) >
+            ComputeMomentScore(FinishEvent{3, 1, Vec2{}}, secondSeat));
 }
 
 TEST_CASE("highlight: the window goes round the busiest moments and stays inside the log",
           "[game][highlight]") {
     HighlightReel reel;
-    RecordHighlightMoment(reel, GameEvent{GameEventType::Break, 3, Vec2{}}, 100);
+    RecordHighlightMoment(reel, MakeBreak(3), 100);
     RecordHighlightMoment(reel, MakeFall(2, 1), 1000);
     RecordHighlightMoment(reel, MakeFall(3, 1), 1040); // a double knockout beats a lone one
     RecordHighlightMoment(reel, MakeFall(1, 2), 3000);
@@ -59,15 +71,15 @@ TEST_CASE("highlight: the window goes round the busiest moments and stays inside
 
 TEST_CASE("highlight: a quiet round shows none", "[game][highlight]") {
     HighlightReel reel;
-    RecordHighlightMoment(reel, GameEvent{GameEventType::Break, 3, Vec2{}}, 100);
-    RecordHighlightMoment(reel, GameEvent{GameEventType::Hit, 3, Vec2{}, 1}, 120);
+    RecordHighlightMoment(reel, MakeBreak(3), 100);
+    RecordHighlightMoment(reel, MakeBreak(3), 120);
     REQUIRE_FALSE(PickHighlight(reel, 500));
 }
 
 TEST_CASE("highlight: a full reel keeps the strongest moments", "[game][highlight]") {
     HighlightReel reel;
     for (u32 i = 0; i < HIGHLIGHT_MOMENTS; ++i) {
-        RecordHighlightMoment(reel, GameEvent{GameEventType::Break, 3, Vec2{}}, 1000 * i); // one per window
+        RecordHighlightMoment(reel, MakeBreak(3), 1000 * i); // one per window
     }
     RecordHighlightMoment(reel, MakeFall(0, 2), 99999);
     REQUIRE(reel.count == HIGHLIGHT_MOMENTS);
@@ -125,7 +137,7 @@ TEST_CASE("highlight: with a person watching, the window replays to the recorded
         }
         REQUIRE(hash == log.ticks[reel.end - 1].hash);
         // Enter skips it.
-        m.PushCommand(MatchCommand{MatchCommandType::Continue});
+        m.PushRequest(MatchRequest{MatchRequestType::Continue});
         m.Step({});
         REQUIRE(m.State().phase == MatchPhase::Results);
     }

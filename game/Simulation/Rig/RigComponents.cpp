@@ -17,7 +17,6 @@ void RegisterRigComponents(ecs::World& w) {
     w.RegisterComponent<DebrisCluster>("DebrisCluster");
     w.RegisterComponent<HitSource>("HitSource");
     w.RegisterComponent<DroppedBy>("DroppedBy");
-    w.RegisterComponent<GameEvents>("GameEvents");
     w.RegisterComponent<ActiveTuning>("ActiveTuning");
     w.RegisterComponent<ArenaState>("ArenaState");
     w.RegisterComponent<Horn>("Horn");

@@ -14,8 +14,8 @@
 #include "Match/BotSeats.hpp"
 #include "Match/Market.hpp"
 #include "Match/MatchAccess.hpp"
-#include "Match/MatchCommands.hpp"
 #include "Match/MatchComponents.hpp"
+#include "Match/MatchRequests.hpp"
 #include "Rig/RigComponents.hpp"
 #include "Tuning/Tuning.hpp"
 
@@ -109,14 +109,14 @@ void TickMarket(ecs::World& w, const ecs::TickContext& ctx) {
         if (!hasTaken && mp.player == picker) {
             if (mp.isHuman != 0) {
                 // Clicks first, in order: the first that means something counts.
-                for (const MatchCommand& c : GetCommands(w)) {
-                    if (c.type == MatchCommandType::Buy && c.arg < MARKET_OFFERS &&
-                        m.takenBy[c.arg] == NO_PLAYER) {
-                        m.cursorIndex = c.arg;
+                for (const MatchRequest& request : GetRequests(w)) {
+                    if (request.type == MatchRequestType::Buy && request.arg < MARKET_OFFERS &&
+                        m.takenBy[request.arg] == NO_PLAYER) {
+                        m.cursorIndex = request.arg;
                         hasTaken = true;
                         return;
                     }
-                    if (c.type == MatchCommandType::Pass) {
+                    if (request.type == MatchRequestType::Pass) {
                         ++m.turnIndex;
                         StartPick(w, m, rng);
                         return;

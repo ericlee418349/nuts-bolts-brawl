@@ -22,3 +22,4 @@
 | [0015](0015-rollback-netcode.md) | 線上對戰先做固定延遲的 lockstep，再用 Box2D 快照與 ECS 表格複製加上 rollback；只有比賽階段會倒回 | 提議 |
 | [0016](0016-layered-modules.md) | 遊戲程式分成 data、simulation、flow、fx、view、app 六層，每層一個 CMake target；模組單向相依，由測試檢查 | 採用 |
 | [0017](0017-naming-rules.md) | 命名規則：系統是動詞＋名詞，比賽項目叫 `Contest`，函式與檔名用 PascalCase、常數用 UPPER_SNAKE_CASE | 採用 |
+| [0018](0018-events-as-entities.md) | 事件與請求是只活一個 tick 的實體，每種事件一個型別；事件放在模擬旁邊的獨立 World，不影響 hash | 採用 |

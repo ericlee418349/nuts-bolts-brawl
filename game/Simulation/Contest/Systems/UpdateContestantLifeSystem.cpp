@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 
 #include "Contest/ContestComponents.hpp"
+#include "Contest/ContestEvents.hpp"
 #include "Contest/ContestRules.hpp"
+#include "Ecs/EventWorld.hpp"
 #include "Ecs/World.hpp"
 #include "Physics/PhysicsSystems.hpp"
-#include "Rig/GameEvents.hpp"
 #include "Rig/RigComponents.hpp"
 #include "Rig/RigSpawn.hpp"
 #include "Rig/RigUtil.hpp"
@@ -64,19 +66,23 @@ void UpdateContestantLifeSystem(ecs::World& w, const ecs::TickContext& ctx) {
                                     ? rig.lastHitBy
                                     : NO_PLAYER;
             const Vec2 at = w.Get<Pose>(c.rig)->position;
-            const u8 hitPart = rig.lastHitPart;
+            const HitWeapon hitWeapon = rig.lastHitWeapon;
             DestroyAssembly(w, c.rig);
             Contestant& fallen = *w.Get<Contestant>(list[i]); // re-fetch after the structural change
             fallen.rig = ecs::Entity{};
             fallen.airborneSeconds = 0.0f;
             if (isLive) { // a tumble in the countdown or the outro costs nothing
                 ++fallen.falls;
-                u8 cause = NO_PART;
-                if (Contestant* by = attacker != NO_PLAYER ? FindContestant(w, attacker) : nullptr) {
-                    ++by->knockouts;
-                    cause = w.IsAlive(by->rig) ? hitPart : TRAP_FALL; // a ghost's trap, not its rig
+                std::optional<Knockout> knockout;
+                if (attacker != NO_PLAYER) {
+                    knockout = Knockout{attacker, HitWeapon{}};
+                    if (Contestant* by = FindContestant(w, attacker)) {
+                        ++by->knockouts;
+                        // Without a rig it was a ghost, so its trap did it.
+                        knockout->weapon = w.IsAlive(by->rig) ? hitWeapon : HitWeapon{HitWeaponType::Trap};
+                    }
                 }
-                PushGameEvent(w, GameEvent{GameEventType::Fall, fallen.player, at, attacker, cause});
+                ecs::SendEvent(w, FallEvent{fallen.player, at, knockout});
             }
             const bool canRespawn = !isLive || rules.onFall(w, fallen, attacker);
             Contestant& after = *w.Get<Contestant>(list[i]);
@@ -84,7 +90,7 @@ void UpdateContestantLifeSystem(ecs::World& w, const ecs::TickContext& ctx) {
                 after.respawnTimer = t.respawnDelay;
             } else {
                 after.isEliminated = 1;
-                PushGameEvent(w, GameEvent{GameEventType::Eliminated, after.player, at});
+                ecs::SendEvent(w, EliminatedEvent{after.player, at});
             }
             continue;
         }
@@ -97,7 +103,7 @@ void UpdateContestantLifeSystem(ecs::World& w, const ecs::TickContext& ctx) {
             const ecs::Entity rig = SpawnRig(w, c.design, c.player, Vec2{at.x, at.groundY}, at.groundY);
             Contestant& back = *w.Get<Contestant>(list[i]);
             back.rig = rig;
-            PushGameEvent(w, GameEvent{GameEventType::Respawn, back.player, Vec2{at.x, at.groundY}});
+            ecs::SendEvent(w, RespawnEvent{back.player, Vec2{at.x, at.groundY}});
         }
     }
 }

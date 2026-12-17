@@ -4,8 +4,8 @@
 #include "Ecs/Scheduler.hpp"
 #include "Ecs/World.hpp"
 #include "Match/MatchAccess.hpp"
-#include "Match/MatchCommands.hpp"
 #include "Match/MatchComponents.hpp"
+#include "Match/MatchRequests.hpp"
 
 namespace nuts_bolts::game {
 
@@ -21,8 +21,8 @@ void TickFinal(ecs::World& w, const ecs::TickContext& ctx) {
         shouldLeave =
             shouldLeave || (mp.isHuman != 0 && IsJustPressed(now, mp.lastFrame, GetActionButton(0)));
     });
-    for (const MatchCommand& c : GetCommands(w)) {
-        shouldLeave = shouldLeave || (c.type == MatchCommandType::Continue && GetPeopleMask(w) != 0);
+    for (const MatchRequest& request : GetRequests(w)) {
+        shouldLeave = shouldLeave || (request.type == MatchRequestType::Continue && GetPeopleMask(w) != 0);
     }
     s.timer -= ctx.dt;
     const bool hasHuman = s.isBotsOnly == 0;

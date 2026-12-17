@@ -5,10 +5,11 @@
 #include <cstdio>
 
 #include "Contest/ContestComponents.hpp"
+#include "Contest/ContestEvents.hpp"
 #include "Contest/ContestRules.hpp"
+#include "Ecs/EventWorld.hpp"
 #include "Ecs/World.hpp"
 #include "Physics/PhysicsSystems.hpp"
-#include "Rig/GameEvents.hpp"
 
 namespace nuts_bolts::game {
 
@@ -49,7 +50,7 @@ void TickRace(ecs::World& w, const ecs::TickContext&) {
             if (clock.firstFinishTime < 0.0f) {
                 clock.firstFinishTime = clock.time;
             }
-            PushGameEvent(w, GameEvent{GameEventType::Finish, c.player, p, c.finishPlace});
+            ecs::SendEvent(w, FinishEvent{c.player, c.finishPlace, p});
         }
     });
 }

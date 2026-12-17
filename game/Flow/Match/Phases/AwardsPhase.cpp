@@ -9,8 +9,8 @@
 #include "Ecs/World.hpp"
 #include "Match/Awards.hpp"
 #include "Match/MatchAccess.hpp"
-#include "Match/MatchCommands.hpp"
 #include "Match/MatchComponents.hpp"
+#include "Match/MatchRequests.hpp"
 
 namespace nuts_bolts::game {
 
@@ -50,8 +50,8 @@ void TickAwards(ecs::World& w, const ecs::TickContext& ctx) {
     a.time += ctx.dt;
     a.timer -= ctx.dt;
     // Continue shows every title at once; again, once they are all up, moves on.
-    for (const MatchCommand& c : GetCommands(w)) {
-        if (c.type != MatchCommandType::Continue || GetPeopleMask(w) == 0) {
+    for (const MatchRequest& request : GetRequests(w)) {
+        if (request.type != MatchRequestType::Continue || GetPeopleMask(w) == 0) {
             continue;
         }
         const f32 allShown = static_cast<f32>(a.count) * AWARD_REVEAL_SECONDS;

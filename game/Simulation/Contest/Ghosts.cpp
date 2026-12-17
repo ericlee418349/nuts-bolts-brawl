@@ -3,10 +3,11 @@
 #include <algorithm>
 #include <array>
 
+#include "Contest/ContestEvents.hpp"
 #include "Contest/ContestRules.hpp"
+#include "Ecs/EventWorld.hpp"
 #include "Ecs/Singleton.hpp"
 #include "Physics/PhysicsSystems.hpp"
-#include "Rig/GameEvents.hpp"
 #include "Rig/RigComponents.hpp"
 
 namespace nuts_bolts::game {
@@ -162,7 +163,7 @@ void UpdateGhostSystem(ecs::World& w, const ecs::TickContext& ctx) {
         }
         SpawnHazard(w, g, drops[d]);
         ++alive;
-        PushGameEvent(w, GameEvent{GameEventType::GhostDrop, drops[d].player, drops[d].position});
+        ecs::SendEvent(w, GhostDropEvent{drops[d].player, drops[d].position});
     }
 }
 

@@ -2,8 +2,6 @@
 
 #include <box2d/box2d.h>
 
-#include <vector>
-
 #include "Blueprint/Blueprint.hpp"
 #include "Core/Math.hpp"
 #include "Core/Types.hpp"
@@ -23,6 +21,18 @@ namespace nuts_bolts::game {
 // Player index meaning "nobody".
 inline constexpr u8 NO_PLAYER = 0xFF;
 
+// What a rig was hit with.
+enum class HitWeaponType : u8 {
+    Unknown,
+    Part, // a rival's part
+    Core, // a rival's bare core
+    Trap, // a hazard a ghost dropped
+};
+struct HitWeapon {
+    HitWeaponType type = HitWeaponType::Unknown;
+    PartType part = PartType::Arm; // meaningless unless type is Part
+};
+
 // On the core entity of a rig.
 struct Rig {
     f32 totalMass;
@@ -31,11 +41,11 @@ struct Rig {
     f32 pickHold;   // seconds the pick button has been held (pick grabs any piece in reach)
     u16 breakCount; // parts lost so far
     u8 player;
-    u8 isGrounded;            // any body of the rig touched something that is not its own
-    u8 isTouchingHazard;      // touched a kinematic hazard this step (scales joint stress)
-    u8 needsRespawn;          // fell out of the world or went non-finite
-    u8 lastHitBy = NO_PLAYER; // last opponent rig that hit this one hard enough to count
-    u8 lastHitPart = 0xff;    // the PartType that hit (BODY_PART: its core), 0xff for a ghost trap
+    u8 isGrounded;             // any body of the rig touched something that is not its own
+    u8 isTouchingHazard;       // touched a kinematic hazard this step (scales joint stress)
+    u8 needsRespawn;           // fell out of the world or went non-finite
+    u8 lastHitBy = NO_PLAYER;  // last opponent rig that hit this one hard enough to count
+    HitWeapon lastHitWeapon{}; // Unknown for a ghost's trap
     u64 lastHitTick = 0;
 };
 
@@ -136,40 +146,6 @@ struct HitSource {
 // player, so a fall soon after credits them with the knockout.
 struct DroppedBy {
     u8 player;
-};
-
-// Gameplay events of the latest tick, for effects, audio and scoring.
-// Rig events come from the rig systems; Fall .. OwnGoal from the contest rules.
-enum class GameEventType : u8 {
-    Jump,
-    Break,
-    Attach,
-    Grab,
-    Piston,
-    Respawn,
-    Fall,       // player fell out; other = who knocked them out (part = what did it), or NO_PLAYER
-    Eliminated, // player is out of the contest
-    Finish,     // player crossed the finish line; other = place (1-based)
-    Goal,       // player scored
-    OwnGoal,    // the ball went in and nobody gets the point
-    GhostDrop,  // a ghost dropped a hazard
-    Hit,        // a rival hit this rig hard; other = the rival, part = what hit. Only views read it.
-};
-inline constexpr u8 NO_PART = 0xff;
-inline constexpr u8 TRAP_FALL = 0xfe; // a Fall's part when the other player's ghost trap did it
-inline constexpr u8 BODY_PART = 0xfd; // a Hit's or Fall's part when the rival's core did it
-
-struct GameEvent {
-    GameEventType type;
-    u8 player;
-    Vec2 position;
-    u8 other = NO_PLAYER;
-    u8 part = NO_PART; // the PartType that fired, broke or grabbed (sound picks a voice by it)
-};
-
-// Singleton: cleared at the start of every tick. Reserved up front.
-struct GameEvents {
-    std::vector<GameEvent> events;
 };
 
 // Singleton: the numbers the arena plays with.

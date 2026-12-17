@@ -4,9 +4,12 @@
 #include <cmath>
 #include <string>
 
+#include "Arena/GameEvents.hpp"
 #include "Arena/ReplayArena.hpp"
 #include "Contest/ContestRules.hpp"
 #include "Ecs/Singleton.hpp"
+#include "Match/ArenaEventReaders.hpp"
+#include "Match/HighlightReel.hpp"
 #include "Replay/InputLog.hpp"
 #include "Rig/RigComponents.hpp"
 #include "View/Craft.hpp"
@@ -33,7 +36,7 @@ const char* GetSeatName(MatchFlow& m, u8 seat) {
 
 // Where the camera looks: the fixed field for the ring and sumo, else close on the player the
 // moment is about.
-void FrameHighlight(ArenaView& view, ecs::World& arena, u8 focus, u8 other, bool shouldSnap) {
+void FrameHighlight(ArenaView& view, ecs::World& arena, u8 focus, u8 knocker, bool shouldSnap) {
     const ContestType contest = GetContestClock(arena).contest;
     if (contest == ContestType::Ring || contest == ContestType::Sumo) {
         FrameContest(view, arena, shouldSnap);
@@ -45,7 +48,7 @@ void FrameHighlight(ArenaView& view, ecs::World& arena, u8 focus, u8 other, bool
     };
     std::optional<Vec2> at = rigAt(focus);
     if (!at) {
-        at = rigAt(other); // the one it happened to is gone: stay with the one who did it
+        at = rigAt(knocker); // the one it happened to is gone: stay with the one who did it
     }
     if (!at.has_value()) {
         FrameContest(view, arena, shouldSnap);
@@ -95,30 +98,29 @@ void HighlightView::Render(SDL_Renderer* r, MatchFlow& m, SDL_FRect screen, cons
     while (ticksOwed >= 1.0f && nextTick < end) {
         ReplayTick(*arena, log, nextTick++);
         ticksOwed -= 1.0f;
-        for (const GameEvent& e : ecs::GetSingleton<GameEvents>(arena->world).events) {
-            ++sounds.serial;
-            sounds.items[sounds.serial % sounds.items.size()] = SoundEvent{e, sounds.serial};
-        }
+        FeedSounds(sounds, arena->world);
     }
     const f32 alpha = nextTick < end ? std::clamp(ticksOwed, 0.0f, 1.0f) : 1.0f;
     view->Sync(alpha, frameSeconds);
-    FrameHighlight(*view, arena->world, reel.bestMoment.player, reel.bestMoment.other, !isFramed);
+    const u8 player = GetEventPlayer(reel.bestMoment.event);
+    const u8 knocker = GetEventKnocker(reel.bestMoment.event);
+    FrameHighlight(*view, arena->world, player, knocker, !isFramed);
     isFramed = true;
     view->Render(alpha, theme);
     DrawContestDecor(r, *view, arena->world, theme);
 
     // A dashed ring in the player's colour round the one the moment is about; once that rig is
     // gone (knocked off, out), round the one who did it.
-    const Color focusColor = theme.players[reel.bestMoment.player % theme.players.size()]; // the caption
+    const Color focusColor = theme.players[player % theme.players.size()]; // the caption
     const auto rigOf = [&](u8 seat) -> std::optional<Vec2> {
         const Contestant* c = seat < MAX_CONTESTANTS ? FindContestant(arena->world, seat) : nullptr;
         return c != nullptr && arena->world.IsAlive(c->rig) ? view->GetSmoothPosition(c->rig) : std::nullopt;
     };
     std::optional<u8> ringed;
-    if (rigOf(reel.bestMoment.player)) {
-        ringed = reel.bestMoment.player;
-    } else if (rigOf(reel.bestMoment.other)) {
-        ringed = reel.bestMoment.other;
+    if (rigOf(player)) {
+        ringed = player;
+    } else if (rigOf(knocker)) {
+        ringed = knocker;
     }
     if (ringed) {
         const f32 pulse = 1.0f + 0.08f * std::sin(playedSeconds * 6.0f);
@@ -152,8 +154,7 @@ void HighlightView::Render(SDL_Renderer* r, MatchFlow& m, SDL_FRect screen, cons
     FillBox(r, SDL_FRect{screen.x, screen.y + BAR - 4.0f, screen.w * done, 4.0f}, theme.hazard);
 
     const std::string caption =
-        FormatHighlightCaption(reel.bestMoment.type, GetSeatName(m, reel.bestMoment.player),
-                               GetSeatName(m, reel.bestMoment.other), reel.bestMoment.isTrapFall != 0);
+        FormatHighlightCaption(reel.bestMoment.event, GetSeatName(m, player), GetSeatName(m, knocker));
     DrawUiText(r, Vec2{screen.x + 0.5f * screen.w, screen.y + screen.h - 0.5f * BAR - 16.0f}, 32.0f,
                WithAlpha(focusColor, 1.0f), caption, TextAlign::Center);
     DrawUiText(r, Vec2{screen.x + screen.w - 24.0f, screen.y + screen.h - 0.5f * BAR - 10.0f}, 18.0f,

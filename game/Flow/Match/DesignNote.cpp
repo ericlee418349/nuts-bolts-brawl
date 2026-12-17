@@ -9,11 +9,17 @@
 
 namespace nuts_bolts::game {
 
-u32 GetTallySlot(u8 part) {
-    if (part == BODY_PART) {
+std::optional<u8> GetTallySlot(const HitWeapon& weapon) {
+    switch (weapon.type) {
+    case HitWeaponType::Part:
+        return static_cast<u8>(weapon.part);
+    case HitWeaponType::Core:
         return CORE_SLOT;
+    case HitWeaponType::Trap:
+    case HitWeaponType::Unknown:
+        break;
     }
-    return part < PART_TYPE_COUNT ? part : PART_SLOTS;
+    return std::nullopt;
 }
 
 DesignNote CreateDesignNote(const PartTally& tally, const Contestant& c) {

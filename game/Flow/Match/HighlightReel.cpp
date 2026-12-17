@@ -2,47 +2,46 @@
 
 #include <algorithm>
 
-#include "Rig/RigComponents.hpp"
+#include "Core/Overloaded.hpp"
 
 namespace nuts_bolts::game {
 
-u16 ComputeMomentScore(const GameEvent& e, u8 peopleMask) {
-    u16 base = 0;
-    switch (e.type) {
-    case GameEventType::Fall:
-        base = e.other != NO_PLAYER ? 8 : 3; // knocked off, or fell by itself
-        break;
-    case GameEventType::Eliminated:
-        base = 6;
-        break;
-    case GameEventType::Goal:
-        base = 8;
-        break;
-    case GameEventType::OwnGoal:
-        base = 10;
-        break;
-    case GameEventType::Finish:
-        base = e.other == 1 ? 6 : 0; // only the winner crossing the line
-        break;
-    case GameEventType::Break:
-        base = 2;
-        break;
-    default:
-        return 0;
-    }
+namespace {
+
+u16 GetBaseScore(const HighlightEvent& event) {
+    return std::visit(
+        Overloaded{[](const FallEvent& e) -> u16 { return e.knockout ? 8 : 3; },
+                   [](const EliminatedEvent&) -> u16 { return 6; }, [](const GoalEvent&) -> u16 { return 8; },
+                   [](const OwnGoalEvent&) -> u16 { return 10; },
+                   [](const FinishEvent& e) -> u16 { return e.place == 1 ? 6 : 0; }, // only the winner
+                   [](const BreakEvent&) -> u16 { return 2; }},
+        event);
+}
+
+bool IsBreak(const HighlightMoment& m) {
+    return std::holds_alternative<BreakEvent>(m.event);
+}
+
+// The same kind of moment for the same rig.
+bool IsRepeat(const HighlightMoment& a, const HighlightMoment& b) {
+    return a.event.index() == b.event.index() && GetEventPlayer(a.event) == GetEventPlayer(b.event);
+}
+
+} // namespace
+
+u16 ComputeMomentScore(const HighlightEvent& event, u8 peopleMask) {
+    const u16 base = GetBaseScore(event);
     auto plays = [peopleMask](u32 seat) { return seat < 8u && (peopleMask & (1u << seat)) != 0; };
-    const bool hasPerson = plays(e.player) || plays(e.other);
+    const bool hasPerson = plays(GetEventPlayer(event)) || plays(GetEventKnocker(event));
     return hasPerson ? static_cast<u16>(base + base / 2u) : base;
 }
 
-void RecordHighlightMoment(HighlightReel& reel, const GameEvent& e, u32 tick, u8 peopleMask) {
-    const u16 score = ComputeMomentScore(e, peopleMask);
+void RecordHighlightMoment(HighlightReel& reel, const HighlightEvent& event, u32 tick, u8 peopleMask) {
+    const u16 score = ComputeMomentScore(event, peopleMask);
     if (score == 0) {
         return;
     }
-    const HighlightMoment m{tick,    score,
-                            e.type,  e.player,
-                            e.other, e.type == GameEventType::Fall && e.part == TRAP_FALL ? u8{1} : u8{0}};
+    const HighlightMoment m{tick, score, event};
     if (reel.count < reel.moments.size()) {
         reel.moments[reel.count++] = m;
         return;
@@ -63,7 +62,7 @@ bool PickHighlight(HighlightReel& reel, u32 recordedTicks) {
     u32 bestPeak = 0;
     for (u32 i = 0; i < reel.count; ++i) {
         const HighlightMoment& peak = reel.moments[i];
-        if (peak.type == GameEventType::Break) {
+        if (IsBreak(peak)) {
             continue; // a lost part is never what the replay is about, only part of the chaos
         }
         u32 total = 0;
@@ -71,13 +70,12 @@ bool PickHighlight(HighlightReel& reel, u32 recordedTicks) {
         for (u32 j = 0; j < reel.count; ++j) {
             const u32 t = reel.moments[j].tick;
             if (t + HIGHLIGHT_BEFORE >= peak.tick && t <= peak.tick + HIGHLIGHT_AFTER / 2u) {
-                (reel.moments[j].type == GameEventType::Break ? breaks : total) += reel.moments[j].score;
+                (IsBreak(reel.moments[j]) ? breaks : total) += reel.moments[j].score;
             }
         }
         total += std::min(breaks, HIGHLIGHT_BREAK_CAP);
         // The same kind of moment for the same rig as last time counts a third less.
-        if (reel.lastMoment.score > 0 && peak.type == reel.lastMoment.type &&
-            peak.player == reel.lastMoment.player) {
+        if (reel.lastMoment.score > 0 && IsRepeat(peak, reel.lastMoment)) {
             total = total * 2u / 3u;
         }
         // Ties go to the stronger single moment, then to the later one (the climax).

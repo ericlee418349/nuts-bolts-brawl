@@ -1,8 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "Core/Hash.hpp"
+#include "Ecs/EventWorld.hpp"
 #include "Ecs/Scheduler.hpp"
-#include "Ecs/Singleton.hpp"
 #include "Ecs/World.hpp"
 #include "Physics/PhysicsSystems.hpp"
 
@@ -16,12 +16,15 @@ constexpr f32 DT = 1.0f / 60.0f;
 
 struct Fixture {
     ecs::World world;
+    ecs::World events;
     ecs::Scheduler scheduler;
     physics::PhysicsWorldOwner owner = physics::PhysicsWorldOwner::Create(Vec2{0.0f, -10.0f}, 1.0f);
 
     Fixture() {
         physics::RegisterPhysicsComponents(world);
-        physics::SpawnPhysicsSingletons(world, owner.Id(), 4, 64);
+        physics::RegisterPhysicsEvents(events);
+        ecs::AttachEventWorld(world, events);
+        physics::SpawnPhysicsWorld(world, owner.Id(), 4, 64);
         physics::AddPhysicsSystems(scheduler);
         b2BodyDef ground = b2DefaultBodyDef();
         b2BodyId g = b2CreateBody(owner.Id(), &ground);
@@ -71,9 +74,9 @@ TEST_CASE("hit events name the entities that touched", "[physics]") {
     bool hasSeenPair = false;
     for (int i = 0; i < 120 && !hasSeenPair; ++i) {
         f.RunTicks(1);
-        for (const physics::HitEvent& h : ecs::GetSingleton<physics::PhysicsEvents>(f.world).hits) {
+        f.events.Query<physics::HitEvent>().Each([&](ecs::Entity, const physics::HitEvent& h) {
             hasSeenPair = hasSeenPair || (h.a == a && h.b == b) || (h.a == b && h.b == a);
-        }
+        });
     }
     CHECK(hasSeenPair);
 }

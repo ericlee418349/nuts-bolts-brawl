@@ -9,7 +9,9 @@
 #include "Arena/ContestArena.hpp"
 #include "Blueprint/Archetypes.hpp"
 #include "Blueprint/StarterBlueprint.hpp"
+#include "Contest/ContestEvents.hpp"
 #include "Contest/ContestRules.hpp"
+#include "Ecs/EventWorld.hpp"
 #include "Ecs/Singleton.hpp"
 #include "Level/LevelComponents.hpp"
 #include "Physics/PhysicsComponents.hpp"
@@ -57,13 +59,11 @@ Vec2 GetCorePosition(Arena& arena, u8 player) {
     return arena.world.Get<physics::Pose>(c->rig)->position;
 }
 
-bool HasEvent(Arena& arena, GameEventType type, u8 player) {
-    for (const GameEvent& e : ecs::GetSingleton<GameEvents>(arena.world).events) {
-        if (e.type == type && e.player == player) {
-            return true;
-        }
-    }
-    return false;
+template <class Event>
+bool HasEvent(Arena& arena, u8 player) {
+    bool hasSeen = false;
+    ecs::ForEachEvent<Event>(arena.world, [&](const Event& e) { hasSeen = hasSeen || e.player == player; });
+    return hasSeen;
 }
 
 } // namespace
@@ -121,7 +121,7 @@ TEST_CASE("contests: crossing the bridge finish line places the rig", "[game][co
     bool hasSeenFinish = false;
     for (int i = 0; i < 180 && !hasSeenFinish; ++i) {
         RunTicks(*arena, 1, right);
-        hasSeenFinish = HasEvent(*arena, GameEventType::Finish, 1);
+        hasSeenFinish = HasEvent<FinishEvent>(*arena, 1);
     }
     REQUIRE(hasSeenFinish);
     const Contestant& c = *FindContestant(arena->world, 1);
@@ -174,7 +174,7 @@ TEST_CASE("contests: crossing the hill's summit flag places the rig", "[game][co
     bool hasSeenFinish = false;
     for (int i = 0; i < 240 && !hasSeenFinish; ++i) {
         RunTicks(*arena, 1, right);
-        hasSeenFinish = HasEvent(*arena, GameEventType::Finish, 0);
+        hasSeenFinish = HasEvent<FinishEvent>(*arena, 0);
     }
     REQUIRE(hasSeenFinish);
     REQUIRE(FindContestant(arena->world, 0)->finishPlace == 1);
@@ -262,7 +262,7 @@ TEST_CASE("contests: the contest ends itself when the time is up, and nothing sc
                         b2Rot_identity);
     RunTicks(*arena, 1);
     REQUIRE(FindContestant(arena->world, 1)->goals == 0);
-    REQUIRE_FALSE(HasEvent(*arena, GameEventType::Goal, 1));
+    REQUIRE_FALSE(HasEvent<GoalEvent>(*arena, 1));
 }
 
 TEST_CASE("contests: a fall in the outro costs no life and counts no fall", "[game][contest]") {
@@ -318,7 +318,7 @@ TEST_CASE("contests: a goal counts for the last toucher; an untouched ball score
     b2Body_SetTransform(ball, b2Vec2{18.0f, 1.5f}, b2Rot_identity);
     RunTicks(*arena, 1);
     REQUIRE(FindContestant(arena->world, 2)->goals == 1);
-    REQUIRE(HasEvent(*arena, GameEventType::Goal, 2));
+    REQUIRE(HasEvent<GoalEvent>(*arena, 2));
 
     RunTicks(*arena, static_cast<u32>(t.levels.heist.goalResetSeconds * 60.0f) + 2);
     const b2Vec2 back = b2Body_GetPosition(ball);
@@ -327,7 +327,7 @@ TEST_CASE("contests: a goal counts for the last toucher; an untouched ball score
 
     b2Body_SetTransform(ball, b2Vec2{-18.0f, 1.5f}, b2Rot_identity);
     RunTicks(*arena, 1);
-    REQUIRE(HasEvent(*arena, GameEventType::OwnGoal, NO_PLAYER));
+    REQUIRE(arena->events.Query<OwnGoalEvent>().Count() == 1);
     u32 goals = 0;
     for (u8 p = 0; p < 3; ++p) {
         goals += FindContestant(arena->world, p)->goals;

@@ -4,8 +4,8 @@
 
 #include "Ecs/World.hpp"
 #include "Physics/PhysicsSystems.hpp"
-#include "Rig/GameEvents.hpp"
 #include "Rig/RigComponents.hpp"
+#include "Rig/RigEvents.hpp"
 #include "Rig/RigUtil.hpp"
 
 namespace nuts_bolts::game {
@@ -14,9 +14,9 @@ namespace {
 
 using physics::RigidBody;
 
-// What a rig body hit with, as a GameEvent part: its PartType, or BODY_PART for the core.
-u8 GetHitPart(const RigPart& p) {
-    return p.node == CORE_PARENT ? BODY_PART : static_cast<u8>(p.type);
+// What a rig's body hits with.
+HitWeapon GetHitWeapon(const RigPart& p) {
+    return p.node == CORE_PARENT ? HitWeapon{HitWeaponType::Core} : HitWeapon{HitWeaponType::Part, p.type};
 }
 
 } // namespace
@@ -54,9 +54,9 @@ void AccumulateHitSystem(ecs::World& w, const ecs::TickContext& ctx) {
                     if (const Rig* attacker = w.Get<Rig>(op->owner)) {
                         scale = k.rig * (op->node == CORE_PARENT ? 1.0f : GetPartStats(t, op->type).damage);
                         if (impulse >= t.attackImpulseMin) { // credit for knocking this rig out
-                            ReportHit(w, *rig, attacker->player, GetHitPart(*op), at, ctx.tick);
+                            ReportHit(w, *rig, attacker->player, GetHitWeapon(*op), at, ctx.tick);
                             rig->lastHitBy = attacker->player;
-                            rig->lastHitPart = GetHitPart(*op);
+                            rig->lastHitWeapon = GetHitWeapon(*op);
                             rig->lastHitTick = ctx.tick;
                         }
                     } else if (const DebrisCluster* dc = w.Get<DebrisCluster>(op->owner)) {
@@ -68,7 +68,7 @@ void AccumulateHitSystem(ecs::World& w, const ecs::TickContext& ctx) {
                 if (const DroppedBy* by = w.IsAlive(oe) ? w.Get<DroppedBy>(oe) : nullptr;
                     by != nullptr && by->player != rig->player) {
                     rig->lastHitBy = by->player;
-                    rig->lastHitPart = 0xff;
+                    rig->lastHitWeapon = HitWeapon{};
                     rig->lastHitTick = ctx.tick;
                 }
             }

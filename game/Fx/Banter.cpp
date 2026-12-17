@@ -1,8 +1,10 @@
 #include "Fx/Banter.hpp"
 
 #include <algorithm>
+#include <variant>
 
 #include "Arena/ContestArena.hpp"
+#include "Core/Overloaded.hpp"
 #include "Ecs/Singleton.hpp"
 #include "Fx/FxContext.hpp"
 
@@ -96,6 +98,24 @@ u8 PickComputerSeat(BanterState& b) {
     return NO_PLAYER;
 }
 
+void ReactToKnockout(ecs::World& fx, u8 fallen, u8 by) {
+    BanterState& b = ecs::GetSingleton<BanterState>(fx);
+    if (IsPerson(b, fallen) && CanTalk(b, by)) {
+        // The computer that knocked the person out gloats, or settles a score.
+        if (b.grudgeCounts[by] > 0) {
+            --b.grudgeCounts[by];
+            SayLine(fx, by, Quip::Revenge);
+        } else {
+            SayLine(fx, by, Quip::KnockedYou);
+        }
+    } else if (IsPerson(b, by) && CanTalk(b, fallen)) {
+        b.grudgeCounts[fallen] = static_cast<u8>(std::min<u32>(b.grudgeCounts[fallen] + 1u, 9u));
+        SayLine(fx, fallen, Quip::KnockedOutByYou);
+    } else {
+        SayLine(fx, by, Quip::KnockedOther);
+    }
+}
+
 } // namespace
 
 void RegisterBanter(ecs::World& fx) {
@@ -104,51 +124,24 @@ void RegisterBanter(ecs::World& fx) {
     fx.SpawnWith(BanterState{});
 }
 
-void ReactToGameEvent(ecs::World& fx, const GameEvent& e) {
-    BanterState& b = ecs::GetSingleton<BanterState>(fx);
-    switch (e.type) {
-    case GameEventType::Fall:
-        if (e.other == NO_PLAYER || e.other == e.player) {
-            break;
-        }
-        if (IsPerson(b, e.player) && CanTalk(b, e.other)) {
-            // The computer that knocked the person out gloats, or settles a score.
-            if (b.grudgeCounts[e.other] > 0) {
-                --b.grudgeCounts[e.other];
-                SayLine(fx, e.other, Quip::Revenge);
-            } else {
-                SayLine(fx, e.other, Quip::KnockedYou);
-            }
-        } else if (IsPerson(b, e.other) && CanTalk(b, e.player)) {
-            b.grudgeCounts[e.player] = static_cast<u8>(std::min<u32>(b.grudgeCounts[e.player] + 1u, 9u));
-            SayLine(fx, e.player, Quip::KnockedOutByYou);
-        } else {
-            SayLine(fx, e.other, Quip::KnockedOther);
-        }
-        break;
-    case GameEventType::Break:
-        SayLine(fx, e.player, Quip::LostPart);
-        break;
-    case GameEventType::Eliminated:
-        SayLine(fx, e.player, Quip::Eliminated);
-        break;
-    case GameEventType::Goal:
-        SayLine(fx, e.player, Quip::Scored);
-        break;
-    case GameEventType::Finish:
-        if (e.other == 1) { // first place
-            SayLine(fx, e.player, Quip::Finished);
-        }
-        break;
-    case GameEventType::Respawn:
-        SayLine(fx, e.player, Quip::Respawned);
-        break;
-    case GameEventType::GhostDrop:
-        SayLine(fx, e.player, Quip::Haunt);
-        break;
-    default:
-        break;
-    }
+void ReactToGameEvent(ecs::World& fx, const GameEvent& event) {
+    std::visit(Overloaded{[&](const FallEvent& e) {
+                              if (e.knockout && e.knockout->by != e.player) {
+                                  ReactToKnockout(fx, e.player, e.knockout->by);
+                              }
+                          },
+                          [&](const BreakEvent& e) { SayLine(fx, e.player, Quip::LostPart); },
+                          [&](const EliminatedEvent& e) { SayLine(fx, e.player, Quip::Eliminated); },
+                          [&](const GoalEvent& e) { SayLine(fx, e.player, Quip::Scored); },
+                          [&](const FinishEvent& e) {
+                              if (e.place == 1) {
+                                  SayLine(fx, e.player, Quip::Finished);
+                              }
+                          },
+                          [&](const RespawnEvent& e) { SayLine(fx, e.player, Quip::Respawned); },
+                          [&](const GhostDropEvent& e) { SayLine(fx, e.player, Quip::Haunt); },
+                          [](const auto&) {}}, // nobody comments on the rest
+               event);
 }
 
 void ReactToPhase(ecs::World& fx, MatchFlow& match, MatchPhase phase) {

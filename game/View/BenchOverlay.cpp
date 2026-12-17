@@ -40,8 +40,8 @@ constexpr f32 LEGEND_HEIGHT = 58.0f; // the key legend under the test track
 constexpr f32 BODY_PX = 17.0f;       // ordinary text
 constexpr f32 TITLE_PX = 22.0f;      // panel titles
 
-MatchCommand MakeBenchCommand(BenchCommandType type, u8 arg = 0) {
-    return MatchCommand{MatchCommandType::Bench, 0, BenchCommand{type, arg}};
+MatchRequest MakeBenchRequest(BenchCommandType type, u8 arg = 0) {
+    return MatchRequest{MatchRequestType::Bench, 0, BenchCommand{type, arg}};
 }
 
 Vec2 GetRectCenter(SDL_FRect r) {
@@ -210,11 +210,11 @@ void DrawMatPanel(SDL_Renderer* r, RigPreview& preview, SDL_FRect mat, const Ben
         }
         const Color ring = isPointedAt ? theme.button : (isChosen ? theme.text : theme.outline);
         DrawRing(r, at, isPointedAt || isChosen ? ringR * 1.2f : ringR, 2.5f, ring, !isOccupied);
-        std::optional<MatchCommand> remove;
+        std::optional<MatchRequest> remove;
         if (isOccupied) {
-            remove = MakeBenchCommand(BenchCommandType::Remove, static_cast<u8>(i));
+            remove = MakeBenchRequest(BenchCommandType::Remove, static_cast<u8>(i));
         }
-        zones.Add(zone, MakeBenchCommand(BenchCommandType::SelectSocket, static_cast<u8>(i)), remove);
+        zones.Add(zone, MakeBenchRequest(BenchCommandType::SelectSocket, static_cast<u8>(i)), remove);
     }
 }
 
@@ -255,13 +255,13 @@ void DrawIndexCard(SDL_Renderer* r, SDL_FRect mat, const BenchPlayer& bp, const 
             const i8 b = node.bind[k];
             const std::string label = b != 0 ? FormatKeySticker(k, b) : std::string(GetKeyName(k));
             DrawButton(r, zones, key, label, 17.0f, theme, b < 0 ? theme.hazard : theme.button, b != 0,
-                       MakeBenchCommand(BenchCommandType::CycleKey, static_cast<u8>(k)));
+                       MakeBenchRequest(BenchCommandType::CycleKey, static_cast<u8>(k)));
         }
     } else {
         DrawUiText(r, Vec2{x, card.y + 140.0f}, BODY_PX, theme.text, "不用按鍵，裝上就有用");
     }
     DrawButton(r, zones, SDL_FRect{x, card.y + card.h - 64.0f, card.w - 32.0f, 44.0f}, "拆掉（Delete）",
-               19.0f, theme, theme.hazard, false, MakeBenchCommand(BenchCommandType::Remove, bp.cursor));
+               19.0f, theme, theme.hazard, false, MakeBenchRequest(BenchCommandType::Remove, bp.cursor));
 }
 
 // The test track: the sandbox, the keys for this design and 重來.
@@ -274,7 +274,7 @@ void DrawTrackPanel(SDL_Renderer* r, ArenaView& drive, SDL_FRect panel, const Be
     drive.Render(alpha, theme);
     DrawTapeTitle(r, Vec2{panel.x + 18.0f, panel.y + 6.0f}, "試走道（用鍵盤開）", theme);
     DrawButton(r, zones, SDL_FRect{panel.x + panel.w - 128.0f, panel.y + 4.0f, 116.0f, 32.0f}, "重置試走",
-               18.0f, theme, theme.button, false, MakeBenchCommand(BenchCommandType::Reset));
+               18.0f, theme, theme.button, false, MakeBenchRequest(BenchCommandType::Reset));
     const SDL_FRect legend{pane.x, pane.y + pane.h + 4.0f, pane.w, LEGEND_HEIGHT - 4.0f};
     DrawCard(r, GetRectCenter(legend), Vec2{legend.w, legend.h}, 0.0f, theme.paper, theme, 0.0f);
     DrawUiText(r, Vec2{legend.x + 10.0f, legend.y + 6.0f}, 17.0f, theme.text,
@@ -289,11 +289,11 @@ std::string DrawTray(SDL_Renderer* r, SDL_FRect tray, const BenchPlayer& bp, con
     constexpr u32 COMMON_COUNT = static_cast<u32>(COMMON_PARTS.size());
     const bool isMoreTab = bp.trayPage != 0;
     DrawButton(r, zones, SDL_FRect{tray.x + 14.0f, tray.y - 8.0f, 150.0f, 34.0f}, "常用零件", 18.0f, theme,
-               theme.button, !isMoreTab, MakeBenchCommand(BenchCommandType::ShowTray, 0));
+               theme.button, !isMoreTab, MakeBenchRequest(BenchCommandType::ShowTray, 0));
     char moreLabel[32];
     std::snprintf(moreLabel, sizeof moreLabel, "更多零件（%u）", PART_TYPE_COUNT - COMMON_COUNT);
     DrawButton(r, zones, SDL_FRect{tray.x + 172.0f, tray.y - 8.0f, 150.0f, 34.0f}, moreLabel, 18.0f, theme,
-               theme.button, isMoreTab, MakeBenchCommand(BenchCommandType::ShowTray, 1));
+               theme.button, isMoreTab, MakeBenchRequest(BenchCommandType::ShowTray, 1));
     std::array<PartType, PART_TYPE_COUNT> shown{};
     u32 shownCount = 0;
     for (u32 i = 0; i < PART_TYPE_COUNT; ++i) {
@@ -354,7 +354,7 @@ std::string DrawTray(SDL_Renderer* r, SDL_FRect tray, const BenchPlayer& bp, con
         char line[8];
         std::snprintf(line, sizeof line, "%.0f", static_cast<double>(cost));
         DrawUiText(r, Vec2{price.x, price.y - 8.0f}, 15.0f, theme.text, line, TextAlign::Center);
-        zones.Add(card, MakeBenchCommand(BenchCommandType::ChoosePart, static_cast<u8>(i)));
+        zones.Add(card, MakeBenchRequest(BenchCommandType::ChoosePart, static_cast<u8>(i)));
         if (isPointedAt) {
             tooltip = std::string(GetPartName(type)) + "：" + GetPartBlurb(type);
             if (!isAvailable) {
@@ -411,7 +411,7 @@ void DrawBudget(SDL_Renderer* r, SDL_FRect side, const BenchPlayer& bp, const Tu
     }
     if (header.hasMatch) {
         DrawButton(r, zones, SDL_FRect{side.x, side.y + side.h - 50.0f, side.w, 50.0f}, "準備好了！（Enter）",
-                   22.0f, theme, theme.button, true, MatchCommand{MatchCommandType::Ready});
+                   22.0f, theme, theme.button, true, MatchRequest{MatchRequestType::Ready});
     }
 }
 

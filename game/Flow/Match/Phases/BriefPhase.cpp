@@ -10,8 +10,8 @@
 #include "Ecs/World.hpp"
 #include "Match/BriefOptions.hpp"
 #include "Match/MatchAccess.hpp"
-#include "Match/MatchCommands.hpp"
 #include "Match/MatchComponents.hpp"
+#include "Match/MatchRequests.hpp"
 #include "Rig/RigComponents.hpp"
 #include "Tuning/Tuning.hpp"
 
@@ -73,8 +73,8 @@ void TickBrief(ecs::World& w, const ecs::TickContext&) {
         s.nextPhase = MatchPhase::Build;
         return;
     }
-    for (const MatchCommand& c : GetCommands(w)) {
-        if (c.type == MatchCommandType::Join && s.nextPhase == MatchPhase::Brief) {
+    for (const MatchRequest& request : GetRequests(w)) {
+        if (request.type == MatchRequestType::Join && s.nextPhase == MatchPhase::Brief) {
             AddPerson(w);
             continue;
         }
@@ -83,9 +83,9 @@ void TickBrief(ecs::World& w, const ecs::TickContext&) {
             break;
         }
         const BriefOptions options = CreateBriefOptions(w, person->player);
-        if (c.type == MatchCommandType::Choose && c.arg < options.count) {
-            person->choiceIndex = c.arg;
-        } else if (c.type == MatchCommandType::Ready && s.nextPhase == MatchPhase::Brief) {
+        if (request.type == MatchRequestType::Choose && request.arg < options.count) {
+            person->choiceIndex = request.arg;
+        } else if (request.type == MatchRequestType::Ready && s.nextPhase == MatchPhase::Brief) {
             if (options.count > 0) { // nothing affordable: build from what there is
                 const BriefOption& o = options.items[std::min<u32>(person->choiceIndex, options.count - 1)];
                 if (!o.isLastRoundRig) {

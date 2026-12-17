@@ -18,9 +18,6 @@ inline constexpr u32 MAX_RIGS = 8;
 inline constexpr f32 PUNCH_LIFT = 0.35f; // share of a punch's knockback that also lifts the target
 inline constexpr int CONTACT_CAPACITY = 16;
 
-// A rig event without another player in it.
-void PushRigEvent(ecs::World& w, GameEventType type, u8 player, Vec2 at, u8 part = NO_PART);
-
 // Welds body b to body a where they touch, keeping their current poses.
 b2JointId CreateWeldAt(b2WorldId world, b2BodyId a, b2BodyId b, Vec2 at);
 // Pulled hard enough on this step (as a change of the rig's speed) to tear loose.
