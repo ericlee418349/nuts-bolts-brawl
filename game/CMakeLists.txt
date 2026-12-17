@@ -30,9 +30,25 @@ add_library(nuts_bolts_simulation STATIC
     simulation/level/level_components.cpp
     simulation/replay/input_log.cpp
     simulation/replay/state_hash.cpp
+    simulation/rig/game_events.cpp
+    simulation/rig/rig_assembly.cpp
+    simulation/rig/rig_components.cpp
     simulation/rig/rig_hash.cpp
     simulation/rig/rig_spawn.cpp
-    simulation/rig/rig_systems.cpp
+    simulation/rig/rig_util.cpp
+    simulation/rig/systems/begin_tick.cpp
+    simulation/rig/systems/break.cpp
+    simulation/rig/systems/cleanup.cpp
+    simulation/rig/systems/grip.cpp
+    simulation/rig/systems/hit_accumulate.cpp
+    simulation/rig/systems/horn_blast.cpp
+    simulation/rig/systems/magnet_pull.cpp
+    simulation/rig/systems/part_drive.cpp
+    simulation/rig/systems/pickup.cpp
+    simulation/rig/systems/rig_ground.cpp
+    simulation/rig/systems/rig_move.cpp
+    simulation/rig/systems/suction.cpp
+    simulation/rig/systems/tape.cpp
     simulation/sandbox/sandbox_level.cpp)
 target_include_directories(nuts_bolts_simulation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/simulation)
 target_link_libraries(nuts_bolts_simulation PUBLIC nuts_bolts_data)

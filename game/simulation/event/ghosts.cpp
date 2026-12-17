@@ -6,8 +6,8 @@
 #include "ecs/singleton.hpp"
 #include "event/events.hpp"
 #include "physics/physics_systems.hpp"
+#include "rig/game_events.hpp"
 #include "rig/rig_components.hpp"
-#include "rig/rig_systems.hpp"
 
 namespace nuts_bolts::game {
 

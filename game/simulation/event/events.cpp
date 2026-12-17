@@ -10,9 +10,9 @@
 #include "level/level_components.hpp"
 #include "physics/physics_components.hpp"
 #include "physics/physics_systems.hpp"
+#include "rig/game_events.hpp"
 #include "rig/rig_components.hpp"
 #include "rig/rig_spawn.hpp"
-#include "rig/rig_systems.hpp"
 
 namespace nuts_bolts::game {
 

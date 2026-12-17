@@ -11,8 +11,8 @@
 #include "match/autopilot.hpp"
 #include "match/match.hpp"
 #include "physics/physics_components.hpp"
+#include "rig/rig_assembly.hpp"
 #include "rig/rig_components.hpp"
-#include "rig/rig_systems.hpp"
 #include "sandbox/sandbox_level.hpp"
 
 using namespace nuts_bolts;
