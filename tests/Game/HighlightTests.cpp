@@ -125,7 +125,7 @@ TEST_CASE("highlight: with a person watching, the window replays to the recorded
         }
         REQUIRE(hash == log.ticks[reel.end - 1].hash);
         // Enter skips it.
-        m.PushCommand(MatchCommand{MatchCommandType::Continue});
+        m.PushRequest(MatchRequest{MatchRequestType::Continue});
         m.Step({});
         REQUIRE(m.State().phase == MatchPhase::Results);
     }

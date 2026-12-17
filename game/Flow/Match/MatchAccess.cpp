@@ -8,8 +8,8 @@
 #include "Ecs/Scheduler.hpp"
 #include "Ecs/Singleton.hpp"
 #include "Ecs/World.hpp"
-#include "Match/MatchCommands.hpp"
 #include "Match/MatchComponents.hpp"
+#include "Match/MatchRequests.hpp"
 #include "Rig/RigComponents.hpp"
 #include "Tuning/Tuning.hpp"
 
@@ -46,9 +46,10 @@ MatchPlayer* FindPlayer(ecs::World& w, u8 player) {
     return found;
 }
 
-std::span<const MatchCommand> GetCommands(ecs::World& w) {
-    const MatchCommands& c = ecs::GetSingleton<MatchCommands>(w);
-    return std::span<const MatchCommand>(c.items.data(), c.count);
+FixedVector<MatchRequest, MAX_MATCH_REQUESTS> GetRequests(ecs::World& w) {
+    FixedVector<MatchRequest, MAX_MATCH_REQUESTS> requests;
+    w.Query<MatchRequest>().Each([&](ecs::Entity, const MatchRequest& r) { requests.push_back(r); });
+    return requests;
 }
 
 MatchPlayer* FindHumanSeat(ecs::World& w) {

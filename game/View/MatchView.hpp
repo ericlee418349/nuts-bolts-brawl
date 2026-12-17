@@ -30,7 +30,7 @@ void FrameContest(ArenaView& view, ecs::World& arena, bool shouldSnap,
 // Draws whatever the match is doing in the workshop style: the contest card, the person's bench,
 // the contest with its HUD and announcements, round results, the market, the awards and the
 // final standings, with a paper transition between screens. Reads the match, never writes it;
-// what can be clicked goes into zones, which the caller turns into MatchFlow::command calls.
+// what can be clicked goes into zones, which the caller turns into MatchFlow::PushRequest calls.
 struct MatchView {
     struct Banner {
         char text[96];

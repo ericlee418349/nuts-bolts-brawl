@@ -14,8 +14,8 @@
 #include "Ecs/World.hpp"
 #include "Match/BotSeats.hpp"
 #include "Match/MatchAccess.hpp"
-#include "Match/MatchCommands.hpp"
 #include "Match/MatchComponents.hpp"
+#include "Match/MatchRequests.hpp"
 #include "Rig/RigComponents.hpp"
 #include "Tuning/Tuning.hpp"
 
@@ -55,14 +55,14 @@ void EnterBuild(ecs::World& w) {
 void TickBuild(ecs::World& w, const ecs::TickContext& ctx) {
     MatchState& s = GetMatchState(w);
     BuildBench& bench = *GetMatchStage(w).bench;
-    for (const MatchCommand& c : GetCommands(w)) {
+    for (const MatchRequest& request : GetRequests(w)) {
         MatchPlayer* person = FindHumanSeat(w);
         if (person == nullptr) {
             break;
         }
-        if (c.type == MatchCommandType::Bench) {
-            bench.PushCommand(person->player, c.bench);
-        } else if (c.type == MatchCommandType::Ready) {
+        if (request.type == MatchRequestType::Bench) {
+            bench.PushCommand(person->player, request.bench);
+        } else if (request.type == MatchRequestType::Ready) {
             // Done: the screen passes to the next person still building.
             person->isReady = 1;
             const u8 next = FindNextPerson(w, person->player, true);

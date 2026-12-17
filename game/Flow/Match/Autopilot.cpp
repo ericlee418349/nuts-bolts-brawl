@@ -33,8 +33,8 @@ bool HasReached(f32 before, f32 now, f32 mark) {
     return before < mark && now >= mark;
 }
 
-MatchCommand MakeBenchCommand(BenchCommandType type, u8 arg) {
-    MatchCommand c{MatchCommandType::Bench};
+MatchRequest MakeBenchRequest(BenchCommandType type, u8 arg) {
+    MatchRequest c{MatchRequestType::Bench};
     c.bench = BenchCommand{type, arg};
     return c;
 }
@@ -79,11 +79,11 @@ PartType FindCheapestCommonPart(const Tuning& t) {
 // The contest card: point at another template, back to the first, then start building.
 InputFrame CreateBriefClickFrame(MatchFlow& m, f32 before, f32 now) {
     if (HasReached(before, now, LOOK_SECONDS)) {
-        m.PushCommand(MatchCommand{MatchCommandType::Choose, 1});
+        m.PushRequest(MatchRequest{MatchRequestType::Choose, 1});
     } else if (HasReached(before, now, LOOK_SECONDS + BEAT)) {
-        m.PushCommand(MatchCommand{MatchCommandType::Choose, 0});
+        m.PushRequest(MatchRequest{MatchRequestType::Choose, 0});
     } else if (HasReached(before, now, LOOK_SECONDS + 2.0f * BEAT)) {
-        m.PushCommand(MatchCommand{MatchCommandType::Ready});
+        m.PushRequest(MatchRequest{MatchRequestType::Ready});
     }
     return InputFrame{};
 }
@@ -95,19 +95,19 @@ InputFrame CreateBuildClickFrame(MatchFlow& m, f32 before, f32 now) {
     if (isFirst) {
         u8 slot = 0;
         if (HasReached(before, now, PICK_SOCKET) && FindFirstEmptySocket(m, slot)) {
-            m.PushCommand(MakeBenchCommand(BenchCommandType::SelectSocket, slot));
+            m.PushRequest(MakeBenchRequest(BenchCommandType::SelectSocket, slot));
         } else if (HasReached(before, now, PICK_PART)) {
             const Tuning& t = ecs::GetSingleton<MatchSettings>(m.world).tuning;
-            m.PushCommand(
-                MakeBenchCommand(BenchCommandType::ChoosePart, static_cast<u8>(FindCheapestCommonPart(t))));
+            m.PushRequest(
+                MakeBenchRequest(BenchCommandType::ChoosePart, static_cast<u8>(FindCheapestCommonPart(t))));
         } else if (HasReached(before, now, MORE_TAB)) {
-            m.PushCommand(MakeBenchCommand(BenchCommandType::ShowTray, 1));
+            m.PushRequest(MakeBenchRequest(BenchCommandType::ShowTray, 1));
         } else if (HasReached(before, now, COMMON_TAB)) {
-            m.PushCommand(MakeBenchCommand(BenchCommandType::ShowTray, 0));
+            m.PushRequest(MakeBenchRequest(BenchCommandType::ShowTray, 0));
         }
     }
     if (HasReached(before, now, ready)) {
-        m.PushCommand(MatchCommand{MatchCommandType::Ready});
+        m.PushRequest(MatchRequest{MatchRequestType::Ready});
     }
     return now >= driveFrom && now < ready ? CreateTestDriveFrame(now - driveFrom) : InputFrame{};
 }

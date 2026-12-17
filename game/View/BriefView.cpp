@@ -224,12 +224,12 @@ void BriefView::Render(SDL_Renderer* r, MatchFlow& m, SDL_FRect screen, const Th
             DrawUiText(r, Vec2{card.x + card.w - 16.0f, footerY}, 17.0f, theme.text, "已選取",
                        TextAlign::Right);
         }
-        zones.Add(card, MatchCommand{MatchCommandType::Choose, static_cast<u8>(i)});
+        zones.Add(card, MatchRequest{MatchRequestType::Choose, static_cast<u8>(i)});
     }
     const SDL_FRect start{screen.x + screen.w - 24.0f - START_WIDTH,
                           screen.y + OPTION_TOP + OPTION_HEIGHT + 34.0f, START_WIDTH, START_HEIGHT};
     DrawButton(r, zones, start, "開始組裝！（Enter）", 26.0f, theme, theme.button, true,
-               MatchCommand{MatchCommandType::Ready});
+               MatchRequest{MatchRequestType::Ready});
     DrawUiText(
         r, Vec2{left, start.y + 8.0f}, 17.0f, theme.textSoft,
         WrapText("點卡片或按 ←／→ 切換機體。\n進組裝台後還可以換零件。", 17.0f, start.x - left - 24.0f));

@@ -2,13 +2,14 @@
 
 #include <array>
 
+#include "Ecs/DestroyAll.hpp"
 #include "Ecs/Scheduler.hpp"
 #include "Ecs/Singleton.hpp"
 #include "Ecs/World.hpp"
 #include "Match/MatchAccess.hpp"
-#include "Match/MatchCommands.hpp"
 #include "Match/MatchComponents.hpp"
 #include "Match/MatchFlow.hpp"
+#include "Match/MatchRequests.hpp"
 #include "Match/Phases/MatchPhases.hpp"
 
 namespace nuts_bolts::game {
@@ -76,7 +77,7 @@ void UpdateMatchPhaseSystem(ecs::World& w, const ecs::TickContext& ctx) {
     // Edges (a press, a stick flick) are against the input of the tick before, whatever the
     // phase: a button held through a phase change is not a press in the next phase.
     ForEachSeat(w, [&](MatchPlayer& mp) { mp.lastFrame = ctx.GetInput(mp.player); });
-    ecs::GetSingleton<MatchCommands>(w).count = 0; // a command is for one tick, whatever the phase
+    ecs::DestroyAll<MatchRequest>(w); // a request is for one tick, whatever the phase
 }
 
 } // namespace nuts_bolts::game

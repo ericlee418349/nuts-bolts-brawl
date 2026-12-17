@@ -14,9 +14,9 @@
 #include "Match/DesignNote.hpp"
 #include "Match/HighlightReel.hpp"
 #include "Match/Market.hpp"
-#include "Match/MatchCommands.hpp"
 #include "Match/MatchComponents.hpp"
 #include "Match/MatchFeeds.hpp"
+#include "Match/MatchRequests.hpp"
 #include "Match/Standings.hpp"
 #include "Replay/ReplayComponents.hpp"
 #include "Tuning/Tuning.hpp"
@@ -66,8 +66,8 @@ struct MatchFlow {
     void Step(std::span<const InputFrame> inputs);
     // New numbers from a saved tuning.json, used from the next round's build on.
     void Retune(const Tuning& tuning);
-    // Queues a command from the person's screen for the next step (dropped when 8 are waiting).
-    void PushCommand(const MatchCommand& command);
+    // Adds a request from the person's screen for the next step (dropped past MAX_MATCH_REQUESTS).
+    void PushRequest(const MatchRequest& request);
 
     MatchState& State();
     MatchStage& Stage();

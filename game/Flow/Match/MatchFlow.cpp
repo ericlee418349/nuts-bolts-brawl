@@ -15,9 +15,9 @@
 #include "Match/HighlightReel.hpp"
 #include "Match/Market.hpp"
 #include "Match/MatchAccess.hpp"
-#include "Match/MatchCommands.hpp"
 #include "Match/MatchComponents.hpp"
 #include "Match/MatchFeeds.hpp"
+#include "Match/MatchRequests.hpp"
 #include "Match/MatchSystems.hpp"
 #include "Match/Phases/MatchPhases.hpp"
 #include "Match/Standings.hpp"
@@ -36,7 +36,7 @@ MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
     world.RegisterComponent<MatchFeed>("MatchFeed");
     world.RegisterComponent<EffectFeed>("EffectFeed");
     world.RegisterComponent<SoundFeed>("SoundFeed");
-    world.RegisterComponent<MatchCommands>("MatchCommands");
+    world.RegisterComponent<MatchRequest>("MatchRequest");
     world.RegisterComponent<MarketState>("MarketState");
     world.RegisterComponent<AwardState>("AwardState");
     world.RegisterComponent<HighlightReel>("HighlightReel");
@@ -46,7 +46,6 @@ MatchFlow::MatchFlow(const Tuning& tuning, const MatchOptions& options)
     world.SpawnWith(MatchFeed{});
     world.SpawnWith(EffectFeed{});
     world.SpawnWith(SoundFeed{});
-    world.SpawnWith(MatchCommands{});
     world.SpawnWith(MatchSettings{tuning, _players, std::nullopt});
     world.SpawnWith(MatchFrames{});
     world.SpawnWith(MatchStage{});
@@ -81,10 +80,9 @@ void MatchFlow::Retune(const Tuning& tuning) {
     ecs::GetSingleton<MatchSettings>(world).pendingTuning = tuning;
 }
 
-void MatchFlow::PushCommand(const MatchCommand& c) {
-    MatchCommands& queue = ecs::GetSingleton<MatchCommands>(world);
-    if (queue.count < queue.items.size()) {
-        queue.items[queue.count++] = c;
+void MatchFlow::PushRequest(const MatchRequest& request) {
+    if (world.Query<MatchRequest>().Count() < MAX_MATCH_REQUESTS) {
+        world.SpawnWith(request);
     }
 }
 

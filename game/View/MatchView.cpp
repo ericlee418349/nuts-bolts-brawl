@@ -374,7 +374,7 @@ void RenderMarket(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& 
             DrawPin(r, GetCardPoint(c, angle, Vec2{0.0f, -card.h * 0.5f + 12.0f}), theme);
         }
         if (isMine && isOpen) {
-            zones.Add(card, MatchCommand{MatchCommandType::Buy, static_cast<u8>(o)});
+            zones.Add(card, MatchRequest{MatchRequestType::Buy, static_cast<u8>(o)});
         }
         const PartType type = mk.offers[o];
         DrawPartIcon(r, type, SDL_FRect{card.x + 40.0f, card.y + 30.0f - rise, card.w - 80.0f, 110.0f},
@@ -408,7 +408,7 @@ void RenderMarket(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& 
         std::snprintf(line, sizeof line, "輪到你選優惠　%d 秒", static_cast<int>(std::ceil(mk.timer)));
         DrawUiText(r, Vec2{cx, y}, 30.0f, theme.text, line, TextAlign::Center);
         DrawButton(r, zones, SDL_FRect{cx - 100.0f, y + 46.0f, 200.0f, 44.0f}, "跳過", 22.0f, theme,
-                   theme.hazard, false, MatchCommand{MatchCommandType::Pass});
+                   theme.hazard, false, MatchRequest{MatchRequestType::Pass});
         DrawUiText(r, Vec2{cx, y + 100.0f}, 17.0f, theme.textSoft,
                    "點卡片選取（或 A D 切換、J 確定、空白鍵跳過）", TextAlign::Center);
         DrawUiText(r, Vec2{cx, y + 124.0f}, 17.0f, theme.textSoft, "時間到會自動選取有圖釘的卡片",
@@ -550,7 +550,7 @@ void RenderFinal(SDL_Renderer* r, SDL_FRect screen, MatchFlow& m, const Theme& t
     if (s.isBotsOnly == 0) {
         DrawButton(r, zones, SDL_FRect{cx - 150.0f, screen.y + screen.h - 80.0f, 300.0f, 54.0f},
                    "再玩一次（Enter）", 24.0f, theme, theme.button, true,
-                   MatchCommand{MatchCommandType::Continue});
+                   MatchRequest{MatchRequestType::Continue});
     }
 }
 
