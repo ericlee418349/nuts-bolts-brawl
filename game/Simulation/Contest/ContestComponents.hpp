@@ -57,7 +57,7 @@ struct Contestant {
 };
 
 // Singleton: the contest's clock. time counts from the end of the countdown and keeps running
-// through the outro (hazards keep moving); ended is set by the simulation itself when the time
+// through the outro (hazards keep moving); isEnded is set by the simulation itself when the time
 // is up or the rules say so, so a replay ends on the same tick as the match did.
 struct ContestClock {
     ContestType contest;

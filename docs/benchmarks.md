@@ -1,12 +1,12 @@
 # ECS 效能基準：archetype vs sparse-set vs OOP
 
-`nuts_bolts_bench`（`bench/ecs_bench.cpp`）用同一份工作量比較三種實作：
+`nuts_bolts_bench`（`bench/EcsBench.cpp`）用同一份工作量比較三種實作：
 
 | 實作 | 說明 |
 |---|---|
-| `nuts_bolts::ecs` | 本引擎的 archetype ECS。Table 元件以 SoA 存在 16 KiB chunk 中，遍歷用 `QueryView::eachChunk`（每個 chunk 拿到連續的 `std::span`）。結構變更直接呼叫 `World::add/remove/spawnWith/destroy`（都在遍歷之外，所以沒有經過 `CommandBuffer`）。 |
-| `baseline_sparse` | `bench/baseline_sparse.hpp`：最小的純 sparse-set registry。每種元件一個 `SparseSet`（sparse 索引陣列 + 緊密的 dense 陣列），遍歷從最小的集合開始，依 dense 位置直接讀取該集合自己的值，只對其他集合做 `contains` 檢查並經由 sparse 陣列取值（EnTT 不使用 group 時的作法）。元件型別在編譯期固定（`std::tuple<SparseSet<Cs>...>`），沒有型別抹除，這是此類 registry 的最佳情況。 |
-| `baseline_oop` | `bench/baseline_oop.hpp`：典型的「GameObject + 虛擬元件」寫法。`Scene` 持有 `std::vector<std::unique_ptr<GameObject>>`，每個 `GameObject` 持有 `std::vector<std::unique_ptr<Component>>`，每幀對所有物件的所有元件呼叫虛擬 `update()`。元件用 `dynamic_cast` 找兄弟元件（類似 `GetComponent`），但只在 `onAttach()` 時找一次並快取指標，不是每幀搜尋。沒有刻意拖慢：沒有 `shared_ptr`、`std::function`、字串查找。 |
+| `nuts_bolts::ecs` | 本引擎的 archetype ECS。Table 元件以 SoA 存在 16 KiB chunk 中，遍歷用 `QueryView::EachChunk`（每個 chunk 拿到連續的 `std::span`）。結構變更直接呼叫 `World::Add/Remove/SpawnWith/Destroy`（都在遍歷之外，所以沒有經過 `CommandBuffer`）。 |
+| `baseline_sparse` | `bench/BaselineSparse.hpp`：最小的純 sparse-set registry。每種元件一個 `SparseSet`（sparse 索引陣列 + 緊密的 dense 陣列），遍歷從最小的集合開始，依 dense 位置直接讀取該集合自己的值，只對其他集合做 `contains` 檢查並經由 sparse 陣列取值（EnTT 不使用 group 時的作法）。元件型別在編譯期固定（`std::tuple<SparseSet<Cs>...>`），沒有型別抹除，這是此類 registry 的最佳情況。 |
+| `baseline_oop` | `bench/BaselineOop.hpp`：典型的「GameObject + 虛擬元件」寫法。`Scene` 持有 `std::vector<std::unique_ptr<GameObject>>`，每個 `GameObject` 持有 `std::vector<std::unique_ptr<Component>>`，每幀對所有物件的所有元件呼叫虛擬 `update()`。元件用 `dynamic_cast` 找兄弟元件（類似 `GetComponent`），但只在 `OnAttach()` 時找一次並快取指標，不是每幀搜尋。沒有刻意拖慢：沒有 `shared_ptr`、`std::function`、字串查找。 |
 
 ## 情境
 
@@ -18,7 +18,7 @@ setup（生成實體等）一律在計時區之外；計時區內三種實作做
 | `iterate2` | 實體有 `{Pos, Vel}`，執行一次 `pos += vel * dt` | ns / 實體 |
 | `iterate4` | 實體有 `{Pos, Vel, Rot, AngVel}`，一次遍歷中同時做 `pos += vel * dt` 和 `rot += angVel * dt` | ns / 實體 |
 | `toggle (Table)` | 用 `Pcg32(1, 1)` 以部分 Fisher-Yates 選出 10% 不重複的實體，全部加上 `StunnedTable`，再全部拿掉。`nuts_bolts::ecs` 會在 archetype 之間搬移（migration） | ns / 被切換的實體 |
-| `toggle (Sparse)` | 同上，但元件是 `StunnedSparse`（以型別內的 `static constexpr Storage kStorage = Storage::Sparse;` 宣告），`nuts_bolts::ecs` 不會搬移 archetype | ns / 被切換的實體 |
+| `toggle (Sparse)` | 同上，但元件是 `StunnedSparse`（以型別內的 `static constexpr Storage STORAGE = Storage::Sparse;` 宣告），`nuts_bolts::ecs` 不會搬移 archetype | ns / 被切換的實體 |
 | `churn` | 生成 n 個 `{Pos, Vel}` 實體，再全部刪除 | ns / 實體 |
 
 `baseline_sparse` 的兩種 toggle 都只是 set 的 insert/remove；`baseline_oop` 的兩種 toggle 都是 `push_back` 一個 `StunnedComponent` 再 `erase` 掉，所以這兩個 baseline 在兩列中做的是一樣的事。
@@ -86,7 +86,7 @@ setup（生成實體等）一律在計時區之外；計時區內三種實作做
 
 比值大於 1 表示 `nuts_bolts::ecs` 比較快。
 
-**變異：** 以上數字是 M0 最終修正（`spawnWith` 不再配置暫時的 `std::vector`、archetype 索引改以 `u64` mask 為 key、free list 改為侵入式）之後重新量測的 3 次結果。`nuts_bolts::ecs` 各格三次之間的最小值與最大值相差都在約 3% 以內（最大的是 toggle (Table) 100k 關 assert，76.3 到 78.5 ns）。`baseline_oop` 在 100k 的遍歷最受記憶體存取模式影響：先前曾單獨量到 iterate4 12.9 ns，所以 100k 的 OOP 遍歷數字請當作「至少這麼慢」。
+**變異：** 以上數字是 M0 最終修正（`SpawnWith` 不再配置暫時的 `std::vector`、archetype 索引改以 `u64` mask 為 key、free list 改為侵入式）之後重新量測的 3 次結果。`nuts_bolts::ecs` 各格三次之間的最小值與最大值相差都在約 3% 以內（最大的是 toggle (Table) 100k 關 assert，76.3 到 78.5 ns）。`baseline_oop` 在 100k 的遍歷最受記憶體存取模式影響：先前曾單獨量到 iterate4 12.9 ns，所以 100k 的 OOP 遍歷數字請當作「至少這麼慢」。
 和修正前相比，churn 從約 84 到 92 ns 降到約 50 到 55 ns；開啟 assert 時 toggle (Sparse) 略慢（10k 14.8 → 17.3 ns），因為 `ComponentTypes::id<T>()` 多了一個比對儲存方式的 `NUTS_BOLTS_ASSERT`，關閉 assert 時沒有差異。
 之後 `ComponentTypes::id<T>()` 從線性搜尋改成以型別索引直接查表（O(1)）。改完後在 `windows-msvc-release` 單次重跑，`nuts_bolts::ecs` 各格與上表相差都在約 6% 以內（toggle (Table) 10k 86.8 → 81.2 ns、toggle (Sparse) 10k 17.3 → 16.4 ns），屬於量測變異範圍，所以上表沒有重新量測。
 

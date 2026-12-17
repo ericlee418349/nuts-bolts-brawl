@@ -52,16 +52,16 @@ class FixedStepClock { /* private 狀態 + 有不變量 */ };
 
 1. **堆疊或值成員**：生命週期和作用域相同的資料。
 2. **固定容量容器**：`FixedVector<T, N>`、`RingBuffer<T, N>`，適合在編譯期就知道上限的資料（例如一場比賽最多 8 位玩家）。
-3. **每幀重置的 `FrameArena`**：只在這一幀內有效的暫存資料（排序用的暫存、碰撞配對清單）。幀結束時 `reset()`，不需要個別釋放。
+3. **每幀重置的 `FrameArena`**：只在這一幀內有效的暫存資料（排序用的暫存、碰撞配對清單）。幀結束時 `Reset()`，不需要個別釋放。
 4. **`PoolAllocator<T>`**：數量有上限、會頻繁建立和刪除、而且需要穩定位址的物件。
 5. **ECS 元件儲存**：遊戲物件的資料一律變成元件，交給 archetype chunk 或 sparse set 管理。
 6. **一般堆積**（`std::vector`、`unique_ptr`）：只能在載入或初始化階段使用，或是會成長但事先 `reserve` 過的容器。
 
-### 2.2 熱路徑的規則（`sim.tick()` 內）
+### 2.2 熱路徑的規則（模擬的 `Scheduler::Tick` 內）
 
 - **暖機後不配置堆積記憶體。** 測試會用自訂的 `operator new` 計數器驗證這點（見 architecture.md「記憶體規則」）。新增系統時，若會用到容器，在初始化階段先 `reserve`。
 - **不用 `std::string` 組字串**：除錯文字用 `FrameArena` 或固定緩衝區配合 `std::snprintf`。
-- **不用 `std::function` 存系統或回呼**：改用函式指標（`SystemFn`），或用 template 參數接收 lambda（例如 `query.each(lambda)`），讓 lambda 可以被 inline。
+- **不用 `std::function` 存系統或回呼**：改用函式指標（`SystemFn`），或用 template 參數接收 lambda（例如 `query.Each(lambda)`），讓 lambda 可以被 inline。
 - **不用 `std::map` 或 `std::unordered_map` 做每幀查詢**：改用 `Entity` handle 直接查，或用排序過的 `std::vector` 搭配二分搜尋，或用 `SlotMap`。
 - **不用 `shared_ptr`**：擁有權只有兩種，`unique_ptr` 或值。借用用參考、`std::span` 或 handle。
 
@@ -82,13 +82,13 @@ class FixedStepClock { /* private 狀態 + 有不變量 */ };
 | 跨幀參照 | `Entity` / `Handle`，用的時候再查並檢查是否還有效 |
 | 只在一幀內有效 | `FrameArena` 配置的資料 |
 
-絕對不要跨過結構變更保留元件指標或參考，例如把 `world.get<T>(e)` 回傳的指標留到下一個 tick。
+絕對不要跨過結構變更保留元件指標或參考，例如把 `world.Get<T>(e)` 回傳的指標留到下一個 tick。
 
 **明列的例外**（新增前先在這裡寫下理由）：
 
 - `MatchStage` 是持有 `std::unique_ptr` 的元件（`BuildBench`、`Arena`、`InputLog`）。比賽 World 要擁有「目前這個階段的 World」，而子 World 不能放進 chunk 搬來搬去，所以用指標固定位址。它是 singleton，只有比賽階段函式會換掉它。
-- `gArenaSerial`（`game/simulation/arena/arena.cpp`）是唯一的可寫全域：一個 `std::atomic` 計數器，給每個新建的 `Arena` 一個序號，讓畫面端認出「這是另一個 Arena」而重新綁定。它不進 hash、不影響模擬，多執行緒的 `nb_sim` 同時建 Arena 也安全。
-- `uiFont`（`game/view/font`）是畫面端的唯讀字型指標，由視窗迴圈設定一次；模擬端看不到它。
+- `gArenaSerial`（`game/Simulation/Arena/Arena.cpp`）是唯一的可寫全域：一個 `std::atomic` 計數器，給每個新建的 `Arena` 一個序號，讓畫面端認出「這是另一個 Arena」而重新綁定。它不進 hash、不影響模擬，多執行緒的 `nb_sim` 同時建 Arena 也安全。
+- `gUiFont`（`game/View/Font`）是畫面端的唯讀字型指標，由視窗迴圈設定一次；模擬端看不到它。
 
 ---
 
@@ -96,23 +96,23 @@ class FixedStepClock { /* private 狀態 + 有不變量 */ };
 
 ### 3.1 元件（Component）
 
-- **只放資料，不放邏輯。** 可以有 `constexpr` 的小工具函式，例如 `Vec2::lengthSq()`，但不能有會碰到其他元件或 World 的行為。
+- **只放資料，不放邏輯。** 可以有 `constexpr` 的小工具函式，例如 `ContestClock` 旁的 `IsContestLive(clock)`，但不能有會碰到其他元件或 World 的行為。
 - **一個元件代表一個概念**：用 `Pos`、`Vel`、`Health`，不要做出 `PlayerData` 這種大雜燴。
 - **Tag 元件是空 `struct`**，例如 `struct Grounded {};`，只用來篩選查詢。
 - **儲存方式用型別內的 trait 宣告**：
   ```cpp
   struct Stunned {
-      static constexpr nuts_bolts::ecs::Storage kStorage = nuts_bolts::ecs::Storage::Sparse;
+      static constexpr nuts_bolts::ecs::Storage STORAGE = nuts_bolts::ecs::Storage::Sparse;
       nuts_bolts::f32 remaining;
   };
   ```
   - **Table**（預設）：數量多、很少新增或移除，每 tick 大量遍歷（位置、速度、碰撞體）。
   - **Sparse**：經常加上或拿掉（狀態效果、計時器、「本 tick 被擊中」這類標記），或是不容易搬移的資料。Benchmark 顯示，在 Table 元件之間切換比 Sparse 慢 13–19 倍。
-- **元件型別在 World 建立時統一註冊**，並集中在同一個函式（`registerSimulationComponents(World&)`），保證 ID 順序固定，不受翻譯單元的初始化順序影響。
+- **元件型別在 World 建立時統一註冊**，並集中在同一個函式（`RegisterSimulationComponents(World&)`），保證 ID 順序固定，不受翻譯單元的初始化順序影響。
 
 ### 3.2 系統（System）
 
-- **系統是自由函式**，簽章固定為 `void sysName(nuts_bolts::ecs::World&, const nuts_bolts::ecs::TickContext&)`，用 `Scheduler::add(phase, "sysName", &sysName)` 註冊。模擬的系統只在 `arena/simulation_startup.cpp` 註冊，模組不自己加。一個系統一個檔，放在模組的 `systems/`。
+- **系統是自由函式**，名稱是「動詞＋名詞＋`System`」，說出它對什麼做什麼（`MoveRigSystem`、`UpdateContestClockSystem`）。簽章固定為 `void MoveRigSystem(nuts_bolts::ecs::World&, const nuts_bolts::ecs::TickContext&)`，用 `Scheduler::Add(phase, "MoveRig", &MoveRigSystem)` 註冊，註冊名省略 `System`。模擬的系統只在 `Arena/SimulationStartup.cpp` 註冊，模組不自己加。一個系統一個檔，放在模組的 `Systems/`，檔名就是系統名。
 - **系統不保存狀態。** 需要跨 tick 的資料時，放到元件，或放到單例資源（singleton entity：一個只帶有該資源元件的 entity）。這讓存檔、重播和確定性驗證都只需要看 World。
 - **一個系統只做一件事**，而且只屬於一個 phase：
 
@@ -125,15 +125,15 @@ class FixedStepClock { /* private 狀態 + 有不變量 */ };
 | `Rules` | 計分、回合判定 |
 | `Record` | 寫入重播或狀態 hash |
 
-- **遍歷中不做結構變更**：在 `each` 裡面需要 spawn、destroy、add 或 remove 時，一律寫進 `CommandBuffer`。直接呼叫會觸發 `IterationGuard` 的 assert。
+- **遍歷中不做結構變更**：在 `Each` 裡面需要 spawn、destroy、add 或 remove 時，一律寫進 `CommandBuffer`。直接呼叫會觸發 `IterationGuard` 的 assert。
 - **只修改元件的值不算結構變更**，直接透過參考修改即可。
 - **系統之間不互相呼叫。** 要共用的邏輯抽成 utility 函式（見第 4 節）。
 
 ### 3.3 查詢（Query）
 
-- 用 `world.query<A, B>()` 取得快取的查詢；用 `Without<C>` 排除帶有某元件的 entity。
+- 用 `world.Query<A, B>()` 取得快取的查詢；用 `Without<C>` 排除帶有某元件的 entity。
 - 只要 `const` 存取時，lambda 參數寫成 `const A&`，讓讀者一眼看出這個系統不會修改 A。
-- 需要整塊資料時（例如 SIMD），用 `eachChunk` 拿到 `std::span`。
+- 需要整塊資料時（例如 SIMD），用 `EachChunk` 拿到 `std::span`。
 
 ### 3.4 確定性
 
@@ -153,19 +153,19 @@ class FixedStepClock { /* private 狀態 + 有不變量 */ };
 C++ 沒有 C# 的 extension method，對應的做法是 **namespace 裡的非成員函式**：
 
 ```cpp
-// engine/core/math.hpp（實際檔案）
+// engine/Core/Math.hpp（實際檔案）
 namespace nuts_bolts {
 
 struct Vec2 { f32 x = 0.0f; f32 y = 0.0f; };   // 純資料 aggregate
 
 constexpr Vec2 operator+(Vec2 a, Vec2 b) { return {a.x + b.x, a.y + b.y}; }
-constexpr f32 lengthSq(Vec2 v) { return dot(v, v); }
-constexpr f32 wrap(f32 v, f32 lo, f32 hi);     // 讓值落在 [lo, hi)
+constexpr f32 LengthSq(Vec2 v) { return Dot(v, v); }
+constexpr f32 Wrap(f32 v, f32 lo, f32 hi);     // 讓值落在 [lo, hi)
 
 } // namespace nuts_bolts
 ```
 
-呼叫時寫 `lengthSq(v)`，因為 ADL（引數相依查找）會自動在 `nuts_bolts` 裡找到這個函式，寫起來和 extension method 一樣自然。
+呼叫時寫 `LengthSq(v)`，因為 ADL（引數相依查找）會自動在 `nuts_bolts` 裡找到這個函式，寫起來和 extension method 一樣自然。
 
 ### 規則
 
@@ -179,13 +179,13 @@ constexpr f32 wrap(f32 v, f32 lo, f32 hi);     // 讓值落在 [lo, hi)
 
 | 內容 | 位置 | 例子 |
 |---|---|---|
-| 跟遊戲無關、引擎也會用到 | `engine/core/` | 雜湊、亂數、容器、配置器 |
-| 數學（向量、角度、插值） | `engine/core/math.hpp` | `Vec2`、`dot`、`wrap` |
-| ECS 通用操作 | `engine/ecs/` 的自由函式 | 「對 entity 及其子物件做某件事」 |
-| 遊戲數值與設計的運算 | `game/data/<模組>/` | 部件價格、藍圖編輯 |
-| 模擬模組內部的共用運算 | `game/simulation/<模組>/<模組>_util.hpp` | `forEachTouching`、`weldAt` |
+| 跟遊戲無關、引擎也會用到 | `engine/Core/` | 雜湊、亂數、容器、配置器 |
+| 數學（向量、角度、插值） | `engine/Core/Math.hpp` | `Vec2`、`Dot`、`Wrap` |
+| ECS 通用操作 | `engine/Ecs/` 的自由函式 | 「對 entity 及其子物件做某件事」 |
+| 遊戲數值與設計的運算 | `game/Data/<模組>/` | 部件價格、藍圖編輯 |
+| 模擬模組內部的共用運算 | `game/Simulation/<模組>/<模組>Util.hpp` | `ForEachTouching`、`CreateWeldAt` |
 
-規則：低層不能 include 高層（CMake target 邊界會擋住），同一層的模組不能互相循環（`tests/architecture` 會擋住）。各層的順序見 [architecture.md](architecture.md#分層與模組)。
+規則：低層不能 include 高層（CMake target 邊界會擋住），同一層的模組不能互相循環（`tests/Architecture` 會擋住）。各層的順序見 [architecture.md](architecture.md#分層與模組)。
 
 ---
 
@@ -193,31 +193,48 @@ constexpr f32 wrap(f32 v, f32 lo, f32 hi);     // 讓值落在 [lo, hi)
 
 ### 5.1 命名與格式
 
-| 對象 | 風格 | 例子 |
+規則的理由見決策紀錄（[ADR 0017](adr/0017-naming-rules.md)）。目標是不打開實作就知道一個系統做什麼、一個欄位存什麼。
+
+| 對象 | 寫法 | 例子 |
 |---|---|---|
-| 型別、concept | PascalCase | `ChunkAllocator`、`TickContext` |
-| 函式、變數 | camelCase | `spawnWith`、`tickCount` |
-| private 資料成員 | camelCase 加底線結尾 | `capacity_` |
-| 常數（`constexpr`、列舉值以外） | `k` 開頭 | `kMaxComponents` |
-| 檔案 | snake_case | `fixed_step_clock.hpp` |
-| namespace | 小寫 | `nuts_bolts::ecs` |
+| 系統 | 動詞＋名詞＋`System` | `MoveRigSystem`、`EvaluateContestRulesSystem` |
+| 型別、concept、列舉成員 | PascalCase | `ChunkAllocator`、`MatchPhase::Play` |
+| 分類用的列舉 | 字尾 `Type`，不用 `Kind` | `DriveType`、`AwardType` |
+| 函式與方法 | PascalCase，動詞開頭 | `SpawnWith`、`GetContestRules` |
+| 不帶參數的取值方法 | 等同 C# 的屬性，可用名詞 | `world.EntityCount()` |
+| 布林值與回答是非題的函式 | `is`、`has`、`can`、`should`、`wants` 開頭；做一件事並回報成敗的仍用動詞 | `isFinished`、`IsLastStanding()`、`LoadInputLog()` |
+| 區域變數、參數、公開欄位 | camelCase | `halfWidth`、`remainingSeconds` |
+| 私有欄位 | 底線加 camelCase | `_capacity` |
+| 常數（`constexpr`，含函式內的） | UPPER_SNAKE_CASE | `MAX_COMPONENTS` |
+| 全域變數（2.4 列出的例外） | `g` 開頭 | `gArenaSerial` |
+| 檔案 | 主要型別或系統的名稱 | `FixedStepClock.hpp`、`MoveRigSystem.cpp` |
+| 程式資料夾 | PascalCase | `game/Simulation/Rig/Systems/` |
+| 測試檔 | 受測對象＋`Tests` | `RigPhysicsTests.cpp` |
+| namespace、頂層資料夾 | 小寫 | `nuts_bolts::ecs`、`engine/` |
+
+- **名稱要說出存的是什麼**：寫 `halfWidth` 而不是 `half`、`playerCount` 而不是 `players`（如果存的是人數）。時間帶單位：`remainingSeconds`。
+- **`Event` 只指剛發生的事**（`GameEvent`、`HitEvent`）；窄橋、擂台這些比賽項目叫 `Contest`。
+- **全專案通用的短名可以用**：`w`（World）、`t`（Tuning）、`e`（Entity）、`dt`。縮寫當成一般單字：`Sdl`、`Json`。
+- **C++ 的限制**：私有方法不加底線，因為底線加大寫開頭的名稱保留給編譯器；公開欄位用 camelCase，因為成員不能和它的型別同名；範圍 `for` 與標準函式庫會呼叫的方法（`begin`、`end`、`size`、`empty`、`push_back`、`pop_back`、`emplace_back`、`back`）維持小寫。
+
+`.clang-tidy` 會檢查這張表的大小寫部分。只改檔名大小寫時用 `git mv` 分兩步改：Windows 不分大小寫，include 寫錯也編得過，到 Linux 才失敗。
 
 格式交給 `.clang-format`，提交前執行 `clang-format -i`，CI 的 format job 會檢查。
 
 ### 5.2 型別與介面
 
-- **整數用 `core/types.hpp` 的固定寬度別名**（`u32`、`i64`、`f32`），存檔和網路格式才會在各平台一致。
+- **整數用 `Core/Types.hpp` 的固定寬度別名**（`u32`、`i64`、`f32`），存檔和網路格式才會在各平台一致。
 - **單一參數的建構子加 `explicit`**，避免隱式轉換。
 - **不會修改的參數用 `const&`**；小型值型別（不超過 16 bytes，例如 `Entity`、`Vec2`）直接傳值。
 - **需要「可能沒有值」時回傳 `std::optional<T>` 或指標**（指標只用於借用，`nullptr` 代表不存在），不要用特殊值（例如 `-1`）表示失敗。
-- **`[[nodiscard]]`** 加在忘記檢查會出錯的回傳值上（例如 `World::get`、`Window::create`、`FrameArena::allocate`）。
+- **`[[nodiscard]]`** 加在忘記檢查會出錯的回傳值上（例如 `World::Get`、`Window::Create`、`FrameArena::Allocate`）。
 - **Rule of zero**：能不寫解構子、複製和搬移函式就不寫；有管理資源才寫，而且五個要一起考慮（rule of five）。不應複製的型別明確 `= delete`。
 
 ### 5.3 錯誤處理
 
 - **程式設計錯誤**（違反前置條件、索引越界、handle 已失效）用 `NUTS_BOLTS_ASSERT`，開發建置會中止並印出訊息。
 - **可預期的執行期失敗**（找不到檔案、SDL 初始化失敗）回傳 `bool`、`std::optional` 或空的 `unique_ptr`，由呼叫端處理。
-- **例外**只用於真正無法繼續的情況（例如記憶體不足）；會丟例外的程式碼要提供基本的例外安全保證（不洩漏、不留下壞掉的狀態），像 `CommandBuffer::flush` 那樣。
+- **例外**只用於真正無法繼續的情況（例如記憶體不足）；會丟例外的程式碼要提供基本的例外安全保證（不洩漏、不留下壞掉的狀態），像 `CommandBuffer::Flush` 那樣。
 - 模擬熱路徑內不 `throw`。
 
 ### 5.4 標頭檔
@@ -233,10 +250,10 @@ constexpr f32 wrap(f32 v, f32 lo, f32 hi);     // 讓值落在 [lo, hi)
 
 提交前自我檢查：
 
-- [ ] 新元件是純資料 `struct`，沒有指標，大小合理；需要時宣告了 `kStorage`。
-- [ ] 新系統是自由函式，不保存狀態，只屬於一個 phase。
+- [ ] 新元件是純資料 `struct`，沒有指標，大小合理；需要時宣告了 `STORAGE`。
+- [ ] 新系統是自由函式，名稱是動詞＋名詞＋`System`，不保存狀態，只屬於一個 phase。
 - [ ] 遍歷中的結構變更都寫進 `CommandBuffer`。
-- [ ] `tick` 內沒有新的堆積配置（沒有 `new`、`std::string` 串接、未 `reserve` 的 `push_back`、`std::function`）。
+- [ ] 模擬的 tick 內沒有新的堆積配置（沒有 `new`、`std::string` 串接、未 `reserve` 的 `push_back`、`std::function`）。
 - [ ] 沒有跨過結構變更保存元件指標或參考。
 - [ ] 亂數只用 `Pcg32`，時間只用 `TickContext`。
 - [ ] 共用邏輯寫成 utility 自由函式，沒有新增 Manager 或 Helper 類別。
