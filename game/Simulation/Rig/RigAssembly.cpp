@@ -4,10 +4,12 @@
 #include <array>
 
 #include "Core/Assert.hpp"
+#include "Ecs/EventWorld.hpp"
 #include "Ecs/Singleton.hpp"
 #include "Ecs/World.hpp"
 #include "Physics/PhysicsSystems.hpp"
 #include "Rig/RigComponents.hpp"
+#include "Rig/RigEvents.hpp"
 #include "Rig/RigSpawn.hpp"
 #include "Rig/RigUtil.hpp"
 
@@ -104,8 +106,7 @@ ecs::Entity DetachPart(ecs::World& w, ecs::Entity part) {
 
     RecomputeRigMass(w, rig);
     ++w.Get<Rig>(rig)->breakCount;
-    PushRigEvent(w, GameEventType::Break, player, w.Get<Pose>(part)->position,
-                 static_cast<u8>(w.Get<RigPart>(part)->type));
+    ecs::SendEvent(w, BreakEvent{player, w.Get<RigPart>(part)->type, w.Get<Pose>(part)->position});
 
     // Keep the number of clusters bounded so Box2D's own allocations stay bounded (spec 3.7).
     u32 clusters = 0;
@@ -178,7 +179,7 @@ bool AttachCluster(ecs::World& w, ecs::Entity rig, ecs::Entity cluster) {
     DestroyAssembly(w, cluster);
     SpawnRigNodes(w, rig, root);
     RecomputeRigMass(w, rig);
-    PushRigEvent(w, GameEventType::Attach, picker, target);
+    ecs::SendEvent(w, AttachEvent{picker, target});
     return true;
 }
 

@@ -13,6 +13,9 @@ namespace nuts_bolts::game {
 // translation unit runs first, or on which arena was made first).
 void RegisterSimulationComponents(ecs::World& w);
 
+// Registers every event type of the simulation in an event World.
+void RegisterSimulationEvents(ecs::World& events);
+
 // Adds the systems of one tick, in order.
 void AddSimulationSystems(ecs::Scheduler& s, const ArenaOptions& options);
 

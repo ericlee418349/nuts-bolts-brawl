@@ -27,6 +27,7 @@ add_executable(nuts_bolts_tests
     Game/BatchTests.cpp
     Game/SimulationStartupTests.cpp
     Game/TextTests.cpp
+    Game/GameEventTests.cpp
     Game/GhostTests.cpp
     Game/RigPhysicsTests.cpp
     Game/TuningTests.cpp

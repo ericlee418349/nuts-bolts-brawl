@@ -4,6 +4,9 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
+#include <variant>
+
+#include "Core/Overloaded.hpp"
 
 namespace nuts_bolts::game {
 
@@ -242,29 +245,23 @@ const char* GetQuipLine(Persona persona, Quip quip, u32 variant) {
     return QUIPS[p - 1][static_cast<u32>(quip)][variant % QUIP_VARIANTS];
 }
 
-std::string FormatHighlightCaption(GameEventType type, const char* player, const char* other,
-                                   bool isTrapFall) {
+std::string FormatHighlightCaption(const HighlightEvent& event, const char* player, const char* knocker) {
     const std::string p = player;
-    const std::string o = other;
-    switch (type) {
-    case GameEventType::Fall:
-        if (o.empty()) {
-            return p + " 自己掉下去了！";
-        }
-        return isTrapFall ? o + " 的陷阱讓 " + p + " 摔下去了！" : o + " 把 " + p + " 撞飛了！";
-    case GameEventType::Eliminated:
-        return p + " 出局！";
-    case GameEventType::Goal:
-        return p + " 進球！";
-    case GameEventType::OwnGoal:
-        return "烏龍球！";
-    case GameEventType::Finish:
-        return p + " 第一個衝線！";
-    case GameEventType::Break:
-        return p + " 散架了！";
-    default:
-        return "精彩的一刻";
-    }
+    const std::string by = knocker;
+    return std::visit(Overloaded{[&](const FallEvent& e) {
+                                     if (!e.knockout) {
+                                         return p + " 自己掉下去了！";
+                                     }
+                                     return e.knockout->weapon.type == HitWeaponType::Trap
+                                                ? by + " 的陷阱讓 " + p + " 摔下去了！"
+                                                : by + " 把 " + p + " 撞飛了！";
+                                 },
+                                 [&](const EliminatedEvent&) { return p + " 出局！"; },
+                                 [&](const GoalEvent&) { return p + " 進球！"; },
+                                 [](const OwnGoalEvent&) { return std::string("烏龍球！"); },
+                                 [&](const FinishEvent&) { return p + " 第一個衝線！"; },
+                                 [&](const BreakEvent&) { return p + " 散架了！"; }},
+                      event);
 }
 
 const char* GetKeyName(u32 k) {
@@ -388,34 +385,24 @@ void FormatStatusLine(ContestType contest, const Contestant& c, char* out, std::
     out[0] = '\0';
 }
 
-void FormatAnnouncementLine(GameEventType type, const char* who, const char* other, u32 place, char* out,
-                            std::size_t size, bool isTrapFall) {
-    switch (type) {
-    case GameEventType::Finish:
-        std::snprintf(out, size, "%s 第 %u 個到終點！", who, place);
-        break;
-    case GameEventType::Fall:
-        if (other[0] != '\0' && isTrapFall) {
-            std::snprintf(out, size, "%s 的陷阱讓 %s 摔下去了！", other, who);
-        } else if (other[0] != '\0') {
-            std::snprintf(out, size, "%s 把 %s 撞下去了！", other, who);
-        } else {
-            std::snprintf(out, size, "%s 掉下去了", who);
-        }
-        break;
-    case GameEventType::Eliminated:
-        std::snprintf(out, size, "%s 出局", who);
-        break;
-    case GameEventType::Goal:
-        std::snprintf(out, size, "進球！%s 得分", who);
-        break;
-    case GameEventType::OwnGoal:
-        std::snprintf(out, size, "烏龍球，沒人得分");
-        break;
-    default:
-        out[0] = '\0';
-        break;
-    }
+void FormatAnnouncementLine(const AnnouncedEvent& event, const char* player, const char* knocker, char* out,
+                            std::size_t size) {
+    std::visit(Overloaded{[&](const FinishEvent& e) {
+                              std::snprintf(out, size, "%s 第 %u 個到終點！", player, u32{e.place});
+                          },
+                          [&](const FallEvent& e) {
+                              if (!e.knockout) {
+                                  std::snprintf(out, size, "%s 掉下去了", player);
+                              } else if (e.knockout->weapon.type == HitWeaponType::Trap) {
+                                  std::snprintf(out, size, "%s 的陷阱讓 %s 摔下去了！", knocker, player);
+                              } else {
+                                  std::snprintf(out, size, "%s 把 %s 撞下去了！", knocker, player);
+                              }
+                          },
+                          [&](const EliminatedEvent&) { std::snprintf(out, size, "%s 出局", player); },
+                          [&](const GoalEvent&) { std::snprintf(out, size, "進球！%s 得分", player); },
+                          [&](const OwnGoalEvent&) { std::snprintf(out, size, "烏龍球，沒人得分"); }},
+               event);
 }
 
 } // namespace nuts_bolts::game

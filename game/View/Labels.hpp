@@ -7,6 +7,8 @@
 #include "Contest/ContestComponents.hpp"
 #include "Core/Types.hpp"
 #include "Fx/Banter.hpp"
+#include "Match/HighlightReel.hpp"
+#include "Match/MatchFeeds.hpp"
 #include "Match/MatchFlow.hpp"
 #include "Parts/PartCatalog.hpp"
 #include "Rig/RigComponents.hpp"
@@ -49,10 +51,8 @@ const char* GetSeatLabel(bool isHuman, u32 seat, u32 peopleCount = 1);
 // "" for a persona that does not talk.
 const char* GetQuipLine(Persona persona, Quip quip, u32 variant);
 // The highlight replay's caption for its main moment, e.g. "大鐵牛 把 你 撞飛了！": player is
-// who it happened to, other whoever caused it ("" when nobody).
-// isTrapFall: other's ghost trap did it.
-std::string FormatHighlightCaption(GameEventType type, const char* player, const char* other,
-                                   bool isTrapFall = false);
+// the name of who it happened to, knocker of who knocked them off (read only for a knockout).
+std::string FormatHighlightCaption(const HighlightEvent& event, const char* player, const char* knocker);
 
 // The keyboard key of action key k (0-3): J, K, L or ;.
 const char* GetKeyName(u32 k);
@@ -73,9 +73,8 @@ std::string FormatDriveLegend(const Blueprint& design);
 // The HUD status of a contestant in a contest, e.g. "2 條命　撞下 1".
 void FormatStatusLine(ContestType contest, const Contestant& c, char* out, std::size_t size);
 
-// An announcement about who (and other: the knocker of a fall, or empty). place is a finish
-// place (1-based) for GameEventType::Finish.
-void FormatAnnouncementLine(GameEventType type, const char* who, const char* other, u32 place, char* out,
-                            std::size_t size, bool isTrapFall = false);
+// An announcement about player; knocker is who knocked them off (read only for a knockout).
+void FormatAnnouncementLine(const AnnouncedEvent& event, const char* player, const char* knocker, char* out,
+                            std::size_t size);
 
 } // namespace nuts_bolts::game

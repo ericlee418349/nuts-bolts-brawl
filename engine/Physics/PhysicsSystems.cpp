@@ -1,10 +1,13 @@
 #include "Physics/PhysicsSystems.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <mutex>
 #include <utility>
 
 #include "Core/Assert.hpp"
+#include "Ecs/DestroyAll.hpp"
+#include "Ecs/EventWorld.hpp"
 #include "Ecs/Singleton.hpp"
 #include "Ecs/World.hpp"
 
@@ -14,7 +17,10 @@ void RegisterPhysicsComponents(ecs::World& w) {
     w.RegisterComponent<PhysicsWorld>("PhysicsWorld");
     w.RegisterComponent<RigidBody>("RigidBody");
     w.RegisterComponent<Pose>("Pose");
-    w.RegisterComponent<PhysicsEvents>("PhysicsEvents");
+}
+
+void RegisterPhysicsEvents(ecs::World& events) {
+    events.RegisterComponent<HitEvent>("HitEvent");
 }
 
 void* ToUserData(ecs::Entity e) {
@@ -79,27 +85,22 @@ PhysicsWorldOwner::~PhysicsWorldOwner() {
     DestroyWorld(_id);
 }
 
-void SpawnPhysicsSingletons(ecs::World& w, b2WorldId world, i32 subSteps, u32 hitCapacity) {
-    w.SpawnWith(PhysicsWorld{world, subSteps});
-    PhysicsEvents events;
-    events.hits.reserve(hitCapacity);
-    w.SpawnWith(std::move(events));
+void SpawnPhysicsWorld(ecs::World& w, b2WorldId world, i32 subSteps, u32 hitCapacity) {
+    w.SpawnWith(PhysicsWorld{world, subSteps, hitCapacity});
 }
 
 void StepPhysicsSystem(ecs::World& w, const ecs::TickContext& ctx) {
     const PhysicsWorld& pw = ecs::GetSingleton<PhysicsWorld>(w);
-    PhysicsEvents& events = ecs::GetSingleton<PhysicsEvents>(w);
-    events.hits.clear();
+    ecs::World& events = ecs::GetEventWorld(w);
+    ecs::DestroyAll<HitEvent>(events);
     b2World_Step(pw.id, ctx.dt, pw.subSteps);
     const b2ContactEvents contacts = b2World_GetContactEvents(pw.id);
-    for (int i = 0; i < contacts.hitCount; ++i) {
-        if (events.hits.size() == events.hits.capacity()) {
-            break; // never allocate mid-match; a flood of hits in one step is not worth keeping
-        }
+    // A flood of hits in one step is not worth keeping.
+    const int kept = std::min(contacts.hitCount, static_cast<int>(pw.hitCapacity));
+    for (int i = 0; i < kept; ++i) {
         const b2ContactHitEvent& h = contacts.hitEvents[i];
-        events.hits.push_back(HitEvent{GetBodyEntity(h.shapeIdA), GetBodyEntity(h.shapeIdB), h.shapeIdA,
-                                       h.shapeIdB, Vec2{h.point.x, h.point.y}, ToVec2(h.normal),
-                                       h.approachSpeed});
+        events.SpawnWith(HitEvent{GetBodyEntity(h.shapeIdA), GetBodyEntity(h.shapeIdB), h.shapeIdA,
+                                  h.shapeIdB, Vec2{h.point.x, h.point.y}, ToVec2(h.normal), h.approachSpeed});
     }
 }
 

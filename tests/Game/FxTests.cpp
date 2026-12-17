@@ -4,6 +4,7 @@
 #include <cmath>
 #include <vector>
 
+#include "Arena/GameEvents.hpp"
 #include "Ecs/Singleton.hpp"
 #include "Fx/Banter.hpp"
 #include "Fx/FxContext.hpp"
@@ -174,17 +175,17 @@ TEST_CASE("fx: a match sounds out its countdown and events without changing it",
 TEST_CASE("fx: a highlight's events sound in slow motion, without trash talk or a freeze", "[game][fx]") {
     FxContext fx;
     SoundFeed feed;
-    const auto push = [&](GameEvent e) {
+    const auto push = [&](const GameEvent& e) {
         ++feed.serial;
         feed.items[feed.serial % feed.items.size()] = SoundEvent{e, feed.serial};
     };
-    push(GameEvent{GameEventType::Fall, 0, Vec2{}, 1}); // left over from an earlier highlight
-    ListenToReplay(fx.world, feed);                     // a highlight starts: stale events skipped
+    push(FallEvent{0, Vec2{}, Knockout{1, HitWeapon{}}}); // left over from an earlier highlight
+    ListenToReplay(fx.world, feed);                       // a highlight starts: stale events skipped
     u32 cues = 0;
     fx.world.Query<SoundCue>().Each([&](ecs::Entity, const SoundCue&) { ++cues; });
     REQUIRE(cues == 0);
 
-    push(GameEvent{GameEventType::Fall, 0, Vec2{}, 1}); // 大鐵牛 knocks the person off, replayed
+    push(FallEvent{0, Vec2{}, Knockout{1, HitWeapon{}}}); // 大鐵牛 knocks the person off, replayed
     ListenToReplay(fx.world, feed);
     f32 pitch = 0.0f;
     fx.world.Query<SoundCue>().Each([&](ecs::Entity, const SoundCue& c) {

@@ -3,10 +3,12 @@
 #include <algorithm>
 #include <cmath>
 
+#include "Ecs/EventWorld.hpp"
 #include "Ecs/World.hpp"
 #include "Input/PlayerInput.hpp"
 #include "Physics/PhysicsSystems.hpp"
 #include "Rig/RigComponents.hpp"
+#include "Rig/RigEvents.hpp"
 #include "Rig/RigUtil.hpp"
 
 namespace nuts_bolts::game {
@@ -84,7 +86,7 @@ void MoveRigSystem(ecs::World& w, const ecs::TickContext& ctx) {
         if (IsHeld(in.current, ButtonJump) && rig.jumpCooldown <= 0.0f && rig.isGrounded != 0) {
             rig.jumpCooldown = c.jumpCooldown;
             JumpRig(w, e, pose, c);
-            PushRigEvent(w, GameEventType::Jump, rig.player, pose.position);
+            ecs::SendEvent(w, JumpEvent{rig.player, pose.position});
         }
     });
 }

@@ -2,8 +2,6 @@
 
 #include <box2d/box2d.h>
 
-#include <vector>
-
 #include "Core/Math.hpp"
 #include "Core/Types.hpp"
 #include "Ecs/Entity.hpp"
@@ -22,7 +20,8 @@ namespace nuts_bolts::physics {
 // Singleton: the Box2D world this ECS World simulates, owned by a PhysicsWorldOwner.
 struct PhysicsWorld {
     b2WorldId id;
-    i32 subSteps; // Box2D sub-steps per tick (spec 2.2: 4)
+    i32 subSteps;    // Box2D sub-steps per tick (spec 2.2: 4)
+    u32 hitCapacity; // HitEvents kept per step
 };
 
 // A Box2D body owned by this entity. Destroy it with destroyBody() before the entity.
@@ -37,7 +36,7 @@ struct Pose {
     f32 angle; // radians, counter-clockwise
 };
 
-// One contact that started this step with an approach speed above the world's hit
+// Event: one contact that started this step with an approach speed above the world's hit
 // threshold. a and b are the entities whose bodies touched (null if a body has none).
 struct HitEvent {
     ecs::Entity a;
@@ -49,13 +48,9 @@ struct HitEvent {
     f32 approachSpeed;
 };
 
-// Singleton: events of the latest step. Cleared at the start of every step; capacity is
-// reserved up front so steady-state ticks do not allocate.
-struct PhysicsEvents {
-    std::vector<HitEvent> hits;
-};
-
 void RegisterPhysicsComponents(ecs::World& w);
+// The physics events, in the event World.
+void RegisterPhysicsEvents(ecs::World& events);
 
 // Entity <-> Box2D user data. The null entity maps to nullptr.
 void* ToUserData(ecs::Entity e);

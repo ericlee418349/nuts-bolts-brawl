@@ -6,17 +6,12 @@
 #include "Ecs/Singleton.hpp"
 #include "Ecs/World.hpp"
 #include "Physics/PhysicsSystems.hpp"
-#include "Rig/GameEvents.hpp"
 #include "Rig/RigComponents.hpp"
 
 namespace nuts_bolts::game {
 
 const Tuning& GetActiveTuning(ecs::World& w) {
     return ecs::GetSingleton<ActiveTuning>(w).value;
-}
-
-void PushRigEvent(ecs::World& w, GameEventType type, u8 player, Vec2 at, u8 part) {
-    PushGameEvent(w, GameEvent{type, player, at, NO_PLAYER, part});
 }
 
 b2JointId CreateWeldAt(b2WorldId world, b2BodyId a, b2BodyId b, Vec2 at) {

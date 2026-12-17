@@ -165,7 +165,7 @@ Structure CaptureStructure(const ecs::World& w) {
                      w.Chunks().LiveChunks() + w.Chunks().PooledChunks()};
 }
 
-TEST_CASE("replay: contest ticks allocate only while the World grows", "[game][replay][alloc]") {
+TEST_CASE("replay: contest ticks allocate only while a World grows", "[game][replay][alloc]") {
     ContestSetup setup;
     setup.contest = GENERATE(ContestType::Bridge, ContestType::Ring, ContestType::Heist, ContestType::Hill);
     for (u32 p = 0; p < MAX_CONTESTANTS; ++p) {
@@ -182,11 +182,12 @@ TEST_CASE("replay: contest ticks allocate only while the World grows", "[game][r
             frames[p] = CreateScriptedDriveInput(t, p);
         }
         const Structure before = CaptureStructure(arena->world);
+        const Structure eventsBefore = CaptureStructure(arena->events);
         const test::AllocScope scope;
         arena->Step(frames);
         const u64 allocs = scope.CountSinceStart();
         const u64 lastSize = test::GetLastAllocationSize(); // before INFO allocates
-        if (CaptureStructure(arena->world) == before) {
+        if (CaptureStructure(arena->world) == before && CaptureStructure(arena->events) == eventsBefore) {
             INFO("tick " << t << ", event " << static_cast<int>(setup.contest) << ", last allocation "
                          << lastSize << " bytes");
             REQUIRE(allocs == 0);

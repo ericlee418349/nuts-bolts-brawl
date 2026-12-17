@@ -7,6 +7,7 @@
 #include <string>
 
 #include "Arena/ContestArena.hpp"
+#include "Arena/GameEvents.hpp"
 #include "Contest/ContestRules.hpp"
 #include "Contest/Ghosts.hpp"
 #include "Ecs/Singleton.hpp"
@@ -100,10 +101,9 @@ const char* GetRankingRule(ContestType contest) {
 }
 
 void FormatAnnouncement(MatchFlow& m, const Announcement& a, char* out, std::size_t size) {
-    const bool isKnockedOut = a.type == GameEventType::Fall && a.other != NO_PLAYER;
-    FormatAnnouncementLine(a.type, a.player == NO_PLAYER ? "" : GetSeatName(m, a.player),
-                           isKnockedOut ? GetSeatName(m, a.other) : "", a.other, out, size,
-                           a.isTrapFall != 0);
+    const auto nameOf = [&](u8 seat) { return seat == NO_PLAYER ? "" : GetSeatName(m, seat); };
+    FormatAnnouncementLine(a.event, nameOf(GetEventPlayer(a.event)), nameOf(GetEventKnocker(a.event)), out,
+                           size);
 }
 
 // The title a screen change shows, or "" for changes that need none.
@@ -796,7 +796,8 @@ void MatchView::RenderContest(MatchFlow& m, const Theme& theme, f32 alpha, f32 f
         }
         Banner& b = banners[0];
         FormatAnnouncement(m, a, b.text, sizeof b.text);
-        const u8 who = a.type == GameEventType::Fall && a.other != NO_PLAYER ? a.other : a.player;
+        const u8 knocker = GetEventKnocker(a.event);
+        const u8 who = knocker != NO_PLAYER ? knocker : GetEventPlayer(a.event);
         b.color = who == NO_PLAYER ? theme.text : GetPlayerColor(theme, who);
         b.ageSeconds = 0.0f;
         bannerCount = std::min<u32>(bannerCount + 1, static_cast<u32>(banners.size()));

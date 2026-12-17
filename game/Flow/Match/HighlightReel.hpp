@@ -1,9 +1,10 @@
 #pragma once
 
 #include <array>
+#include <variant>
 
+#include "Arena/GameEvents.hpp"
 #include "Match/MatchComponents.hpp"
-#include "Rig/RigComponents.hpp"
 
 namespace nuts_bolts::game {
 
@@ -19,13 +20,14 @@ inline constexpr u16 HIGHLIGHT_MIN_SCORE = 8; // a round with less than this sho
 inline constexpr u32 HIGHLIGHT_MOMENTS = 64;  // moments kept per contest
 inline constexpr u32 HIGHLIGHT_BREAK_CAP = 4; // broken parts add at most this much to a window
 
+// The events that can make a highlight.
+using HighlightEvent =
+    std::variant<FallEvent, EliminatedEvent, GoalEvent, OwnGoalEvent, FinishEvent, BreakEvent>;
+
 struct HighlightMoment {
     u32 tick = 0; // recorded tick index in the contest's input log
     u16 score = 0;
-    GameEventType type = GameEventType::Hit;
-    u8 player = 0;
-    u8 other = 0;
-    u8 isTrapFall = 0; // a fall a ghost's trap caused
+    HighlightEvent event{};
 };
 
 // Singleton: the current contest's moments, and the window picked from them.
@@ -43,10 +45,10 @@ struct HighlightReel {
 // How much a moment is worth (0: not a highlight); a moment involving the person counts half
 // again. Knockouts and goals score highest, broken parts a little.
 // peopleMask: a bit per seat a person plays.
-u16 ComputeMomentScore(const GameEvent& e, u8 peopleMask = 1u << HUMAN_SEAT);
+u16 ComputeMomentScore(const HighlightEvent& event, u8 peopleMask = 1u << HUMAN_SEAT);
 
-// Keeps e as a moment at recorded tick, dropping the weakest one when full.
-void RecordHighlightMoment(HighlightReel& reel, const GameEvent& e, u32 tick,
+// Keeps event as a moment at recorded tick, dropping the weakest one when full.
+void RecordHighlightMoment(HighlightReel& reel, const HighlightEvent& event, u32 tick,
                            u8 peopleMask = 1u << HUMAN_SEAT);
 
 // Picks the window with the highest total around one of the moments, clamped to the recorded

@@ -1,8 +1,10 @@
 #pragma once
 
 #include <array>
+#include <optional>
 
 #include "Contest/ContestComponents.hpp"
+#include "Rig/RigComponents.hpp"
 #include "Tuning/Tuning.hpp"
 
 namespace nuts_bolts::game {
@@ -17,7 +19,7 @@ struct PartTally {
     std::array<u8, PART_SLOTS> knockouts{};          // rivals that fell after this part hit them
     u8 picks = 0;                                    // loose parts picked up and attached
     u8 breaks = 0;                                   // own parts lost
-    std::array<u32, MAX_CONTESTANTS> lastHitTicks{}; // by victim: recorded tick + 1 of the last Hit, 0 = none
+    std::array<u32, MAX_CONTESTANTS> lastHitTicks{}; // by victim: recorded tick + 1 of the last hit, 0 = none
     // Races: metres of forward progress made while each driving part was working (the core
     // slot: while none was). Every driving part that was on that tick gets the metres.
     std::array<f32, PART_SLOTS> carried{};
@@ -27,7 +29,7 @@ struct PartTally {
 
 // A step longer than this in one tick is a respawn or a teleport, not driving.
 inline constexpr f32 NOTE_MAX_CARRY_STEP = 1.0f;
-// Contact keeps sending Hit events (every HIT_REPEAT_TICKS), so a hit only counts after this
+// Contact keeps sending RigHitEvents (every HIT_REPEAT_TICKS), so a hit only counts after this
 // long without one on the same rival: a paddle leaning on someone is one hit, not fifty.
 inline constexpr f32 NOTE_HIT_GAP = 0.5f;
 
@@ -52,7 +54,7 @@ inline constexpr f32 NOTE_MIN_CARRY = 15.0f;
 
 DesignNote CreateDesignNote(const PartTally& tally, const Contestant& c);
 
-// Tally slot of a Hit's or Fall's part, or PART_SLOTS when it is not a part (a ghost trap).
-u32 GetTallySlot(u8 part);
+// The tally slot of what hit a rig, or nothing when it is no part of the design (a ghost's trap).
+std::optional<u8> GetTallySlot(const HitWeapon& weapon);
 
 } // namespace nuts_bolts::game

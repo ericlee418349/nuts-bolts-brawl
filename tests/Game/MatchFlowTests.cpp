@@ -4,8 +4,10 @@
 #include <array>
 #include <cstdio>
 #include <string>
+#include <variant>
 
 #include "Arena/ContestArena.hpp"
+#include "Arena/GameEvents.hpp"
 #include "Blueprint/StarterBlueprint.hpp"
 #include "Contest/ContestRules.hpp"
 #include "Ecs/Singleton.hpp"
@@ -375,8 +377,8 @@ TEST_CASE("match: goals and knockouts reach the announcement feed", "[game][matc
     const MatchFeed& feed = ecs::GetSingleton<MatchFeed>(m.world);
     REQUIRE(feed.serial == before + 1);
     const Announcement& a = feed.items[feed.serial % feed.items.size()];
-    REQUIRE(a.type == GameEventType::Goal);
-    REQUIRE(a.player == 3);
+    REQUIRE(std::holds_alternative<GoalEvent>(a.event));
+    REQUIRE(GetEventPlayer(a.event) == 3);
 }
 
 TEST_CASE("match: a one-round match goes straight to the final standings", "[game][match]") {
@@ -740,7 +742,7 @@ TEST_CASE("local multiplayer: the autopilot plays a two-person match through", "
 }
 
 TEST_CASE("local multiplayer: a moment counts more for any person in it", "[game][match][people]") {
-    const GameEvent knock{GameEventType::Fall, 2, Vec2{}, 3};
+    const HighlightEvent knock = FallEvent{2, Vec2{}, Knockout{3, HitWeapon{}}};
     CHECK(ComputeMomentScore(knock, 1u << 0) < ComputeMomentScore(knock, (1u << 0) | (1u << 2)));
     CHECK(ComputeMomentScore(knock, 1u << 3) == ComputeMomentScore(knock, 1u << 2));
 }
@@ -801,9 +803,10 @@ TEST_CASE("design note: a part wins a tie with the core, the core wins when ahea
     REQUIRE(CreateDesignNote(t, c).slot == static_cast<u8>(PartType::Glove));
     t.knockouts[CORE_SLOT] = 3;
     REQUIRE(CreateDesignNote(t, c).slot == CORE_SLOT);
-    REQUIRE(GetTallySlot(BODY_PART) == CORE_SLOT);
-    REQUIRE(GetTallySlot(TRAP_FALL) == PART_SLOTS); // a ghost trap is no part of the design
-    REQUIRE(GetTallySlot(static_cast<u8>(PartType::Horn)) == static_cast<u32>(PartType::Horn));
+    REQUIRE(GetTallySlot(HitWeapon{HitWeaponType::Core}) == CORE_SLOT);
+    REQUIRE_FALSE(GetTallySlot(HitWeapon{HitWeaponType::Trap}).has_value()); // no part of the design
+    REQUIRE_FALSE(GetTallySlot(HitWeapon{}).has_value());
+    REQUIRE(GetTallySlot(HitWeapon{HitWeaponType::Part, PartType::Horn}) == static_cast<u8>(PartType::Horn));
 }
 
 TEST_CASE("match: results carry design notes that agree with the contest", "[game][match][note]") {

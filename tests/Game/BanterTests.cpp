@@ -2,6 +2,7 @@
 
 #include <string>
 
+#include "Arena/GameEvents.hpp"
 #include "Bot/BotBrain.hpp"
 #include "Ecs/Singleton.hpp"
 #include "Fx/Banter.hpp"
@@ -30,7 +31,7 @@ Said CollectLines(FxContext& fx) {
 }
 
 GameEvent MakeKnockout(u8 fallen, u8 by) {
-    return GameEvent{GameEventType::Fall, fallen, Vec2{}, by};
+    return FallEvent{fallen, Vec2{}, Knockout{by, HitWeapon{}}};
 }
 
 void AdvanceBanter(FxContext& fx, f32 seconds) {
@@ -97,7 +98,7 @@ TEST_CASE("banter: nobody talks over themselves, and lines go away", "[game][fx]
 
 TEST_CASE("banter: the person's own seat never talks", "[game][fx]") {
     FxContext fx;
-    ReactToGameEvent(fx.world, GameEvent{GameEventType::Eliminated, 0, Vec2{}});
-    ReactToGameEvent(fx.world, GameEvent{GameEventType::Goal, 0, Vec2{}});
+    ReactToGameEvent(fx.world, EliminatedEvent{0, Vec2{}});
+    ReactToGameEvent(fx.world, GoalEvent{0, Vec2{}});
     REQUIRE(CollectLines(fx).count == 0);
 }

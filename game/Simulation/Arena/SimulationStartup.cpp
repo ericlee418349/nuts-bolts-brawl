@@ -1,6 +1,7 @@
 #include "Arena/SimulationStartup.hpp"
 
 #include "Contest/ContestComponents.hpp"
+#include "Contest/ContestEvents.hpp"
 #include "Contest/ContestSystems.hpp"
 #include "Contest/Ghosts.hpp"
 #include "Input/PlayerInput.hpp"
@@ -8,6 +9,7 @@
 #include "Physics/PhysicsSystems.hpp"
 #include "Replay/InputLog.hpp"
 #include "Rig/RigComponents.hpp"
+#include "Rig/RigEvents.hpp"
 #include "Rig/RigSystems.hpp"
 
 namespace nuts_bolts::game {
@@ -19,6 +21,12 @@ void RegisterSimulationComponents(ecs::World& w) {
     RegisterLevelComponents(w);
     RegisterContestComponents(w);
     w.RegisterComponent<InputLog>("InputLog");
+}
+
+void RegisterSimulationEvents(ecs::World& events) {
+    physics::RegisterPhysicsEvents(events);
+    RegisterRigEvents(events);
+    RegisterContestEvents(events);
 }
 
 // The Scheduler runs the phases in order and, within a phase, the systems in the order they are

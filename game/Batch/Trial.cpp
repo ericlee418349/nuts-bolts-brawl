@@ -9,9 +9,11 @@
 
 #include "Arena/ContestArena.hpp"
 #include "Arena/ReplayArena.hpp"
+#include "Ecs/EventWorld.hpp"
 #include "Ecs/Singleton.hpp"
 #include "Replay/InputLog.hpp"
 #include "Rig/RigComponents.hpp"
+#include "Rig/RigEvents.hpp"
 
 namespace nuts_bolts::game {
 
@@ -76,11 +78,11 @@ TrialResult RunTrial(const Tuning& tuning, const TrialSpec& spec, InputLog* log)
             frames[p] = ThinkBot(w, botTypes[p], dt);
         }
         arena->Step(std::span<const InputFrame>(frames.data(), playerCount));
-        for (const GameEvent& e : ecs::GetSingleton<GameEvents>(w).events) {
-            if (e.type == GameEventType::Break && e.player < playerCount) {
+        ecs::ForEachEvent<BreakEvent>(w, [&](const BreakEvent& e) {
+            if (e.player < playerCount) {
                 ++out.seats[e.player].breaks;
             }
-        }
+        });
         for (u32 p = 0; p < playerCount; ++p) {
             const Contestant* c = FindContestant(w, static_cast<u8>(p));
             if (c == nullptr || !w.IsAlive(c->rig)) {

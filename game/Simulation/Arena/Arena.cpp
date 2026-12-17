@@ -1,7 +1,6 @@
 #include "Arena/Arena.hpp"
 
 #include <atomic>
-#include <utility>
 
 #include "Arena/SimulationStartup.hpp"
 #include "Ecs/Singleton.hpp"
@@ -21,12 +20,11 @@ Arena::Arena(const Tuning& tuning, const ArenaOptions& options)
     : physics(physics::PhysicsWorldOwner::Create(Vec2{0.0f, -options.gravity},
                                                  tuning.physics.hitEventThreshold)) {
     RegisterSimulationComponents(world);
-    physics::SpawnPhysicsSingletons(world, physics.Id(), static_cast<i32>(tuning.physics.subSteps), 256);
+    RegisterSimulationEvents(events);
+    ecs::AttachEventWorld(world, events, options.eventCapacity);
+    physics::SpawnPhysicsWorld(world, physics.Id(), static_cast<i32>(tuning.physics.subSteps), 256);
     world.SpawnWith(ActiveTuning{tuning});
     world.SpawnWith(ArenaState{0, options.killY, 1});
-    GameEvents events;
-    events.events.reserve(options.eventCapacity);
-    world.SpawnWith(std::move(events));
     AddSimulationSystems(scheduler, options);
     serial = gArenaSerial.fetch_add(1, std::memory_order_relaxed) + 1;
 }

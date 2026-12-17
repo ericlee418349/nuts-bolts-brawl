@@ -29,11 +29,11 @@ private:
     b2WorldId _id;
 };
 
-// Spawns the PhysicsWorld and PhysicsEvents singletons.
-void SpawnPhysicsSingletons(ecs::World& w, b2WorldId world, i32 subSteps, u32 hitCapacity);
+// Spawns the PhysicsWorld singleton. The World needs an event World (ecs::AttachEventWorld).
+void SpawnPhysicsWorld(ecs::World& w, b2WorldId world, i32 subSteps, u32 hitCapacity);
 
-// Physics phase: steps Box2D by ctx.dt, then copies this step's hit events into
-// PhysicsEvents (dropping events past its reserved capacity rather than allocating).
+// Physics phase: steps Box2D by ctx.dt, then replaces the last step's HitEvents with this one's
+// (dropping those past PhysicsWorld::hitCapacity).
 void StepPhysicsSystem(ecs::World& w, const ecs::TickContext& ctx);
 // Physics phase, after the step: writes every RigidBody's transform into its Pose.
 void SyncPoseSystem(ecs::World& w, const ecs::TickContext& ctx);
