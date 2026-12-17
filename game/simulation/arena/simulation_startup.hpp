@@ -1,0 +1,22 @@
+#pragma once
+
+#include "arena/arena.hpp"
+#include "ecs/scheduler.hpp"
+#include "ecs/world.hpp"
+
+namespace nuts_bolts::game {
+
+// Puts the simulation together from its modules: the one place that knows every component and
+// the whole order of a tick. Modules only offer their systems; none of them adds itself.
+
+// Registers every simulation component in a fixed order (ids must not depend on which
+// translation unit runs first, or on which arena was made first).
+void registerSimulationComponents(ecs::World& w);
+
+// Adds the systems of one tick, in order.
+void addSimulationSystems(ecs::Scheduler& s, const ArenaOptions& options);
+
+// Adds the Record phase: the input log of an arena that keeps one (attachInputLog).
+void addRecordSystems(ecs::Scheduler& s);
+
+} // namespace nuts_bolts::game

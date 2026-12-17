@@ -6,11 +6,11 @@
 #include <cmath>
 #include <initializer_list>
 
+#include "arena/arena.hpp"
 #include "ecs/singleton.hpp"
 #include "rig/rig_components.hpp"
 #include "rig/rig_spawn.hpp"
 #include "rig/rig_systems.hpp"
-#include "sandbox/arena.hpp"
 
 using namespace nuts_bolts;
 using namespace nuts_bolts::game;

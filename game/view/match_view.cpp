@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 
+#include "arena/event_arena.hpp"
 #include "ecs/singleton.hpp"
 #include "event/ghosts.hpp"
 #include "parts/part_catalog.hpp"

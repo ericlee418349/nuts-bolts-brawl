@@ -8,12 +8,14 @@
 #include <cstdio>
 #include <vector>
 
+#include "arena/arena.hpp"
+#include "arena/event_arena.hpp"
+#include "blueprint/archetypes.hpp"
+#include "blueprint/starter_blueprint.hpp"
 #include "ecs/singleton.hpp"
 #include "event/events.hpp"
 #include "physics/physics_components.hpp"
-#include "sandbox/arena.hpp"
 #include "sandbox/sandbox_level.hpp"
-#include "sim/archetypes.hpp"
 
 using namespace nuts_bolts;
 using namespace nuts_bolts::game;

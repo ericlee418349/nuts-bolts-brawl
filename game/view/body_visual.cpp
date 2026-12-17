@@ -2,10 +2,11 @@
 
 #include <algorithm>
 
+#include "arena/arena.hpp"
 #include "event/event_components.hpp"
+#include "level/level_components.hpp"
 #include "physics/physics_components.hpp"
 #include "rig/rig_components.hpp"
-#include "sandbox/arena.hpp"
 
 namespace nuts_bolts::game {
 

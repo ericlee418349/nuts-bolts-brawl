@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 
+#include "arena/event_arena.hpp"
 #include "ecs/singleton.hpp"
 #include "fx/banter.hpp"
 

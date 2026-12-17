@@ -9,12 +9,16 @@
 #include <vector>
 
 #include "alloc_counter.hpp"
+#include "arena/arena.hpp"
+#include "arena/event_arena.hpp"
+#include "arena/replay_arena.hpp"
+#include "blueprint/starter_blueprint.hpp"
 #include "ecs/singleton.hpp"
 #include "event/events.hpp"
 #include "match/match.hpp"
 #include "replay/input_log.hpp"
+#include "replay/state_hash.hpp"
 #include "rig/rig_components.hpp"
-#include "sandbox/arena.hpp"
 #include "sandbox/sandbox_level.hpp"
 
 using namespace nuts_bolts;

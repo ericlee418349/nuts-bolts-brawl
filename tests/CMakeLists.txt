@@ -5,6 +5,7 @@ endif()
 include(Catch)
 
 add_executable(nuts_bolts_tests
+    architecture/test_module_dependencies.cpp
     asset/test_asset_systems.cpp
     ecs/test_archetype.cpp
     ecs/test_command_buffer.cpp
@@ -23,6 +24,7 @@ add_executable(nuts_bolts_tests
     game/test_match.cpp
     game/test_replay.cpp
     game/test_sim.cpp
+    game/test_simulation_startup.cpp
     game/test_text.cpp
     game/test_ghosts.cpp
     game/test_rig_physics.cpp
@@ -44,8 +46,10 @@ add_executable(nuts_bolts_tests
     unit/test_rng_hash.cpp
     unit/test_slot_map.cpp
     support/alloc_counter.cpp)
-target_link_libraries(nuts_bolts_tests PRIVATE nuts_bolts_game Catch2::Catch2WithMain)
-target_compile_definitions(nuts_bolts_tests PRIVATE NUTS_BOLTS_TEST_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets")
+target_link_libraries(nuts_bolts_tests PRIVATE nuts_bolts_app nuts_bolts_batch Catch2::Catch2WithMain)
+target_compile_definitions(nuts_bolts_tests PRIVATE
+    NUTS_BOLTS_TEST_ASSET_DIR="${PROJECT_SOURCE_DIR}/assets"
+    NUTS_BOLTS_TEST_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_include_directories(nuts_bolts_tests PRIVATE support)
 nuts_bolts_set_warnings(nuts_bolts_tests)
 

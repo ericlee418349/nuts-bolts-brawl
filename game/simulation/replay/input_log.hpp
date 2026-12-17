@@ -1,0 +1,35 @@
+#pragma once
+
+#include <string>
+
+#include "ecs/scheduler.hpp"
+#include "ecs/world.hpp"
+#include "replay/replay_components.hpp"
+#include "tuning/tuning.hpp"
+
+namespace nuts_bolts::game {
+
+inline constexpr u16 kInputLogVersion = 15; // 2: mutator; 3: rules state in the hash; 4: no replay tuning;
+                                            // 5: shuffled start slots; 6: sumo edge room, heist crown time;
+                                            // 7: thrust top speed; 8: rig timers in the hash;
+                                            // 9: shrinking sumo ring; 10: it snaps to minHalf;
+                                            // 11: sumo lips slide in before physics;
+                                            // 12: heist ends at goalsToWin, tighter sumo shrink;
+                                            // 13: bridge ramp, gentler hazards, thrust cap 0.7;
+                                            // 14: ghost traps credit falls, faster drops when out;
+                                            // 15: sumo sudden death
+
+// Ticks an event can last with this tuning (countdown, event, outro) plus a margin: the
+// size to reserve so recording never allocates.
+u32 eventTickBudget(const Tuning& tuning);
+
+// Record: appends this tick's inputs and state hash. Stops (and marks the log truncated)
+// when the reserved room runs out rather than allocating mid-event.
+void recordInputSystem(ecs::World& w, const ecs::TickContext& ctx);
+
+// Binary file: "NBREC", version, setup, tuning (every field in visit order and its hash),
+// play start, ticks. Loading checks every length, the blueprints and the tuning hash.
+bool saveInputLog(const char* path, const InputLog& log, std::string& error);
+bool loadInputLog(const char* path, InputLog& log, std::string& error);
+
+} // namespace nuts_bolts::game

@@ -4,8 +4,8 @@
 
 #include <memory>
 
+#include "arena/arena.hpp"
 #include "match/match.hpp"
-#include "sandbox/arena.hpp"
 #include "theme.hpp"
 #include "view/arena_view.hpp"
 

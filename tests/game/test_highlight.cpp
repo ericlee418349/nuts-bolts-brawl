@@ -2,6 +2,7 @@
 
 #include <array>
 
+#include "arena/replay_arena.hpp"
 #include "ecs/singleton.hpp"
 #include "match/match.hpp"
 #include "replay/input_log.hpp"

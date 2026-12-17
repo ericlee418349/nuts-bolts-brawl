@@ -39,7 +39,7 @@ engine/      nuts_bolts_engine     core、ecs、input、asset、physics（沒有
 engine/platform/  nuts_bolts_platform  視窗、裝置（唯一對外帶 SDL 的引擎部分）
 game/
   data/        nuts_bolts_data        tuning、parts、blueprint（含範本與原型機體）、theme
-  simulation/  nuts_bolts_simulation  rig、event、replay、bot、arena、sandbox
+  simulation/  nuts_bolts_simulation  level、rig、event、replay、bot、arena、sandbox
   flow/        nuts_bolts_flow        bench、match
   batch/       nuts_bolts_batch       trial、balance、random_blueprint
   fx/          nuts_bolts_fx          音效、打擊感、垃圾話
@@ -55,11 +55,11 @@ game/
 ### 模擬層的模組（對應 majo 的 SimulationModules 與 Simulation 傘層）
 
 ```
-rig → event → replay ─┐
-          └──→ bot    ├→ arena → sandbox
+level → rig → event → replay ─┐
+                  └──→ bot    ├→ arena → sandbox
 ```
 
-- `rig`、`event`、`replay`、`bot` 只操作 `ecs::World`，不知道 `Arena`。
+- `level`（場地方塊）、`rig`、`event`、`replay`、`bot` 只操作 `ecs::World`，不知道 `Arena`。
 - `arena` 是傘層：`Arena`、元件註冊、**一個 tick 的系統清單**（`simulation_startup.cpp`）、建立項目場地、重播場地。
 - `replay` 留下輸入紀錄元件、記錄系統、狀態 hash 與檔案格式；用紀錄重建場地（`replayArena` 等）移到 `arena/replay_arena.hpp`。
 - `rig` 和 `event` 各自提供自己的 hash 函式，`simulationHash` 依原順序呼叫。

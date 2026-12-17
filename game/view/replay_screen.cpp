@@ -2,6 +2,7 @@
 
 #include <cstdio>
 
+#include "arena/replay_arena.hpp"
 #include "event/events.hpp"
 #include "view/draw2d.hpp"
 #include "view/match_view.hpp"

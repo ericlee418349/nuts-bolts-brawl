@@ -26,9 +26,9 @@
 
 #include "match/match.hpp"
 #include "replay/input_log.hpp"
-#include "sim/archetypes.hpp"
-#include "sim/random_blueprint.hpp"
-#include "sim/trial.hpp"
+#include "blueprint/archetypes.hpp"
+#include "batch/random_blueprint.hpp"
+#include "batch/trial.hpp"
 #include "tuning/tuning.hpp"
 
 #ifndef NUTS_BOLTS_DEFAULT_ASSET_DIR

@@ -3,12 +3,12 @@
 #include <cctype>
 #include <string>
 
+#include "batch/random_blueprint.hpp"
 #include "bench/bench.hpp"
+#include "blueprint/archetypes.hpp"
 #include "blueprint/blueprint_code.hpp"
 #include "core/rng.hpp"
 #include "parts/part_catalog.hpp"
-#include "sim/archetypes.hpp"
-#include "sim/random_blueprint.hpp"
 
 using namespace nuts_bolts;
 using namespace nuts_bolts::game;

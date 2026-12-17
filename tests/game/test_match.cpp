@@ -5,6 +5,8 @@
 #include <cstdio>
 #include <string>
 
+#include "arena/event_arena.hpp"
+#include "blueprint/starter_blueprint.hpp"
 #include "ecs/singleton.hpp"
 #include "match/autopilot.hpp"
 #include "match/match.hpp"

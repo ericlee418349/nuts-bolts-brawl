@@ -4,9 +4,10 @@
 #include <array>
 #include <optional>
 
+#include "arena/arena.hpp"
+#include "blueprint/starter_blueprint.hpp"
 #include "physics/physics_components.hpp"
 #include "rig/rig_spawn.hpp"
-#include "sandbox/arena.hpp"
 #include "sandbox/sandbox_level.hpp"
 #include "tuning/tuning.hpp"
 #include "view/arena_view.hpp"
