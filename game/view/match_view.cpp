@@ -8,6 +8,7 @@
 
 #include "arena/event_arena.hpp"
 #include "ecs/singleton.hpp"
+#include "event/events.hpp"
 #include "event/ghosts.hpp"
 #include "parts/part_catalog.hpp"
 #include "physics/physics_components.hpp"

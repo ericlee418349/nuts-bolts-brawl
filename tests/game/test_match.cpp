@@ -8,6 +8,7 @@
 #include "arena/event_arena.hpp"
 #include "blueprint/starter_blueprint.hpp"
 #include "ecs/singleton.hpp"
+#include "event/events.hpp"
 #include "match/autopilot.hpp"
 #include "match/match.hpp"
 #include "physics/physics_components.hpp"

@@ -16,6 +16,7 @@
 #include "blueprint/blueprint_code.hpp"
 #include "core/input_frame.hpp"
 #include "ecs/scheduler.hpp"
+#include "event/events.hpp"
 #include "match/match.hpp"
 #include "replay/input_log.hpp"
 #include "sandbox/sandbox_level.hpp"

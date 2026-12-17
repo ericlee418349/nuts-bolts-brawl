@@ -76,7 +76,29 @@ nuts_bolts_set_warnings(nuts_bolts_simulation)
 add_library(nuts_bolts_flow STATIC
     flow/bench/bench.cpp
     flow/match/autopilot.cpp
-    flow/match/match.cpp)
+    flow/match/awards.cpp
+    flow/match/bot_seats.cpp
+    flow/match/brief.cpp
+    flow/match/design_note.cpp
+    flow/match/feed_systems.cpp
+    flow/match/headless_match.cpp
+    flow/match/highlight.cpp
+    flow/match/market.cpp
+    flow/match/match.cpp
+    flow/match/match_access.cpp
+    flow/match/match_flow.cpp
+    flow/match/standings.cpp
+    flow/match/phases/awards.cpp
+    flow/match/phases/brief.cpp
+    flow/match/phases/build.cpp
+    flow/match/phases/countdown.cpp
+    flow/match/phases/final.cpp
+    flow/match/phases/highlight.cpp
+    flow/match/phases/lobby.cpp
+    flow/match/phases/market.cpp
+    flow/match/phases/outro.cpp
+    flow/match/phases/play.cpp
+    flow/match/phases/results.cpp)
 target_include_directories(nuts_bolts_flow PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/flow)
 target_link_libraries(nuts_bolts_flow PUBLIC nuts_bolts_simulation)
 nuts_bolts_set_warnings(nuts_bolts_flow)
