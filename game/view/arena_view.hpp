@@ -11,6 +11,7 @@
 #include "ecs/entity.hpp"
 #include "ecs/scheduler.hpp"
 #include "ecs/world.hpp"
+#include "level/level_components.hpp"
 #include "parts/part_catalog.hpp"
 #include "physics/physics_components.hpp"
 #include "theme.hpp"

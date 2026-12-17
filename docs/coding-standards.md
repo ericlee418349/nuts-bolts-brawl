@@ -87,7 +87,7 @@ class FixedStepClock { /* private 狀態 + 有不變量 */ };
 **明列的例外**（新增前先在這裡寫下理由）：
 
 - `MatchStage` 是持有 `std::unique_ptr` 的元件（`BuildBench`、`Arena`、`InputLog`）。比賽 World 要擁有「目前這個階段的 World」，而子 World 不能放進 chunk 搬來搬去，所以用指標固定位址。它是 singleton，只有比賽階段函式會換掉它。
-- `gArenaSerial`（`game/sandbox/arena.cpp`）是唯一的可寫全域：一個 `std::atomic` 計數器，給每個新建的 `Arena` 一個序號，讓畫面端認出「這是另一個 Arena」而重新綁定。它不進 hash、不影響模擬，多執行緒的 `nb_sim` 同時建 Arena 也安全。
+- `gArenaSerial`（`game/simulation/arena/arena.cpp`）是唯一的可寫全域：一個 `std::atomic` 計數器，給每個新建的 `Arena` 一個序號，讓畫面端認出「這是另一個 Arena」而重新綁定。它不進 hash、不影響模擬，多執行緒的 `nb_sim` 同時建 Arena 也安全。
 - `uiFont`（`game/view/font`）是畫面端的唯讀字型指標，由視窗迴圈設定一次；模擬端看不到它。
 
 ---
@@ -108,11 +108,11 @@ class FixedStepClock { /* private 狀態 + 有不變量 */ };
   ```
   - **Table**（預設）：數量多、很少新增或移除，每 tick 大量遍歷（位置、速度、碰撞體）。
   - **Sparse**：經常加上或拿掉（狀態效果、計時器、「本 tick 被擊中」這類標記），或是不容易搬移的資料。Benchmark 顯示，在 Table 元件之間切換比 Sparse 慢 13–19 倍。
-- **元件型別在 World 建立時統一註冊**，並集中在同一個函式（例如 `registerGameComponents(World&)`），保證 ID 順序固定，不受翻譯單元的初始化順序影響。
+- **元件型別在 World 建立時統一註冊**，並集中在同一個函式（`registerSimulationComponents(World&)`），保證 ID 順序固定，不受翻譯單元的初始化順序影響。
 
 ### 3.2 系統（System）
 
-- **系統是自由函式**，簽章固定為 `void sysName(nuts_bolts::ecs::World&, const nuts_bolts::ecs::TickContext&)`，用 `Scheduler::add(phase, "sysName", &sysName)` 註冊。
+- **系統是自由函式**，簽章固定為 `void sysName(nuts_bolts::ecs::World&, const nuts_bolts::ecs::TickContext&)`，用 `Scheduler::add(phase, "sysName", &sysName)` 註冊。模擬的系統只在 `arena/simulation_startup.cpp` 註冊，模組不自己加。一個系統一個檔，放在模組的 `systems/`。
 - **系統不保存狀態。** 需要跨 tick 的資料時，放到元件，或放到單例資源（singleton entity：一個只帶有該資源元件的 entity）。這讓存檔、重播和確定性驗證都只需要看 World。
 - **一個系統只做一件事**，而且只屬於一個 phase：
 
@@ -182,9 +182,10 @@ constexpr f32 wrap(f32 v, f32 lo, f32 hi);     // 讓值落在 [lo, hi)
 | 跟遊戲無關、引擎也會用到 | `engine/core/` | 雜湊、亂數、容器、配置器 |
 | 數學（向量、角度、插值） | `engine/core/math.hpp` | `Vec2`、`dot`、`wrap` |
 | ECS 通用操作 | `engine/ecs/` 的自由函式 | 「對 entity 及其子物件做某件事」 |
-| 遊戲規則的共用運算 | `game/<feature>/<feature>_util.hpp` | 傷害計算、部件價格公式 |
+| 遊戲數值與設計的運算 | `game/data/<模組>/` | 部件價格、藍圖編輯 |
+| 模擬模組內部的共用運算 | `game/simulation/<模組>/<模組>_util.hpp` | `forEachTouching`、`weldAt` |
 
-規則：`engine/` 不能 include `game/`（CMake target 邊界會擋住）。
+規則：低層不能 include 高層（CMake target 邊界會擋住），同一層的模組不能互相循環（`tests/architecture` 會擋住）。各層的順序見 [architecture.md](architecture.md#分層與模組)。
 
 ---
 

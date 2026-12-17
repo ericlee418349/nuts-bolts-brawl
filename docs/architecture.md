@@ -55,47 +55,73 @@ stateDiagram-v2
     Final --> Lobby: 再玩一次
 ```
 
-每個狀態是 `kPhases` 表的一列 `{enter, tick, exit}`（[ADR 0005](adr/0005-phase-and-rule-tables.md)）。
+每個狀態是 `match_flow.cpp` 裡 `kPhases` 表的一列 `{enter, tick, exit}`，函式在 `game/flow/match/phases/`，一個階段一個檔（[ADR 0005](adr/0005-phase-and-rule-tables.md)）。
 
-## 模組相依圖
+## 分層與模組
 
-相依方向只能往下：`game/` 可以用 `nuts_bolts_engine`，`nuts_bolts_engine` 不能 include 任何 `game/` 的東西（由 CMake target 邊界強制）。
-`game/` 分成靜態函式庫 `nuts_bolts_game`（模擬、畫面、資料檔，測試也連結它）與執行檔 `nuts_bolts`：`main.cpp` 只解析命令列，`game/app/` 放無畫面的命令列模式、視窗迴圈、畫面輸入與截圖／錄影。
-`engine/` 內部：`ecs` 只依賴 `core`；`input` 與 `asset` 建在 `ecs` 之上、互不依賴；只有 `platform` 碰 SDL。遊戲畫面（畫面 World、攝影機、紙張風格的繪製）在 `game/view/`，因為它要讀遊戲的元件。
+相依只能往下（[ADR 0016](adr/0016-layered-modules.md)）。每一層是一個 CMake target，沒有連結某一層就找不到它的標頭；`tests/architecture` 另外檢查同一層內的模組沒有循環、SDL 只出現在允許的地方。
+
+| 層 | target | 內容 | include 的寫法 |
+|---|---|---|---|
+| `engine/` | `nuts_bolts_engine` | core、ecs、input、asset、physics；不認識遊戲，也沒有 SDL | `"ecs/world.hpp"` |
+| `engine/platform/` | `nuts_bolts_platform` | SDL 的視窗與輸入裝置 | `"platform/window.hpp"` |
+| `game/data/` | `nuts_bolts_data` | 數值（tuning）、零件目錄、藍圖與原型機體、主題 | `"tuning/tuning.hpp"` |
+| `game/simulation/` | `nuts_bolts_simulation` | 一個 tick 裡發生的事：機體、項目、鬼魂、機器人、重播紀錄 | `"rig/rig_components.hpp"` |
+| `game/flow/` | `nuts_bolts_flow` | 建造台與比賽階段 | `"match/match.hpp"` |
+| `game/batch/` | `nuts_bolts_batch` | 批次試驗與平衡指標；`nb_sim` 和 `balance_report` 只連到這裡，不需要 SDL | `"batch/trial.hpp"` |
+| `game/fx/` | `nuts_bolts_fx` | 音效、打擊感、垃圾話（FX World） | `"fx/fx.hpp"` |
+| `game/view/` | `nuts_bolts_view` | 畫面 World 與所有繪圖 | `"view/craft.hpp"` |
+| `game/app/` | `nuts_bolts_app` | 視窗迴圈、命令列模式、截圖錄影、資料檔的載入 | `"app/app_config.hpp"` |
+| `game/main.cpp` | `nuts_bolts` | 只解析命令列 | |
 
 命名：專案前綴一律用全名 `nuts_bolts`（namespace `nuts_bolts::`、巨集 `NUTS_BOLTS_*`、CMake target `nuts_bolts_*`），不用縮寫，讓第一次看程式碼的人不需要對照表。`u8`、`f32` 這類基本型別別名維持簡寫。
 
 ```mermaid
 graph TD
-    game["game/<br/>nuts_bolts_game 函式庫 + nuts_bolts 執行檔"]
-    tests["tests/ (nuts_bolts_tests, Catch2)"]
-    bench["bench/ (nuts_bolts_bench, nanobench)"]
-    subgraph engine["engine/ (靜態函式庫 nuts_bolts_engine)"]
-        ecs["ecs/<br/>World, Archetype, Query,<br/>CommandBuffer, Scheduler, SparseSet"]
-        input["input/<br/>輸入元件與觸控系統（無 SDL，可單元測試）"]
-        asset["asset/<br/>資料檔 World：輪詢、解析、熱重載"]
-        platform["platform/<br/>SdlContext, Window, 輸入裝置系統"]
-        core["core/<br/>types, assert, math (Vec2), Color, Handle, SlotMap,<br/>FixedVector, RingBuffer, FrameArena,<br/>PoolAllocator, Rng, hash, FixedStepClock"]
-    end
-    sdl["SDL3 (靜態，FetchContent)"]
-    json["nlohmann/json (FetchContent)"]
-    game --> ecs
-    game --> asset
-    game --> platform
-    game --> core
-    tests --> ecs
-    tests --> core
-    bench --> ecs
-    ecs --> core
-    platform --> core
-    platform --> input
-    asset --> ecs
-    asset --> json
-    input --> ecs
-    input --> core
-    game --> input
+    main["nuts_bolts（main.cpp）"] --> app
+    app["app<br/>視窗迴圈、命令列"] --> view
+    app --> platform["platform<br/>SDL 視窗與裝置"]
+    view["view<br/>繪圖"] --> fx["fx<br/>音效、打擊感"]
+    fx --> flow["flow<br/>bench、match"]
+    tools["tools/<br/>nb_sim、balance_report"] --> batch["batch<br/>試驗與平衡指標"]
+    batch --> flow
+    flow --> simulation["simulation<br/>（下圖）"]
+    simulation --> data["data<br/>tuning、parts、blueprint"]
+    data --> engine["engine<br/>core、ecs、input、asset、physics"]
+    platform --> engine
+    bench["bench/"] --> engine
+    view --> sdl["SDL3"]
     platform --> sdl
+    engine --> box2d["Box2D"]
+    engine --> json["nlohmann/json"]
 ```
+
+`tests/` 連結 `nuts_bolts_app` 與 `nuts_bolts_batch`，所以每一層都測得到。`engine/` 內部：`ecs` 只依賴 `core`；`input`、`asset`、`physics` 建在 `ecs` 之上、互不依賴。
+
+### 模擬層的模組
+
+```mermaid
+graph LR
+    level["level<br/>場地方塊"] --> rig["rig<br/>機體"] --> event["event<br/>項目、鬼魂"]
+    event --> replay["replay<br/>輸入紀錄、狀態 hash"] --> arena
+    event --> arena["arena<br/>組成一個場地"] --> sandbox["sandbox<br/>試走道"]
+    event --> bot["bot<br/>機器人"]
+```
+
+箭頭是「被誰使用」。`arena` 以前的模組只操作 `ecs::World`，不知道有 `Arena`；`arena` 是把它們組起來的傘層：
+
+- `arena/simulation_startup.cpp` 是**一個 tick 的完整清單**：所有元件的註冊順序，以及每個系統屬於哪個階段、排第幾。模組只提供系統函式，不會自己註冊。改動順序會改變每一個 hash，所以 `test_simulation_startup.cpp` 把名稱與順序都寫死。
+- `arena/event_arena.hpp` 建立項目場地、開始計時、排名；`arena/replay_arena.hpp` 掛上輸入紀錄與重跑紀錄。
+- `replay/state_hash.cpp` 依固定順序呼叫 `hashEventState` 和 `hashRigState`，每個模組自己決定哪些狀態算進 hash。
+
+模組裡的放法：元件在 `<模組>_components.hpp`，系統一個一檔放 `systems/`，宣告集中在 `<模組>_systems.hpp`；項目的規則一項一檔放 `event/rules/`，比賽階段一階段一檔放 `match/phases/`。
+
+| 要加什麼 | 改哪裡 |
+|---|---|
+| 機體的新系統 | `rig/systems/` 加一檔、`rig_systems.hpp` 加宣告、`simulation_startup.cpp` 加一行 |
+| 新項目 | `event/rules/` 加一檔、`event_rule_table.hpp` 與 `events.cpp` 的表各加一行、`EventId` 加一個值 |
+| 新的比賽階段 | `match/phases/` 加一檔、`phases.hpp` 加宣告、`match_flow.cpp` 的 `kPhases` 加一列 |
+| 比賽要用新的場地事件 | `match/feed_systems.cpp` 加一個讀取函式與清單裡的一行 |
 
 ## 輸入
 
@@ -125,7 +151,7 @@ graph TD
 
 ### 模擬與畫面分開
 
-模擬 World 不知道畫面存在：沒有顏色、半徑、圖層這類元件，也不 include `view/` 或 SDL。畫面 World（`game/view/arena_view.*`）用唯讀指標看模擬 World：
+模擬 World 不知道畫面存在：沒有顏色、半徑、圖層這類元件；`nuts_bolts_simulation` 沒有連結畫面或 SDL，想 include 也找不到。畫面 World（`game/view/arena_view.*`）用唯讀指標看模擬 World：
 
 - `ArenaViewSource{arena, syncedTick}` 是畫面 World 的單例。`syncArenaViewSystem` 依模擬裡有 `RigidBody` 與 `Pose` 的實體，建立或刪除畫面分身（`MirrorOf{id}`）。模擬 tick 前進時，它把姿勢推進 `PoseSnapshot{previous, current}`，同一個 tick 不重複推。索引被回收時會重建分身，所以新物體不會接著舊物體的姿勢內插。
 - 繪製時用固定步長時脈的 alpha 在前後兩個姿勢之間內插（`lerpPose`），依 `kDrawOrder` 分層畫成紙箱與貼紙。`ArenaCamera` 負責世界座標到螢幕座標（y 軸向上翻成向下）。
@@ -150,9 +176,14 @@ graph TD
 ```
 InputFrame ──▶ Input:   beginTick、readPlayerInput（PlayerInput{now, prev}）
                PreSim:  rigGround → rigMove（推、跳、自動扶正）→ partDrive（4 鍵巨集 → 馬達 / 推力 / 夾爪）
+                        → hornBlast → magnetPull → [hazardMotion → sumoLips → wind]
                Physics: physicsStep（Box2D 60 Hz × 4 子步）→ poseReadback（Pose）
-               PostSim: hitAccumulate → grip → break → pickup → cleanup
+               PostSim: hitAccumulate → grip → suction → tape → break → pickup → cleanup
+               Rules:   [eventRules → eventLife → ghosts → eventClock]
+               Record:  [recordInput]
 ```
+
+方括號裡的只有項目的場地才跑（`wind` 只在強風變異時，`recordInput` 只在有紀錄時）；建造台的試走道只跑機體系統。順序寫在 `arena/simulation_startup.cpp`。
 
 - **Box2D 只是儲存體。** 物理世界的擁有者是 `PhysicsWorldOwner`（RAII、只能移動），ECS 裡的 `PhysicsWorld` 單例只存 id。每個剛體實體有 `RigidBody{b2BodyId}` 與 `Pose`；Box2D 的 userData 存回 Entity，接觸事件因此能直接換成實體。睡眠關閉、`workerCount = 1`，確定性由 `stateHash()`（Pose 加上 `b2World_GetStateHash`）檢查。
 - **藍圖是扁平陣列。** `Blueprint{PartNode[16], count}`，父節點索引一定比自己小，所以組裝是一次往前掃，整份藍圖可以直接 memcpy（之後的重播檔案用）。編輯都是純函式（`addPart`、`removeSubtree`、`graft`、`replacePart`、`cycleBinding`），測試不需要物理。
@@ -180,6 +211,7 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 - **機器人和玩家走同一條路。** `botThink` 只讀 Arena、輸出 `InputFrame`，和鍵盤輸入在 `MatchFrames` 合流，所以重播（M3）只要錄 `InputFrame`。
 - **項目卡與範本。** `briefOptions` 依項目從原型機體挑三台範本（第一回合）或「我的機體」加兩台範本（之後的回合），只留買得起的；`Choose` 選卡、`Ready` 把選的設計放上組裝台再進 `Build`。組裝時限 0 代表不限時，等玩家按準備好。
 - **畫面只讀比賽。** `MatchView` 依階段畫項目卡（`BriefView`）、玩家的組裝台（`BenchPane`，全螢幕）、項目（`ArenaView` 加上 HUD 與撞擊星星）、結果、市集、頒獎與總結算；階段改變時 `Transition` 用一張牛皮紙蓋住再滑開。擊倒、完賽、進球由比賽寫進 `MatchFeed` 環形緩衝（每筆有遞增的序號），畫面記住看過的序號，所以一幀跑好幾個 tick 也不會漏掉橫幅。
+- **場地事件的讀者。** `playTick` 推進場地後呼叫 `readArenaEvents`，依清單執行每個讀取函式：精彩時刻、音效、零件統計、頒獎統計、公告、撞擊特效、行進距離。每個函式只寫自己的那份資料，彼此不讀對方的結果，場地只被讀取。
 - **點擊回到比賽的路。** 畫面每幀重建 `ClickZones`（矩形 + 左鍵指令 + 可選的右鍵指令），所以能點的永遠是畫面上看得到的東西。主程式在處理事件後、推進模擬前，用上一幀的區域把點擊換成 `MatchCommand`，交給 `MatchFlow::command`；Enter、Delete、左右方向鍵與手把的 Start 是同一批指令的快捷鍵。佇列在每個 tick 結束時清空，不屬於當時階段的指令直接作廢。
 - **無頭比賽。** `runHeadlessMatch` 跑完整場機器人比賽，回傳分數與每個項目結束時 Arena 狀態 hash 的組合；`--headless-match SEED` 印出來，同一個種子永遠得到相同結果。
 

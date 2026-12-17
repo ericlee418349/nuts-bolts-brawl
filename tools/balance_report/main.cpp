@@ -17,7 +17,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include "sim/balance.hpp"
+#include "batch/balance.hpp"
 #include "tuning/tuning.hpp"
 
 #ifndef NUTS_BOLTS_DEFAULT_ASSET_DIR

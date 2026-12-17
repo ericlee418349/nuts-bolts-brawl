@@ -4,8 +4,8 @@
 
 #include <memory>
 
+#include "arena/arena.hpp"
 #include "blueprint/blueprint.hpp"
-#include "sandbox/arena.hpp"
 #include "theme.hpp"
 #include "tuning/tuning.hpp"
 #include "view/arena_view.hpp"

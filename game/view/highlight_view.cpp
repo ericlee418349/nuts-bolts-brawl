@@ -4,6 +4,7 @@
 #include <cmath>
 #include <string>
 
+#include "arena/replay_arena.hpp"
 #include "ecs/singleton.hpp"
 #include "event/events.hpp"
 #include "replay/input_log.hpp"

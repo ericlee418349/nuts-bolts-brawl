@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "arena/event_arena.hpp"
 #include "ecs/singleton.hpp"
 #include "fx/fx.hpp"
 

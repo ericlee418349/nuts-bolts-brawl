@@ -14,20 +14,20 @@
 
 #include "app/audio_out.hpp"
 #include "app/frame_capture.hpp"
+#include "app/game_assets.hpp"
 #include "app/game_screen.hpp"
 #include "app/screen_input.hpp"
+#include "blueprint/starter_blueprint.hpp"
 #include "core/fixed_step_clock.hpp"
-#include "draw.hpp"
 #include "fx/fx.hpp"
-#include "game_assets.hpp"
 #include "input/touch_systems.hpp"
 #include "match/autopilot.hpp"
 #include "platform/sdl_context.hpp"
 #include "platform/window.hpp"
-#include "sandbox/sandbox_level.hpp"
 #include "view/banter_layer.hpp"
 #include "view/draw2d.hpp"
 #include "view/font.hpp"
+#include "view/touch_overlay.hpp"
 
 namespace nuts_bolts::app {
 

@@ -11,13 +11,15 @@
 #include <vector>
 
 #include "app/app_config.hpp"
+#include "arena/replay_arena.hpp"
+#include "blueprint/archetypes.hpp"
 #include "blueprint/blueprint_code.hpp"
 #include "core/input_frame.hpp"
 #include "ecs/scheduler.hpp"
+#include "event/events.hpp"
 #include "match/match.hpp"
 #include "replay/input_log.hpp"
 #include "sandbox/sandbox_level.hpp"
-#include "sim/archetypes.hpp"
 
 namespace nuts_bolts::app {
 

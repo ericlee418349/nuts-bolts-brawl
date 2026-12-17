@@ -10,13 +10,14 @@
 #include <string>
 #include <vector>
 
+#include "arena/replay_arena.hpp"
+#include "batch/balance.hpp"
+#include "batch/random_blueprint.hpp"
+#include "batch/trial.hpp"
+#include "blueprint/archetypes.hpp"
 #include "core/rng.hpp"
 #include "parts/part_catalog.hpp"
 #include "replay/input_log.hpp"
-#include "sim/archetypes.hpp"
-#include "sim/balance.hpp"
-#include "sim/random_blueprint.hpp"
-#include "sim/trial.hpp"
 
 using namespace nuts_bolts;
 using namespace nuts_bolts::game;

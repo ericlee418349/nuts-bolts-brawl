@@ -5,6 +5,7 @@
 #include <cmath>
 #include <memory>
 
+#include "arena/event_arena.hpp"
 #include "bot/bot.hpp"
 #include "ecs/singleton.hpp"
 #include "event/events.hpp"

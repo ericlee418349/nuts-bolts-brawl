@@ -1,0 +1,109 @@
+#pragma once
+
+#include <array>
+#include <memory>
+#include <span>
+
+#include "arena/event_arena.hpp"
+#include "bot/bot.hpp"
+#include "core/input_frame.hpp"
+#include "ecs/scheduler.hpp"
+#include "event/event_components.hpp"
+#include "match/awards.hpp"
+#include "match/brief.hpp"
+#include "match/commands.hpp"
+#include "match/design_note.hpp"
+#include "match/feeds.hpp"
+#include "match/highlight.hpp"
+#include "match/market.hpp"
+#include "match/match_components.hpp"
+#include "match/standings.hpp"
+#include "replay/replay_components.hpp"
+#include "tuning/tuning.hpp"
+
+namespace nuts_bolts::game {
+
+// The match (spec 1.2, 2.6 MatchFlow): a state machine over phases, each a row of
+// {enter, tick, exit} function pointers. All match state is components of the match World:
+// one MatchPlayer (+ BotBrain for bots) per seat and the MatchState / MatchStage singletons.
+//
+//   Lobby -> Brief -> Build -> [Countdown -> Play -> Outro -> Results -> Market -> Brief -> Build]
+//         x rounds (the last Results goes to Awards) -> Awards -> Final
+//
+// The brief shows the coming event and lets the person start from a template (or keep last
+// round's rig); the build then waits for them to say ready, however long it takes.
+//
+// One person plays seat kHumanSeat against bots in the others (every seat is a bot in a
+// bots-only match). Build phases hold a BuildBench, event phases an event Arena (MatchStage).
+// Between events the market sells four parts at a discount, trailing players first; titles
+// are handed out last.
+//
+// Each phase has a file in match/phases/. This header brings in everything outside code needs;
+// match_access.hpp, match_systems.hpp, feed_systems.hpp and bot_seats.hpp are the flow's own.
+
+struct MatchOptions {
+    u32 players = 4;
+    u64 seed = 1;
+    bool botsOnly = false; // every seat a bot (else people play seats 0 .. people-1)
+    u32 people = 1;        // 1 to players: how many play on this machine (the rest are bots)
+    bool loop = false;     // with botsOnly: play match after match
+    u32 rounds = kDefaultRounds;
+    BotKind bots = BotKind::Utility;
+};
+
+enum class MatchFlowPhase : u8 { Think, Flow, Count };
+
+struct MatchFlow {
+    ecs::World world;
+    ecs::Scheduler scheduler;
+    u64 tick = 0;
+
+    MatchFlow(const Tuning& tuning, const MatchOptions& options);
+    MatchFlow(const MatchFlow&) = delete;
+    MatchFlow& operator=(const MatchFlow&) = delete;
+
+    // One tick with the devices' frames (seats without a person ignore theirs).
+    void step(std::span<const InputFrame> inputs);
+    // New numbers from a saved tuning.json, used from the next round's build on.
+    void retune(const Tuning& tuning);
+    // Queues a command from the person's screen for the next step (dropped when 8 are waiting).
+    void command(const MatchCommand& command);
+
+    MatchState& state();
+    MatchStage& stage();
+    MatchPlayer& player(u32 seat);
+    u32 players() const { return players_; }
+    // How many seats people play, and the seat whose turn it is at the screen (brief, build).
+    u32 people();
+    u8 screenSeat();
+    // Final standings (finalRanking of the scores so far).
+    Ranking standings();
+
+private:
+    u32 players_ = 0;
+    std::array<ecs::Entity, kMaxContestants> seats_{};
+};
+
+struct MatchSummary {
+    std::array<u16, kMaxContestants> scores{};
+    std::array<EventId, kMaxRounds> order{};
+    u32 rounds = 0;
+    u64 hash = 0;
+    u64 ticks = 0;
+    bool timedOut = false; // stopped at the tick limit before reaching the final
+    std::array<std::unique_ptr<InputLog>, kMaxRounds> logs;                // one per event played
+    u32 placed = 0;                                                        // placement points handed out
+    u32 awards = 0;                                                        // titles handed out
+    std::array<Award, kAwardKinds> titles{};                               // the first `awards` of them
+    std::array<std::array<u16, kMaxContestants>, kMaxRounds> scoreAfter{}; // standings after each round
+    std::array<std::array<f32, kMaxContestants>, kMaxRounds> budget{};     // each round's build budget
+    std::array<std::array<f32, kMaxContestants>, kMaxRounds> spent{};      // and what the design cost
+    std::array<u8, kMaxContestants> pool{};                                // each bot's dealt design pool
+};
+
+// Plays a whole bots-only match on the given tuning and seed, without a window.
+MatchSummary runHeadlessMatch(const Tuning& tuning, u64 seed, BotKind bots = BotKind::Utility);
+
+const char* phaseName(MatchPhase phase);
+
+} // namespace nuts_bolts::game

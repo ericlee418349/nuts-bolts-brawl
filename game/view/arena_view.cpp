@@ -6,10 +6,11 @@
 #include <array>
 #include <cmath>
 
+#include "arena/arena.hpp"
 #include "ecs/singleton.hpp"
 #include "event/events.hpp"
+#include "level/level_components.hpp"
 #include "rig/rig_components.hpp"
-#include "sandbox/arena.hpp"
 #include "view/craft.hpp"
 #include "view/draw2d.hpp"
 

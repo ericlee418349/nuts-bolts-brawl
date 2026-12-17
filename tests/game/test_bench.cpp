@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "bench/bench.hpp"
+#include "blueprint/starter_blueprint.hpp"
 #include "event/event_components.hpp"
 #include "rig/rig_components.hpp"
 #include "sandbox/sandbox_level.hpp"

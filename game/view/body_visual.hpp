@@ -9,6 +9,7 @@
 #include "core/types.hpp"
 #include "ecs/entity.hpp"
 #include "ecs/world.hpp"
+#include "level/level_components.hpp"
 #include "parts/part_catalog.hpp"
 
 namespace nuts_bolts::game {

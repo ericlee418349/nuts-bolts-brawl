@@ -1,0 +1,41 @@
+#pragma once
+
+#include <array>
+
+#include "event/event_components.hpp"
+
+namespace nuts_bolts::game {
+
+// Awards (spec 1.6): titles that favour the colourful losers, each worth awardPoints.
+enum class AwardKind : u8 { MostBroken, FrequentFlyer, BestSupporting, Poltergeist, Daredevil, Count };
+
+inline constexpr u32 kAwardKinds = static_cast<u32>(AwardKind::Count);
+inline constexpr std::array<const char*, kAwardKinds> kAwardNames{
+    "MOST BROKEN", "FREQUENT FLYER", "BEST SUPPORTING", "POLTERGEIST", "DAREDEVIL"};
+inline constexpr f32 kAwardRevealSeconds = 1.8f; // per title
+inline constexpr f32 kAwardHoldSeconds = 3.0f;   // after the last one
+
+struct AwardStats {
+    u16 breaks = 0, falls = 0, ghostDrops = 0, kos = 0, wins = 0;
+    f32 longestAir = 0.0f;
+};
+
+struct Award {
+    AwardKind kind;
+    u8 player;
+    f32 value; // what won it: parts, seconds, knockouts, drops or falls
+};
+
+struct AwardState {
+    std::array<Award, kAwardKinds> awards{};
+    u8 count = 0;
+    f32 time = 0.0f;
+    f32 timer = 0.0f;
+};
+
+// One award per kind whose best value is above 0 (best supporting: the most knockouts among
+// players who never won an event). Ties go to the lower total score, then the lower seat.
+AwardState computeAwards(const std::array<AwardStats, kMaxContestants>& stats,
+                         const std::array<u16, kMaxContestants>& scores, u32 players);
+
+} // namespace nuts_bolts::game

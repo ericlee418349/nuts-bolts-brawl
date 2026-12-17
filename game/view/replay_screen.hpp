@@ -4,6 +4,7 @@
 
 #include <memory>
 
+#include "arena/replay_arena.hpp"
 #include "replay/input_log.hpp"
 #include "theme.hpp"
 #include "view/arena_view.hpp"

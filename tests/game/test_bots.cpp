@@ -3,15 +3,16 @@
 #include <algorithm>
 #include <vector>
 
+#include "blueprint/archetypes.hpp"
 #include "blueprint/blueprint.hpp"
 #include "bot/bot.hpp"
 #include "bot/bot_design.hpp"
 #include "event/events.hpp"
 #include "physics/physics_components.hpp"
 #include "rig/rig_components.hpp"
-#include "sim/archetypes.hpp"
 
-#include "sandbox/sandbox_level.hpp"
+#include "arena/event_arena.hpp"
+#include "blueprint/starter_blueprint.hpp"
 #include <box2d/box2d.h>
 
 using namespace nuts_bolts;

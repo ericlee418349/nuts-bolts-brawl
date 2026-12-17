@@ -20,3 +20,4 @@
 | [0013](0013-highlight-replay.md) | 每回合結束後用輸入紀錄重跑最精彩的幾秒、0.5 倍速播放；只有人在看時才播 | 採用 |
 | [0014](0014-local-multiplayer.md) | 本機多人：1P 用鍵盤滑鼠、2P–4P 用手把；第一張項目卡上按 Start 加入；項目卡與組裝輪流用同一個畫面 | 採用 |
 | [0015](0015-rollback-netcode.md) | 線上對戰先做固定延遲的 lockstep，再用 Box2D 快照與 ECS 表格複製加上 rollback；只有比賽階段會倒回 | 提議 |
+| [0016](0016-layered-modules.md) | 遊戲程式分成 data、simulation、flow、fx、view、app 六層，每層一個 CMake target；模組單向相依，由測試檢查 | 採用 |
