@@ -9,8 +9,9 @@
 
 namespace nuts_bolts::game {
 
-// The three events of the prototype (spec 1.6): race over a bridge of hazards, last rig
-// standing on a shrinking ring, low-gravity football with a crown ball.
+// The events: races over a bridge of hazards and up a hill, last rig standing on a shrinking ring
+// or in a sumo ring, and low-gravity football with a crown ball. Each has its own file in
+// event/rules/.
 //
 // An event is an arena World plus event components (arena/event_arena.hpp builds one). Each event's rules are
 // a table of function pointers (EventRules) looked up by EventId: the one deliberate use of polymorphism in
@@ -48,6 +49,7 @@ struct EventRules {
     void (*describe)(const Contestant& c, char* out, std::size_t size);
 };
 
+// The rules of an event (event/rules/event_rule_table.hpp).
 const EventRules& eventRules(EventId id);
 
 // Seconds of play: durations.event, cut to finishRush after the first finish.
@@ -63,18 +65,5 @@ u8 pickToucher(u32 touchMask, u8 holder, Pcg32& rng);
 // nullptr if the player does not take part.
 Contestant* findContestant(ecs::World& w, u8 player);
 EventClock& eventClock(ecs::World& w);
-
-// PreSim: moves the kinematic hazards to where they are next tick.
-void hazardMotionSystem(ecs::World& w, const ecs::TickContext& ctx);
-// PreSim: the sumo ring's lips glide in as it shrinks (pushing rigs inwards, never into them).
-void sumoLipSystem(ecs::World& w, const ecs::TickContext& ctx);
-// Rules: the event's tick, then current designs follow the rigs.
-void eventRulesSystem(ecs::World& w, const ecs::TickContext& ctx);
-// Rules: falls (with knockout credit), elimination and respawns.
-void eventLifeSystem(ecs::World& w, const ecs::TickContext& ctx);
-// Rules, last: advances the event clock.
-void eventClockSystem(ecs::World& w, const ecs::TickContext& ctx);
-// PreSim, only with the wind mutator: pushes every dynamic body sideways in gusts.
-void windSystem(ecs::World& w, const ecs::TickContext& ctx);
 
 } // namespace nuts_bolts::game

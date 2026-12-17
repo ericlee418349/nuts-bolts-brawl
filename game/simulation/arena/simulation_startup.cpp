@@ -1,6 +1,7 @@
 #include "arena/simulation_startup.hpp"
 
-#include "event/events.hpp"
+#include "event/event_components.hpp"
+#include "event/event_systems.hpp"
 #include "event/ghosts.hpp"
 #include "input/player_input.hpp"
 #include "level/level_components.hpp"

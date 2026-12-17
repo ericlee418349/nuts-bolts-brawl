@@ -23,10 +23,23 @@ add_library(nuts_bolts_simulation STATIC
     simulation/arena/simulation_startup.cpp
     simulation/bot/bot.cpp
     simulation/bot/bot_design.cpp
+    simulation/event/events.cpp
     simulation/event/event_components.cpp
     simulation/event/event_hash.cpp
-    simulation/event/events.cpp
     simulation/event/ghosts.cpp
+    simulation/event/level_builder.cpp
+    simulation/event/rules/bridge.cpp
+    simulation/event/rules/heist.cpp
+    simulation/event/rules/hill.cpp
+    simulation/event/rules/lives.cpp
+    simulation/event/rules/race.cpp
+    simulation/event/rules/ring.cpp
+    simulation/event/rules/sumo.cpp
+    simulation/event/systems/event_clock.cpp
+    simulation/event/systems/event_life.cpp
+    simulation/event/systems/event_rules.cpp
+    simulation/event/systems/hazard_motion.cpp
+    simulation/event/systems/wind.cpp
     simulation/level/level_components.cpp
     simulation/replay/input_log.cpp
     simulation/replay/state_hash.cpp
