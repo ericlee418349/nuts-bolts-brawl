@@ -18,7 +18,7 @@ namespace nuts_bolts::game {
 //   Utility: steers by the contest's goal (go right, chase the nearest rival, push the crown into
 //            a goal), jumps gaps, pushers and when stuck, hops the ring's sweeper, and presses
 //            each part's keys when that part helps (wheels and gait while travelling, strikes
-//            in reach, thrusters to climb); see useParts in bot_parts.cpp.
+//            in reach, thrusters to climb); see UseParts in bot_parts.cpp.
 
 enum class BotType : u8 { Masher, Utility, Sloppy };
 
@@ -31,9 +31,9 @@ enum class BotType : u8 { Masher, Utility, Sloppy };
 //              them as a ghost.
 // Only match bots get one; the balance tools play plain bots.
 enum class Persona : u8 { None, Brute, Coward, Prankster, Count };
-inline constexpr u32 kPersonaCount = static_cast<u32>(Persona::Count);
+inline constexpr u32 PERSONA_COUNT = static_cast<u32>(Persona::Count);
 // The persona a match gives the computer in a seat: 1 Brute, 2 Coward, 3 Prankster, else None.
-Persona getSeatPersona(u8 seat);
+Persona GetSeatPersona(u8 seat);
 
 // A bot's memory between ticks. Lives in the match World, never in the arena.
 struct BotBrain {
@@ -52,9 +52,9 @@ struct BotBrain {
     u8 isClawKeyDown = 0;      // the claw key was pressed last tick (a toggle needs a fresh press)
 };
 
-BotBrain makeBot(BotType type, u8 player, u64 seed);
+BotBrain MakeBot(BotType type, u8 player, u64 seed);
 
 // The frame the bot presses this tick in a contest arena (see event/events.hpp). Reads only.
-InputFrame thinkBot(ecs::World& arena, BotBrain& bot, f32 dt);
+InputFrame ThinkBot(ecs::World& arena, BotBrain& bot, f32 dt);
 
 } // namespace nuts_bolts::game

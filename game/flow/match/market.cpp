@@ -7,10 +7,10 @@
 
 namespace nuts_bolts::game {
 
-std::array<u8, kMaxContestants> computeMarketOrder(const std::array<u16, kMaxContestants>& scores,
+std::array<u8, MAX_CONTESTANTS> ComputeMarketOrder(const std::array<u16, MAX_CONTESTANTS>& scores,
                                                    u32 playerCount, u32 firstSeat) {
-    std::array<u8, kMaxContestants> order{0, 1, 2, 3};
-    const u32 n = std::min(playerCount, kMaxContestants);
+    std::array<u8, MAX_CONTESTANTS> order{0, 1, 2, 3};
+    const u32 n = std::min(playerCount, MAX_CONTESTANTS);
     if (n == 0) {
         return order;
     }

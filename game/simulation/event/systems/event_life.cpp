@@ -18,15 +18,15 @@ namespace {
 
 using physics::Pose;
 
-constexpr f32 kMinFlightSeconds = 1.2f; // shorter hops are not flights
+constexpr f32 MIN_FLIGHT_SECONDS = 1.2f; // shorter hops are not flights
 
 // A flight counts when the rig lands: falling out of the world is not flying.
-void trackFlight(Contestant& c, const Rig& rig, f32 dt) {
+void TrackFlight(Contestant& c, const Rig& rig, f32 dt) {
     if (rig.isGrounded == 0) {
         c.airborneSeconds += dt;
         return;
     }
-    if (c.airborneSeconds >= kMinFlightSeconds) {
+    if (c.airborneSeconds >= MIN_FLIGHT_SECONDS) {
         c.longestAirSeconds = std::max(c.longestAirSeconds, c.airborneSeconds);
     }
     c.airborneSeconds = 0.0f;
@@ -34,57 +34,57 @@ void trackFlight(Contestant& c, const Rig& rig, f32 dt) {
 
 } // namespace
 
-void updateContestantLifeSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    const Tuning& t = getActiveTuning(w);
-    const ContestRules& rules = getContestRules(getContestClock(w).contest);
+void UpdateContestantLifeSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const Tuning& t = GetActiveTuning(w);
+    const ContestRules& rules = GetContestRules(GetContestClock(w).contest);
     // Copied: falls and respawns below are structural changes.
-    const bool isLive = isContestLive(getContestClock(w));
-    const bool isOver = getContestClock(w).isEnded != 0;
+    const bool isLive = IsContestLive(GetContestClock(w));
+    const bool isOver = GetContestClock(w).isEnded != 0;
     // Collect first: falls and respawns create and destroy entities.
-    std::array<ecs::Entity, kMaxContestants> list{};
+    std::array<ecs::Entity, MAX_CONTESTANTS> list{};
     u32 n = 0;
-    w.query<Contestant>().each([&](ecs::Entity e, const Contestant&) {
+    w.Query<Contestant>().Each([&](ecs::Entity e, const Contestant&) {
         if (n < list.size()) {
             list[n++] = e;
         }
     });
     const u64 memoryTicks = static_cast<u64>(t.lastHitMemorySeconds * t.physics.tickHz);
     for (u32 i = 0; i < n; ++i) {
-        Contestant& c = *w.get<Contestant>(list[i]);
-        if (w.isAlive(c.rig)) {
-            const Rig& rig = *w.get<Rig>(c.rig);
+        Contestant& c = *w.Get<Contestant>(list[i]);
+        if (w.IsAlive(c.rig)) {
+            const Rig& rig = *w.Get<Rig>(c.rig);
             if (rig.needsRespawn == 0) {
                 if (isLive) {
-                    trackFlight(c, rig, ctx.dt);
+                    TrackFlight(c, rig, ctx.dt);
                 }
                 continue;
             }
-            const u8 attacker = rig.lastHitBy != kNoPlayer && rig.lastHitBy != c.player &&
+            const u8 attacker = rig.lastHitBy != NO_PLAYER && rig.lastHitBy != c.player &&
                                         ctx.tick - rig.lastHitTick <= memoryTicks
                                     ? rig.lastHitBy
-                                    : kNoPlayer;
-            const Vec2 at = w.get<Pose>(c.rig)->position;
+                                    : NO_PLAYER;
+            const Vec2 at = w.Get<Pose>(c.rig)->position;
             const u8 hitPart = rig.lastHitPart;
-            destroyAssembly(w, c.rig);
-            Contestant& fallen = *w.get<Contestant>(list[i]); // re-fetch after the structural change
+            DestroyAssembly(w, c.rig);
+            Contestant& fallen = *w.Get<Contestant>(list[i]); // re-fetch after the structural change
             fallen.rig = ecs::Entity{};
             fallen.airborneSeconds = 0.0f;
             if (isLive) { // a tumble in the countdown or the outro costs nothing
                 ++fallen.falls;
-                u8 cause = kNoPart;
-                if (Contestant* by = attacker != kNoPlayer ? findContestant(w, attacker) : nullptr) {
+                u8 cause = NO_PART;
+                if (Contestant* by = attacker != NO_PLAYER ? FindContestant(w, attacker) : nullptr) {
                     ++by->knockouts;
-                    cause = w.isAlive(by->rig) ? hitPart : kTrapFall; // a ghost's trap, not its rig
+                    cause = w.IsAlive(by->rig) ? hitPart : TRAP_FALL; // a ghost's trap, not its rig
                 }
-                pushGameEvent(w, GameEvent{GameEventType::Fall, fallen.player, at, attacker, cause});
+                PushGameEvent(w, GameEvent{GameEventType::Fall, fallen.player, at, attacker, cause});
             }
             const bool canRespawn = !isLive || rules.onFall(w, fallen, attacker);
-            Contestant& after = *w.get<Contestant>(list[i]);
+            Contestant& after = *w.Get<Contestant>(list[i]);
             if (canRespawn) {
                 after.respawnTimer = t.respawnDelay;
             } else {
                 after.isEliminated = 1;
-                pushGameEvent(w, GameEvent{GameEventType::Eliminated, after.player, at});
+                PushGameEvent(w, GameEvent{GameEventType::Eliminated, after.player, at});
             }
             continue;
         }
@@ -94,10 +94,10 @@ void updateContestantLifeSystem(ecs::World& w, const ecs::TickContext& ctx) {
         c.respawnTimer -= ctx.dt;
         if (c.respawnTimer <= 0.0f) {
             const SpawnPoint at = rules.respawnPoint(w, c);
-            const ecs::Entity rig = spawnRig(w, c.design, c.player, Vec2{at.x, at.groundY}, at.groundY);
-            Contestant& back = *w.get<Contestant>(list[i]);
+            const ecs::Entity rig = SpawnRig(w, c.design, c.player, Vec2{at.x, at.groundY}, at.groundY);
+            Contestant& back = *w.Get<Contestant>(list[i]);
             back.rig = rig;
-            pushGameEvent(w, GameEvent{GameEventType::Respawn, back.player, Vec2{at.x, at.groundY}});
+            PushGameEvent(w, GameEvent{GameEventType::Respawn, back.player, Vec2{at.x, at.groundY}});
         }
     }
 }

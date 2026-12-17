@@ -16,7 +16,7 @@ namespace nuts_bolts::physics {
 
 // Components of the physics layer. Box2D v3 identifies bodies, shapes and joints by small
 // value ids, which fits the handle-based design: components hold ids, never pointers, and
-// Box2D's user data holds the owning Entity's bits (toUserData), so contact events map back
+// Box2D's user data holds the owning Entity's bits (ToUserData), so contact events map back
 // to entities without a lookup table.
 
 // Singleton: the Box2D world this ECS World simulates, owned by a PhysicsWorldOwner.
@@ -55,18 +55,18 @@ struct PhysicsEvents {
     std::vector<HitEvent> hits;
 };
 
-void registerPhysicsComponents(ecs::World& w);
+void RegisterPhysicsComponents(ecs::World& w);
 
 // Entity <-> Box2D user data. The null entity maps to nullptr.
-void* toUserData(ecs::Entity e);
-ecs::Entity getEntityFromUserData(void* data);
-ecs::Entity getBodyEntity(b2BodyId body);
-ecs::Entity getBodyEntity(b2ShapeId shape);
+void* ToUserData(ecs::Entity e);
+ecs::Entity GetEntityFromUserData(void* data);
+ecs::Entity GetBodyEntity(b2BodyId body);
+ecs::Entity GetBodyEntity(b2ShapeId shape);
 
-inline Vec2 toVec2(b2Vec2 v) {
+inline Vec2 ToVec2(b2Vec2 v) {
     return Vec2{v.x, v.y};
 }
-inline b2Vec2 toB2(Vec2 v) {
+inline b2Vec2 ToB2(Vec2 v) {
     return b2Vec2{v.x, v.y};
 }
 

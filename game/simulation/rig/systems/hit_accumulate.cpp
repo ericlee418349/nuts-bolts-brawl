@@ -14,23 +14,23 @@ namespace {
 
 using physics::RigidBody;
 
-// What a rig body hit with, as a GameEvent part: its PartType, or kBodyPart for the core.
-u8 getHitPart(const RigPart& p) {
-    return p.node == kCoreParent ? kBodyPart : static_cast<u8>(p.type);
+// What a rig body hit with, as a GameEvent part: its PartType, or BODY_PART for the core.
+u8 GetHitPart(const RigPart& p) {
+    return p.node == CORE_PARENT ? BODY_PART : static_cast<u8>(p.type);
 }
 
 } // namespace
 
-void accumulateHitSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    const Tuning& t = getActiveTuning(w);
+void AccumulateHitSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    const Tuning& t = GetActiveTuning(w);
     const HitScaleTuning& k = t.hitScale;
-    w.query<RigPart, RigidBody, PartStress>().each([&](ecs::Entity, const RigPart& p, const RigidBody& rb,
+    w.Query<RigPart, RigidBody, PartStress>().Each([&](ecs::Entity, const RigPart& p, const RigidBody& rb,
                                                        PartStress& stress) {
-        Rig* rig = w.get<Rig>(p.owner);
+        Rig* rig = w.Get<Rig>(p.owner);
         if (rig == nullptr) {
             return;
         }
-        forEachTouching(rb.id, [&](b2ShapeId other, Vec2 at, const b2Manifold& m) {
+        ForEachTouching(rb.id, [&](b2ShapeId other, Vec2 at, const b2Manifold& m) {
             const b2BodyId otherBody = b2Shape_GetBody(other);
             const b2BodyType type = b2Body_GetType(otherBody);
             if (type == b2_staticBody || b2Shape_IsSensor(other)) {
@@ -45,27 +45,27 @@ void accumulateHitSystem(ecs::World& w, const ecs::TickContext& ctx) {
                 scale = k.hazard;
                 rig->isTouchingHazard = 1;
             } else {
-                const ecs::Entity oe = physics::getBodyEntity(other);
-                const RigPart* op = w.isAlive(oe) ? w.get<RigPart>(oe) : nullptr;
+                const ecs::Entity oe = physics::GetBodyEntity(other);
+                const RigPart* op = w.IsAlive(oe) ? w.Get<RigPart>(oe) : nullptr;
                 if (op != nullptr) {
                     if (op->owner == p.owner) {
                         return;
                     }
-                    if (const Rig* attacker = w.get<Rig>(op->owner)) {
-                        scale = k.rig * (op->node == kCoreParent ? 1.0f : getPartStats(t, op->type).damage);
+                    if (const Rig* attacker = w.Get<Rig>(op->owner)) {
+                        scale = k.rig * (op->node == CORE_PARENT ? 1.0f : GetPartStats(t, op->type).damage);
                         if (impulse >= t.attackImpulseMin) { // credit for knocking this rig out
-                            reportHit(w, *rig, attacker->player, getHitPart(*op), at, ctx.tick);
+                            ReportHit(w, *rig, attacker->player, GetHitPart(*op), at, ctx.tick);
                             rig->lastHitBy = attacker->player;
-                            rig->lastHitPart = getHitPart(*op);
+                            rig->lastHitPart = GetHitPart(*op);
                             rig->lastHitTick = ctx.tick;
                         }
-                    } else if (const DebrisCluster* dc = w.get<DebrisCluster>(op->owner)) {
+                    } else if (const DebrisCluster* dc = w.Get<DebrisCluster>(op->owner)) {
                         scale = dc->formerOwner == rig->player ? k.ownDebris : k.debris;
                     }
-                } else if (const HitSource* hs = w.isAlive(oe) ? w.get<HitSource>(oe) : nullptr) {
+                } else if (const HitSource* hs = w.IsAlive(oe) ? w.Get<HitSource>(oe) : nullptr) {
                     scale = hs->scale;
                 }
-                if (const DroppedBy* by = w.isAlive(oe) ? w.get<DroppedBy>(oe) : nullptr;
+                if (const DroppedBy* by = w.IsAlive(oe) ? w.Get<DroppedBy>(oe) : nullptr;
                     by != nullptr && by->player != rig->player) {
                     rig->lastHitBy = by->player;
                     rig->lastHitPart = 0xff;

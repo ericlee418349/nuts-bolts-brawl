@@ -8,9 +8,9 @@ namespace nuts_bolts::game {
 
 namespace {
 
-bool findPartType(const std::string& key, PartType& out) {
-    for (u32 i = 0; i < kPartTypeCount; ++i) {
-        if (key == kPartKeys[i]) {
+bool FindPartType(const std::string& key, PartType& out) {
+    for (u32 i = 0; i < PART_TYPE_COUNT; ++i) {
+        if (key == PART_KEYS[i]) {
             out = static_cast<PartType>(i);
             return true;
         }
@@ -18,7 +18,7 @@ bool findPartType(const std::string& key, PartType& out) {
     return false;
 }
 
-bool parseRig(const nlohmann::json& j, Archetype& a, std::string& error) {
+bool ParseRig(const nlohmann::json& j, Archetype& a, std::string& error) {
     if (!j.is_object() || !j.contains("name") || !j["name"].is_string()) {
         error = "every archetype needs a string \"name\"";
         return false;
@@ -36,7 +36,7 @@ bool parseRig(const nlohmann::json& j, Archetype& a, std::string& error) {
         const std::string where = a.name + " part " + std::to_string(index);
         PartType type{};
         if (!p.is_object() || !p.contains("type") || !p["type"].is_string() ||
-            !findPartType(p["type"].get<std::string>(), type)) {
+            !FindPartType(p["type"].get<std::string>(), type)) {
             error = where + ": unknown or missing \"type\"";
             return false;
         }
@@ -46,18 +46,18 @@ bool parseRig(const nlohmann::json& j, Archetype& a, std::string& error) {
             error = where + ": \"parent\" must be -1 or an earlier part, \"socket\" must be set";
             return false;
         }
-        i32 node = kNoNode;
-        const EditResult r = addPart(a.blueprint, parent, static_cast<u32>(socket), type, &node);
+        i32 node = NO_NODE;
+        const EditResult r = AddPart(a.blueprint, parent, static_cast<u32>(socket), type, &node);
         if (r != EditResult::Ok) {
             error = where + (r == EditResult::Full ? ": too many parts" : ": socket missing or taken");
             return false;
         }
         if (const auto bind = p.find("bind"); bind != p.end()) {
-            if (!bind->is_array() || bind->size() != kActionButtonCount) {
-                error = where + ": \"bind\" must list " + std::to_string(kActionButtonCount) + " values";
+            if (!bind->is_array() || bind->size() != ACTION_BUTTON_COUNT) {
+                error = where + ": \"bind\" must list " + std::to_string(ACTION_BUTTON_COUNT) + " values";
                 return false;
             }
-            for (u32 k = 0; k < kActionButtonCount; ++k) {
+            for (u32 k = 0; k < ACTION_BUTTON_COUNT; ++k) {
                 const int v = (*bind)[k].is_number_integer() ? (*bind)[k].get<int>() : 9;
                 if (v < -1 || v > 1) {
                     error = where + ": bindings are -1, 0 or 1";
@@ -73,7 +73,7 @@ bool parseRig(const nlohmann::json& j, Archetype& a, std::string& error) {
 
 } // namespace
 
-bool parseArchetypes(const std::string& text, std::vector<Archetype>& out, std::string& error) {
+bool ParseArchetypes(const std::string& text, std::vector<Archetype>& out, std::string& error) {
     const nlohmann::json root = nlohmann::json::parse(text, nullptr, false);
     if (root.is_discarded() || !root.is_object()) {
         error = "not a JSON object";
@@ -87,7 +87,7 @@ bool parseArchetypes(const std::string& text, std::vector<Archetype>& out, std::
     std::vector<Archetype> parsed;
     for (const nlohmann::json& j : *list) {
         Archetype a;
-        if (!parseRig(j, a, error)) {
+        if (!ParseRig(j, a, error)) {
             return false;
         }
         parsed.push_back(std::move(a));
@@ -96,8 +96,8 @@ bool parseArchetypes(const std::string& text, std::vector<Archetype>& out, std::
     return true;
 }
 
-std::vector<Archetype> createBuiltinArchetypes() {
-    static constexpr const char* kArchetypesJson = R"({"archetypes":[
+std::vector<Archetype> CreateBuiltinArchetypes() {
+    static constexpr const char* ARCHETYPES_JSON = R"({"archetypes":[
 {"name":"speedster","kind":"speed","parts":[
  {"type":"wheel","parent":-1,"socket":5,"bind":[1,0,0,0]},{"type":"wheel","parent":-1,"socket":6,"bind":[1,0,0,0]},
  {"type":"wheel","parent":-1,"socket":7,"bind":[1,0,0,0]},{"type":"thruster","parent":-1,"socket":4,"bind":[0,1,0,0]}]},
@@ -138,7 +138,7 @@ std::vector<Archetype> createBuiltinArchetypes() {
 ]})";
     std::vector<Archetype> out;
     std::string error;
-    parseArchetypes(kArchetypesJson, out, error);
+    ParseArchetypes(ARCHETYPES_JSON, out, error);
     return out;
 }
 

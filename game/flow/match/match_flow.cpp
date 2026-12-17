@@ -15,7 +15,7 @@ namespace nuts_bolts::game {
 
 namespace {
 
-void doNothingOnExit(ecs::World&) {}
+void DoNothingOnExit(ecs::World&) {}
 
 struct PhaseRow {
     const char* name;
@@ -24,59 +24,59 @@ struct PhaseRow {
     void (*exit)(ecs::World&);
 };
 
-constexpr std::array<PhaseRow, static_cast<u32>(MatchPhase::Count)> kPhases{{
-    {"LOBBY", &enterLobby, &tickLobby, &exitLobby},
-    {"BRIEF", &enterBrief, &tickBrief, &doNothingOnExit},
-    {"BUILD", &enterBuild, &tickBuild, &exitBuild},
-    {"COUNTDOWN", &enterCountdown, &tickCountdown, &doNothingOnExit},
-    {"PLAY", &enterPlay, &tickPlay, &doNothingOnExit},
-    {"OUTRO", &enterOutro, &tickOutro, &doNothingOnExit},
-    {"HIGHLIGHT", &enterHighlight, &tickHighlight, &doNothingOnExit},
-    {"RESULTS", &enterResults, &tickResults, &exitResults},
-    {"MARKET", &enterMarket, &tickMarket, &doNothingOnExit},
-    {"AWARDS", &enterAwards, &tickAwards, &exitAwards},
-    {"FINAL", &enterFinal, &tickFinal, &doNothingOnExit},
+constexpr std::array<PhaseRow, static_cast<u32>(MatchPhase::Count)> PHASES{{
+    {"LOBBY", &EnterLobby, &TickLobby, &ExitLobby},
+    {"BRIEF", &EnterBrief, &TickBrief, &DoNothingOnExit},
+    {"BUILD", &EnterBuild, &TickBuild, &ExitBuild},
+    {"COUNTDOWN", &EnterCountdown, &TickCountdown, &DoNothingOnExit},
+    {"PLAY", &EnterPlay, &TickPlay, &DoNothingOnExit},
+    {"OUTRO", &EnterOutro, &TickOutro, &DoNothingOnExit},
+    {"HIGHLIGHT", &EnterHighlight, &TickHighlight, &DoNothingOnExit},
+    {"RESULTS", &EnterResults, &TickResults, &ExitResults},
+    {"MARKET", &EnterMarket, &TickMarket, &DoNothingOnExit},
+    {"AWARDS", &EnterAwards, &TickAwards, &ExitAwards},
+    {"FINAL", &EnterFinal, &TickFinal, &DoNothingOnExit},
 }};
 
-const PhaseRow& getPhaseRow(MatchPhase p) {
-    return kPhases[static_cast<u32>(p)];
+const PhaseRow& GetPhaseRow(MatchPhase p) {
+    return PHASES[static_cast<u32>(p)];
 }
 
 } // namespace
 
-void changePhases(ecs::World& w) {
-    MatchState& s = getMatchState(w);
+void ChangePhases(ecs::World& w) {
+    MatchState& s = GetMatchState(w);
     for (u32 guard = 0; s.nextPhase != s.phase && guard < static_cast<u32>(MatchPhase::Count); ++guard) {
-        getPhaseRow(s.phase).exit(w);
+        GetPhaseRow(s.phase).exit(w);
         s.phase = s.nextPhase;
-        getPhaseRow(s.phase).enter(w);
+        GetPhaseRow(s.phase).enter(w);
     }
 }
 
-const char* getPhaseName(MatchPhase phase) {
-    return getPhaseRow(phase).name;
+const char* GetPhaseName(MatchPhase phase) {
+    return GetPhaseRow(phase).name;
 }
 
-void writeBotFramesSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    MatchFrames& out = ecs::getSingleton<MatchFrames>(w);
+void WriteBotFramesSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    MatchFrames& out = ecs::GetSingleton<MatchFrames>(w);
     out.frames = {};
-    Arena* arena = getMatchStage(w).arena.get();
-    if (arena == nullptr || getMatchState(w).phase != MatchPhase::Play) {
+    Arena* arena = GetMatchStage(w).arena.get();
+    if (arena == nullptr || GetMatchState(w).phase != MatchPhase::Play) {
         return;
     }
-    w.query<MatchPlayer, BotBrain>().each([&](ecs::Entity, const MatchPlayer& mp, BotBrain& brain) {
-        out.frames[mp.player] = thinkBot(arena->world, brain, ctx.dt);
+    w.Query<MatchPlayer, BotBrain>().Each([&](ecs::Entity, const MatchPlayer& mp, BotBrain& brain) {
+        out.frames[mp.player] = ThinkBot(arena->world, brain, ctx.dt);
     });
 }
 
-void updateMatchPhaseSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    MatchState& s = getMatchState(w);
-    getPhaseRow(s.phase).tick(w, ctx);
-    changePhases(w);
+void UpdateMatchPhaseSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    MatchState& s = GetMatchState(w);
+    GetPhaseRow(s.phase).tick(w, ctx);
+    ChangePhases(w);
     // Edges (a press, a stick flick) are against the input of the tick before, whatever the
     // phase: a button held through a phase change is not a press in the next phase.
-    forEachSeat(w, [&](MatchPlayer& mp) { mp.lastFrame = ctx.getInput(mp.player); });
-    ecs::getSingleton<MatchCommands>(w).count = 0; // a command is for one tick, whatever the phase
+    ForEachSeat(w, [&](MatchPlayer& mp) { mp.lastFrame = ctx.GetInput(mp.player); });
+    ecs::GetSingleton<MatchCommands>(w).count = 0; // a command is for one tick, whatever the phase
 }
 
 } // namespace nuts_bolts::game

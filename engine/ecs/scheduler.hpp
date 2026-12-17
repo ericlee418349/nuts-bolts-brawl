@@ -28,7 +28,7 @@ struct TickContext {
     std::span<const InputFrame> inputs;
 
     // Player p's input, or a neutral frame if there is no such player.
-    [[nodiscard]] InputFrame getInput(u32 player) const {
+    [[nodiscard]] InputFrame GetInput(u32 player) const {
         return player < inputs.size() ? inputs[player] : InputFrame{};
     }
 };
@@ -49,27 +49,27 @@ public:
     // Systems run by phase ascending, and within a phase in the order they were added.
     // name must outlive the Scheduler (string literals are expected). Allocates.
     template <PhaseEnum P>
-    void add(P phase, const char* name, SystemFn fn) {
-        addAt(static_cast<u8>(phase), static_cast<u8>(P::Count), name, fn);
+    void Add(P phase, const char* name, SystemFn fn) {
+        AddAt(static_cast<u8>(phase), static_cast<u8>(P::Count), name, fn);
     }
 
     // Runs every system in order, then flushes the World's command buffer.
     // Does not allocate.
-    void tick(World& w, const TickContext& ctx);
+    void Tick(World& w, const TickContext& ctx);
 
     // Parallel to execution order.
-    std::span<const SystemStat> systemStats() const { return stats_; }
+    std::span<const SystemStat> SystemStats() const { return _stats; }
 
 private:
-    void addAt(u8 phase, u8 phaseCount, const char* name, SystemFn fn);
+    void AddAt(u8 phase, u8 phaseCount, const char* name, SystemFn fn);
 
     struct SystemEntry {
         SystemFn fn;
         bool hasSample;
     };
-    // Kept sorted by phase (stable) so tick() is a plain linear walk.
-    std::vector<SystemEntry> systems_;
-    std::vector<SystemStat> stats_;
+    // Kept sorted by phase (stable) so Tick() is a plain linear walk.
+    std::vector<SystemEntry> _systems;
+    std::vector<SystemStat> _stats;
 };
 
 } // namespace nuts_bolts::ecs

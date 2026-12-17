@@ -13,13 +13,13 @@
 
 namespace nuts_bolts::game {
 
-u32 getContestTickBudget(const Tuning& t) {
+u32 GetContestTickBudget(const Tuning& t) {
     const f32 seconds = t.durations.countdown + t.durations.event + t.durations.outro + 5.0f;
     return static_cast<u32>(seconds * t.physics.tickHz);
 }
 
-void recordInputSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    InputLog& log = ecs::getSingleton<InputLog>(w);
+void RecordInputSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    InputLog& log = ecs::GetSingleton<InputLog>(w);
     if (log.isTruncated != 0) {
         return;
     }
@@ -27,14 +27,14 @@ void recordInputSystem(ecs::World& w, const ecs::TickContext& ctx) {
         log.isTruncated = 1;
         return;
     }
-    if (log.playStart == kNotStarted && getContestClock(w).isStarted != 0) {
+    if (log.playStart == NOT_STARTED && GetContestClock(w).isStarted != 0) {
         log.playStart = static_cast<u32>(log.ticks.size());
     }
     TickRecord r;
-    for (u32 p = 0; p < kMaxContestants; ++p) {
-        r.frames[p] = ctx.getInput(p);
+    for (u32 p = 0; p < MAX_CONTESTANTS; ++p) {
+        r.frames[p] = ctx.GetInput(p);
     }
-    r.hash = computeSimulationHash(w);
+    r.hash = ComputeSimulationHash(w);
     log.ticks.push_back(r);
 }
 
@@ -42,15 +42,15 @@ void recordInputSystem(ecs::World& w, const ecs::TickContext& ctx) {
 
 namespace {
 
-constexpr std::array<char, 5> kMagic{'N', 'B', 'R', 'E', 'C'};
+constexpr std::array<char, 5> MAGIC{'N', 'B', 'R', 'E', 'C'};
 // Half an hour at 60 Hz. A file may also be as long as its own tuning lets one contest record
 // (a fast tick rate or a long contest), so the loader takes whichever is larger.
-constexpr u32 kMaxFileTicks = 60u * 60u * 30u;
+constexpr u32 MAX_FILE_TICKS = 60u * 60u * 30u;
 
 struct Writer {
     std::vector<u8> bytes;
     template <class T>
-    void put(const T& v) {
+    void Put(const T& v) {
         static_assert(std::is_trivially_copyable_v<T>);
         std::array<u8, sizeof(T)> raw{};
         std::memcpy(raw.data(), &v, sizeof(T));
@@ -63,7 +63,7 @@ struct Reader {
     std::size_t offset = 0;
     bool isOk = true;
     template <class T>
-    T get() {
+    T Get() {
         static_assert(std::is_trivially_copyable_v<T>);
         T v{};
         if (!isOk || bytes.size() - offset < sizeof(T)) {
@@ -76,43 +76,43 @@ struct Reader {
     }
 };
 
-u32 countTuningFields() {
-    Tuning t = createDefaultTuning();
+u32 CountTuningFields() {
+    Tuning t = CreateDefaultTuning();
     u32 n = 0;
-    visitTuning(t, [&](const char*, f32&) { ++n; });
+    VisitTuning(t, [&](const char*, f32&) { ++n; });
     return n;
 }
 
 } // namespace
 
-bool saveInputLog(const char* path, const InputLog& log, std::string& error) {
+bool SaveInputLog(const char* path, const InputLog& log, std::string& error) {
     Writer w;
-    for (const char c : kMagic) {
-        w.put(c);
+    for (const char c : MAGIC) {
+        w.Put(c);
     }
-    w.put(kInputLogVersion);
-    w.put(static_cast<u8>(log.setup.contest));
-    w.put(static_cast<u8>(log.setup.playerCount));
-    w.put(log.setup.seed);
-    w.put(static_cast<u8>(log.setup.mutator));
+    w.Put(INPUT_LOG_VERSION);
+    w.Put(static_cast<u8>(log.setup.contest));
+    w.Put(static_cast<u8>(log.setup.playerCount));
+    w.Put(log.setup.seed);
+    w.Put(static_cast<u8>(log.setup.mutator));
     for (const Blueprint& bp : log.setup.designs) {
-        w.put(bp.count);
+        w.Put(bp.count);
         for (const PartNode& n : bp.nodes) {
-            w.put(n); // eight single-byte fields: no padding
+            w.Put(n); // eight single-byte fields: no padding
         }
     }
     Tuning t = log.tuning;
-    w.put(countTuningFields());
-    visitTuning(t, [&](const char*, f32& v) { w.put(v); });
-    w.put(hashTuning(t));
-    w.put(log.playStart);
-    w.put(log.isTruncated);
-    w.put(static_cast<u32>(log.ticks.size()));
+    w.Put(CountTuningFields());
+    VisitTuning(t, [&](const char*, f32& v) { w.Put(v); });
+    w.Put(HashTuning(t));
+    w.Put(log.playStart);
+    w.Put(log.isTruncated);
+    w.Put(static_cast<u32>(log.ticks.size()));
     for (const TickRecord& r : log.ticks) {
         for (const InputFrame& f : r.frames) {
-            w.put(f);
+            w.Put(f);
         }
-        w.put(r.hash);
+        w.Put(r.hash);
     }
     std::ofstream file(path, std::ios::binary | std::ios::trunc);
     if (!file) {
@@ -128,7 +128,7 @@ bool saveInputLog(const char* path, const InputLog& log, std::string& error) {
     return true;
 }
 
-bool loadInputLog(const char* path, InputLog& out, std::string& error) {
+bool LoadInputLog(const char* path, InputLog& out, std::string& error) {
     std::ifstream file(path, std::ios::binary);
     if (!file) {
         error = std::string("cannot open ") + path;
@@ -137,23 +137,23 @@ bool loadInputLog(const char* path, InputLog& out, std::string& error) {
     const std::vector<u8> bytes{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 
     Reader r{bytes};
-    for (const char c : kMagic) {
-        if (r.get<char>() != c) {
+    for (const char c : MAGIC) {
+        if (r.Get<char>() != c) {
             error = "not an input log (bad magic)";
             return false;
         }
     }
-    if (const u16 version = r.get<u16>(); version != kInputLogVersion) {
+    if (const u16 version = r.Get<u16>(); version != INPUT_LOG_VERSION) {
         error = "unsupported input log version " + std::to_string(version);
         return false;
     }
     InputLog log;
-    const u8 id = r.get<u8>();
-    const u8 players = r.get<u8>();
-    log.setup.seed = r.get<u64>();
-    const u8 mutator = r.get<u8>();
-    if (!r.isOk || id >= kContestCount || players == 0 || players > kMaxContestants ||
-        mutator >= kMutatorCount) {
+    const u8 id = r.Get<u8>();
+    const u8 players = r.Get<u8>();
+    log.setup.seed = r.Get<u64>();
+    const u8 mutator = r.Get<u8>();
+    if (!r.isOk || id >= CONTEST_COUNT || players == 0 || players > MAX_CONTESTANTS ||
+        mutator >= MUTATOR_COUNT) {
         error = "bad event header";
         return false;
     }
@@ -161,49 +161,49 @@ bool loadInputLog(const char* path, InputLog& out, std::string& error) {
     log.setup.playerCount = players;
     log.setup.mutator = static_cast<Mutator>(mutator);
     for (Blueprint& bp : log.setup.designs) {
-        bp.count = r.get<u8>();
+        bp.count = r.Get<u8>();
         for (PartNode& node : bp.nodes) {
-            node = r.get<PartNode>();
+            node = r.Get<PartNode>();
         }
-        if (!r.isOk || bp.count > kMaxParts || !isValidBlueprint(bp, kMaxParts)) {
+        if (!r.isOk || bp.count > MAX_PARTS || !IsValidBlueprint(bp, MAX_PARTS)) {
             error = "bad blueprint";
             return false;
         }
     }
-    if (r.get<u32>() != countTuningFields()) {
+    if (r.Get<u32>() != CountTuningFields()) {
         error = "tuning layout differs from this build";
         return false;
     }
-    Tuning t = createDefaultTuning();
-    visitTuning(t, [&](const char*, f32& v) { v = r.get<f32>(); });
-    if (r.get<u64>() != hashTuning(t) || !r.isOk) {
+    Tuning t = CreateDefaultTuning();
+    VisitTuning(t, [&](const char*, f32& v) { v = r.Get<f32>(); });
+    if (r.Get<u64>() != HashTuning(t) || !r.isOk) {
         error = "tuning block is corrupt";
         return false;
     }
-    if (std::string why; !validateTuning(t, why)) {
+    if (std::string why; !ValidateTuning(t, why)) {
         error = "tuning out of range: " + why;
         return false;
     }
     log.tuning = t;
-    log.playStart = r.get<u32>();
-    log.isTruncated = r.get<u8>();
-    const u32 count = r.get<u32>();
-    const u32 maxTicks = std::max(kMaxFileTicks, getContestTickBudget(t));
-    if (!r.isOk || count > maxTicks || (log.playStart != kNotStarted && log.playStart >= count)) {
+    log.playStart = r.Get<u32>();
+    log.isTruncated = r.Get<u8>();
+    const u32 count = r.Get<u32>();
+    const u32 maxTicks = std::max(MAX_FILE_TICKS, GetContestTickBudget(t));
+    if (!r.isOk || count > maxTicks || (log.playStart != NOT_STARTED && log.playStart >= count)) {
         error = "bad tick count";
         return false;
     }
-    constexpr std::size_t kTickBytes = sizeof(InputFrame) * kMaxContestants + sizeof(u64);
-    if (bytes.size() - r.offset != static_cast<std::size_t>(count) * kTickBytes) {
+    constexpr std::size_t TICK_BYTES = sizeof(InputFrame) * MAX_CONTESTANTS + sizeof(u64);
+    if (bytes.size() - r.offset != static_cast<std::size_t>(count) * TICK_BYTES) {
         error = "file length does not match its tick count";
         return false;
     }
     log.ticks.resize(count);
     for (TickRecord& rec : log.ticks) {
         for (InputFrame& fr : rec.frames) {
-            fr = r.get<InputFrame>();
+            fr = r.Get<InputFrame>();
         }
-        rec.hash = r.get<u64>();
+        rec.hash = r.Get<u64>();
     }
     out = std::move(log);
     return true;

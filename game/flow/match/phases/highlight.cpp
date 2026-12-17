@@ -11,23 +11,23 @@
 
 namespace nuts_bolts::game {
 
-void enterHighlight(ecs::World& w) {
-    MatchState& s = getMatchState(w);
-    HighlightReel& reel = ecs::getSingleton<HighlightReel>(w);
-    const InputLog& log = ecs::getSingleton<InputLog>(getMatchStage(w).arena->world);
+void EnterHighlight(ecs::World& w) {
+    MatchState& s = GetMatchState(w);
+    HighlightReel& reel = ecs::GetSingleton<HighlightReel>(w);
+    const InputLog& log = ecs::GetSingleton<InputLog>(GetMatchStage(w).arena->world);
     // Only for a person watching; bots-only matches (the balance tools) go straight on.
-    if (getPeopleMask(w) == 0 || !pickHighlight(reel, static_cast<u32>(log.ticks.size()))) {
+    if (GetPeopleMask(w) == 0 || !PickHighlight(reel, static_cast<u32>(log.ticks.size()))) {
         s.nextPhase = MatchPhase::Results;
         return;
     }
     ++reel.serial;
-    s.timer = getHighlightSeconds(reel);
+    s.timer = GetHighlightSeconds(reel);
 }
 
-void tickHighlight(ecs::World& w, const ecs::TickContext& ctx) {
-    MatchState& s = getMatchState(w);
+void TickHighlight(ecs::World& w, const ecs::TickContext& ctx) {
+    MatchState& s = GetMatchState(w);
     s.timer -= ctx.dt;
-    for (const MatchCommand& c : getCommands(w)) {
+    for (const MatchCommand& c : GetCommands(w)) {
         if (c.type == MatchCommandType::Continue) {
             s.timer = 0.0f;
         }

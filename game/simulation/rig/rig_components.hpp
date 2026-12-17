@@ -21,7 +21,7 @@ namespace nuts_bolts::game {
 // core for a rig, the DebrisCluster for a broken-off piece), so "all bodies of X" is one query.
 
 // Player index meaning "nobody".
-inline constexpr u8 kNoPlayer = 0xFF;
+inline constexpr u8 NO_PLAYER = 0xFF;
 
 // On the core entity of a rig.
 struct Rig {
@@ -34,8 +34,8 @@ struct Rig {
     u8 isGrounded;            // any body of the rig touched something that is not its own
     u8 isTouchingHazard;      // touched a kinematic hazard this step (scales joint stress)
     u8 needsRespawn;          // fell out of the world or went non-finite
-    u8 lastHitBy = kNoPlayer; // last opponent rig that hit this one hard enough to count
-    u8 lastHitPart = 0xff;    // the PartType that hit (kBodyPart: its core), 0xff for a ghost trap
+    u8 lastHitBy = NO_PLAYER; // last opponent rig that hit this one hard enough to count
+    u8 lastHitPart = 0xff;    // the PartType that hit (BODY_PART: its core), 0xff for a ghost trap
     u64 lastHitTick = 0;
 };
 
@@ -45,7 +45,7 @@ struct RigDesign {
     Blueprint blueprint;
 };
 
-// On every body of a rig or debris cluster, the core included (node == kCoreParent).
+// On every body of a rig or debris cluster, the core included (node == CORE_PARENT).
 struct RigPart {
     ecs::Entity owner;  // rig core or DebrisCluster entity
     ecs::Entity parent; // body this one is jointed to (null for the core and debris roots)
@@ -79,13 +79,13 @@ struct Punch {
     u8 hasLanded; // this punch already knocked someone back
 };
 
-// Horn state: seconds until it can blast again; fired is set by the drive for applyHornBlastSystem.
+// Horn state: seconds until it can blast again; fired is set by the drive for ApplyHornBlastSystem.
 struct Horn {
     f32 cooldown;
     u8 hasFired;
 };
 
-// Magnet state: set by the drive while its key is held, read by applyMagnetPullSystem.
+// Magnet state: set by the drive while its key is held, read by ApplyMagnetPullSystem.
 struct Magnet {
     u8 isPulling;
 };
@@ -147,7 +147,7 @@ enum class GameEventType : u8 {
     Grab,
     Piston,
     Respawn,
-    Fall,       // player fell out; other = who knocked them out (part = what did it), or kNoPlayer
+    Fall,       // player fell out; other = who knocked them out (part = what did it), or NO_PLAYER
     Eliminated, // player is out of the contest
     Finish,     // player crossed the finish line; other = place (1-based)
     Goal,       // player scored
@@ -155,16 +155,16 @@ enum class GameEventType : u8 {
     GhostDrop,  // a ghost dropped a hazard
     Hit,        // a rival hit this rig hard; other = the rival, part = what hit. Only views read it.
 };
-inline constexpr u8 kNoPart = 0xff;
-inline constexpr u8 kTrapFall = 0xfe; // a Fall's part when the other player's ghost trap did it
-inline constexpr u8 kBodyPart = 0xfd; // a Hit's or Fall's part when the rival's core did it
+inline constexpr u8 NO_PART = 0xff;
+inline constexpr u8 TRAP_FALL = 0xfe; // a Fall's part when the other player's ghost trap did it
+inline constexpr u8 BODY_PART = 0xfd; // a Hit's or Fall's part when the rival's core did it
 
 struct GameEvent {
     GameEventType type;
     u8 player;
     Vec2 position;
-    u8 other = kNoPlayer;
-    u8 part = kNoPart; // the PartType that fired, broke or grabbed (sound picks a voice by it)
+    u8 other = NO_PLAYER;
+    u8 part = NO_PART; // the PartType that fired, broke or grabbed (sound picks a voice by it)
 };
 
 // Singleton: cleared at the start of every tick. Reserved up front.
@@ -184,9 +184,9 @@ struct ArenaState {
     u32 nextClusterId;
 };
 
-void registerRigComponents(ecs::World& w);
+void RegisterRigComponents(ecs::World& w);
 
-inline i32 getRigGroup(u8 player) {
+inline i32 GetRigGroup(u8 player) {
     return -(static_cast<i32>(player) + 1);
 }
 

@@ -16,7 +16,7 @@ namespace nuts_bolts::input {
 // turn their state into one InputFrame per local player each frame. The simulation World
 // never sees any of this: it only receives the resulting InputFrames (spec 2.2).
 
-inline constexpr u32 kMaxLocalPlayers = 4;
+inline constexpr u32 MAX_LOCAL_PLAYERS = 4;
 
 // ---- Local players and their device bindings (rebinding = changing these components) ----
 
@@ -55,7 +55,7 @@ struct Finger {
     u64 id;             // the platform's finger id
     Vec2 startPosition; // where it landed
     Vec2 position;      // where it is now
-    bool isNew;         // landed since the touch systems last ran; cleared by updateTouchStickSystem
+    bool isNew;         // landed since the touch systems last ran; cleared by UpdateTouchStickSystem
 };
 
 // ---- On-screen controls ----
@@ -87,6 +87,6 @@ struct TouchButton {
 };
 
 // Registers every component above, in a fixed order.
-void registerInputComponents(ecs::World& w);
+void RegisterInputComponents(ecs::World& w);
 
 } // namespace nuts_bolts::input

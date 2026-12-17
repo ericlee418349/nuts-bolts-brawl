@@ -17,8 +17,8 @@
 namespace nuts_bolts::ecs {
 
 // Where a live entity's Table components are stored. Indexed by entity index.
-// archetype is kNoArchetype while the index is free; chunk then holds the next index of the
-// intrusive FIFO free list (kNoFreeIndex at the tail), so recycling never allocates.
+// archetype is NO_ARCHETYPE while the index is free; chunk then holds the next index of the
+// intrusive FIFO free list (NO_FREE_INDEX at the tail), so recycling never allocates.
 struct EntityRecord {
     u32 archetype;
     u32 chunk;
@@ -41,56 +41,56 @@ public:
     World& operator=(const World&) = delete;
 
     template <class T>
-    ComponentId registerComponent(const char* name);
+    ComponentId RegisterComponent(const char* name);
 
     // Creates an entity in the empty archetype.
-    Entity spawn();
+    Entity Spawn();
     // Creates an entity directly in the archetype for the Table components among Ts,
     // and stores the Sparse ones in their sparse sets. If resolving an id asserts (with a
     // throwing handler) or a copy/allocation throws, no entity is created and no component is
     // leaked. Observable leftovers: a newly created (empty) archetype may remain, and an entity
     // index that was taken goes back to the end of the free list with a bumped generation.
     template <class... Ts>
-    Entity spawnWith(Ts&&... comps);
+    Entity SpawnWith(Ts&&... comps);
 
     // Destroys Table components, removes e from every sparse storage, bumps the
     // generation and queues the index for reuse (FIFO).
-    void destroy(Entity e);
-    [[nodiscard]] bool isAlive(Entity e) const;
+    void Destroy(Entity e);
+    [[nodiscard]] bool IsAlive(Entity e) const;
 
     // Constructs T from args; overwrites the value if e already has a T.
     template <class T, class... A>
-    T& add(Entity e, A&&... args);
+    T& Add(Entity e, A&&... args);
     // Does nothing if e has no T.
     template <class T>
-    void remove(Entity e);
+    void Remove(Entity e);
     // nullptr if e is not alive or has no T.
     template <class T>
-    [[nodiscard]] T* get(Entity e);
+    [[nodiscard]] T* Get(Entity e);
     template <class T>
-    [[nodiscard]] bool has(Entity e) const;
+    [[nodiscard]] bool Has(Entity e) const;
 
-    u32 entityCount() const { return aliveCount_; }
+    u32 EntityCount() const { return _aliveCount; }
     // Entity slots ever handed out (live, dead and free): grows only past the high-water mark.
-    u32 entitySlotCount() const { return static_cast<u32>(records_.size()); }
-    u32 archetypeCount() const { return static_cast<u32>(archetypes_.size()); }
-    const Archetype& getArchetype(u32 id) const;
-    // Archetype id of a live entity, kNoArchetype if e is not alive.
-    [[nodiscard]] u32 getArchetypeId(Entity e) const;
+    u32 EntitySlotCount() const { return static_cast<u32>(_records.size()); }
+    u32 ArchetypeCount() const { return static_cast<u32>(_archetypes.size()); }
+    const Archetype& GetArchetype(u32 id) const;
+    // Archetype id of a live entity, NO_ARCHETYPE if e is not alive.
+    [[nodiscard]] u32 GetArchetypeId(Entity e) const;
 
-    const ComponentTypes& types() const { return types_; }
-    ChunkAllocator& chunks() { return chunks_; }
-    const ChunkAllocator& chunks() const { return chunks_; }
+    const ComponentTypes& Types() const { return _types; }
+    ChunkAllocator& Chunks() { return _chunks; }
+    const ChunkAllocator& Chunks() const { return _chunks; }
 
     // Entities with every component in Include and none in Exclude. Matching archetypes are
     // cached per query shape and updated incrementally as new archetypes appear.
     template <class... Include, class... Exclude>
-    [[nodiscard]] QueryView<Include...> query(Without<Exclude...> = {});
-    QueryCacheStats queryCacheStats() const { return queryStats_; }
+    [[nodiscard]] QueryView<Include...> Query(Without<Exclude...> = {});
+    QueryCacheStats GetQueryCacheStats() const { return _queryStats; }
 
-    // Deferred structural changes; applied by commands().flush(*this), which is safe to call
+    // Deferred structural changes; applied by Commands().Flush(*this), which is safe to call
     // only outside iteration. Recording is allowed during iteration.
-    CommandBuffer& commands() { return commands_; }
+    CommandBuffer& Commands() { return _commands; }
 
 private:
     template <class... Ts>
@@ -101,76 +101,76 @@ private:
     // the iteration callback throws.
     class IterationGuard {
     public:
-        explicit IterationGuard(World& w) : world_(w) { ++world_.iterationDepth_; }
-        ~IterationGuard() { --world_.iterationDepth_; }
+        explicit IterationGuard(World& w) : _world(w) { ++_world._iterationDepth; }
+        ~IterationGuard() { --_world._iterationDepth; }
         IterationGuard(const IterationGuard&) = delete;
         IterationGuard& operator=(const IterationGuard&) = delete;
 
     private:
-        World& world_;
+        World& _world;
     };
 
-    void assertNotIterating() const {
-        NUTS_BOLTS_ASSERT(iterationDepth_ == 0, "structural change during iteration; use commands()");
+    void AssertNotIterating() const {
+        NUTS_BOLTS_ASSERT(_iterationDepth == 0, "structural change during iteration; use commands()");
     }
 
-    // Entry points for CommandBuffer. spawnDeferred skips the iteration guard: the empty
+    // Entry points for CommandBuffer. SpawnDeferred skips the iteration guard: the empty
     // archetype is never visited by queries, so creating there during iteration is safe.
-    Entity spawnDeferred();
+    Entity SpawnDeferred();
     // Allocates an index and places it in the empty archetype; returns the index to the free
     // list if placing throws, so a failed spawn never loses an index.
-    Entity spawnEmpty();
+    Entity SpawnEmpty();
     // Type-erased add: move-constructs component id from *src (which is destroyed) into e,
     // overwriting an existing value. e must be alive.
-    void addErased(Entity e, ComponentId id, void* src);
+    void AddErased(Entity e, ComponentId id, void* src);
     // Type-erased remove; does nothing if e has no such component. e must be alive.
-    void removeErased(Entity e, ComponentId id);
+    void RemoveErased(Entity e, ComponentId id);
 
-    // Index into queryCache_ of the entry for this shape (created on first use), after
+    // Index into _queryCache of the entry for this shape (created on first use), after
     // testing every archetype created since the entry was last brought up to date.
-    u32 findOrAddQueryCacheEntry(ComponentMask includeTable, ComponentMask excludeTable);
+    u32 FindOrAddQueryCacheEntry(ComponentMask includeTable, ComponentMask excludeTable);
 
-    static constexpr u32 kEmptyArchetype = 0;
-    static constexpr u32 kNoFreeIndex = 0xFFFFFFFF;
+    static constexpr u32 EMPTY_ARCHETYPE = 0;
+    static constexpr u32 NO_FREE_INDEX = 0xFFFFFFFF;
 
     // Returns the archetype for exactly this set of Table components, creating it if needed.
-    u32 findOrCreateArchetype(ComponentMask tableMask);
+    u32 FindOrCreateArchetype(ComponentMask tableMask);
     // Archetype reached from src by adding (add=true) or removing id; uses and fills the edge cache.
-    u32 findNeighbour(u32 src, ComponentId id, bool isAdding);
+    u32 FindNeighbour(u32 src, ComponentId id, bool isAdding);
     // Moves e's row into archetype dst: shared components are relocated, components missing
     // from dst are destroyed. Columns that exist only in dst are left uninitialized.
-    RowSlot migrate(Entity e, u32 dst);
+    RowSlot Migrate(Entity e, u32 dst);
     // Takes a free index (FIFO) or a fresh one and returns a handle with its current generation.
-    Entity allocateEntity();
+    Entity AllocateEntity();
     // Bumps the generation of a no-longer-placed index and appends it to the free list.
-    void freeIndex(u32 index);
+    void FreeIndex(u32 index);
     // Appends a row for e in archetype arch and records it. Columns are left uninitialized.
-    RowSlot place(Entity e, u32 arch);
+    RowSlot Place(Entity e, u32 arch);
     // Address of component id in row slot of archetype arch; the archetype must have that column.
-    void* getComponentAt(u32 arch, RowSlot slot, ComponentId id);
+    void* GetComponentAt(u32 arch, RowSlot slot, ComponentId id);
 
     template <class T>
-    SparseSet<T>& getSparseSet(ComponentId id);
+    SparseSet<T>& GetSparseSet(ComponentId id);
 
-    // Member order matters: archetypes_ return chunks to chunks_ when destroyed, so
-    // chunks_ must be declared first (destroyed last).
-    ComponentTypes types_;
-    ChunkAllocator chunks_;
-    std::vector<std::unique_ptr<Archetype>> archetypes_;
+    // Member order matters: _archetypes return chunks to _chunks when destroyed, so
+    // _chunks must be declared first (destroyed last).
+    ComponentTypes _types;
+    ChunkAllocator _chunks;
+    std::vector<std::unique_ptr<Archetype>> _archetypes;
     // Table component mask -> archetype id. A u64 key, so lookups never allocate. Only
-    // consulted when an edge is not cached yet or by spawnWith; never iterated for simulation.
-    std::map<u64, u32> archetypeIndex_;
-    std::array<std::unique_ptr<ISparseStorage>, kMaxComponents> sparse_;
-    std::vector<EntityRecord> records_;
-    u32 freeHead_ = kNoFreeIndex; // oldest free index (reused first)
-    u32 freeTail_ = kNoFreeIndex; // most recently freed index
-    u32 aliveCount_ = 0;
+    // consulted when an edge is not cached yet or by SpawnWith; never iterated for simulation.
+    std::map<u64, u32> _archetypeIndex;
+    std::array<std::unique_ptr<ISparseStorage>, MAX_COMPONENTS> _sparse;
+    std::vector<EntityRecord> _records;
+    u32 _freeHead = NO_FREE_INDEX; // oldest free index (reused first)
+    u32 _freeTail = NO_FREE_INDEX; // most recently freed index
+    u32 _aliveCount = 0;
     // Linear search: there are only a handful of distinct query shapes.
-    std::vector<detail::QueryCacheEntry> queryCache_;
-    QueryCacheStats queryStats_{0, 0};
-    u32 iterationDepth_ = 0;
-    // Declared after types_ (it reads component infos when discarding payloads on destruction).
-    CommandBuffer commands_{*this, types_};
+    std::vector<detail::QueryCacheEntry> _queryCache;
+    QueryCacheStats _queryStats{0, 0};
+    u32 _iterationDepth = 0;
+    // Declared after _types (it reads component infos when discarding payloads on destruction).
+    CommandBuffer _commands{*this, _types};
 };
 
 } // namespace nuts_bolts::ecs

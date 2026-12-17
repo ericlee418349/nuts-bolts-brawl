@@ -13,47 +13,47 @@
 
 namespace nuts_bolts::game {
 
-RigPreview::RigPreview(SDL_Renderer* r, const Tuning& tuning) : renderer_(r), tuning_(tuning) {}
+RigPreview::RigPreview(SDL_Renderer* r, const Tuning& tuning) : _renderer(r), _tuning(tuning) {}
 
-void RigPreview::showDesign(const Blueprint& design, u8 player) {
-    if (isBuilt_ && player == player_ && std::memcmp(&design, &shown_, sizeof design) == 0) {
+void RigPreview::ShowDesign(const Blueprint& design, u8 player) {
+    if (_isBuilt && player == _player && std::memcmp(&design, &_shown, sizeof design) == 0) {
         return;
     }
-    shown_ = design;
-    player_ = player;
-    isBuilt_ = true;
-    auto arena = std::make_unique<Arena>(tuning_, ArenaOptions{0.0f});
-    rig_ = spawnRig(arena->world, design, player, Vec2{}, 0.0f);
+    _shown = design;
+    _player = player;
+    _isBuilt = true;
+    auto arena = std::make_unique<Arena>(_tuning, ArenaOptions{0.0f});
+    _rig = SpawnRig(arena->world, design, player, Vec2{}, 0.0f);
     // One step settles the joints and writes every pose the view reads.
     const std::array<InputFrame, 4> still{};
-    arena->step(still);
-    if (view_ == nullptr) {
-        view_ = std::make_unique<ArenaView>(renderer_, *arena, SDL_FRect{0.0f, 0.0f, 1.0f, 1.0f}, 1.0f);
-        view_->hasPaper = false;
+    arena->Step(still);
+    if (_view == nullptr) {
+        _view = std::make_unique<ArenaView>(_renderer, *arena, SDL_FRect{0.0f, 0.0f, 1.0f, 1.0f}, 1.0f);
+        _view->hasPaper = false;
     } else {
-        view_->setArena(*arena); // before the old arena goes: the view lets go of it first
+        _view->SetArena(*arena); // before the old arena goes: the view lets go of it first
     }
-    arena_ = std::move(arena);
+    _arena = std::move(arena);
 }
 
-void RigPreview::render(SDL_FRect pane, f32 pixelsPerUnit, const Theme& theme) {
-    if (view_ == nullptr) {
+void RigPreview::Render(SDL_FRect pane, f32 pixelsPerUnit, const Theme& theme) {
+    if (_view == nullptr) {
         return;
     }
-    constexpr f32 kFill = 0.86f; // of the pane the rig may take up, leaving room for its outline
-    const RigBounds b = computeRigBounds(arena_->world, rig_, tuning_.core.radius);
+    constexpr f32 FILL = 0.86f; // of the pane the rig may take up, leaving room for its outline
+    const RigBounds b = ComputeRigBounds(_arena->world, _rig, _tuning.core.radius);
     const Vec2 size = b.upper - b.lower;
     f32 ppu = pixelsPerUnit;
     if (size.x > 0.0f && size.y > 0.0f) {
-        ppu = std::min({ppu, pane.w * kFill / size.x, pane.h * kFill / size.y});
+        ppu = std::min({ppu, pane.w * FILL / size.x, pane.h * FILL / size.y});
     }
-    view_->setPane(pane, ppu);
-    view_->camera().center = (b.lower + b.upper) * 0.5f;
-    view_->render(1.0f, theme);
+    _view->SetPane(pane, ppu);
+    _view->Camera().center = (b.lower + b.upper) * 0.5f;
+    _view->Render(1.0f, theme);
 }
 
-Vec2 getPartMiddle(PartType type, Vec2 position, f32 angle) {
-    const PartGeometry& g = getPartGeometry(type);
+Vec2 GetPartMiddle(PartType type, Vec2 position, f32 angle) {
+    const PartGeometry& g = GetPartGeometry(type);
     if (g.shapeCount == 0) {
         return position;
     }
@@ -67,14 +67,14 @@ Vec2 getPartMiddle(PartType type, Vec2 position, f32 angle) {
     return position + Vec2{local.x * c - local.y * s, local.x * s + local.y * c};
 }
 
-RigBounds computeRigBounds(ecs::World& w, ecs::Entity rig, f32 coreRadius) {
+RigBounds ComputeRigBounds(ecs::World& w, ecs::Entity rig, f32 coreRadius) {
     RigBounds b{Vec2{1e9f, 1e9f}, Vec2{-1e9f, -1e9f}};
     const auto grow = [&](Vec2 at, f32 reach) {
         b.lower = Vec2{std::min(b.lower.x, at.x - reach), std::min(b.lower.y, at.y - reach)};
         b.upper = Vec2{std::max(b.upper.x, at.x + reach), std::max(b.upper.y, at.y + reach)};
     };
-    w.query<RigPart, physics::Pose>(ecs::Without<Debris>{})
-        .each([&](ecs::Entity e, const RigPart& p, const physics::Pose& pose) {
+    w.Query<RigPart, physics::Pose>(ecs::Without<Debris>{})
+        .Each([&](ecs::Entity e, const RigPart& p, const physics::Pose& pose) {
             if (e == rig) {
                 grow(pose.position, coreRadius);
                 return;
@@ -82,7 +82,7 @@ RigBounds computeRigBounds(ecs::World& w, ecs::Entity rig, f32 coreRadius) {
             if (p.owner != rig) {
                 return;
             }
-            const PartGeometry& g = getPartGeometry(p.type);
+            const PartGeometry& g = GetPartGeometry(p.type);
             const f32 c = std::cos(pose.angle);
             const f32 s = std::sin(pose.angle);
             for (u32 i = 0; i < g.shapeCount; ++i) {
@@ -93,7 +93,7 @@ RigBounds computeRigBounds(ecs::World& w, ecs::Entity rig, f32 coreRadius) {
             }
         });
     if (b.lower.x > b.upper.x) {
-        const physics::Pose* core = w.isAlive(rig) ? w.get<physics::Pose>(rig) : nullptr;
+        const physics::Pose* core = w.IsAlive(rig) ? w.Get<physics::Pose>(rig) : nullptr;
         const Vec2 at = core != nullptr ? core->position : Vec2{};
         return RigBounds{at - Vec2{coreRadius, coreRadius}, at + Vec2{coreRadius, coreRadius}};
     }

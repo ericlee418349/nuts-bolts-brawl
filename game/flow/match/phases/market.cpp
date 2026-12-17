@@ -23,77 +23,77 @@ namespace nuts_bolts::game {
 
 namespace {
 
-constexpr f32 kBotPickSeconds = 0.3f; // a bot picks after this long, up to twice it
+constexpr f32 BOT_PICK_SECONDS = 0.3f; // a bot picks after this long, up to twice it
 
-MarketState& getMarketState(ecs::World& w) {
-    return ecs::getSingleton<MarketState>(w);
+MarketState& GetMarketState(ecs::World& w) {
+    return ecs::GetSingleton<MarketState>(w);
 }
 
-u8 findOpenOffer(const MarketState& m, u8 from, int dir) {
-    for (u32 i = 0; i < kMarketOffers; ++i) {
-        const u32 step = dir > 0 ? i : kMarketOffers - i;
-        const u8 o = static_cast<u8>((from + step) % kMarketOffers);
-        if (m.takenBy[o] == kNoPlayer) {
+u8 FindOpenOffer(const MarketState& m, u8 from, int dir) {
+    for (u32 i = 0; i < MARKET_OFFERS; ++i) {
+        const u32 step = dir > 0 ? i : MARKET_OFFERS - i;
+        const u8 o = static_cast<u8>((from + step) % MARKET_OFFERS);
+        if (m.takenBy[o] == NO_PLAYER) {
             return o;
         }
     }
     return 0;
 }
 
-bool hasOffersLeft(const MarketState& m) {
-    return std::any_of(m.takenBy.begin(), m.takenBy.end(), [](u8 p) { return p == kNoPlayer; });
+bool HasOffersLeft(const MarketState& m) {
+    return std::any_of(m.takenBy.begin(), m.takenBy.end(), [](u8 p) { return p == NO_PLAYER; });
 }
 
-void startPick(ecs::World& w, MarketState& m, Pcg32& rng) {
-    const u32 players = ecs::getSingleton<MatchSettings>(w).playerCount;
-    if (m.turnIndex >= players || !hasOffersLeft(m)) {
+void StartPick(ecs::World& w, MarketState& m, Pcg32& rng) {
+    const u32 players = ecs::GetSingleton<MatchSettings>(w).playerCount;
+    if (m.turnIndex >= players || !HasOffersLeft(m)) {
         m.turnIndex = static_cast<u8>(players);
-        m.timer = kMarketCloseSeconds;
+        m.timer = MARKET_CLOSE_SECONDS;
         return;
     }
-    m.cursorIndex = findOpenOffer(m, 0, 1);
-    m.timer = getMatchTuning(w).market.pickSeconds;
-    m.botDelay = kBotPickSeconds + kBotPickSeconds * rng.nextFloat01();
+    m.cursorIndex = FindOpenOffer(m, 0, 1);
+    m.timer = GetMatchTuning(w).market.pickSeconds;
+    m.botDelay = BOT_PICK_SECONDS + BOT_PICK_SECONDS * rng.NextFloat01();
 }
 
-void takeOffer(ecs::World& w, MarketState& m, u8 offer, Pcg32& rng) {
+void TakeOffer(ecs::World& w, MarketState& m, u8 offer, Pcg32& rng) {
     const u8 picker = m.order[m.turnIndex];
     m.takenBy[offer] = picker;
-    if (MatchPlayer* mp = findPlayer(w, picker)) {
+    if (MatchPlayer* mp = FindPlayer(w, picker)) {
         mp->coupon = m.offers[offer];
     }
     ++m.turnIndex;
-    startPick(w, m, rng);
+    StartPick(w, m, rng);
 }
 
 } // namespace
 
-void enterMarket(ecs::World& w) {
-    MatchState& s = getMatchState(w);
-    MarketState& m = getMarketState(w);
+void EnterMarket(ecs::World& w) {
+    MatchState& s = GetMatchState(w);
+    MarketState& m = GetMarketState(w);
     m = MarketState{};
     Pcg32 rng(s.seed * 1000u + s.round, 0x6d6b74ull);
-    std::array<PartType, kPartTypeCount> pool{};
-    for (u32 i = 0; i < kPartTypeCount; ++i) {
+    std::array<PartType, PART_TYPE_COUNT> pool{};
+    for (u32 i = 0; i < PART_TYPE_COUNT; ++i) {
         pool[i] = static_cast<PartType>(i);
     }
-    for (u32 i = 0; i < kMarketOffers; ++i) {
-        std::swap(pool[i], pool[i + rng.nextBelow(kPartTypeCount - i)]);
+    for (u32 i = 0; i < MARKET_OFFERS; ++i) {
+        std::swap(pool[i], pool[i + rng.NextBelow(PART_TYPE_COUNT - i)]);
         m.offers[i] = pool[i];
     }
-    m.takenBy.fill(kNoPlayer);
-    std::array<u16, kMaxContestants> scores{};
-    forEachSeat(w, [&](MatchPlayer& mp) { scores[mp.player] = mp.score; });
+    m.takenBy.fill(NO_PLAYER);
+    std::array<u16, MAX_CONTESTANTS> scores{};
+    ForEachSeat(w, [&](MatchPlayer& mp) { scores[mp.player] = mp.score; });
     m.order =
-        computeMarketOrder(scores, ecs::getSingleton<MatchSettings>(w).playerCount, getMatchState(w).round);
-    startPick(w, m, rng);
+        ComputeMarketOrder(scores, ecs::GetSingleton<MatchSettings>(w).playerCount, GetMatchState(w).round);
+    StartPick(w, m, rng);
 }
 
-void tickMarket(ecs::World& w, const ecs::TickContext& ctx) {
-    MatchState& s = getMatchState(w);
-    MarketState& m = getMarketState(w);
-    const Tuning& t = getMatchTuning(w);
-    const u32 players = ecs::getSingleton<MatchSettings>(w).playerCount;
+void TickMarket(ecs::World& w, const ecs::TickContext& ctx) {
+    MatchState& s = GetMatchState(w);
+    MarketState& m = GetMarketState(w);
+    const Tuning& t = GetMatchTuning(w);
+    const u32 players = ecs::GetSingleton<MatchSettings>(w).playerCount;
     Pcg32 rng(s.seed * 1000u + s.round + ctx.tick, 0x6d6b75ull);
     m.timer -= ctx.dt;
     if (m.turnIndex >= players) {
@@ -104,34 +104,34 @@ void tickMarket(ecs::World& w, const ecs::TickContext& ctx) {
     }
     const u8 picker = m.order[m.turnIndex];
     bool hasTaken = false;
-    forEachSeat(w, [&](MatchPlayer& mp) {
-        const InputFrame now = ctx.getInput(mp.player);
+    ForEachSeat(w, [&](MatchPlayer& mp) {
+        const InputFrame now = ctx.GetInput(mp.player);
         if (!hasTaken && mp.player == picker) {
             if (mp.isHuman != 0) {
                 // Clicks first, in order: the first that means something counts.
-                for (const MatchCommand& c : getCommands(w)) {
-                    if (c.type == MatchCommandType::Buy && c.arg < kMarketOffers &&
-                        m.takenBy[c.arg] == kNoPlayer) {
+                for (const MatchCommand& c : GetCommands(w)) {
+                    if (c.type == MatchCommandType::Buy && c.arg < MARKET_OFFERS &&
+                        m.takenBy[c.arg] == NO_PLAYER) {
                         m.cursorIndex = c.arg;
                         hasTaken = true;
                         return;
                     }
                     if (c.type == MatchCommandType::Pass) {
                         ++m.turnIndex;
-                        startPick(w, m, rng);
+                        StartPick(w, m, rng);
                         return;
                     }
                 }
                 if (now.moveX >= 64 && mp.lastFrame.moveX < 64) {
-                    m.cursorIndex = findOpenOffer(m, static_cast<u8>(m.cursorIndex + 1), 1);
+                    m.cursorIndex = FindOpenOffer(m, static_cast<u8>(m.cursorIndex + 1), 1);
                 } else if (now.moveX <= -64 && mp.lastFrame.moveX > -64) {
-                    m.cursorIndex = findOpenOffer(m, static_cast<u8>(m.cursorIndex + kMarketOffers - 1), -1);
+                    m.cursorIndex = FindOpenOffer(m, static_cast<u8>(m.cursorIndex + MARKET_OFFERS - 1), -1);
                 }
-                if (isJustPressed(now, mp.lastFrame, getActionButton(0)) || m.timer <= 0.0f) {
+                if (IsJustPressed(now, mp.lastFrame, GetActionButton(0)) || m.timer <= 0.0f) {
                     hasTaken = true;
-                } else if (isJustPressed(now, mp.lastFrame, kButtonJump)) { // pass
+                } else if (IsJustPressed(now, mp.lastFrame, ButtonJump)) { // pass
                     ++m.turnIndex;
-                    startPick(w, m, rng);
+                    StartPick(w, m, rng);
                 }
             } else {
                 m.botDelay -= ctx.dt;
@@ -140,14 +140,14 @@ void tickMarket(ecs::World& w, const ecs::TickContext& ctx) {
                     // on a tie the dearest, where the discount is worth the most.
                     const f32 budget = mp.budget + t.budget.perRound;
                     auto worth = [&](u8 o) {
-                        const Coupon c{m.offers[o], static_cast<u8>(countPaidParts(mp.design, m.offers[o]))};
-                        const BotDesign d = createSeatBotDesign(s, mp, s.round + 1u, budget, c, t);
+                        const Coupon c{m.offers[o], static_cast<u8>(CountPaidParts(mp.design, m.offers[o]))};
+                        const BotDesign d = CreateSeatBotDesign(s, mp, s.round + 1u, budget, c, t);
                         return (d.isTrimmed ? 0 : 1000) + d.winRate * 10 +
-                               static_cast<i32>(getPartStats(t, m.offers[o]).cost);
+                               static_cast<i32>(GetPartStats(t, m.offers[o]).cost);
                     };
-                    u8 best = findOpenOffer(m, 0, 1);
-                    for (u8 o = 0; o < kMarketOffers; ++o) {
-                        if (m.takenBy[o] == kNoPlayer && worth(o) > worth(best)) {
+                    u8 best = FindOpenOffer(m, 0, 1);
+                    for (u8 o = 0; o < MARKET_OFFERS; ++o) {
+                        if (m.takenBy[o] == NO_PLAYER && worth(o) > worth(best)) {
                             best = o;
                         }
                     }
@@ -158,7 +158,7 @@ void tickMarket(ecs::World& w, const ecs::TickContext& ctx) {
         }
     });
     if (hasTaken) {
-        takeOffer(w, m, m.cursorIndex, rng);
+        TakeOffer(w, m, m.cursorIndex, rng);
     }
 }
 

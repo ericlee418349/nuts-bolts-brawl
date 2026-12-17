@@ -9,8 +9,8 @@ namespace nuts_bolts::ecs {
 // free list and only returned to the OS when the allocator is destroyed.
 class ChunkAllocator {
 public:
-    static constexpr std::size_t kChunkSize = 16 * 1024;
-    static constexpr std::size_t kChunkAlign = 64;
+    static constexpr std::size_t CHUNK_SIZE = 16 * 1024;
+    static constexpr std::size_t CHUNK_ALIGN = 64;
 
     ChunkAllocator() = default;
     ~ChunkAllocator();
@@ -21,18 +21,18 @@ public:
     ChunkAllocator& operator=(ChunkAllocator&& other) noexcept;
 
     // Reuses a pooled chunk if one exists (no heap allocation), otherwise allocates a new one.
-    std::byte* acquire();
-    // Returns a chunk to the pool. The pointer must come from this allocator's acquire().
-    void release(std::byte* chunk);
+    std::byte* Acquire();
+    // Returns a chunk to the pool. The pointer must come from this allocator's Acquire().
+    void Release(std::byte* chunk);
 
-    std::size_t liveChunks() const { return all_.size() - free_.size(); }
-    std::size_t pooledChunks() const { return free_.size(); }
+    std::size_t LiveChunks() const { return _all.size() - _free.size(); }
+    std::size_t PooledChunks() const { return _free.size(); }
 
 private:
-    void freeAll() noexcept;
+    void FreeAll() noexcept;
 
-    std::vector<std::byte*> all_;  // every chunk ever allocated (owned)
-    std::vector<std::byte*> free_; // subset of all_ currently pooled
+    std::vector<std::byte*> _all;  // every chunk ever allocated (owned)
+    std::vector<std::byte*> _free; // subset of _all currently pooled
 };
 
 } // namespace nuts_bolts::ecs

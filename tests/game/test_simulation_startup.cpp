@@ -17,30 +17,30 @@ namespace {
 
 using Names = std::vector<std::string>;
 
-Names listSystems(Arena& arena) {
-    arena.step({}); // the scheduler reports the systems it ran
+Names ListSystems(Arena& arena) {
+    arena.Step({}); // the scheduler reports the systems it ran
     Names names;
-    for (const ecs::SystemStat& s : arena.scheduler.systemStats()) {
+    for (const ecs::SystemStat& s : arena.scheduler.SystemStats()) {
         names.emplace_back(s.name);
     }
     return names;
 }
 
-std::unique_ptr<Arena> createMutatorArena(Mutator mutator) {
+std::unique_ptr<Arena> CreateMutatorArena(Mutator mutator) {
     ContestSetup setup;
     setup.mutator = mutator;
-    for (u32 p = 0; p < kMaxContestants; ++p) {
-        setup.designs[p] = createStarterBlueprint(p);
+    for (u32 p = 0; p < MAX_CONTESTANTS; ++p) {
+        setup.designs[p] = CreateStarterBlueprint(p);
     }
-    return createContestArena(createDefaultTuning(), setup);
+    return CreateContestArena(CreateDefaultTuning(), setup);
 }
 
 } // namespace
 
-// Recorded hashes depend on this order; a change here needs a new kInputLogVersion.
+// Recorded hashes depend on this order; a change here needs a new INPUT_LOG_VERSION.
 TEST_CASE("simulation: a tick runs its systems in one fixed order", "[game][arena]") {
-    Arena bench(createDefaultTuning(), ArenaOptions{10.0f});
-    REQUIRE(listSystems(bench) == Names{"BeginTick", "ReadPlayerInput", "UpdateRigGrounded", "MoveRig",
+    Arena bench(CreateDefaultTuning(), ArenaOptions{10.0f});
+    REQUIRE(ListSystems(bench) == Names{"BeginTick", "ReadPlayerInput", "UpdateRigGrounded", "MoveRig",
                                         "DrivePart", "ApplyHornBlast", "ApplyMagnetPull", "StepPhysics",
                                         "SyncPose", "AccumulateHit", "UpdateGrip", "UpdateSuction",
                                         "UpdateTape", "BreakPart", "AttachDebris", "EnforceBodyLimits"});
@@ -67,16 +67,16 @@ TEST_CASE("simulation: a tick runs its systems in one fixed order", "[game][aren
                       "UpdateContestantLife",
                       "UpdateGhost",
                       "UpdateContestClock"};
-    REQUIRE(listSystems(*createMutatorArena(Mutator::None)) == event);
+    REQUIRE(ListSystems(*CreateMutatorArena(Mutator::None)) == event);
 
     Names windy = event;
     windy.insert(windy.begin() + 9, "ApplyWind");
-    REQUIRE(listSystems(*createMutatorArena(Mutator::Wind)) == windy);
+    REQUIRE(ListSystems(*CreateMutatorArena(Mutator::Wind)) == windy);
 }
 
 TEST_CASE("simulation: an arena that records does so after everything else", "[game][arena][replay]") {
     ContestSetup setup;
-    auto arena = createMutatorArena(Mutator::None);
-    attachInputLog(*arena, setup, createDefaultTuning(), 10);
-    REQUIRE(listSystems(*arena).back() == "RecordInput");
+    auto arena = CreateMutatorArena(Mutator::None);
+    AttachInputLog(*arena, setup, CreateDefaultTuning(), 10);
+    REQUIRE(ListSystems(*arena).back() == "RecordInput");
 }

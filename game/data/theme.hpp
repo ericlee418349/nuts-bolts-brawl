@@ -33,18 +33,18 @@ struct Theme {
     Color button{1.0f, 0.549f, 0.259f, 1.0f};          // Buttons that move the game on.
     Color outline{1.0f, 1.0f, 1.0f, 1.0f};             // The white edge around stickers.
     // Player colours follow the prototype: orange, blue, green, pink.
-    std::array<Color, input::kMaxLocalPlayers> players{{{1.0f, 0.55f, 0.26f, 1.0f},
-                                                        {0.24f, 0.72f, 1.0f, 1.0f},
-                                                        {0.36f, 0.86f, 0.45f, 1.0f},
-                                                        {1.0f, 0.45f, 0.75f, 1.0f}}};
+    std::array<Color, input::MAX_LOCAL_PLAYERS> players{{{1.0f, 0.55f, 0.26f, 1.0f},
+                                                         {0.24f, 0.72f, 1.0f, 1.0f},
+                                                         {0.36f, 0.86f, 0.45f, 1.0f},
+                                                         {1.0f, 0.45f, 0.75f, 1.0f}}};
 };
 
-inline constexpr const char* kThemeFile = "theme.json";
+inline constexpr const char* THEME_FILE = "theme.json";
 
 // Replaces theme with the defaults overridden by the fields present in text. On any error
 // theme is left unchanged.
-bool parseTheme(const std::string& text, Theme& theme, std::string& error);
+bool ParseTheme(const std::string& text, Theme& theme, std::string& error);
 // Asset World Parse phase: re-parses changed Theme files.
-void parseThemeSystem(ecs::World& w, const ecs::TickContext& ctx);
+void ParseThemeSystem(ecs::World& w, const ecs::TickContext& ctx);
 
 } // namespace nuts_bolts::game

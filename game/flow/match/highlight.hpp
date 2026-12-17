@@ -10,14 +10,14 @@ namespace nuts_bolts::game {
 // Highlight replay. While a contest plays the match notes its big moments by recorded tick;
 // when it ends it picks the busiest few seconds, and the view re-simulates them from the
 // contest's input log at half speed (ADR 0013). Nothing here feeds the simulation or a hash.
-inline constexpr u32 kHighlightBefore = 150; // recorded ticks shown before the peak moment
-inline constexpr u32 kHighlightAfter = 45;   // and after it
-inline constexpr f32 kHighlightSpeed = 0.5f; // replay speed
-inline constexpr f32 kHighlightLead = 1.2f;  // seconds for the title sheet and catching up
-inline constexpr f32 kHighlightTail = 0.8f;  // seconds holding the last frame
-inline constexpr u16 kHighlightMinScore = 8; // a round with less than this shows none
-inline constexpr u32 kHighlightMoments = 64; // moments kept per contest
-inline constexpr u32 kHighlightBreakCap = 4; // broken parts add at most this much to a window
+inline constexpr u32 HIGHLIGHT_BEFORE = 150;  // recorded ticks shown before the peak moment
+inline constexpr u32 HIGHLIGHT_AFTER = 45;    // and after it
+inline constexpr f32 HIGHLIGHT_SPEED = 0.5f;  // replay speed
+inline constexpr f32 HIGHLIGHT_LEAD = 1.2f;   // seconds for the title sheet and catching up
+inline constexpr f32 HIGHLIGHT_TAIL = 0.8f;   // seconds holding the last frame
+inline constexpr u16 HIGHLIGHT_MIN_SCORE = 8; // a round with less than this shows none
+inline constexpr u32 HIGHLIGHT_MOMENTS = 64;  // moments kept per contest
+inline constexpr u32 HIGHLIGHT_BREAK_CAP = 4; // broken parts add at most this much to a window
 
 struct HighlightMoment {
     u32 tick = 0; // recorded tick index in the contest's input log
@@ -30,7 +30,7 @@ struct HighlightMoment {
 
 // Singleton: the current contest's moments, and the window picked from them.
 struct HighlightReel {
-    std::array<HighlightMoment, kHighlightMoments> moments{};
+    std::array<HighlightMoment, HIGHLIGHT_MOMENTS> moments{};
     u32 count = 0;
     u32 start = 0; // recorded ticks [start, end) to replay
     u32 end = 0;
@@ -43,17 +43,17 @@ struct HighlightReel {
 // How much a moment is worth (0: not a highlight); a moment involving the person counts half
 // again. Knockouts and goals score highest, broken parts a little.
 // peopleMask: a bit per seat a person plays.
-u16 computeMomentScore(const GameEvent& e, u8 peopleMask = 1u << kHumanSeat);
+u16 ComputeMomentScore(const GameEvent& e, u8 peopleMask = 1u << HUMAN_SEAT);
 
 // Keeps e as a moment at recorded tick, dropping the weakest one when full.
-void recordHighlightMoment(HighlightReel& reel, const GameEvent& e, u32 tick,
-                           u8 peopleMask = 1u << kHumanSeat);
+void RecordHighlightMoment(HighlightReel& reel, const GameEvent& e, u32 tick,
+                           u8 peopleMask = 1u << HUMAN_SEAT);
 
 // Picks the window with the highest total around one of the moments, clamped to the recorded
-// ticks; false when no window reaches kHighlightMinScore.
-bool pickHighlight(HighlightReel& reel, u32 recordedTicks);
+// ticks; false when no window reaches HIGHLIGHT_MIN_SCORE.
+bool PickHighlight(HighlightReel& reel, u32 recordedTicks);
 
 // Seconds the Highlight phase lasts for the picked window.
-f32 getHighlightSeconds(const HighlightReel& reel);
+f32 GetHighlightSeconds(const HighlightReel& reel);
 
 } // namespace nuts_bolts::game

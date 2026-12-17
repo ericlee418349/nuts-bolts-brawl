@@ -19,28 +19,28 @@ public:
         // A throwing copy must not leak the elements already copied: the destructor does
         // not run for a constructor that throws.
         try {
-            for (u32 i = 0; i < o.size_; ++i) {
-                ::new (getSlot(i)) T(o[i]);
-                ++size_;
+            for (u32 i = 0; i < o._size; ++i) {
+                ::new (GetSlot(i)) T(o[i]);
+                ++_size;
             }
         } catch (...) {
-            clear();
+            Clear();
             throw;
         }
     }
     FixedVector(FixedVector&& o) noexcept(std::is_nothrow_move_constructible_v<T>) {
-        for (u32 i = 0; i < o.size_; ++i) {
-            ::new (getSlot(i)) T(std::move(o[i]));
-            ++size_;
+        for (u32 i = 0; i < o._size; ++i) {
+            ::new (GetSlot(i)) T(std::move(o[i]));
+            ++_size;
         }
     }
     // Basic guarantee: if a copy throws, the elements copied so far remain.
     FixedVector& operator=(const FixedVector& o) {
         if (this != &o) {
-            clear();
-            for (u32 i = 0; i < o.size_; ++i) {
-                ::new (getSlot(i)) T(o[i]);
-                ++size_;
+            Clear();
+            for (u32 i = 0; i < o._size; ++i) {
+                ::new (GetSlot(i)) T(o[i]);
+                ++_size;
             }
         }
         return *this;
@@ -48,86 +48,86 @@ public:
     FixedVector& operator=(FixedVector&& o) noexcept(std::is_nothrow_move_constructible_v<T> &&
                                                      std::is_nothrow_destructible_v<T>) {
         if (this != &o) {
-            clear();
-            for (u32 i = 0; i < o.size_; ++i) {
-                ::new (getSlot(i)) T(std::move(o[i]));
-                ++size_;
+            Clear();
+            for (u32 i = 0; i < o._size; ++i) {
+                ::new (GetSlot(i)) T(std::move(o[i]));
+                ++_size;
             }
         }
         return *this;
     }
-    ~FixedVector() { clear(); }
+    ~FixedVector() { Clear(); }
 
     void push_back(const T& v) { emplace_back(v); }
     void push_back(T&& v) { emplace_back(std::move(v)); }
 
     template <class... Args>
     T& emplace_back(Args&&... args) {
-        NUTS_BOLTS_ASSERT(size_ < N, "FixedVector overflow");
-        T* p = ::new (getSlot(size_)) T(std::forward<Args>(args)...);
-        ++size_;
+        NUTS_BOLTS_ASSERT(_size < N, "FixedVector overflow");
+        T* p = ::new (GetSlot(_size)) T(std::forward<Args>(args)...);
+        ++_size;
         return *p;
     }
 
     void pop_back() {
-        NUTS_BOLTS_ASSERT(size_ > 0, "FixedVector pop_back on empty");
-        --size_;
-        getPointer(size_)->~T();
+        NUTS_BOLTS_ASSERT(_size > 0, "FixedVector pop_back on empty");
+        --_size;
+        GetPointer(_size)->~T();
     }
 
     T& operator[](u32 i) {
-        NUTS_BOLTS_ASSERT(i < size_, "FixedVector index out of range");
-        return *getPointer(i);
+        NUTS_BOLTS_ASSERT(i < _size, "FixedVector index out of range");
+        return *GetPointer(i);
     }
     const T& operator[](u32 i) const {
-        NUTS_BOLTS_ASSERT(i < size_, "FixedVector index out of range");
-        return *getPointer(i);
+        NUTS_BOLTS_ASSERT(i < _size, "FixedVector index out of range");
+        return *GetPointer(i);
     }
 
-    u32 size() const { return size_; }
-    static constexpr u32 capacity() { return N; }
-    bool empty() const { return size_ == 0; }
-    bool isFull() const { return size_ == N; }
+    u32 size() const { return _size; }
+    static constexpr u32 Capacity() { return N; }
+    bool empty() const { return _size == 0; }
+    bool IsFull() const { return _size == N; }
 
-    void clear() {
-        while (size_ > 0) {
-            --size_;
-            getPointer(size_)->~T();
+    void Clear() {
+        while (_size > 0) {
+            --_size;
+            GetPointer(_size)->~T();
         }
     }
 
-    T* begin() { return getPointer(0); }
-    T* end() { return getPointer(0) + size_; }
-    const T* begin() const { return getPointer(0); }
-    const T* end() const { return getPointer(0) + size_; }
+    T* begin() { return GetPointer(0); }
+    T* end() { return GetPointer(0) + _size; }
+    const T* begin() const { return GetPointer(0); }
+    const T* end() const { return GetPointer(0) + _size; }
 
     // O(1) removal: moves the last element into slot i. Does not preserve order.
-    void eraseSwap(u32 i) {
-        NUTS_BOLTS_ASSERT(i < size_, "FixedVector eraseSwap out of range");
-        if (i != size_ - 1) {
-            *getPointer(i) = std::move(*getPointer(size_ - 1));
+    void EraseSwap(u32 i) {
+        NUTS_BOLTS_ASSERT(i < _size, "FixedVector eraseSwap out of range");
+        if (i != _size - 1) {
+            *GetPointer(i) = std::move(*GetPointer(_size - 1));
         }
         pop_back();
     }
 
     // O(n) removal preserving order.
-    void erase(u32 i) {
-        NUTS_BOLTS_ASSERT(i < size_, "FixedVector erase out of range");
-        for (u32 j = i; j + 1 < size_; ++j) {
-            *getPointer(j) = std::move(*getPointer(j + 1));
+    void Erase(u32 i) {
+        NUTS_BOLTS_ASSERT(i < _size, "FixedVector erase out of range");
+        for (u32 j = i; j + 1 < _size; ++j) {
+            *GetPointer(j) = std::move(*GetPointer(j + 1));
         }
         pop_back();
     }
 
 private:
-    void* getSlot(u32 i) { return storage_ + sizeof(T) * i; }
-    T* getPointer(u32 i) { return std::launder(reinterpret_cast<T*>(storage_ + sizeof(T) * i)); }
-    const T* getPointer(u32 i) const {
-        return std::launder(reinterpret_cast<const T*>(storage_ + sizeof(T) * i));
+    void* GetSlot(u32 i) { return _storage + sizeof(T) * i; }
+    T* GetPointer(u32 i) { return std::launder(reinterpret_cast<T*>(_storage + sizeof(T) * i)); }
+    const T* GetPointer(u32 i) const {
+        return std::launder(reinterpret_cast<const T*>(_storage + sizeof(T) * i));
     }
 
-    alignas(T) std::byte storage_[sizeof(T) * N];
-    u32 size_ = 0;
+    alignas(T) std::byte _storage[sizeof(T) * N];
+    u32 _size = 0;
 };
 
 } // namespace nuts_bolts

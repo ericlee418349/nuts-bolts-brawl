@@ -13,8 +13,8 @@
 namespace nuts_bolts::ecs {
 
 using ComponentId = u16;
-inline constexpr ComponentId kMaxComponents = 64;
-inline constexpr ComponentId kInvalidComponent = 0xFFFF;
+inline constexpr ComponentId MAX_COMPONENTS = 64;
+inline constexpr ComponentId INVALID_COMPONENT = 0xFFFF;
 
 enum class Storage : u8 { Table, Sparse };
 
@@ -22,32 +22,32 @@ enum class Storage : u8 { Table, Sparse };
 // must be visible in every translation unit that uses T, otherwise those units silently see
 // Storage::Table (an ODR violation). Prefer the in-type trait below.
 template <class T>
-inline constexpr Storage kStorageOf = Storage::Table;
+inline constexpr Storage STORAGE_OF = Storage::Table;
 
 namespace detail {
 
 template <class T>
 concept HasStorageTrait = requires {
-    { T::kStorage } -> std::convertible_to<Storage>;
+    { T::STORAGE } -> std::convertible_to<Storage>;
 };
 
 template <class T>
-consteval Storage resolveStorage() {
+consteval Storage ResolveStorage() {
     if constexpr (HasStorageTrait<T>) {
-        return T::kStorage;
+        return T::STORAGE;
     } else {
-        return kStorageOf<T>;
+        return STORAGE_OF<T>;
     }
 }
 
 } // namespace detail
 
 // The storage the engine uses for T. Declaring
-//     static constexpr nuts_bolts::ecs::Storage kStorage = nuts_bolts::ecs::Storage::Sparse;
+//     static constexpr nuts_bolts::ecs::Storage STORAGE = nuts_bolts::ecs::Storage::Sparse;
 // inside T is preferred: it travels with the type, so every translation unit agrees.
-// Without that member, kStorageOf<T> is used.
+// Without that member, STORAGE_OF<T> is used.
 template <class T>
-inline constexpr Storage kComponentStorage = detail::resolveStorage<T>();
+inline constexpr Storage COMPONENT_STORAGE = detail::ResolveStorage<T>();
 
 struct ComponentInfo {
     const char* name;
@@ -62,20 +62,20 @@ struct ComponentInfo {
 struct ComponentMask {
     u64 bits = 0;
 
-    void set(ComponentId id) {
-        NUTS_BOLTS_ASSERT(id < kMaxComponents, "component id out of range");
+    void Set(ComponentId id) {
+        NUTS_BOLTS_ASSERT(id < MAX_COMPONENTS, "component id out of range");
         bits |= (u64{1} << id);
     }
-    void reset(ComponentId id) {
-        NUTS_BOLTS_ASSERT(id < kMaxComponents, "component id out of range");
+    void Reset(ComponentId id) {
+        NUTS_BOLTS_ASSERT(id < MAX_COMPONENTS, "component id out of range");
         bits &= ~(u64{1} << id);
     }
-    bool test(ComponentId id) const {
-        NUTS_BOLTS_ASSERT(id < kMaxComponents, "component id out of range");
+    bool Test(ComponentId id) const {
+        NUTS_BOLTS_ASSERT(id < MAX_COMPONENTS, "component id out of range");
         return (bits >> id) & 1u;
     }
-    bool containsAll(ComponentMask other) const { return (bits & other.bits) == other.bits; }
-    bool intersects(ComponentMask other) const { return (bits & other.bits) != 0; }
+    bool ContainsAll(ComponentMask other) const { return (bits & other.bits) == other.bits; }
+    bool Intersects(ComponentMask other) const { return (bits & other.bits) != 0; }
 
     friend bool operator==(ComponentMask, ComponentMask) = default;
 };
@@ -85,23 +85,23 @@ namespace detail {
 // Process-wide dense index per C++ type, assigned on first use. It is only a lookup key into
 // each World's ComponentTypes table and never affects component ids, iteration order or hashes,
 // so its run-to-run assignment order does not matter for determinism.
-u32 allocateTypeIndex();
+u32 AllocateTypeIndex();
 
 template <class T>
-u32 getTypeIndex() {
-    static const u32 index = allocateTypeIndex();
-    return index;
+u32 GetTypeIndex() {
+    static const u32 INDEX = AllocateTypeIndex();
+    return INDEX;
 }
 
 template <class T>
-void moveConstructImpl(void* dst, void* src) {
+void MoveConstructImpl(void* dst, void* src) {
     T* s = static_cast<T*>(src);
     ::new (dst) T(std::move(*s));
     s->~T();
 }
 
 template <class T>
-void destroyImpl(void* p) {
+void DestroyImpl(void* p) {
     static_cast<T*>(p)->~T();
 }
 
@@ -111,48 +111,48 @@ void destroyImpl(void* p) {
 class ComponentTypes {
 public:
     template <class T>
-    ComponentId registerType(const char* name) {
+    ComponentId RegisterType(const char* name) {
         static_assert(std::is_nothrow_move_constructible_v<T>,
                       "components must be nothrow move constructible");
-        const u32 typeIndex = detail::getTypeIndex<T>();
-        NUTS_BOLTS_ASSERT(lookUpId(typeIndex) == kInvalidComponent, "component type registered twice");
-        NUTS_BOLTS_ASSERT(infos_.size() < kMaxComponents, "too many component types");
-        const ComponentId id = static_cast<ComponentId>(infos_.size());
+        const u32 typeIndex = detail::GetTypeIndex<T>();
+        NUTS_BOLTS_ASSERT(LookUpId(typeIndex) == INVALID_COMPONENT, "component type registered twice");
+        NUTS_BOLTS_ASSERT(_infos.size() < MAX_COMPONENTS, "too many component types");
+        const ComponentId id = static_cast<ComponentId>(_infos.size());
         // Registration happens at World setup, so growing the lookup table here is fine.
-        if (byTypeIndex_.size() <= typeIndex) {
-            byTypeIndex_.resize(typeIndex + 1, kInvalidComponent);
+        if (_byTypeIndex.size() <= typeIndex) {
+            _byTypeIndex.resize(typeIndex + 1, INVALID_COMPONENT);
         }
-        infos_.push_back(ComponentInfo{name, static_cast<u32>(sizeof(T)), static_cast<u32>(alignof(T)),
-                                       kComponentStorage<T>,
+        _infos.push_back(ComponentInfo{name, static_cast<u32>(sizeof(T)), static_cast<u32>(alignof(T)),
+                                       COMPONENT_STORAGE<T>,
                                        std::is_trivially_copyable_v<T> && std::is_trivially_destructible_v<T>,
-                                       &detail::moveConstructImpl<T>, &detail::destroyImpl<T>});
-        byTypeIndex_[typeIndex] = id;
+                                       &detail::MoveConstructImpl<T>, &detail::DestroyImpl<T>});
+        _byTypeIndex[typeIndex] = id;
         return id;
     }
 
     template <class T>
-    ComponentId getId() const {
-        const ComponentId found = lookUpId(detail::getTypeIndex<T>());
-        NUTS_BOLTS_ASSERT(found != kInvalidComponent, "component type not registered");
-        // Catches a kStorageOf specialization that was visible at registration but not here.
+    ComponentId GetId() const {
+        const ComponentId found = LookUpId(detail::GetTypeIndex<T>());
+        NUTS_BOLTS_ASSERT(found != INVALID_COMPONENT, "component type not registered");
+        // Catches a STORAGE_OF specialization that was visible at registration but not here.
         NUTS_BOLTS_ASSERT(
-            found == kInvalidComponent || infos_[found].storage == kComponentStorage<T>,
-            "component storage differs from its registration (kStorageOf specialization not visible?)");
+            found == INVALID_COMPONENT || _infos[found].storage == COMPONENT_STORAGE<T>,
+            "component storage differs from its registration (STORAGE_OF specialization not visible?)");
         return found;
     }
 
-    const ComponentInfo& getInfo(ComponentId id) const;
-    u32 count() const;
+    const ComponentInfo& GetInfo(ComponentId id) const;
+    u32 Count() const;
 
 private:
     // O(1): one bounds check and one load.
-    ComponentId lookUpId(u32 typeIndex) const {
-        return typeIndex < byTypeIndex_.size() ? byTypeIndex_[typeIndex] : kInvalidComponent;
+    ComponentId LookUpId(u32 typeIndex) const {
+        return typeIndex < _byTypeIndex.size() ? _byTypeIndex[typeIndex] : INVALID_COMPONENT;
     }
 
-    FixedVector<ComponentInfo, kMaxComponents> infos_;
-    // Indexed by detail::typeIndex<T>(); kInvalidComponent for types this World never registered.
-    std::vector<ComponentId> byTypeIndex_;
+    FixedVector<ComponentInfo, MAX_COMPONENTS> _infos;
+    // Indexed by detail::GetTypeIndex<T>(); INVALID_COMPONENT for types this World never registered.
+    std::vector<ComponentId> _byTypeIndex;
 };
 
 } // namespace nuts_bolts::ecs

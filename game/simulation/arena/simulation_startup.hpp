@@ -11,12 +11,12 @@ namespace nuts_bolts::game {
 
 // Registers every simulation component in a fixed order (ids must not depend on which
 // translation unit runs first, or on which arena was made first).
-void registerSimulationComponents(ecs::World& w);
+void RegisterSimulationComponents(ecs::World& w);
 
 // Adds the systems of one tick, in order.
-void addSimulationSystems(ecs::Scheduler& s, const ArenaOptions& options);
+void AddSimulationSystems(ecs::Scheduler& s, const ArenaOptions& options);
 
-// Adds the Record phase: the input log of an arena that keeps one (attachInputLog).
-void addRecordSystems(ecs::Scheduler& s);
+// Adds the Record phase: the input log of an arena that keeps one (AttachInputLog).
+void AddRecordSystems(ecs::Scheduler& s);
 
 } // namespace nuts_bolts::game

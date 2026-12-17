@@ -6,24 +6,24 @@ namespace nuts_bolts::test {
 
 // Counts constructions, copies, moves and destructions via static counters.
 struct LifetimeTracker {
-    static inline int constructed_ = 0;
-    static inline int copied_ = 0;
-    static inline int moved_ = 0;
-    static inline int destroyed_ = 0;
+    static inline int _constructed = 0;
+    static inline int _copied = 0;
+    static inline int _moved = 0;
+    static inline int _destroyed = 0;
 
-    static void reset() { constructed_ = copied_ = moved_ = destroyed_ = 0; }
-    static int isAlive() { return constructed_ + copied_ + moved_ - destroyed_; }
-    static int constructCount() { return constructed_; }
-    static int copyCount() { return copied_; }
-    static int moveCount() { return moved_; }
-    static int destroyCount() { return destroyed_; }
+    static void Reset() { _constructed = _copied = _moved = _destroyed = 0; }
+    static int IsAlive() { return _constructed + _copied + _moved - _destroyed; }
+    static int ConstructCount() { return _constructed; }
+    static int CopyCount() { return _copied; }
+    static int MoveCount() { return _moved; }
+    static int DestroyCount() { return _destroyed; }
 
-    LifetimeTracker() { ++constructed_; }
-    LifetimeTracker(const LifetimeTracker&) { ++copied_; }
-    LifetimeTracker(LifetimeTracker&&) noexcept { ++moved_; }
+    LifetimeTracker() { ++_constructed; }
+    LifetimeTracker(const LifetimeTracker&) { ++_copied; }
+    LifetimeTracker(LifetimeTracker&&) noexcept { ++_moved; }
     LifetimeTracker& operator=(const LifetimeTracker&) { return *this; }
     LifetimeTracker& operator=(LifetimeTracker&&) noexcept { return *this; }
-    ~LifetimeTracker() { ++destroyed_; }
+    ~LifetimeTracker() { ++_destroyed; }
 };
 
 // Tracked value whose copy constructor throws std::runtime_error once copiesBeforeThrow

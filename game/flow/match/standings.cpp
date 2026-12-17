@@ -8,12 +8,12 @@
 
 namespace nuts_bolts::game {
 
-Ranking computeFinalRanking(const std::array<u16, kMaxContestants>& scores,
-                            const std::array<u16, kMaxContestants>& contestPoints, u32 playerCount,
-                            const std::array<u8, kMaxContestants>& contestWins,
-                            const std::array<u8, kMaxContestants>& lastPlace) {
+Ranking ComputeFinalRanking(const std::array<u16, MAX_CONTESTANTS>& scores,
+                            const std::array<u16, MAX_CONTESTANTS>& contestPoints, u32 playerCount,
+                            const std::array<u8, MAX_CONTESTANTS>& contestWins,
+                            const std::array<u8, MAX_CONTESTANTS>& lastPlace) {
     Ranking r;
-    r.count = std::min(playerCount, kMaxContestants);
+    r.count = std::min(playerCount, MAX_CONTESTANTS);
     r.order = {0, 1, 2, 3};
     const auto ahead = [&](u8 a, u8 b) {
         if (scores[a] != scores[b]) {

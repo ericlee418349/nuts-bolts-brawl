@@ -4,10 +4,10 @@
 
 namespace nuts_bolts::input {
 
-void readPlayerInputSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    w.query<PlayerInput>().each([&](ecs::Entity, PlayerInput& in) {
+void ReadPlayerInputSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    w.Query<PlayerInput>().Each([&](ecs::Entity, PlayerInput& in) {
         in.previous = in.current;
-        in.current = ctx.getInput(in.player);
+        in.current = ctx.GetInput(in.player);
     });
 }
 

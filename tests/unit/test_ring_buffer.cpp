@@ -6,9 +6,9 @@
 
 TEST_CASE("RingBuffer overwrites oldest when full", "[core][ring]") {
     nuts_bolts::RingBuffer<int, 4> r;
-    for (int i = 0; i < 6; ++i) r.push(i);
+    for (int i = 0; i < 6; ++i) r.Push(i);
     REQUIRE(r.size() == 4);
-    REQUIRE(r.isFull());
+    REQUIRE(r.IsFull());
     REQUIRE(r[0] == 2);
     REQUIRE(r[3] == 5);
     REQUIRE(r.back() == 5);
@@ -16,12 +16,12 @@ TEST_CASE("RingBuffer overwrites oldest when full", "[core][ring]") {
 
 TEST_CASE("RingBuffer clear resets", "[core][ring]") {
     nuts_bolts::RingBuffer<int, 4> r;
-    r.push(1);
-    r.push(2);
-    r.clear();
+    r.Push(1);
+    r.Push(2);
+    r.Clear();
     REQUIRE(r.size() == 0);
-    REQUIRE_FALSE(r.isFull());
-    r.push(7);
+    REQUIRE_FALSE(r.IsFull());
+    r.Push(7);
     REQUIRE(r[0] == 7);
     REQUIRE(r.back() == 7);
 }
@@ -29,13 +29,13 @@ TEST_CASE("RingBuffer clear resets", "[core][ring]") {
 TEST_CASE("RingBuffer push never allocates", "[core][ring][alloc]") {
     nuts_bolts::RingBuffer<int, 1024> r;
     nuts_bolts::test::AllocScope scope;
-    for (int i = 0; i < 5000; ++i) r.push(i);
-    const auto n = scope.countSinceStart();
+    for (int i = 0; i < 5000; ++i) r.Push(i);
+    const auto n = scope.CountSinceStart();
     REQUIRE(n == 0);
 }
 
 namespace {
-void* volatile g_sink = nullptr; // defeats allocation elision
+void* volatile gSink = nullptr; // defeats allocation elision
 }
 
 TEST_CASE("AllocScope counts new/delete forms", "[core][alloc]") {
@@ -47,14 +47,14 @@ TEST_CASE("AllocScope counts new/delete forms", "[core][alloc]") {
         char d[64];
     };
     Big* d = new Big;
-    g_sink = a;
-    g_sink = b;
-    g_sink = c;
-    g_sink = d;
+    gSink = a;
+    gSink = b;
+    gSink = c;
+    gSink = d;
     delete a;
     delete[] b;
     delete c;
     delete d;
-    const auto n = scope.countSinceStart();
+    const auto n = scope.CountSinceStart();
     REQUIRE(n == 4);
 }

@@ -14,7 +14,7 @@
 namespace nuts_bolts::game {
 
 // A part drawn from its shapes as a sticker in fill, fitted into box (the tray, the market).
-void drawPartIcon(SDL_Renderer* r, PartType type, SDL_FRect box, Color fill, const Theme& theme);
+void DrawPartIcon(SDL_Renderer* r, PartType type, SDL_FRect box, Color fill, const Theme& theme);
 
 // What the bench screen says around the work.
 struct BenchHeader {
@@ -39,7 +39,7 @@ struct BenchPane {
     std::unique_ptr<RigPreview> preview;
     u64 boundSerial = 0; // Arena::serial the test track shows
 
-    void render(SDL_Renderer* r, BuildBench& bench, u32 player, SDL_FRect screen, f32 alpha,
+    void Render(SDL_Renderer* r, BuildBench& bench, u32 player, SDL_FRect screen, f32 alpha,
                 const Theme& theme, ClickZones& zones, const BenchHeader& header);
 };
 

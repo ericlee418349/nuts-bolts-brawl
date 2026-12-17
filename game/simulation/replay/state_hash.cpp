@@ -9,17 +9,17 @@
 
 namespace nuts_bolts::game {
 
-u64 computeSimulationHash(ecs::World& w) {
+u64 ComputeSimulationHash(ecs::World& w) {
     Fnv1a64 h;
-    w.query<physics::Pose>().each([&](ecs::Entity, const physics::Pose& p) {
-        h.addValue(p.position.x);
-        h.addValue(p.position.y);
-        h.addValue(p.angle);
+    w.Query<physics::Pose>().Each([&](ecs::Entity, const physics::Pose& p) {
+        h.AddValue(p.position.x);
+        h.AddValue(p.position.y);
+        h.AddValue(p.angle);
     });
-    h.addValue(b2World_GetStateHash(ecs::getSingleton<physics::PhysicsWorld>(w).id));
-    hashContestState(w, h);
-    hashRigState(w, h);
-    return h.digest();
+    h.AddValue(b2World_GetStateHash(ecs::GetSingleton<physics::PhysicsWorld>(w).id));
+    HashContestState(w, h);
+    HashRigState(w, h);
+    return h.Digest();
 }
 
 } // namespace nuts_bolts::game

@@ -56,9 +56,9 @@ struct AssetWatch {
     u32 framesUntilPoll;
 };
 
-void registerAssetComponents(ecs::World& w);
+void RegisterAssetComponents(ecs::World& w);
 
 // Spawns the AssetWatch singleton. The first poll happens on the first tick.
-void spawnAssetWatch(ecs::World& w, u32 framesBetweenPolls);
+void SpawnAssetWatch(ecs::World& w, u32 framesBetweenPolls);
 
 } // namespace nuts_bolts::asset

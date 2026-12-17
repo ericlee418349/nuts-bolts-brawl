@@ -11,19 +11,19 @@ using ecs::Entity;
 using ecs::TickContext;
 using ecs::World;
 
-void registerInputComponents(World& w) {
-    w.registerComponent<LocalPlayer>("LocalPlayer");
-    w.registerComponent<PlayerInputState>("PlayerInputState");
-    w.registerComponent<KeyboardBinding>("KeyboardBinding");
-    w.registerComponent<GamepadBinding>("GamepadBinding");
-    w.registerComponent<TouchBinding>("TouchBinding");
-    w.registerComponent<GamepadDevice>("GamepadDevice");
-    w.registerComponent<Finger>("Finger");
-    w.registerComponent<TouchStick>("TouchStick");
-    w.registerComponent<TouchButton>("TouchButton");
+void RegisterInputComponents(World& w) {
+    w.RegisterComponent<LocalPlayer>("LocalPlayer");
+    w.RegisterComponent<PlayerInputState>("PlayerInputState");
+    w.RegisterComponent<KeyboardBinding>("KeyboardBinding");
+    w.RegisterComponent<GamepadBinding>("GamepadBinding");
+    w.RegisterComponent<TouchBinding>("TouchBinding");
+    w.RegisterComponent<GamepadDevice>("GamepadDevice");
+    w.RegisterComponent<Finger>("Finger");
+    w.RegisterComponent<TouchStick>("TouchStick");
+    w.RegisterComponent<TouchButton>("TouchButton");
 }
 
-TouchLayout TouchLayout::standard(f32 width, f32 height) {
+TouchLayout TouchLayout::Standard(f32 width, f32 height) {
     const f32 u = height / 720.0f; // design pixels -> layout units
     auto at = [&](f32 fromRight, f32 fromBottom, f32 radius, u8 mask) {
         return TouchButtonDesc{Vec2{width - fromRight * u, height - fromBottom * u}, radius * u, mask};
@@ -36,33 +36,33 @@ TouchLayout TouchLayout::standard(f32 width, f32 height) {
     l.deadZone = 0.15f;
     l.hitScale = 1.2f;
     l.buttons = {
-        at(130.0f, 130.0f, 72.0f, kButtonJump),    // big thumb button, bottom right
-        at(290.0f, 90.0f, 50.0f, kButtonPick),     // left of jump
-        at(400.0f, 280.0f, 44.0f, kButtonAction1), // action row above, left to right
-        at(295.0f, 300.0f, 44.0f, kButtonAction2), at(190.0f, 320.0f, 44.0f, kButtonAction3),
-        at(85.0f, 340.0f, 44.0f, kButtonAction4),
+        at(130.0f, 130.0f, 72.0f, ButtonJump),    // big thumb button, bottom right
+        at(290.0f, 90.0f, 50.0f, ButtonPick),     // left of jump
+        at(400.0f, 280.0f, 44.0f, ButtonAction1), // action row above, left to right
+        at(295.0f, 300.0f, 44.0f, ButtonAction2), at(190.0f, 320.0f, 44.0f, ButtonAction3),
+        at(85.0f, 340.0f, 44.0f, ButtonAction4),
     };
     return l;
 }
 
-void spawnTouchControls(World& w, const TouchLayout& l) {
+void SpawnTouchControls(World& w, const TouchLayout& l) {
     const Vec2 rest{l.stickZoneRight * 0.4f, l.height * 0.72f};
-    w.spawnWith(TouchStick{l.stickZoneRight, l.stickRadius, l.deadZone, rest, false, false, Entity{}, rest,
+    w.SpawnWith(TouchStick{l.stickZoneRight, l.stickRadius, l.deadZone, rest, false, false, Entity{}, rest,
                            rest, 0, 0});
     for (const TouchButtonDesc& b : l.buttons) {
-        w.spawnWith(TouchButton{b.center, b.radius, l.hitScale, b.mask, false});
+        w.SpawnWith(TouchButton{b.center, b.radius, l.hitScale, b.mask, false});
     }
 }
 
-void spawnLocalPlayers(World& w, u32 count, u32 keyboardSchemes) {
-    for (u32 i = 0; i < count && i < kMaxLocalPlayers; ++i) {
-        const Entity e = w.spawnWith(LocalPlayer{static_cast<u8>(i)}, PlayerInputState{},
+void SpawnLocalPlayers(World& w, u32 count, u32 keyboardSchemes) {
+    for (u32 i = 0; i < count && i < MAX_LOCAL_PLAYERS; ++i) {
+        const Entity e = w.SpawnWith(LocalPlayer{static_cast<u8>(i)}, PlayerInputState{},
                                      GamepadBinding{static_cast<u8>(i)});
         if (i < keyboardSchemes) {
-            w.add<KeyboardBinding>(e, KeyboardBinding{static_cast<u8>(i)});
+            w.Add<KeyboardBinding>(e, KeyboardBinding{static_cast<u8>(i)});
         }
         if (i == 0) {
-            w.add<TouchBinding>(e);
+            w.Add<TouchBinding>(e);
         }
     }
 }
@@ -70,9 +70,9 @@ void spawnLocalPlayers(World& w, u32 count, u32 keyboardSchemes) {
 namespace {
 
 // The Finger entity with this platform id, or a null handle.
-Entity findFinger(World& w, u64 id) {
+Entity FindFinger(World& w, u64 id) {
     Entity found{};
-    w.query<Finger>().each([&](Entity e, Finger& f) {
+    w.Query<Finger>().Each([&](Entity e, Finger& f) {
         if (f.id == id) {
             found = e;
         }
@@ -82,53 +82,53 @@ Entity findFinger(World& w, u64 id) {
 
 } // namespace
 
-void handleFingerDown(World& w, u64 id, Vec2 pos) {
-    if (const Entity e = findFinger(w, id); !e.isNull()) {
-        w.get<Finger>(e)->position = pos;
+void HandleFingerDown(World& w, u64 id, Vec2 pos) {
+    if (const Entity e = FindFinger(w, id); !e.IsNull()) {
+        w.Get<Finger>(e)->position = pos;
         return;
     }
-    if (w.query<Finger>().count() >= kMaxFingers) {
+    if (w.Query<Finger>().Count() >= MAX_FINGERS) {
         return;
     }
-    w.spawnWith(Finger{id, pos, pos, true});
+    w.SpawnWith(Finger{id, pos, pos, true});
 }
 
-void handleFingerMove(World& w, u64 id, Vec2 pos) {
-    if (const Entity e = findFinger(w, id); !e.isNull()) {
-        w.get<Finger>(e)->position = pos;
+void HandleFingerMove(World& w, u64 id, Vec2 pos) {
+    if (const Entity e = FindFinger(w, id); !e.IsNull()) {
+        w.Get<Finger>(e)->position = pos;
     }
 }
 
-void handleFingerUp(World& w, u64 id) {
-    if (const Entity e = findFinger(w, id); !e.isNull()) {
-        w.destroy(e);
+void HandleFingerUp(World& w, u64 id) {
+    if (const Entity e = FindFinger(w, id); !e.IsNull()) {
+        w.Destroy(e);
     }
 }
 
-void clearTouchFingers(World& w) {
-    FixedVector<Entity, kMaxFingers> doomed;
-    w.query<Finger>().each([&](Entity e, Finger&) {
-        if (!doomed.isFull()) {
+void ClearTouchFingers(World& w) {
+    FixedVector<Entity, MAX_FINGERS> doomed;
+    w.Query<Finger>().Each([&](Entity e, Finger&) {
+        if (!doomed.IsFull()) {
             doomed.push_back(e);
         }
     });
     for (const Entity e : doomed) {
-        w.destroy(e);
+        w.Destroy(e);
     }
 }
 
-void clearPlayerInputSystem(World& w, const TickContext&) {
-    w.query<PlayerInputState>().each([](Entity, PlayerInputState& s) { s.frame = InputFrame{}; });
+void ClearPlayerInputSystem(World& w, const TickContext&) {
+    w.Query<PlayerInputState>().Each([](Entity, PlayerInputState& s) { s.frame = InputFrame{}; });
 }
 
-void updateTouchStickSystem(World& w, const TickContext&) {
-    w.query<TouchStick>().each([&](Entity, TouchStick& s) {
-        if (s.isActive && !w.isAlive(s.finger)) {
+void UpdateTouchStickSystem(World& w, const TickContext&) {
+    w.Query<TouchStick>().Each([&](Entity, TouchStick& s) {
+        if (s.isActive && !w.IsAlive(s.finger)) {
             s.isActive = false; // its finger lifted
         }
         // Fresh fingers in query order (not touch order: removals reorder the table); the first
         // one in the zone claims a free stick.
-        w.query<Finger>().each([&](Entity e, Finger& f) {
+        w.Query<Finger>().Each([&](Entity e, Finger& f) {
             if (!f.isNew) {
                 return;
             }
@@ -147,43 +147,43 @@ void updateTouchStickSystem(World& w, const TickContext&) {
         if (!s.isActive || s.radius <= 0.0f) {
             return;
         }
-        const Vec2 d = w.get<Finger>(s.finger)->position - s.base;
-        const f32 lenSq = lengthSq(d);
+        const Vec2 d = w.Get<Finger>(s.finger)->position - s.base;
+        const f32 lenSq = LengthSq(d);
         s.knob = lenSq <= s.radius * s.radius ? s.base + d : s.base + d * (s.radius / std::sqrt(lenSq));
         const f32 dead = s.deadZone * s.radius;
         if (lenSq >= dead * dead) {
-            s.moveX = axisFromFloat(d.x / s.radius);
-            s.moveY = axisFromFloat(-d.y / s.radius); // screen +y is down, InputFrame +y is up
+            s.moveX = AxisFromFloat(d.x / s.radius);
+            s.moveY = AxisFromFloat(-d.y / s.radius); // screen +y is down, InputFrame +y is up
         }
     });
 }
 
-void updateTouchButtonSystem(World& w, const TickContext&) {
+void UpdateTouchButtonSystem(World& w, const TickContext&) {
     Entity stickFinger{};
-    w.query<TouchStick>().each([&](Entity, TouchStick& s) {
+    w.Query<TouchStick>().Each([&](Entity, TouchStick& s) {
         if (s.isActive) {
             stickFinger = s.finger;
         }
     });
-    w.query<TouchButton>().each([&](Entity, TouchButton& b) {
+    w.Query<TouchButton>().Each([&](Entity, TouchButton& b) {
         const f32 hitR = b.radius * b.hitScale;
         b.isHeld = false;
-        w.query<Finger>().each([&](Entity e, Finger& f) {
+        w.Query<Finger>().Each([&](Entity e, Finger& f) {
             // The stick finger never presses buttons, even when it slides over one.
-            if (e != stickFinger && lengthSq(f.position - b.center) <= hitR * hitR) {
+            if (e != stickFinger && LengthSq(f.position - b.center) <= hitR * hitR) {
                 b.isHeld = true;
             }
         });
     });
 }
 
-InputFrame getTouchInputFrame(World& w) {
+InputFrame GetTouchInputFrame(World& w) {
     InputFrame frame;
-    w.query<TouchStick>().each([&](Entity, TouchStick& s) {
+    w.Query<TouchStick>().Each([&](Entity, TouchStick& s) {
         frame.moveX = s.moveX;
         frame.moveY = s.moveY;
     });
-    w.query<TouchButton>().each([&](Entity, TouchButton& b) {
+    w.Query<TouchButton>().Each([&](Entity, TouchButton& b) {
         if (b.isHeld) {
             frame.buttons = static_cast<u8>(frame.buttons | b.mask);
         }
@@ -191,20 +191,20 @@ InputFrame getTouchInputFrame(World& w) {
     return frame;
 }
 
-bool hasSeenTouch(World& w) {
+bool HasSeenTouch(World& w) {
     bool hasSeen = false;
-    w.query<TouchStick>().each([&](Entity, TouchStick& s) { hasSeen = hasSeen || s.hasSeenTouch; });
+    w.Query<TouchStick>().Each([&](Entity, TouchStick& s) { hasSeen = hasSeen || s.hasSeenTouch; });
     return hasSeen;
 }
 
-void mergeTouchInputSystem(World& w, const TickContext&) {
-    const InputFrame touch = getTouchInputFrame(w);
-    w.query<PlayerInputState, TouchBinding>().each(
-        [&](Entity, PlayerInputState& s, TouchBinding&) { s.frame = mergeInputFrames(s.frame, touch); });
+void MergeTouchInputSystem(World& w, const TickContext&) {
+    const InputFrame touch = GetTouchInputFrame(w);
+    w.Query<PlayerInputState, TouchBinding>().Each(
+        [&](Entity, PlayerInputState& s, TouchBinding&) { s.frame = MergeInputFrames(s.frame, touch); });
 }
 
-void collectInputFrames(World& w, std::span<InputFrame> out) {
-    w.query<LocalPlayer, PlayerInputState>().each([&](Entity, LocalPlayer& p, PlayerInputState& s) {
+void CollectInputFrames(World& w, std::span<InputFrame> out) {
+    w.Query<LocalPlayer, PlayerInputState>().Each([&](Entity, LocalPlayer& p, PlayerInputState& s) {
         if (p.index < out.size()) {
             out[p.index] = s.frame;
         }

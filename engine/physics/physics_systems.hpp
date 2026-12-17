@@ -14,7 +14,7 @@ public:
     // Creates a world with the given gravity. Sleeping is off: bodies of a rig must react to
     // input every tick, and a sleeping island would make driving a part depend on timing.
     // Hit events fire for approach speeds above hitThreshold (m/s).
-    static PhysicsWorldOwner create(Vec2 gravity, f32 hitThreshold);
+    static PhysicsWorldOwner Create(Vec2 gravity, f32 hitThreshold);
 
     PhysicsWorldOwner(PhysicsWorldOwner&& o) noexcept;
     PhysicsWorldOwner& operator=(PhysicsWorldOwner&& o) noexcept;
@@ -22,29 +22,29 @@ public:
     PhysicsWorldOwner& operator=(const PhysicsWorldOwner&) = delete;
     ~PhysicsWorldOwner();
 
-    [[nodiscard]] b2WorldId id() const { return id_; }
+    [[nodiscard]] b2WorldId Id() const { return _id; }
 
 private:
-    explicit PhysicsWorldOwner(b2WorldId id) : id_(id) {}
-    b2WorldId id_;
+    explicit PhysicsWorldOwner(b2WorldId id) : _id(id) {}
+    b2WorldId _id;
 };
 
 // Spawns the PhysicsWorld and PhysicsEvents singletons.
-void spawnPhysicsSingletons(ecs::World& w, b2WorldId world, i32 subSteps, u32 hitCapacity);
+void SpawnPhysicsSingletons(ecs::World& w, b2WorldId world, i32 subSteps, u32 hitCapacity);
 
 // Physics phase: steps Box2D by ctx.dt, then copies this step's hit events into
 // PhysicsEvents (dropping events past its reserved capacity rather than allocating).
-void stepPhysicsSystem(ecs::World& w, const ecs::TickContext& ctx);
+void StepPhysicsSystem(ecs::World& w, const ecs::TickContext& ctx);
 // Physics phase, after the step: writes every RigidBody's transform into its Pose.
-void syncPoseSystem(ecs::World& w, const ecs::TickContext& ctx);
+void SyncPoseSystem(ecs::World& w, const ecs::TickContext& ctx);
 // Adds both systems to the Physics phase, step first.
-void addPhysicsSystems(ecs::Scheduler& s);
+void AddPhysicsSystems(ecs::Scheduler& s);
 
 // Destroys the entity's Box2D body (and with it its shapes and joints), then the entity.
 // Not for use during iteration.
-void destroyBodyEntity(ecs::World& w, ecs::Entity e);
+void DestroyBodyEntity(ecs::World& w, ecs::Entity e);
 
 // Pose of a body straight from Box2D (for spawning, before the first readback).
-Pose readPose(b2BodyId body);
+Pose ReadPose(b2BodyId body);
 
 } // namespace nuts_bolts::physics

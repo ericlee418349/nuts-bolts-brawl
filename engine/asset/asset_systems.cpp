@@ -9,29 +9,29 @@
 
 namespace nuts_bolts::asset {
 
-void registerAssetComponents(ecs::World& w) {
-    w.registerComponent<AssetFile>("AssetFile");
-    w.registerComponent<AssetText>("AssetText");
-    w.registerComponent<AssetParsed>("AssetParsed");
-    w.registerComponent<AssetError>("AssetError");
-    w.registerComponent<AssetWatch>("AssetWatch");
+void RegisterAssetComponents(ecs::World& w) {
+    w.RegisterComponent<AssetFile>("AssetFile");
+    w.RegisterComponent<AssetText>("AssetText");
+    w.RegisterComponent<AssetParsed>("AssetParsed");
+    w.RegisterComponent<AssetError>("AssetError");
+    w.RegisterComponent<AssetWatch>("AssetWatch");
 }
 
-void spawnAssetWatch(ecs::World& w, u32 framesBetweenPolls) {
+void SpawnAssetWatch(ecs::World& w, u32 framesBetweenPolls) {
     NUTS_BOLTS_ASSERT(framesBetweenPolls > 0, "framesBetweenPolls must be positive");
-    w.spawnWith(AssetWatch{framesBetweenPolls, 0});
+    w.SpawnWith(AssetWatch{framesBetweenPolls, 0});
 }
 
-void reportAsset(const std::filesystem::path& path, const std::string& message) {
+void ReportAsset(const std::filesystem::path& path, const std::string& message) {
     std::fprintf(stderr, "asset %s: %s\n", path.string().c_str(), message.c_str());
 }
 
-void reportAsset(ecs::World& w, ecs::Entity e, const std::string& message) {
-    const AssetFile* file = w.get<AssetFile>(e);
-    reportAsset(file != nullptr ? file->path : std::filesystem::path("<unknown>"), message);
+void ReportAsset(ecs::World& w, ecs::Entity e, const std::string& message) {
+    const AssetFile* file = w.Get<AssetFile>(e);
+    ReportAsset(file != nullptr ? file->path : std::filesystem::path("<unknown>"), message);
 }
 
-bool readTextFile(const std::filesystem::path& path, std::string& out, std::string& error) {
+bool ReadTextFile(const std::filesystem::path& path, std::string& out, std::string& error) {
     std::ifstream in(path, std::ios::binary);
     if (!in) {
         error = "cannot open " + path.string();
@@ -45,9 +45,9 @@ bool readTextFile(const std::filesystem::path& path, std::string& out, std::stri
     return true;
 }
 
-void pollAssetFilesSystem(ecs::World& w, const ecs::TickContext&) {
+void PollAssetFilesSystem(ecs::World& w, const ecs::TickContext&) {
     bool shouldPoll = false;
-    w.query<AssetWatch>().each([&](ecs::Entity, AssetWatch& watch) {
+    w.Query<AssetWatch>().Each([&](ecs::Entity, AssetWatch& watch) {
         if (watch.framesUntilPoll == 0) {
             shouldPoll = true;
             watch.framesUntilPoll = watch.framesBetweenPolls;
@@ -58,12 +58,12 @@ void pollAssetFilesSystem(ecs::World& w, const ecs::TickContext&) {
         return;
     }
 
-    w.query<AssetFile, AssetText>().each([&](ecs::Entity e, AssetFile& file, AssetText& text) {
+    w.Query<AssetFile, AssetText>().Each([&](ecs::Entity e, AssetFile& file, AssetText& text) {
         std::error_code ec;
         const auto modified = std::filesystem::last_write_time(file.path, ec);
         if (ec) {
             if (!file.hasReportedMissing) {
-                reportAsset(file.path, text.version == 0 ? "not found, using built-in defaults"
+                ReportAsset(file.path, text.version == 0 ? "not found, using built-in defaults"
                                                          : "not found, keeping the last loaded values");
                 file.hasReportedMissing = true;
             }
@@ -76,9 +76,9 @@ void pollAssetFilesSystem(ecs::World& w, const ecs::TickContext&) {
         }
         std::string contents;
         std::string error;
-        if (!readTextFile(file.path, contents, error)) {
-            reportAsset(file.path, error);
-            w.commands().add<AssetError>(e, AssetError{std::move(error)});
+        if (!ReadTextFile(file.path, contents, error)) {
+            ReportAsset(file.path, error);
+            w.Commands().Add<AssetError>(e, AssetError{std::move(error)});
             return;
         }
         file.isFound = true;

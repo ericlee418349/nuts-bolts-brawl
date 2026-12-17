@@ -19,7 +19,7 @@ namespace {
 
 // Follows a dotted path through nested objects; numeric segments index arrays.
 // Returns nullptr if any segment is missing.
-const nlohmann::json* find(const nlohmann::json& root, const char* path) {
+const nlohmann::json* Find(const nlohmann::json& root, const char* path) {
     const nlohmann::json* node = &root;
     const char* seg = path;
     while (*seg != '\0') {
@@ -47,7 +47,7 @@ const nlohmann::json* find(const nlohmann::json& root, const char* path) {
 
 // Dotted paths (array elements by index) of every value under node that is not an object or
 // an array, in document order.
-void collectLeaves(const nlohmann::json& node, const std::string& path, std::vector<std::string>& out) {
+void CollectLeaves(const nlohmann::json& node, const std::string& path, std::vector<std::string>& out) {
     if (node.is_object()) {
         for (const auto& [key, child] : node.items()) {
             std::string childPath = path;
@@ -55,11 +55,11 @@ void collectLeaves(const nlohmann::json& node, const std::string& path, std::vec
                 childPath += '.';
             }
             childPath += key;
-            collectLeaves(child, childPath, out);
+            CollectLeaves(child, childPath, out);
         }
     } else if (node.is_array()) {
         for (std::size_t i = 0; i < node.size(); ++i) {
-            collectLeaves(node[i], path + "." + std::to_string(i), out);
+            CollectLeaves(node[i], path + "." + std::to_string(i), out);
         }
     } else {
         out.push_back(path);
@@ -73,7 +73,7 @@ struct Range {
     f32 max;
 };
 
-std::string trimSpaces(std::string_view s) {
+std::string TrimSpaces(std::string_view s) {
     std::size_t a = 0;
     std::size_t b = s.size();
     while (a < b && (s[a] == ' ' || s[a] == '\t')) ++a;
@@ -83,7 +83,7 @@ std::string trimSpaces(std::string_view s) {
 
 } // namespace
 
-Tuning createDefaultTuning() {
+Tuning CreateDefaultTuning() {
     Tuning t;
     t.gravity = 18.0f;
     t.maxLinearSpeed = 32.0f;
@@ -315,14 +315,14 @@ Tuning createDefaultTuning() {
     return t;
 }
 
-bool parseTuning(const nlohmann::json& json, Tuning& t, std::string& error) {
+bool ParseTuning(const nlohmann::json& json, Tuning& t, std::string& error) {
     Tuning parsed = t;
     bool isOk = true;
-    visitTuning(parsed, [&](const char* path, f32& field) {
+    VisitTuning(parsed, [&](const char* path, f32& field) {
         if (!isOk) {
             return;
         }
-        const nlohmann::json* node = find(json, path);
+        const nlohmann::json* node = Find(json, path);
         if (node == nullptr) {
             return; // missing fields keep their value
         }
@@ -344,26 +344,26 @@ bool parseTuning(const nlohmann::json& json, Tuning& t, std::string& error) {
         return false;
     }
     std::vector<std::string> known;
-    visitTuning(parsed, [&](const char* path, f32&) { known.emplace_back(path); });
+    VisitTuning(parsed, [&](const char* path, f32&) { known.emplace_back(path); });
     std::vector<std::string> leaves;
-    collectLeaves(json, "", leaves);
+    CollectLeaves(json, "", leaves);
     for (const std::string& leaf : leaves) {
         if (std::find(known.begin(), known.end(), leaf) == known.end()) {
             error = "unknown tuning value " + leaf;
             return false;
         }
     }
-    if (!validateTuning(parsed, error)) {
+    if (!ValidateTuning(parsed, error)) {
         return false;
     }
     t = parsed;
     return true;
 }
 
-bool validateTuning(const Tuning& t, std::string& error) {
+bool ValidateTuning(const Tuning& t, std::string& error) {
     Tuning copy = t;
     bool isOk = true;
-    visitTuning(copy, [&](const char* path, f32& field) {
+    VisitTuning(copy, [&](const char* path, f32& field) {
         if (isOk && !std::isfinite(field)) {
             error = std::string(path) + " must be a finite number";
             isOk = false;
@@ -372,30 +372,30 @@ bool validateTuning(const Tuning& t, std::string& error) {
     if (!isOk) {
         return false;
     }
-    constexpr f32 kLongest = 3600.0f; // seconds: an hour is longer than any phase should be
+    constexpr f32 LONGEST = 3600.0f; // seconds: an hour is longer than any phase should be
     const DurationTuning& d = t.durations;
     const std::array<Range, 22> ranges{{
         {"physics.tickHz", t.physics.tickHz, 10.0f, 480.0f},
         {"physics.subSteps", t.physics.subSteps, 1.0f, 16.0f},
         {"maxParts", t.maxParts, 0.0f, 255.0f},
         {"maxDebrisClusters", t.maxDebrisClusters, 0.0f, 4096.0f},
-        {"lastHitMemorySeconds", t.lastHitMemorySeconds, 0.0f, kLongest},
-        {"durations.build", d.build, 0.0f, kLongest},
-        {"durations.rebuild", d.rebuild, 0.0f, kLongest},
-        {"durations.event", d.event, 1.0f, kLongest},
-        {"durations.countdown", d.countdown, 0.0f, kLongest},
-        {"durations.outro", d.outro, 0.0f, kLongest},
-        {"durations.finishRush", d.finishRush, 0.0f, kLongest},
+        {"lastHitMemorySeconds", t.lastHitMemorySeconds, 0.0f, LONGEST},
+        {"durations.build", d.build, 0.0f, LONGEST},
+        {"durations.rebuild", d.rebuild, 0.0f, LONGEST},
+        {"durations.event", d.event, 1.0f, LONGEST},
+        {"durations.countdown", d.countdown, 0.0f, LONGEST},
+        {"durations.outro", d.outro, 0.0f, LONGEST},
+        {"durations.finishRush", d.finishRush, 0.0f, LONGEST},
         {"awardPoints", t.awardPoints, 0.0f, 1000.0f},
         {"mutators.chance", t.mutators.chance, 0.0f, 1.0f},
         {"market.discount", t.market.discount, 0.0f, 1.0f},
-        {"autoPickupDelay", t.autoPickupDelay, 0.0f, kLongest},
+        {"autoPickupDelay", t.autoPickupDelay, 0.0f, LONGEST},
         {"autoPickupRadius", t.autoPickupRadius, 0.0f, 20.0f},
         {"core.thrustTopSpeed", t.core.thrustTopSpeed, 0.0f, 100.0f},
         {"sumo.minHalf", t.sumo.minHalf, 1.0f, t.sumo.halfWidth},
-        {"sumo.shrinkDelay", t.sumo.shrinkDelay, 0.0f, kLongest},
+        {"sumo.shrinkDelay", t.sumo.shrinkDelay, 0.0f, LONGEST},
         {"sumo.shrinkRate", t.sumo.shrinkRate, 0.0f, 10.0f},
-        {"sumo.suddenDeath", t.sumo.suddenDeath, 0.0f, kLongest},
+        {"sumo.suddenDeath", t.sumo.suddenDeath, 0.0f, LONGEST},
         {"sumo.finalHalf", t.sumo.finalHalf, 0.0f, t.sumo.minHalf},
     }};
     for (const Range& r : ranges) {
@@ -417,12 +417,12 @@ bool validateTuning(const Tuning& t, std::string& error) {
     return true;
 }
 
-bool applyOverrides(std::string_view text, Tuning& t, std::string& error) {
+bool ApplyOverrides(std::string_view text, Tuning& t, std::string& error) {
     Tuning changed = t;
     std::size_t start = 0;
     while (start <= text.size()) {
         const std::size_t comma = text.find(',', start);
-        const std::string item = trimSpaces(
+        const std::string item = TrimSpaces(
             text.substr(start, comma == std::string_view::npos ? text.size() - start : comma - start));
         start = comma == std::string_view::npos ? text.size() + 1 : comma + 1;
         if (item.empty()) {
@@ -433,8 +433,8 @@ bool applyOverrides(std::string_view text, Tuning& t, std::string& error) {
             error = "expected path=value, got \"" + item + "\"";
             return false;
         }
-        const std::string path = trimSpaces(std::string_view(item).substr(0, eq));
-        const std::string value = trimSpaces(std::string_view(item).substr(eq + 1));
+        const std::string path = TrimSpaces(std::string_view(item).substr(0, eq));
+        const std::string value = TrimSpaces(std::string_view(item).substr(eq + 1));
         char* end = nullptr;
         errno = 0;
         const f32 number = std::strtof(value.c_str(), &end);
@@ -446,7 +446,7 @@ bool applyOverrides(std::string_view text, Tuning& t, std::string& error) {
             return false;
         }
         bool isFound = false;
-        visitTuning(changed, [&](const char* p, f32& field) {
+        VisitTuning(changed, [&](const char* p, f32& field) {
             if (!isFound && path == p) {
                 field = number;
                 isFound = true;
@@ -457,21 +457,21 @@ bool applyOverrides(std::string_view text, Tuning& t, std::string& error) {
             return false;
         }
     }
-    if (!validateTuning(changed, error)) {
+    if (!ValidateTuning(changed, error)) {
         return false;
     }
     t = changed;
     return true;
 }
 
-std::string describeChanges(const Tuning& t, const Tuning& base) {
+std::string DescribeChanges(const Tuning& t, const Tuning& base) {
     std::vector<f32> baseValues;
     Tuning copy = base;
-    visitTuning(copy, [&](const char*, f32& v) { baseValues.push_back(v); });
+    VisitTuning(copy, [&](const char*, f32& v) { baseValues.push_back(v); });
     std::string out;
     std::size_t i = 0;
     Tuning current = t;
-    visitTuning(current, [&](const char* path, f32& v) {
+    VisitTuning(current, [&](const char* path, f32& v) {
         if (v != baseValues[i]) {
             char number[32];
             std::snprintf(number, sizeof number, "%g", static_cast<double>(v));
@@ -482,11 +482,11 @@ std::string describeChanges(const Tuning& t, const Tuning& base) {
     return out;
 }
 
-u64 hashTuning(const Tuning& t) {
+u64 HashTuning(const Tuning& t) {
     Fnv1a64 h;
     Tuning copy = t;
-    visitTuning(copy, [&](const char*, f32& v) { h.addValue(v); });
-    return h.digest();
+    VisitTuning(copy, [&](const char*, f32& v) { h.AddValue(v); });
+    return h.Digest();
 }
 
 } // namespace nuts_bolts::game

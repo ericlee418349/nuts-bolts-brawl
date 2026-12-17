@@ -24,63 +24,63 @@ namespace {
 using physics::Pose;
 using physics::RigidBody;
 
-void resetBall(ecs::World& w, HeistState& h) {
-    const HeistTuning& ht = getActiveTuning(w).levels.heist;
-    const b2BodyId ball = w.get<RigidBody>(h.ball)->id;
+void ResetBall(ecs::World& w, HeistState& h) {
+    const HeistTuning& ht = GetActiveTuning(w).levels.heist;
+    const b2BodyId ball = w.Get<RigidBody>(h.ball)->id;
     b2Body_SetTransform(ball, b2Vec2{0.0f, ht.ballSpawnY}, b2Rot_identity);
-    b2Body_SetLinearVelocity(ball, b2Vec2{h.rng.nextInRange(-0.5f, 0.5f) * ht.ballResetKick, 0.0f});
+    b2Body_SetLinearVelocity(ball, b2Vec2{h.rng.NextInRange(-0.5f, 0.5f) * ht.ballResetKick, 0.0f});
     b2Body_SetAngularVelocity(ball, 0.0f);
-    h.lastTouchPlayer = kNoPlayer;
+    h.lastTouchPlayer = NO_PLAYER;
 }
 
-void buildHeist(ecs::World& w, const Tuning& t, u64 seed) {
+void BuildHeist(ecs::World& w, const Tuning& t, u64 seed) {
     const HeistTuning& h = t.levels.heist;
-    spawnLevelBox(w, Vec2{0.0f, -0.5f}, Vec2{20.0f, 0.5f});
-    spawnLevelBox(w, Vec2{0.0f, 14.25f}, Vec2{20.0f, 0.25f});
+    SpawnLevelBox(w, Vec2{0.0f, -0.5f}, Vec2{20.0f, 0.5f});
+    SpawnLevelBox(w, Vec2{0.0f, 14.25f}, Vec2{20.0f, 0.25f});
     for (const f32 side : {-1.0f, 1.0f}) {
-        spawnWall(w, side * 16.25f, h.goalTop, 14.0f, 0.25f);
-        spawnWall(w, side * 19.75f, 0.0f, 14.0f, 0.25f);
-        spawnLevelBox(w, Vec2{side * 8.0f, 5.0f}, Vec2{2.2f, 0.2f});
+        SpawnWall(w, side * 16.25f, h.goalTop, 14.0f, 0.25f);
+        SpawnWall(w, side * 19.75f, 0.0f, 14.0f, 0.25f);
+        SpawnLevelBox(w, Vec2{side * 8.0f, 5.0f}, Vec2{2.2f, 0.2f});
     }
-    const ecs::Entity e = w.spawn();
+    const ecs::Entity e = w.Spawn();
     b2BodyDef bd = b2DefaultBodyDef();
     bd.type = b2_dynamicBody;
     bd.position = b2Vec2{0.0f, h.ballSpawnY};
     bd.linearDamping = h.ballLinearDamping;
     bd.angularDamping = h.ballAngularDamping;
-    bd.userData = physics::toUserData(e);
-    const b2BodyId body = b2CreateBody(ecs::getSingleton<physics::PhysicsWorld>(w).id, &bd);
+    bd.userData = physics::ToUserData(e);
+    const b2BodyId body = b2CreateBody(ecs::GetSingleton<physics::PhysicsWorld>(w).id, &bd);
     b2ShapeDef sd = b2DefaultShapeDef();
     sd.density = h.ballDensity;
     sd.material.friction = h.ballFriction;
     sd.material.restitution = h.ballRestitution;
     const b2Circle circle{b2Vec2{0.0f, 0.0f}, h.ballRadius};
     b2CreateCircleShape(body, &sd, &circle);
-    w.add<RigidBody>(e, RigidBody{body});
-    w.add<Pose>(e, physics::readPose(body));
-    w.add<HitSource>(e, HitSource{t.hitScale.ball});
-    w.add<Ball>(e);
-    w.spawnWith(HeistState{e, Pcg32(seed, 0x6865697374ull), 0.0f, kNoPlayer});
-    getContestClock(w).killY = -10.0f;
+    w.Add<RigidBody>(e, RigidBody{body});
+    w.Add<Pose>(e, physics::ReadPose(body));
+    w.Add<HitSource>(e, HitSource{t.hitScale.ball});
+    w.Add<Ball>(e);
+    w.SpawnWith(HeistState{e, Pcg32(seed, 0x6865697374ull), 0.0f, NO_PLAYER});
+    GetContestClock(w).killY = -10.0f;
 }
 
-SpawnPoint getHeistSpawnPoint(ecs::World&, u8 slot) {
-    constexpr std::array<f32, 4> kSpawnXs{-10.0f, 10.0f, -5.0f, 5.0f};
-    return SpawnPoint{kSpawnXs[slot % kSpawnXs.size()], 0.0f};
+SpawnPoint GetHeistSpawnPoint(ecs::World&, u8 slot) {
+    constexpr std::array<f32, 4> SPAWN_XS{-10.0f, 10.0f, -5.0f, 5.0f};
+    return SpawnPoint{SPAWN_XS[slot % SPAWN_XS.size()], 0.0f};
 }
 
 // Short of both goal mouths.
-SpawnRoom getHeistSpawnRoom(ecs::World& w) {
-    const f32 line = getActiveTuning(w).levels.heist.goalLine - 2.0f;
+SpawnRoom GetHeistSpawnRoom(ecs::World& w) {
+    const f32 line = GetActiveTuning(w).levels.heist.goalLine - 2.0f;
     return SpawnRoom{-line, line};
 }
 
-SpawnPoint getHeistRespawnPoint(ecs::World& w, const Contestant& c) {
-    return getHeistSpawnPoint(w, c.startSlotIndex);
+SpawnPoint GetHeistRespawnPoint(ecs::World& w, const Contestant& c) {
+    return GetHeistSpawnPoint(w, c.startSlotIndex);
 }
 
 // The players touching the ball this step, as a bit mask.
-u32 findBallTouchers(ecs::World& w, b2BodyId ball) {
+u32 FindBallTouchers(ecs::World& w, b2BodyId ball) {
     std::array<b2ContactData, 16> contacts{};
     const int n = b2Body_GetContactData(ball, contacts.data(), static_cast<int>(contacts.size()));
     u32 mask = 0;
@@ -90,10 +90,10 @@ u32 findBallTouchers(ecs::World& w, b2BodyId ball) {
             continue;
         }
         for (const b2ShapeId shape : {c.shapeIdA, c.shapeIdB}) {
-            const ecs::Entity e = physics::getBodyEntity(shape);
-            const RigPart* part = w.isAlive(e) ? w.get<RigPart>(e) : nullptr;
-            const Rig* rig = part != nullptr ? w.get<Rig>(part->owner) : nullptr;
-            if (rig != nullptr && rig->player < kMaxContestants) {
+            const ecs::Entity e = physics::GetBodyEntity(shape);
+            const RigPart* part = w.IsAlive(e) ? w.Get<RigPart>(e) : nullptr;
+            const Rig* rig = part != nullptr ? w.Get<Rig>(part->owner) : nullptr;
+            if (rig != nullptr && rig->player < MAX_CONTESTANTS) {
                 mask |= 1u << rig->player;
             }
         }
@@ -101,97 +101,97 @@ u32 findBallTouchers(ecs::World& w, b2BodyId ball) {
     return mask;
 }
 
-void tickHeist(ecs::World& w, const ecs::TickContext& ctx) {
-    HeistState& h = ecs::getSingleton<HeistState>(w);
-    const HeistTuning& ht = getActiveTuning(w).levels.heist;
-    const ContestClock& clock = getContestClock(w);
-    const b2BodyId ball = w.get<RigidBody>(h.ball)->id;
+void TickHeist(ecs::World& w, const ecs::TickContext& ctx) {
+    HeistState& h = ecs::GetSingleton<HeistState>(w);
+    const HeistTuning& ht = GetActiveTuning(w).levels.heist;
+    const ContestClock& clock = GetContestClock(w);
+    const b2BodyId ball = w.Get<RigidBody>(h.ball)->id;
     if (h.resetTimer > 0.0f) {
         h.resetTimer -= ctx.dt;
         if (h.resetTimer <= 0.0f) {
-            resetBall(w, h);
+            ResetBall(w, h);
         }
         return;
     }
-    const u8 toucher = pickToucher(findBallTouchers(w, ball), h.lastTouchPlayer, h.rng);
-    if (toucher != kNoPlayer) {
+    const u8 toucher = PickToucher(FindBallTouchers(w, ball), h.lastTouchPlayer, h.rng);
+    if (toucher != NO_PLAYER) {
         h.lastTouchPlayer = toucher;
     }
-    if (isContestLive(clock)) {
-        if (Contestant* holder = findContestant(w, h.lastTouchPlayer)) {
+    if (IsContestLive(clock)) {
+        if (Contestant* holder = FindContestant(w, h.lastTouchPlayer)) {
             holder->holdTime += ctx.dt;
         }
     }
-    const Vec2 p = physics::toVec2(b2Body_GetPosition(ball));
+    const Vec2 p = physics::ToVec2(b2Body_GetPosition(ball));
     if (std::fabs(p.x) > ht.goalLine && p.y < ht.goalTop) {
         h.resetTimer = ht.goalResetSeconds;
-        Contestant* scorer = isContestLive(clock) ? findContestant(w, h.lastTouchPlayer) : nullptr;
+        Contestant* scorer = IsContestLive(clock) ? FindContestant(w, h.lastTouchPlayer) : nullptr;
         if (scorer != nullptr) {
             ++scorer->goals;
-            pushGameEvent(w, GameEvent{GameEventType::Goal, scorer->player, p});
+            PushGameEvent(w, GameEvent{GameEventType::Goal, scorer->player, p});
         } else {
-            pushGameEvent(w, GameEvent{GameEventType::OwnGoal, kNoPlayer, p});
+            PushGameEvent(w, GameEvent{GameEventType::OwnGoal, NO_PLAYER, p});
         }
     } else if (p.y < clock.killY) {
-        resetBall(w, h);
+        ResetBall(w, h);
     }
 }
 
 // Over when someone reaches goalsToWin (once the ball is back after the goal, so the moment
 // is seen); otherwise the clock decides.
-bool isHeistOver(ecs::World& w) {
-    const f32 target = getActiveTuning(w).levels.heist.goalsToWin;
-    if (target <= 0.0f || ecs::getSingleton<HeistState>(w).resetTimer > 0.0f) {
+bool IsHeistOver(ecs::World& w) {
+    const f32 target = GetActiveTuning(w).levels.heist.goalsToWin;
+    if (target <= 0.0f || ecs::GetSingleton<HeistState>(w).resetTimer > 0.0f) {
         return false;
     }
     bool hasWon = false;
-    w.query<Contestant>().each(
+    w.Query<Contestant>().Each(
         [&](ecs::Entity, const Contestant& c) { hasWon = hasWon || static_cast<f32>(c.goals) >= target; });
     return hasWon;
 }
 
-bool isAheadInHeist(const Contestant& a, const Contestant& b) {
+bool IsAheadInHeist(const Contestant& a, const Contestant& b) {
     if (a.goals != b.goals) {
         return a.goals > b.goals;
     }
     return a.holdTime > b.holdTime;
 }
 
-void describeHeist(const Contestant& c, char* out, std::size_t size) {
+void DescribeHeist(const Contestant& c, char* out, std::size_t size) {
     std::snprintf(out, size, "GOALS %u", static_cast<unsigned>(c.goals));
 }
 
 } // namespace
 
-u8 pickToucher(u32 touchMask, u8 holder, Pcg32& rng) {
+u8 PickToucher(u32 touchMask, u8 holder, Pcg32& rng) {
     if (touchMask == 0) {
-        return kNoPlayer;
+        return NO_PLAYER;
     }
-    if (holder < kMaxContestants && (touchMask & (1u << holder)) != 0) {
+    if (holder < MAX_CONTESTANTS && (touchMask & (1u << holder)) != 0) {
         return holder;
     }
     const u32 count = static_cast<u32>(std::popcount(touchMask));
-    u32 pick = count == 1 ? 0 : rng.nextBelow(count);
-    for (u8 p = 0; p < kMaxContestants; ++p) {
+    u32 pick = count == 1 ? 0 : rng.NextBelow(count);
+    for (u8 p = 0; p < MAX_CONTESTANTS; ++p) {
         if ((touchMask & (1u << p)) != 0 && pick-- == 0) {
             return p;
         }
     }
-    return kNoPlayer;
+    return NO_PLAYER;
 }
 
-constinit const ContestRules kHeistRules{
+constinit const ContestRules HEIST_RULES{
     .name = "CROWN HEIST",
     .intro = "Low-gravity football: the last rig to touch the crown scores. First to 3 wins!",
-    .build = &buildHeist,
-    .spawnPoint = &getHeistSpawnPoint,
-    .spawnRoom = &getHeistSpawnRoom,
-    .respawnPoint = &getHeistRespawnPoint,
-    .tick = &tickHeist,
-    .onFall = &allowRespawn,
-    .isOver = &isHeistOver,
-    .isAhead = &isAheadInHeist,
-    .describe = &describeHeist,
+    .build = &BuildHeist,
+    .spawnPoint = &GetHeistSpawnPoint,
+    .spawnRoom = &GetHeistSpawnRoom,
+    .respawnPoint = &GetHeistRespawnPoint,
+    .tick = &TickHeist,
+    .onFall = &AllowRespawn,
+    .isOver = &IsHeistOver,
+    .isAhead = &IsAheadInHeist,
+    .describe = &DescribeHeist,
 };
 
 } // namespace nuts_bolts::game

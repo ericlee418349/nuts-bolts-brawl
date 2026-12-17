@@ -18,20 +18,20 @@ using physics::Pose;
 
 } // namespace
 
-SpawnPoint getRaceRespawnPoint(ecs::World& w, const Contestant& c) {
-    const RaceCourse course = getRaceCourse(getContestClock(w).contest);
+SpawnPoint GetRaceRespawnPoint(ecs::World& w, const Contestant& c) {
+    const RaceCourse course = GetRaceCourse(GetContestClock(w).contest);
     const Vec2 cp = course.checkpoints[std::min<u32>(c.checkpoint, course.checkpointCount - 1u)];
     return SpawnPoint{cp.x + (static_cast<f32>(c.startSlotIndex) - 1.5f) * 0.9f, cp.y};
 }
 
-void tickRace(ecs::World& w, const ecs::TickContext&) {
-    ContestClock& clock = getContestClock(w);
-    if (!isContestLive(clock)) {
+void TickRace(ecs::World& w, const ecs::TickContext&) {
+    ContestClock& clock = GetContestClock(w);
+    if (!IsContestLive(clock)) {
         return;
     }
-    const RaceCourse course = getRaceCourse(clock.contest);
-    w.query<Contestant>().each([&](ecs::Entity, Contestant& c) {
-        const Pose* pose = w.isAlive(c.rig) ? w.get<Pose>(c.rig) : nullptr;
+    const RaceCourse course = GetRaceCourse(clock.contest);
+    w.Query<Contestant>().Each([&](ecs::Entity, Contestant& c) {
+        const Pose* pose = w.IsAlive(c.rig) ? w.Get<Pose>(c.rig) : nullptr;
         if (pose == nullptr) {
             return;
         }
@@ -49,20 +49,20 @@ void tickRace(ecs::World& w, const ecs::TickContext&) {
             if (clock.firstFinishTime < 0.0f) {
                 clock.firstFinishTime = clock.time;
             }
-            pushGameEvent(w, GameEvent{GameEventType::Finish, c.player, p, c.finishPlace});
+            PushGameEvent(w, GameEvent{GameEventType::Finish, c.player, p, c.finishPlace});
         }
     });
 }
 
-bool isRaceOver(ecs::World& w) {
+bool IsRaceOver(ecs::World& w) {
     bool isEveryoneFinished = true;
-    w.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
+    w.Query<Contestant>().Each([&](ecs::Entity, const Contestant& c) {
         isEveryoneFinished = isEveryoneFinished && c.isFinished != 0;
     });
     return isEveryoneFinished;
 }
 
-bool isAheadInRace(const Contestant& a, const Contestant& b) {
+bool IsAheadInRace(const Contestant& a, const Contestant& b) {
     if (a.isFinished != b.isFinished) {
         return a.isFinished != 0;
     }
@@ -72,7 +72,7 @@ bool isAheadInRace(const Contestant& a, const Contestant& b) {
     return a.progress > b.progress;
 }
 
-void describeRace(const RaceCourse& course, const Contestant& c, char* out, std::size_t size) {
+void DescribeRace(const RaceCourse& course, const Contestant& c, char* out, std::size_t size) {
     if (c.isFinished != 0) {
         std::snprintf(out, size, "FINISHED #%u", static_cast<unsigned>(c.finishPlace));
         return;

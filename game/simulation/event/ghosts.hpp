@@ -12,13 +12,13 @@ struct GhostArea {
     Vec2 lower;
     Vec2 upper;
 };
-GhostArea getGhostArea(ContestType contest);
+GhostArea GetGhostArea(ContestType contest);
 
 // Rules phase, after eventLife: gives every rig-less player a ghost (and takes it away when
 // the rig is back), moves ghosts with their player's stick, drops hazards on action 1 and
 // clears hazards whose time is up. Only while the contest runs.
-void updateGhostSystem(ecs::World& w, const ecs::TickContext& ctx);
+void UpdateGhostSystem(ecs::World& w, const ecs::TickContext& ctx);
 
-const Ghost* findGhost(ecs::World& w, u8 player);
+const Ghost* FindGhost(ecs::World& w, u8 player);
 
 } // namespace nuts_bolts::game

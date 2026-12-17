@@ -14,19 +14,19 @@ public:
     // with asserts disabled, are treated as 0) and returns how many steps to run
     // this frame, at most maxStepsPerFrame. When the cap is hit, whole ticks beyond it are
     // dropped (not caught up later) and only the fractional remainder is kept.
-    int advance(f64 frameSeconds);
+    int Advance(f64 frameSeconds);
 
     // Interpolation factor between the last and next step, in [0, 1).
-    f64 alpha() const { return accumulator_ / tickSeconds_; }
+    f64 Alpha() const { return _accumulator / _tickSeconds; }
     // Total number of steps emitted so far.
-    u64 tickCount() const { return tickCount_; }
-    f64 tickSeconds() const { return tickSeconds_; }
+    u64 TickCount() const { return _tickCount; }
+    f64 TickSeconds() const { return _tickSeconds; }
 
 private:
-    f64 tickSeconds_;
-    int maxSteps_;
-    f64 accumulator_ = 0.0;
-    u64 tickCount_ = 0;
+    f64 _tickSeconds;
+    int _maxSteps;
+    f64 _accumulator = 0.0;
+    u64 _tickCount = 0;
 };
 
 } // namespace nuts_bolts

@@ -1,8 +1,8 @@
 #pragma once
 
-// Shared test component types. Keeping them in one header keeps the kStorageOf
+// Shared test component types. Keeping them in one header keeps the STORAGE_OF
 // specialization consistent across translation units (ODR). Stunned exercises the
-// kStorageOf fallback; Poisoned exercises the preferred in-type kStorage trait.
+// STORAGE_OF fallback; Poisoned exercises the preferred in-type STORAGE trait.
 
 #include "ecs/component.hpp"
 
@@ -22,12 +22,12 @@ struct Stunned {
     float t;
 };
 struct Poisoned {
-    static constexpr nuts_bolts::ecs::Storage kStorage = nuts_bolts::ecs::Storage::Sparse;
+    static constexpr nuts_bolts::ecs::Storage STORAGE = nuts_bolts::ecs::Storage::Sparse;
     float dps;
 };
 
 } // namespace nuts_bolts::test
 
 template <>
-inline constexpr nuts_bolts::ecs::Storage nuts_bolts::ecs::kStorageOf<nuts_bolts::test::Stunned> =
+inline constexpr nuts_bolts::ecs::Storage nuts_bolts::ecs::STORAGE_OF<nuts_bolts::test::Stunned> =
     nuts_bolts::ecs::Storage::Sparse;

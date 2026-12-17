@@ -24,65 +24,65 @@ namespace nuts_bolts::game {
 namespace {
 
 // The build's time limit in seconds; 0 waits for the people however long they take.
-f32 getBuildLimit(const MatchState& s, const Tuning& t) {
+f32 GetBuildLimit(const MatchState& s, const Tuning& t) {
     return s.round == 0 ? t.durations.build : t.durations.rebuild;
 }
 
 } // namespace
 
-void enterBuild(ecs::World& w) {
-    MatchState& s = getMatchState(w);
-    const Tuning& t = getMatchTuning(w);
-    s.timer = getBuildLimit(s, t);
-    s.screenSeat = kHumanSeat; // 1P builds first, then 2P, ...
-    auto bench = std::make_unique<BuildBench>(t, ecs::getSingleton<MatchSettings>(w).playerCount);
-    forEachSeat(w, [&](MatchPlayer& mp) {
-        const Coupon coupon{mp.coupon, static_cast<u8>(countPaidParts(mp.design, mp.coupon))};
+void EnterBuild(ecs::World& w) {
+    MatchState& s = GetMatchState(w);
+    const Tuning& t = GetMatchTuning(w);
+    s.timer = GetBuildLimit(s, t);
+    s.screenSeat = HUMAN_SEAT; // 1P builds first, then 2P, ...
+    auto bench = std::make_unique<BuildBench>(t, ecs::GetSingleton<MatchSettings>(w).playerCount);
+    ForEachSeat(w, [&](MatchPlayer& mp) {
+        const Coupon coupon{mp.coupon, static_cast<u8>(CountPaidParts(mp.design, mp.coupon))};
         if (mp.isHuman == 0) {
-            const BotDesign built = createSeatBotDesign(s, mp, s.round, mp.budget, coupon, t);
+            const BotDesign built = CreateSeatBotDesign(s, mp, s.round, mp.budget, coupon, t);
             mp.design = built.design;
             ++mp.poolUse[built.optionIndex];
         }
         mp.isReady = mp.isHuman == 0 ? 1 : 0;
-        bench->setDesign(mp.player, mp.design);
-        BenchPlayer& bp = *bench->world.get<BenchPlayer>(bench->getPlayerEntity(mp.player));
+        bench->SetDesign(mp.player, mp.design);
+        BenchPlayer& bp = *bench->world.Get<BenchPlayer>(bench->GetPlayerEntity(mp.player));
         bp.budget = mp.budget;
         bp.coupon = coupon;
     });
-    getMatchStage(w).bench = std::move(bench);
+    GetMatchStage(w).bench = std::move(bench);
 }
 
-void tickBuild(ecs::World& w, const ecs::TickContext& ctx) {
-    MatchState& s = getMatchState(w);
-    BuildBench& bench = *getMatchStage(w).bench;
-    for (const MatchCommand& c : getCommands(w)) {
-        MatchPlayer* person = findHumanSeat(w);
+void TickBuild(ecs::World& w, const ecs::TickContext& ctx) {
+    MatchState& s = GetMatchState(w);
+    BuildBench& bench = *GetMatchStage(w).bench;
+    for (const MatchCommand& c : GetCommands(w)) {
+        MatchPlayer* person = FindHumanSeat(w);
         if (person == nullptr) {
             break;
         }
         if (c.type == MatchCommandType::Bench) {
-            bench.pushCommand(person->player, c.bench);
+            bench.PushCommand(person->player, c.bench);
         } else if (c.type == MatchCommandType::Ready) {
             // Done: the screen passes to the next person still building.
             person->isReady = 1;
-            const u8 next = findNextPerson(w, person->player, true);
-            if (next != kNoPlayer) {
+            const u8 next = FindNextPerson(w, person->player, true);
+            if (next != NO_PLAYER) {
                 s.screenSeat = next;
             }
         }
     }
-    std::array<InputFrame, kMaxContestants> frames{};
+    std::array<InputFrame, MAX_CONTESTANTS> frames{};
     bool isEveryoneReady = true;
-    forEachSeat(w, [&](MatchPlayer& mp) {
+    ForEachSeat(w, [&](MatchPlayer& mp) {
         if (mp.isHuman == 0) {
             return;
         }
-        frames[mp.player] = ctx.getInput(mp.player);
+        frames[mp.player] = ctx.GetInput(mp.player);
         isEveryoneReady = isEveryoneReady && mp.isReady != 0;
     });
-    bench.step(getSeatFrames(w, frames));
+    bench.Step(GetSeatFrames(w, frames));
     bool isTimeUp = false;
-    if (getBuildLimit(s, getMatchTuning(w)) > 0.0f) {
+    if (GetBuildLimit(s, GetMatchTuning(w)) > 0.0f) {
         s.timer -= ctx.dt;
         isTimeUp = s.timer <= 0.0f;
     }
@@ -91,20 +91,20 @@ void tickBuild(ecs::World& w, const ecs::TickContext& ctx) {
     }
 }
 
-void exitBuild(ecs::World& w) {
-    BuildBench& bench = *getMatchStage(w).bench;
-    const Tuning& t = getMatchTuning(w);
-    forEachSeat(w, [&](MatchPlayer& mp) {
-        const BenchPlayer& bp = *bench.world.get<BenchPlayer>(bench.getPlayerEntity(mp.player));
+void ExitBuild(ecs::World& w) {
+    BuildBench& bench = *GetMatchStage(w).bench;
+    const Tuning& t = GetMatchTuning(w);
+    ForEachSeat(w, [&](MatchPlayer& mp) {
+        const BenchPlayer& bp = *bench.world.Get<BenchPlayer>(bench.GetPlayerEntity(mp.player));
         mp.design = bp.design;
-        RoundResult& round = getMatchState(w).results[getMatchState(w).round];
+        RoundResult& round = GetMatchState(w).results[GetMatchState(w).round];
         round.budget[mp.player] = mp.budget;
-        round.spent[mp.player] = computeCostWithCoupon(mp.design, t, bp.coupon);
+        round.spent[mp.player] = ComputeCostWithCoupon(mp.design, t, bp.coupon);
         // A used coupon becomes budget, so later builds can count the part at full price.
-        mp.budget += computeCouponDiscount(mp.design, t, bp.coupon);
+        mp.budget += ComputeCouponDiscount(mp.design, t, bp.coupon);
         mp.coupon = PartType::Count;
     });
-    getMatchStage(w).bench.reset();
+    GetMatchStage(w).bench.reset();
 }
 
 } // namespace nuts_bolts::game

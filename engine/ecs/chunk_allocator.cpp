@@ -10,65 +10,65 @@
 namespace nuts_bolts::ecs {
 
 ChunkAllocator::~ChunkAllocator() {
-    freeAll();
+    FreeAll();
 }
 
 ChunkAllocator::ChunkAllocator(ChunkAllocator&& other) noexcept
-    : all_(std::move(other.all_)), free_(std::move(other.free_)) {
-    other.all_.clear();
-    other.free_.clear();
+    : _all(std::move(other._all)), _free(std::move(other._free)) {
+    other._all.clear();
+    other._free.clear();
 }
 
 ChunkAllocator& ChunkAllocator::operator=(ChunkAllocator&& other) noexcept {
     if (this != &other) {
-        freeAll();
-        all_ = std::move(other.all_);
-        free_ = std::move(other.free_);
-        other.all_.clear();
-        other.free_.clear();
+        FreeAll();
+        _all = std::move(other._all);
+        _free = std::move(other._free);
+        other._all.clear();
+        other._free.clear();
     }
     return *this;
 }
 
-void ChunkAllocator::freeAll() noexcept {
-    for (std::byte* chunk : all_) {
-        ::operator delete(chunk, std::align_val_t{kChunkAlign});
+void ChunkAllocator::FreeAll() noexcept {
+    for (std::byte* chunk : _all) {
+        ::operator delete(chunk, std::align_val_t{CHUNK_ALIGN});
     }
-    all_.clear();
-    free_.clear();
+    _all.clear();
+    _free.clear();
 }
 
-std::byte* ChunkAllocator::acquire() {
-    if (!free_.empty()) {
-        std::byte* chunk = free_.back();
-        free_.pop_back();
+std::byte* ChunkAllocator::Acquire() {
+    if (!_free.empty()) {
+        std::byte* chunk = _free.back();
+        _free.pop_back();
         return chunk;
     }
     // Reserve bookkeeping first so a throw cannot leak the new chunk, and so
-    // that release() never has to grow the free list.
-    reserveOneMore(all_);
-    free_.reserve(all_.capacity());
-    auto* chunk = static_cast<std::byte*>(::operator new(kChunkSize, std::align_val_t{kChunkAlign}));
-    all_.push_back(chunk);
+    // that Release() never has to grow the free list.
+    ReserveOneMore(_all);
+    _free.reserve(_all.capacity());
+    auto* chunk = static_cast<std::byte*>(::operator new(CHUNK_SIZE, std::align_val_t{CHUNK_ALIGN}));
+    _all.push_back(chunk);
     return chunk;
 }
 
-void ChunkAllocator::release(std::byte* chunk) {
+void ChunkAllocator::Release(std::byte* chunk) {
     NUTS_BOLTS_ASSERT(chunk != nullptr, "ChunkAllocator::release(nullptr)");
     if (chunk == nullptr) {
         return;
     }
-    const bool isOwned = std::find(all_.begin(), all_.end(), chunk) != all_.end();
+    const bool isOwned = std::find(_all.begin(), _all.end(), chunk) != _all.end();
     NUTS_BOLTS_ASSERT(isOwned, "ChunkAllocator::release: chunk not owned by this allocator");
     if (!isOwned) {
         return;
     }
-    const bool isAlreadyPooled = std::find(free_.begin(), free_.end(), chunk) != free_.end();
+    const bool isAlreadyPooled = std::find(_free.begin(), _free.end(), chunk) != _free.end();
     NUTS_BOLTS_ASSERT(!isAlreadyPooled, "ChunkAllocator::release: double release");
     if (isAlreadyPooled) {
         return;
     }
-    free_.push_back(chunk);
+    _free.push_back(chunk);
 }
 
 } // namespace nuts_bolts::ecs

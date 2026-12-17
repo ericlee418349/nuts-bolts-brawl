@@ -6,112 +6,112 @@
 
 namespace nuts_bolts::ecs {
 
-Entity CommandBuffer::spawn() {
-    return owner_.spawnDeferred();
+Entity CommandBuffer::Spawn() {
+    return _owner.SpawnDeferred();
 }
 
-u32 CommandBuffer::reservePayload(u32 size, u32 align) {
-    const std::size_t offset = (payloadSize_ + align - 1) / align * align;
+u32 CommandBuffer::ReservePayload(u32 size, u32 align) {
+    const std::size_t offset = (_payloadSize + align - 1) / align * align;
     const std::size_t end = offset + size;
     NUTS_BOLTS_ASSERT(end <= 0xFFFFFFFFu, "CommandBuffer: payload too large");
-    if (end > payloadCapacity_) {
-        growPayload(end);
+    if (end > _payloadCapacity) {
+        GrowPayload(end);
     }
-    payloadSize_ = end;
+    _payloadSize = end;
     return static_cast<u32>(offset);
 }
 
-void CommandBuffer::growPayload(std::size_t minCapacity) {
-    std::size_t capacity = payloadCapacity_ == 0 ? 256 : payloadCapacity_;
+void CommandBuffer::GrowPayload(std::size_t minCapacity) {
+    std::size_t capacity = _payloadCapacity == 0 ? 256 : _payloadCapacity;
     while (capacity < minCapacity) {
         capacity *= 2;
     }
-    auto* fresh = static_cast<std::byte*>(::operator new(capacity, std::align_val_t{kMaxPayloadAlign}));
-    for (const Command& command : commands_) {
+    auto* fresh = static_cast<std::byte*>(::operator new(capacity, std::align_val_t{MAX_PAYLOAD_ALIGN}));
+    for (const Command& command : _commands) {
         if (command.type != CommandType::Add) {
             continue;
         }
-        const ComponentInfo& info = types_.getInfo(command.component);
+        const ComponentInfo& info = _types.GetInfo(command.component);
         if (info.isTrivial) {
-            std::memcpy(fresh + command.offset, payload_ + command.offset, info.size);
+            std::memcpy(fresh + command.offset, _payload + command.offset, info.size);
         } else {
-            info.moveConstruct(fresh + command.offset, payload_ + command.offset); // also destroys the source
+            info.moveConstruct(fresh + command.offset, _payload + command.offset); // also destroys the source
         }
     }
-    release();
-    payload_ = fresh;
-    payloadCapacity_ = capacity;
+    Release();
+    _payload = fresh;
+    _payloadCapacity = capacity;
 }
 
-void CommandBuffer::release() {
-    if (payload_ != nullptr) {
-        ::operator delete(payload_, std::align_val_t{kMaxPayloadAlign});
-        payload_ = nullptr;
-        payloadCapacity_ = 0;
+void CommandBuffer::Release() {
+    if (_payload != nullptr) {
+        ::operator delete(_payload, std::align_val_t{MAX_PAYLOAD_ALIGN});
+        _payload = nullptr;
+        _payloadCapacity = 0;
     }
 }
 
-void CommandBuffer::clear() {
-    for (const Command& command : commands_) {
-        destroyPayload(command);
+void CommandBuffer::Clear() {
+    for (const Command& command : _commands) {
+        DestroyPayload(command);
     }
-    commands_.clear();
-    payloadSize_ = 0;
+    _commands.clear();
+    _payloadSize = 0;
 }
 
-void CommandBuffer::flush(World& w) {
-    NUTS_BOLTS_ASSERT(&w == &owner_, "CommandBuffer::flush: buffer belongs to another World");
-    w.assertNotIterating();
+void CommandBuffer::Flush(World& w) {
+    NUTS_BOLTS_ASSERT(&w == &_owner, "CommandBuffer::flush: buffer belongs to another World");
+    w.AssertNotIterating();
     std::size_t i = 0;
     try {
-        for (; i < commands_.size(); ++i) {
-            const Command& command = commands_[i];
-            const bool isLive = w.isAlive(command.entity);
+        for (; i < _commands.size(); ++i) {
+            const Command& command = _commands[i];
+            const bool isLive = w.IsAlive(command.entity);
             switch (command.type) {
             case CommandType::Add:
                 if (isLive) {
-                    w.addErased(command.entity, command.component,
-                                payload_ + command.offset); // consumes the payload
+                    w.AddErased(command.entity, command.component,
+                                _payload + command.offset); // consumes the payload
                 } else {
-                    destroyPayload(command);
+                    DestroyPayload(command);
                 }
                 break;
             case CommandType::Remove:
                 if (isLive) {
-                    w.removeErased(command.entity, command.component);
+                    w.RemoveErased(command.entity, command.component);
                 }
                 break;
             case CommandType::Destroy:
                 if (isLive) {
-                    w.destroy(command.entity);
+                    w.Destroy(command.entity);
                 }
                 break;
             }
             if (!isLive) {
-                ++skipped_;
+                ++_skipped;
             }
         }
     } catch (...) {
-        // Op i failed before consuming its payload (addErased only constructs from the source
+        // Op i failed before consuming its payload (AddErased only constructs from the source
         // as its last step), so payloads of ops i.. are still alive; earlier ones are consumed.
         // Discard the rest so nothing is destroyed twice or re-applied by a later flush.
-        for (; i < commands_.size(); ++i) {
-            destroyPayload(commands_[i]);
+        for (; i < _commands.size(); ++i) {
+            DestroyPayload(_commands[i]);
         }
-        commands_.clear();
-        payloadSize_ = 0;
+        _commands.clear();
+        _payloadSize = 0;
         throw;
     }
     // Every payload was consumed or destroyed above; drop the ops without destroying again.
-    commands_.clear();
-    payloadSize_ = 0;
+    _commands.clear();
+    _payloadSize = 0;
 }
 
-void CommandBuffer::destroyPayload(const Command& command) {
+void CommandBuffer::DestroyPayload(const Command& command) {
     if (command.type == CommandType::Add) {
-        const ComponentInfo& info = types_.getInfo(command.component);
+        const ComponentInfo& info = _types.GetInfo(command.component);
         if (!info.isTrivial) {
-            info.destroy(payload_ + command.offset);
+            info.destroy(_payload + command.offset);
         }
     }
 }

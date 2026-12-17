@@ -11,16 +11,16 @@
 
 namespace nuts_bolts::game {
 
-const Tuning& getActiveTuning(ecs::World& w) {
-    return ecs::getSingleton<ActiveTuning>(w).value;
+const Tuning& GetActiveTuning(ecs::World& w) {
+    return ecs::GetSingleton<ActiveTuning>(w).value;
 }
 
-void pushRigEvent(ecs::World& w, GameEventType type, u8 player, Vec2 at, u8 part) {
-    pushGameEvent(w, GameEvent{type, player, at, kNoPlayer, part});
+void PushRigEvent(ecs::World& w, GameEventType type, u8 player, Vec2 at, u8 part) {
+    PushGameEvent(w, GameEvent{type, player, at, NO_PLAYER, part});
 }
 
-b2JointId createWeldAt(b2WorldId world, b2BodyId a, b2BodyId b, Vec2 at) {
-    const b2Vec2 point = physics::toB2(at);
+b2JointId CreateWeldAt(b2WorldId world, b2BodyId a, b2BodyId b, Vec2 at) {
+    const b2Vec2 point = physics::ToB2(at);
     b2WeldJointDef def = b2DefaultWeldJointDef();
     def.base.bodyIdA = a;
     def.base.bodyIdB = b;
@@ -31,19 +31,19 @@ b2JointId createWeldAt(b2WorldId world, b2BodyId a, b2BodyId b, Vec2 at) {
     return b2CreateWeldJoint(world, &def);
 }
 
-bool isTornLoose(b2JointId joint, f32 rigMass, f32 limitDv, f32 dt) {
+bool IsTornLoose(b2JointId joint, f32 rigMass, f32 limitDv, f32 dt) {
     const b2Vec2 f = b2Joint_GetConstraintForce(joint);
     return std::sqrt(f.x * f.x + f.y * f.y) * dt / rigMass > limitDv;
 }
 
-void releaseGrip(Grip& g) {
+void ReleaseGrip(Grip& g) {
     if (b2Joint_IsValid(g.joint)) {
         b2DestroyJoint(g.joint);
     }
     g.joint = b2_nullJointId;
 }
 
-void setGroup(b2BodyId body, i32 group) {
+void SetGroup(b2BodyId body, i32 group) {
     std::array<b2ShapeId, 8> shapes{};
     const int n = b2Body_GetShapes(body, shapes.data(), static_cast<int>(shapes.size()));
     for (int i = 0; i < n; ++i) {

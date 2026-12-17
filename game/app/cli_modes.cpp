@@ -23,19 +23,19 @@
 
 namespace nuts_bolts::app {
 
-int runHeadless(nuts_bolts::u64 ticks) {
-    const nuts_bolts::u64 digest = nuts_bolts::game::runScriptedSandbox(ticks, kPlayers);
+int RunHeadless(nuts_bolts::u64 ticks) {
+    const nuts_bolts::u64 digest = nuts_bolts::game::RunScriptedSandbox(ticks, PLAYERS);
     std::printf("ticks=%llu hash=%016llx\n", static_cast<unsigned long long>(ticks),
                 static_cast<unsigned long long>(digest));
     return 0;
 }
 
-int runHeadlessMatch(nuts_bolts::u64 seed, const char* recordDir) {
+int RunHeadlessMatch(nuts_bolts::u64 seed, const char* recordDir) {
     const nuts_bolts::game::MatchSummary m =
-        nuts_bolts::game::runHeadlessMatch(nuts_bolts::game::createDefaultTuning(), seed);
+        nuts_bolts::game::RunHeadlessMatch(nuts_bolts::game::CreateDefaultTuning(), seed);
     std::printf("seed=%llu events=", static_cast<unsigned long long>(seed));
     for (nuts_bolts::u32 r = 0; r < m.rounds; ++r) {
-        std::printf("%s%s", r == 0 ? "" : ",", nuts_bolts::game::getContestRules(m.order[r]).name);
+        std::printf("%s%s", r == 0 ? "" : ",", nuts_bolts::game::GetContestRules(m.order[r]).name);
     }
     std::printf(" scores=%u,%u,%u,%u ticks=%llu hash=%016llx\n", m.scores[0], m.scores[1], m.scores[2],
                 m.scores[3], static_cast<unsigned long long>(m.ticks),
@@ -61,7 +61,7 @@ int runHeadlessMatch(nuts_bolts::u64 seed, const char* recordDir) {
         std::snprintf(path, sizeof path, "%s/seed%llu_round%u.nbrec", recordDir,
                       static_cast<unsigned long long>(seed), r + 1);
         std::string error;
-        if (!nuts_bolts::game::saveInputLog(path, *m.logs[r], error)) {
+        if (!nuts_bolts::game::SaveInputLog(path, *m.logs[r], error)) {
             std::fprintf(stderr, "%s\n", error.c_str());
             return 1;
         }
@@ -70,12 +70,12 @@ int runHeadlessMatch(nuts_bolts::u64 seed, const char* recordDir) {
     return status;
 }
 
-int runProfileMatch(nuts_bolts::u64 seed) {
+int RunProfileMatch(nuts_bolts::u64 seed) {
     using Clock = std::chrono::steady_clock;
     nuts_bolts::game::MatchOptions o;
     o.isBotsOnly = true;
     o.seed = seed;
-    nuts_bolts::game::MatchFlow m(nuts_bolts::game::createDefaultTuning(), o);
+    nuts_bolts::game::MatchFlow m(nuts_bolts::game::CreateDefaultTuning(), o);
     const std::array<nuts_bolts::InputFrame, 4> none{};
     std::vector<double> playMs;
     playMs.reserve(std::size_t{60} * 60 * 6);
@@ -85,17 +85,17 @@ int runProfileMatch(nuts_bolts::u64 seed) {
     };
     std::vector<SystemShare> shares;
     double totalMs = 0.0;
-    constexpr nuts_bolts::u64 kLimit = 60ULL * 60ULL * 30ULL;
-    while (m.state().phase != nuts_bolts::game::MatchPhase::Final && m.tick < kLimit) {
+    constexpr nuts_bolts::u64 LIMIT = 60ULL * 60ULL * 30ULL;
+    while (m.State().phase != nuts_bolts::game::MatchPhase::Final && m.tick < LIMIT) {
         const auto t0 = Clock::now();
-        m.step(none);
+        m.Step(none);
         const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
         totalMs += ms;
-        if (m.state().phase != nuts_bolts::game::MatchPhase::Play || m.stage().arena == nullptr) {
+        if (m.State().phase != nuts_bolts::game::MatchPhase::Play || m.Stage().arena == nullptr) {
             continue;
         }
         playMs.push_back(ms);
-        for (const nuts_bolts::ecs::SystemStat& st : m.stage().arena->scheduler.systemStats()) {
+        for (const nuts_bolts::ecs::SystemStat& st : m.Stage().arena->scheduler.SystemStats()) {
             auto it = std::find_if(shares.begin(), shares.end(),
                                    [&](const SystemShare& sh) { return std::strcmp(sh.name, st.name) == 0; });
             if (it == shares.end()) {
@@ -129,15 +129,15 @@ int runProfileMatch(nuts_bolts::u64 seed) {
     return 0;
 }
 
-int verifyReplay(const char* path) {
+int VerifyReplay(const char* path) {
     nuts_bolts::game::InputLog log;
     std::string error;
-    if (!nuts_bolts::game::loadInputLog(path, log, error)) {
+    if (!nuts_bolts::game::LoadInputLog(path, log, error)) {
         std::fprintf(stderr, "%s: %s\n", path, error.c_str());
         return 1;
     }
-    const nuts_bolts::game::ReplayCheck check = nuts_bolts::game::verifyInputLog(log);
-    if (check.firstMismatch != nuts_bolts::game::kNoMismatch) {
+    const nuts_bolts::game::ReplayCheck check = nuts_bolts::game::VerifyInputLog(log);
+    if (check.firstMismatch != nuts_bolts::game::NO_MISMATCH) {
         std::printf("replay mismatch tick=%u of %u\n", check.firstMismatch, check.ticks);
         return 1;
     }
@@ -146,9 +146,9 @@ int verifyReplay(const char* path) {
     return 0;
 }
 
-int printBlueprintCodes() {
-    for (const game::Archetype& a : game::createBuiltinArchetypes()) {
-        std::printf("%-10s %s\n", a.name.c_str(), game::encodeBlueprint(a.blueprint).c_str());
+int PrintBlueprintCodes() {
+    for (const game::Archetype& a : game::CreateBuiltinArchetypes()) {
+        std::printf("%-10s %s\n", a.name.c_str(), game::EncodeBlueprint(a.blueprint).c_str());
     }
     return 0;
 }

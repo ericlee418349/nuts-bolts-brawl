@@ -52,13 +52,13 @@ struct StunnedTable {
     f32 seconds;
 };
 struct StunnedSparse {
-    static constexpr nuts_bolts::ecs::Storage kStorage = nuts_bolts::ecs::Storage::Sparse;
+    static constexpr nuts_bolts::ecs::Storage STORAGE = nuts_bolts::ecs::Storage::Sparse;
     f32 seconds;
 };
 
-constexpr f32 kDt = 1.0f / 60.0f;
-constexpr int kChecksumSteps = 10;
-constexpr f64 kRelTolerance = 1e-3;
+constexpr f32 DT = 1.0f / 60.0f;
+constexpr int CHECKSUM_STEPS = 10;
+constexpr f64 REL_TOLERANCE = 1e-3;
 
 // Order-independent fingerprint of a multiset of float values. All three implementations
 // perform exactly the same float operations per entity (same expression, /fp:precise), so
@@ -70,19 +70,19 @@ struct Digest {
     u64 hash = 0;
     u32 count = 0;
 
-    static u64 mix(u64 z) { // splitmix64 finalizer
+    static u64 Mix(u64 z) { // splitmix64 finalizer
         z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
         z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
         return z ^ (z >> 31);
     }
-    void add(f32 a, f32 b) {
+    void Add(f32 a, f32 b) {
         sum += f64{a} + f64{b};
-        hash += mix((u64{std::bit_cast<u32>(a)} << 32) | u64{std::bit_cast<u32>(b)});
+        hash += Mix((u64{std::bit_cast<u32>(a)} << 32) | u64{std::bit_cast<u32>(b)});
         ++count;
     }
-    void add(f32 a) {
+    void Add(f32 a) {
         sum += f64{a};
-        hash += mix(u64{std::bit_cast<u32>(a)});
+        hash += Mix(u64{std::bit_cast<u32>(a)});
         ++count;
     }
     Digest& operator+=(const Digest& o) {
@@ -101,20 +101,20 @@ struct InitData {
     AngVel angVel;
 };
 
-std::vector<InitData> makeInitData(u32 n) {
+std::vector<InitData> MakeInitData(u32 n) {
     nuts_bolts::Pcg32 rng(2026, 15);
     std::vector<InitData> out(n);
     for (InitData& d : out) {
-        d.pos = {rng.nextInRange(-100.0f, 100.0f), rng.nextInRange(-100.0f, 100.0f)};
-        d.vel = {rng.nextInRange(-1.0f, 1.0f), rng.nextInRange(-1.0f, 1.0f)};
-        d.rot = {rng.nextInRange(-3.0f, 3.0f)};
-        d.angVel = {rng.nextInRange(-1.0f, 1.0f)};
+        d.pos = {rng.NextInRange(-100.0f, 100.0f), rng.NextInRange(-100.0f, 100.0f)};
+        d.vel = {rng.NextInRange(-1.0f, 1.0f), rng.NextInRange(-1.0f, 1.0f)};
+        d.rot = {rng.NextInRange(-3.0f, 3.0f)};
+        d.angVel = {rng.NextInRange(-1.0f, 1.0f)};
     }
     return out;
 }
 
 // 10% of [0, n), distinct, chosen by a partial Fisher-Yates shuffle driven by Pcg32(1, 1).
-std::vector<u32> makeToggleSelection(u32 n) {
+std::vector<u32> MakeToggleSelection(u32 n) {
     std::vector<u32> idx(n);
     for (u32 i = 0; i < n; ++i) {
         idx[i] = i;
@@ -122,7 +122,7 @@ std::vector<u32> makeToggleSelection(u32 n) {
     nuts_bolts::Pcg32 rng(1, 1);
     const u32 k = n / 10;
     for (u32 i = 0; i < k; ++i) {
-        const u32 j = i + rng.nextBelow(n - i);
+        const u32 j = i + rng.NextBelow(n - i);
         std::swap(idx[i], idx[j]);
     }
     idx.resize(k);
@@ -131,11 +131,11 @@ std::vector<u32> makeToggleSelection(u32 n) {
 
 // The per-entity math, shared verbatim by every implementation (the OOP components inline
 // the same expressions).
-inline void integrate(Pos& p, const Vel& v, f32 dt) {
+inline void Integrate(Pos& p, const Vel& v, f32 dt) {
     p.x += v.x * dt;
     p.y += v.y * dt;
 }
-inline void integrate(Rot& r, const AngVel& w, f32 dt) {
+inline void Integrate(Rot& r, const AngVel& w, f32 dt) {
     r.angle += w.omega * dt;
 }
 
@@ -143,278 +143,278 @@ inline void integrate(Rot& r, const AngVel& w, f32 dt) {
 
 class EcsImpl {
 public:
-    static constexpr const char* kName = "nuts_bolts::ecs";
+    static constexpr const char* NAME = "nuts_bolts::ecs";
 
     EcsImpl() {
-        world_.registerComponent<Pos>("Pos");
-        world_.registerComponent<Vel>("Vel");
-        world_.registerComponent<Rot>("Rot");
-        world_.registerComponent<AngVel>("AngVel");
-        world_.registerComponent<StunnedTable>("StunnedTable");
-        world_.registerComponent<StunnedSparse>("StunnedSparse");
+        _world.RegisterComponent<Pos>("Pos");
+        _world.RegisterComponent<Vel>("Vel");
+        _world.RegisterComponent<Rot>("Rot");
+        _world.RegisterComponent<AngVel>("AngVel");
+        _world.RegisterComponent<StunnedTable>("StunnedTable");
+        _world.RegisterComponent<StunnedSparse>("StunnedSparse");
     }
 
-    void spawn2(const std::vector<InitData>& init) {
-        entities_.clear();
-        entities_.reserve(init.size());
+    void Spawn2(const std::vector<InitData>& init) {
+        _entities.clear();
+        _entities.reserve(init.size());
         for (const InitData& d : init) {
-            entities_.push_back(world_.spawnWith(Pos{d.pos}, Vel{d.vel}));
+            _entities.push_back(_world.SpawnWith(Pos{d.pos}, Vel{d.vel}));
         }
     }
-    void spawn4(const std::vector<InitData>& init) {
-        entities_.clear();
-        entities_.reserve(init.size());
+    void Spawn4(const std::vector<InitData>& init) {
+        _entities.clear();
+        _entities.reserve(init.size());
         for (const InitData& d : init) {
-            entities_.push_back(world_.spawnWith(Pos{d.pos}, Vel{d.vel}, Rot{d.rot}, AngVel{d.angVel}));
+            _entities.push_back(_world.SpawnWith(Pos{d.pos}, Vel{d.vel}, Rot{d.rot}, AngVel{d.angVel}));
         }
     }
-    void destroyAll() {
-        for (const nuts_bolts::ecs::Entity e : entities_) {
-            world_.destroy(e);
+    void DestroyAll() {
+        for (const nuts_bolts::ecs::Entity e : _entities) {
+            _world.Destroy(e);
         }
-        entities_.clear();
+        _entities.clear();
     }
 
-    void iterate2(f32 dt) {
-        world_.query<Pos, Vel>().eachChunk(
+    void Iterate2(f32 dt) {
+        _world.Query<Pos, Vel>().EachChunk(
             [dt](std::span<const nuts_bolts::ecs::Entity>, std::span<Pos> p, std::span<Vel> v) {
                 const std::size_t n = p.size();
                 for (std::size_t i = 0; i < n; ++i) {
-                    integrate(p[i], v[i], dt);
+                    Integrate(p[i], v[i], dt);
                 }
             });
     }
-    void iterate4(f32 dt) {
-        world_.query<Pos, Vel, Rot, AngVel>().eachChunk([dt](std::span<const nuts_bolts::ecs::Entity>,
+    void Iterate4(f32 dt) {
+        _world.Query<Pos, Vel, Rot, AngVel>().EachChunk([dt](std::span<const nuts_bolts::ecs::Entity>,
                                                              std::span<Pos> p, std::span<Vel> v,
                                                              std::span<Rot> r, std::span<AngVel> w) {
             const std::size_t n = p.size();
             for (std::size_t i = 0; i < n; ++i) {
-                integrate(p[i], v[i], dt);
-                integrate(r[i], w[i], dt);
+                Integrate(p[i], v[i], dt);
+                Integrate(r[i], w[i], dt);
             }
         });
     }
 
     // Direct World::add/remove outside of any iteration (no CommandBuffer involved).
     template <class Stunned>
-    void addStunned(const std::vector<u32>& selection) {
+    void AddStunned(const std::vector<u32>& selection) {
         for (const u32 i : selection) {
-            world_.add<Stunned>(entities_[i], Stunned{1.0f});
+            _world.Add<Stunned>(_entities[i], Stunned{1.0f});
         }
     }
     template <class Stunned>
-    void removeStunned(const std::vector<u32>& selection) {
+    void RemoveStunned(const std::vector<u32>& selection) {
         for (const u32 i : selection) {
-            world_.remove<Stunned>(entities_[i]);
+            _world.Remove<Stunned>(_entities[i]);
         }
     }
 
-    Digest sumPos() {
+    Digest SumPos() {
         Digest s;
-        world_.query<Pos>().each([&s](nuts_bolts::ecs::Entity, Pos& p) { s.add(p.x, p.y); });
+        _world.Query<Pos>().Each([&s](nuts_bolts::ecs::Entity, Pos& p) { s.Add(p.x, p.y); });
         return s;
     }
-    Digest sumRot() {
+    Digest SumRot() {
         Digest s;
-        world_.query<Rot>().each([&s](nuts_bolts::ecs::Entity, Rot& r) { s.add(r.angle); });
-        return s;
-    }
-    template <class Stunned>
-    Digest sumStunnedPos() {
-        Digest s;
-        world_.query<Pos, Stunned>().each(
-            [&s](nuts_bolts::ecs::Entity, Pos& p, Stunned&) { s.add(p.x, p.y); });
+        _world.Query<Rot>().Each([&s](nuts_bolts::ecs::Entity, Rot& r) { s.Add(r.angle); });
         return s;
     }
     template <class Stunned>
-    u32 stunnedCount() {
-        return world_.query<Stunned>().count();
+    Digest SumStunnedPos() {
+        Digest s;
+        _world.Query<Pos, Stunned>().Each(
+            [&s](nuts_bolts::ecs::Entity, Pos& p, Stunned&) { s.Add(p.x, p.y); });
+        return s;
     }
-    u32 aliveCount() const { return world_.entityCount(); }
+    template <class Stunned>
+    u32 StunnedCount() {
+        return _world.Query<Stunned>().Count();
+    }
+    u32 AliveCount() const { return _world.EntityCount(); }
 
 private:
-    nuts_bolts::ecs::World world_;
-    std::vector<nuts_bolts::ecs::Entity> entities_;
+    nuts_bolts::ecs::World _world;
+    std::vector<nuts_bolts::ecs::Entity> _entities;
 };
 
 class SparseImpl {
 public:
-    static constexpr const char* kName = "baseline_sparse";
+    static constexpr const char* NAME = "baseline_sparse";
     using Registry = nuts_bolts::bench::sparse::Registry<Pos, Vel, Rot, AngVel, StunnedTable, StunnedSparse>;
     using Entity = nuts_bolts::bench::sparse::Entity;
 
-    void spawn2(const std::vector<InitData>& init) {
-        entities_.clear();
-        entities_.reserve(init.size());
+    void Spawn2(const std::vector<InitData>& init) {
+        _entities.clear();
+        _entities.reserve(init.size());
         for (const InitData& d : init) {
-            const Entity e = reg_.create();
-            reg_.add(e, d.pos);
-            reg_.add(e, d.vel);
-            entities_.push_back(e);
+            const Entity e = _reg.Create();
+            _reg.Add(e, d.pos);
+            _reg.Add(e, d.vel);
+            _entities.push_back(e);
         }
     }
-    void spawn4(const std::vector<InitData>& init) {
-        entities_.clear();
-        entities_.reserve(init.size());
+    void Spawn4(const std::vector<InitData>& init) {
+        _entities.clear();
+        _entities.reserve(init.size());
         for (const InitData& d : init) {
-            const Entity e = reg_.create();
-            reg_.add(e, d.pos);
-            reg_.add(e, d.vel);
-            reg_.add(e, d.rot);
-            reg_.add(e, d.angVel);
-            entities_.push_back(e);
+            const Entity e = _reg.Create();
+            _reg.Add(e, d.pos);
+            _reg.Add(e, d.vel);
+            _reg.Add(e, d.rot);
+            _reg.Add(e, d.angVel);
+            _entities.push_back(e);
         }
     }
-    void destroyAll() {
-        for (const Entity e : entities_) {
-            reg_.destroy(e);
+    void DestroyAll() {
+        for (const Entity e : _entities) {
+            _reg.Destroy(e);
         }
-        entities_.clear();
+        _entities.clear();
     }
 
-    void iterate2(f32 dt) {
-        reg_.each<Pos, Vel>([dt](Entity, Pos& p, Vel& v) { integrate(p, v, dt); });
+    void Iterate2(f32 dt) {
+        _reg.Each<Pos, Vel>([dt](Entity, Pos& p, Vel& v) { Integrate(p, v, dt); });
     }
-    void iterate4(f32 dt) {
-        reg_.each<Pos, Vel, Rot, AngVel>([dt](Entity, Pos& p, Vel& v, Rot& r, AngVel& w) {
-            integrate(p, v, dt);
-            integrate(r, w, dt);
+    void Iterate4(f32 dt) {
+        _reg.Each<Pos, Vel, Rot, AngVel>([dt](Entity, Pos& p, Vel& v, Rot& r, AngVel& w) {
+            Integrate(p, v, dt);
+            Integrate(r, w, dt);
         });
     }
 
     // Both Stunned variants are a plain set insert/remove here.
     template <class Stunned>
-    void addStunned(const std::vector<u32>& selection) {
+    void AddStunned(const std::vector<u32>& selection) {
         for (const u32 i : selection) {
-            reg_.add(entities_[i], Stunned{1.0f});
+            _reg.Add(_entities[i], Stunned{1.0f});
         }
     }
     template <class Stunned>
-    void removeStunned(const std::vector<u32>& selection) {
+    void RemoveStunned(const std::vector<u32>& selection) {
         for (const u32 i : selection) {
-            reg_.remove<Stunned>(entities_[i]);
+            _reg.Remove<Stunned>(_entities[i]);
         }
     }
 
-    Digest sumPos() {
+    Digest SumPos() {
         Digest s;
-        reg_.each<Pos>([&s](Entity, Pos& p) { s.add(p.x, p.y); });
+        _reg.Each<Pos>([&s](Entity, Pos& p) { s.Add(p.x, p.y); });
         return s;
     }
-    Digest sumRot() {
+    Digest SumRot() {
         Digest s;
-        reg_.each<Rot>([&s](Entity, Rot& r) { s.add(r.angle); });
-        return s;
-    }
-    template <class Stunned>
-    Digest sumStunnedPos() {
-        Digest s;
-        reg_.each<Pos, Stunned>([&s](Entity, Pos& p, Stunned&) { s.add(p.x, p.y); });
+        _reg.Each<Rot>([&s](Entity, Rot& r) { s.Add(r.angle); });
         return s;
     }
     template <class Stunned>
-    u32 stunnedCount() {
-        return reg_.set<Stunned>().size();
+    Digest SumStunnedPos() {
+        Digest s;
+        _reg.Each<Pos, Stunned>([&s](Entity, Pos& p, Stunned&) { s.Add(p.x, p.y); });
+        return s;
     }
-    u32 aliveCount() const { return reg_.aliveCount(); }
+    template <class Stunned>
+    u32 StunnedCount() {
+        return _reg.Set<Stunned>().size();
+    }
+    u32 AliveCount() const { return _reg.AliveCount(); }
 
 private:
-    Registry reg_;
-    std::vector<Entity> entities_;
+    Registry _reg;
+    std::vector<Entity> _entities;
 };
 
 class OopImpl {
 public:
-    static constexpr const char* kName = "baseline_oop";
+    static constexpr const char* NAME = "baseline_oop";
 
-    void spawn2(const std::vector<InitData>& init) {
-        scene_.reserve(init.size());
+    void Spawn2(const std::vector<InitData>& init) {
+        _scene.Reserve(init.size());
         for (const InitData& d : init) {
-            nuts_bolts::bench::oop::GameObject* o = scene_.create();
-            o->addComponent<nuts_bolts::bench::oop::PosComponent>(d.pos.x, d.pos.y);
-            o->addComponent<nuts_bolts::bench::oop::VelComponent>(d.vel.x, d.vel.y);
+            nuts_bolts::bench::oop::GameObject* o = _scene.Create();
+            o->AddComponent<nuts_bolts::bench::oop::PosComponent>(d.pos.x, d.pos.y);
+            o->AddComponent<nuts_bolts::bench::oop::VelComponent>(d.vel.x, d.vel.y);
         }
     }
-    void spawn4(const std::vector<InitData>& init) {
-        scene_.reserve(init.size());
+    void Spawn4(const std::vector<InitData>& init) {
+        _scene.Reserve(init.size());
         for (const InitData& d : init) {
-            nuts_bolts::bench::oop::GameObject* o = scene_.create();
-            o->addComponent<nuts_bolts::bench::oop::PosComponent>(d.pos.x, d.pos.y);
-            o->addComponent<nuts_bolts::bench::oop::VelComponent>(d.vel.x, d.vel.y);
-            o->addComponent<nuts_bolts::bench::oop::RotComponent>(d.rot.angle);
-            o->addComponent<nuts_bolts::bench::oop::AngVelComponent>(d.angVel.omega);
+            nuts_bolts::bench::oop::GameObject* o = _scene.Create();
+            o->AddComponent<nuts_bolts::bench::oop::PosComponent>(d.pos.x, d.pos.y);
+            o->AddComponent<nuts_bolts::bench::oop::VelComponent>(d.vel.x, d.vel.y);
+            o->AddComponent<nuts_bolts::bench::oop::RotComponent>(d.rot.angle);
+            o->AddComponent<nuts_bolts::bench::oop::AngVelComponent>(d.angVel.omega);
         }
     }
-    void destroyAll() { scene_.clear(); }
+    void DestroyAll() { _scene.Clear(); }
 
     // A naive OOP frame does not know about "queries": it updates every component.
-    void iterate2(f32 dt) { scene_.update(dt); }
-    void iterate4(f32 dt) { scene_.update(dt); }
+    void Iterate2(f32 dt) { _scene.Update(dt); }
+    void Iterate4(f32 dt) { _scene.Update(dt); }
 
     // There is a single Stunned component class; both variants push/erase it.
     template <class Stunned>
-    void addStunned(const std::vector<u32>& selection) {
+    void AddStunned(const std::vector<u32>& selection) {
         for (const u32 i : selection) {
-            scene_.at(i).addComponent<nuts_bolts::bench::oop::StunnedComponent>(1.0f);
+            _scene.At(i).AddComponent<nuts_bolts::bench::oop::StunnedComponent>(1.0f);
         }
     }
     template <class Stunned>
-    void removeStunned(const std::vector<u32>& selection) {
+    void RemoveStunned(const std::vector<u32>& selection) {
         for (const u32 i : selection) {
-            scene_.at(i).removeComponent<nuts_bolts::bench::oop::StunnedComponent>();
+            _scene.At(i).RemoveComponent<nuts_bolts::bench::oop::StunnedComponent>();
         }
     }
 
-    Digest sumPos() {
+    Digest SumPos() {
         Digest s;
-        for (std::size_t i = 0; i < scene_.size(); ++i) {
-            if (const auto* p = scene_.at(i).getComponent<nuts_bolts::bench::oop::PosComponent>()) {
-                s.add(p->x, p->y);
+        for (std::size_t i = 0; i < _scene.size(); ++i) {
+            if (const auto* p = _scene.At(i).GetComponent<nuts_bolts::bench::oop::PosComponent>()) {
+                s.Add(p->x, p->y);
             }
         }
         return s;
     }
-    Digest sumRot() {
+    Digest SumRot() {
         Digest s;
-        for (std::size_t i = 0; i < scene_.size(); ++i) {
-            if (const auto* r = scene_.at(i).getComponent<nuts_bolts::bench::oop::RotComponent>()) {
-                s.add(r->angle);
-            }
-        }
-        return s;
-    }
-    template <class Stunned>
-    Digest sumStunnedPos() {
-        Digest s;
-        for (std::size_t i = 0; i < scene_.size(); ++i) {
-            nuts_bolts::bench::oop::GameObject& o = scene_.at(i);
-            if (o.getComponent<nuts_bolts::bench::oop::StunnedComponent>() != nullptr) {
-                const auto* p = o.getComponent<nuts_bolts::bench::oop::PosComponent>();
-                s.add(p->x, p->y);
+        for (std::size_t i = 0; i < _scene.size(); ++i) {
+            if (const auto* r = _scene.At(i).GetComponent<nuts_bolts::bench::oop::RotComponent>()) {
+                s.Add(r->angle);
             }
         }
         return s;
     }
     template <class Stunned>
-    u32 stunnedCount() {
+    Digest SumStunnedPos() {
+        Digest s;
+        for (std::size_t i = 0; i < _scene.size(); ++i) {
+            nuts_bolts::bench::oop::GameObject& o = _scene.At(i);
+            if (o.GetComponent<nuts_bolts::bench::oop::StunnedComponent>() != nullptr) {
+                const auto* p = o.GetComponent<nuts_bolts::bench::oop::PosComponent>();
+                s.Add(p->x, p->y);
+            }
+        }
+        return s;
+    }
+    template <class Stunned>
+    u32 StunnedCount() {
         u32 n = 0;
-        for (std::size_t i = 0; i < scene_.size(); ++i) {
-            n += scene_.at(i).getComponent<nuts_bolts::bench::oop::StunnedComponent>() != nullptr ? 1u : 0u;
+        for (std::size_t i = 0; i < _scene.size(); ++i) {
+            n += _scene.At(i).GetComponent<nuts_bolts::bench::oop::StunnedComponent>() != nullptr ? 1u : 0u;
         }
         return n;
     }
-    u32 aliveCount() const { return static_cast<u32>(scene_.size()); }
+    u32 AliveCount() const { return static_cast<u32>(_scene.size()); }
 
 private:
-    nuts_bolts::bench::oop::Scene scene_;
+    nuts_bolts::bench::oop::Scene _scene;
 };
 
 // ---- Scenarios -----------------------------------------------------------------------------
 
 enum class Scenario { Iterate2, Iterate4, ToggleTable, ToggleSparse, Churn };
 
-const char* getScenarioName(Scenario s) {
+const char* GetScenarioName(Scenario s) {
     switch (s) {
     case Scenario::Iterate2:
         return "iterate2";
@@ -441,82 +441,82 @@ struct Checksum {
 };
 
 template <class Impl, class Stunned>
-Checksum toggleChecksum(const std::vector<InitData>& init, const std::vector<u32>& sel) {
+Checksum ToggleChecksum(const std::vector<InitData>& init, const std::vector<u32>& sel) {
     Impl impl;
-    impl.spawn2(init);
-    impl.template addStunned<Stunned>(sel);
+    impl.Spawn2(init);
+    impl.template AddStunned<Stunned>(sel);
     Checksum c;
-    c.stunnedPos = impl.template sumStunnedPos<Stunned>();
-    c.stunned = impl.template stunnedCount<Stunned>();
-    impl.template removeStunned<Stunned>(sel);
-    c.stunnedAfterRemove = impl.template stunnedCount<Stunned>();
-    c.pos = impl.sumPos();
-    c.alive = impl.aliveCount();
+    c.stunnedPos = impl.template SumStunnedPos<Stunned>();
+    c.stunned = impl.template StunnedCount<Stunned>();
+    impl.template RemoveStunned<Stunned>(sel);
+    c.stunnedAfterRemove = impl.template StunnedCount<Stunned>();
+    c.pos = impl.SumPos();
+    c.alive = impl.AliveCount();
     return c;
 }
 
 template <class Impl>
-Checksum runChecksum(Scenario s, const std::vector<InitData>& init, const std::vector<u32>& sel) {
+Checksum RunChecksum(Scenario s, const std::vector<InitData>& init, const std::vector<u32>& sel) {
     Checksum c;
     switch (s) {
     case Scenario::Iterate2: {
         Impl impl;
-        impl.spawn2(init);
-        for (int i = 0; i < kChecksumSteps; ++i) {
-            impl.iterate2(kDt);
+        impl.Spawn2(init);
+        for (int i = 0; i < CHECKSUM_STEPS; ++i) {
+            impl.Iterate2(DT);
         }
-        c.pos = impl.sumPos();
-        c.alive = impl.aliveCount();
+        c.pos = impl.SumPos();
+        c.alive = impl.AliveCount();
         break;
     }
     case Scenario::Iterate4: {
         Impl impl;
-        impl.spawn4(init);
-        for (int i = 0; i < kChecksumSteps; ++i) {
-            impl.iterate4(kDt);
+        impl.Spawn4(init);
+        for (int i = 0; i < CHECKSUM_STEPS; ++i) {
+            impl.Iterate4(DT);
         }
-        c.pos = impl.sumPos();
-        c.rot = impl.sumRot();
-        c.alive = impl.aliveCount();
+        c.pos = impl.SumPos();
+        c.rot = impl.SumRot();
+        c.alive = impl.AliveCount();
         break;
     }
     case Scenario::ToggleTable:
-        c = toggleChecksum<Impl, StunnedTable>(init, sel);
+        c = ToggleChecksum<Impl, StunnedTable>(init, sel);
         break;
     case Scenario::ToggleSparse:
-        c = toggleChecksum<Impl, StunnedSparse>(init, sel);
+        c = ToggleChecksum<Impl, StunnedSparse>(init, sel);
         break;
     case Scenario::Churn: {
         Impl impl;
         // Twice, so the second round exercises index/slot reuse.
         for (int round = 0; round < 2; ++round) {
-            impl.spawn2(init);
-            c.pos += impl.sumPos();
-            impl.destroyAll();
+            impl.Spawn2(init);
+            c.pos += impl.SumPos();
+            impl.DestroyAll();
         }
-        c.alive = impl.aliveCount(); // must be 0 everywhere
+        c.alive = impl.AliveCount(); // must be 0 everywhere
         break;
     }
     }
     return c;
 }
 
-bool isCloseEnough(f64 a, f64 b) {
+bool IsCloseEnough(f64 a, f64 b) {
     const f64 scale = std::max({std::fabs(a), std::fabs(b), 1.0});
-    return std::fabs(a - b) <= kRelTolerance * scale;
+    return std::fabs(a - b) <= REL_TOLERANCE * scale;
 }
 
-bool isSameDigest(const Digest& a, const Digest& b) {
-    return a.hash == b.hash && a.count == b.count && isCloseEnough(a.sum, b.sum);
+bool IsSameDigest(const Digest& a, const Digest& b) {
+    return a.hash == b.hash && a.count == b.count && IsCloseEnough(a.sum, b.sum);
 }
 
-bool isSameChecksum(const Checksum& a, const Checksum& b) {
-    return isSameDigest(a.pos, b.pos) && isSameDigest(a.rot, b.rot) &&
-           isSameDigest(a.stunnedPos, b.stunnedPos) && a.stunned == b.stunned &&
+bool IsSameChecksum(const Checksum& a, const Checksum& b) {
+    return IsSameDigest(a.pos, b.pos) && IsSameDigest(a.rot, b.rot) &&
+           IsSameDigest(a.stunnedPos, b.stunnedPos) && a.stunned == b.stunned &&
            a.stunnedAfterRemove == b.stunnedAfterRemove && a.alive == b.alive;
 }
 
-void printChecksum(const char* impl, const Checksum& c) {
+void PrintChecksum(const char* impl, const Checksum& c) {
     std::fprintf(
         stderr,
         "  %-16s pos=%.6f/%016llx/%u rot=%.6f/%016llx/%u stunnedPos=%.6f/%016llx/%u (sum/hash/count) "
@@ -528,68 +528,68 @@ void printChecksum(const char* impl, const Checksum& c) {
 }
 
 // Returns false (after printing a diagnostic) if the implementations disagree.
-bool checkScenario(Scenario s, u32 n, const std::vector<InitData>& init, const std::vector<u32>& sel) {
-    const Checksum ecs = runChecksum<EcsImpl>(s, init, sel);
-    const Checksum sparse = runChecksum<SparseImpl>(s, init, sel);
-    const Checksum oop = runChecksum<OopImpl>(s, init, sel);
-    const bool isSparseOk = isSameChecksum(ecs, sparse);
-    const bool isOopOk = isSameChecksum(ecs, oop);
+bool CheckScenario(Scenario s, u32 n, const std::vector<InitData>& init, const std::vector<u32>& sel) {
+    const Checksum ecs = RunChecksum<EcsImpl>(s, init, sel);
+    const Checksum sparse = RunChecksum<SparseImpl>(s, init, sel);
+    const Checksum oop = RunChecksum<OopImpl>(s, init, sel);
+    const bool isSparseOk = IsSameChecksum(ecs, sparse);
+    const bool isOopOk = IsSameChecksum(ecs, oop);
     if (isSparseOk && isOopOk) {
-        std::printf("checksum ok: %-16s n=%-6u pos=%.3f hash=%016llx count=%u\n", getScenarioName(s), n,
+        std::printf("checksum ok: %-16s n=%-6u pos=%.3f hash=%016llx count=%u\n", GetScenarioName(s), n,
                     ecs.pos.sum, static_cast<unsigned long long>(ecs.pos.hash), ecs.pos.count);
         return true;
     }
     std::fprintf(stderr, "CHECKSUM MISMATCH in scenario '%s' (n=%u): %s%s disagree with %s\n",
-                 getScenarioName(s), n, isSparseOk ? "" : SparseImpl::kName,
-                 isOopOk ? "" : (isSparseOk ? OopImpl::kName : " and baseline_oop"), EcsImpl::kName);
-    printChecksum(EcsImpl::kName, ecs);
-    printChecksum(SparseImpl::kName, sparse);
-    printChecksum(OopImpl::kName, oop);
+                 GetScenarioName(s), n, isSparseOk ? "" : SparseImpl::NAME,
+                 isOopOk ? "" : (isSparseOk ? OopImpl::NAME : " and baseline_oop"), EcsImpl::NAME);
+    PrintChecksum(EcsImpl::NAME, ecs);
+    PrintChecksum(SparseImpl::NAME, sparse);
+    PrintChecksum(OopImpl::NAME, oop);
     return false;
 }
 
 // Timed run of one scenario for one implementation. Returns the median time per unit
 // (entity, or toggled entity) in nanoseconds.
 template <class Impl>
-f64 runScenario(ankerl::nanobench::Bench& bench, Scenario s, const std::vector<InitData>& init,
+f64 RunScenario(ankerl::nanobench::Bench& bench, Scenario s, const std::vector<InitData>& init,
                 const std::vector<u32>& sel) {
     namespace nb = ankerl::nanobench;
     const u32 n = static_cast<u32>(init.size());
     Impl impl; // setup below is outside the timed region
     switch (s) {
     case Scenario::Iterate2:
-        impl.spawn2(init);
-        bench.batch(n).unit("entity").run(Impl::kName, [&] { impl.iterate2(kDt); });
+        impl.Spawn2(init);
+        bench.batch(n).unit("entity").run(Impl::NAME, [&] { impl.Iterate2(DT); });
         break;
     case Scenario::Iterate4:
-        impl.spawn4(init);
-        bench.batch(n).unit("entity").run(Impl::kName, [&] { impl.iterate4(kDt); });
+        impl.Spawn4(init);
+        bench.batch(n).unit("entity").run(Impl::NAME, [&] { impl.Iterate4(DT); });
         break;
     case Scenario::ToggleTable:
-        impl.spawn2(init);
-        bench.batch(sel.size()).unit("toggle").run(Impl::kName, [&] {
-            impl.template addStunned<StunnedTable>(sel);
-            impl.template removeStunned<StunnedTable>(sel);
+        impl.Spawn2(init);
+        bench.batch(sel.size()).unit("toggle").run(Impl::NAME, [&] {
+            impl.template AddStunned<StunnedTable>(sel);
+            impl.template RemoveStunned<StunnedTable>(sel);
         });
         break;
     case Scenario::ToggleSparse:
-        impl.spawn2(init);
-        bench.batch(sel.size()).unit("toggle").run(Impl::kName, [&] {
-            impl.template addStunned<StunnedSparse>(sel);
-            impl.template removeStunned<StunnedSparse>(sel);
+        impl.Spawn2(init);
+        bench.batch(sel.size()).unit("toggle").run(Impl::NAME, [&] {
+            impl.template AddStunned<StunnedSparse>(sel);
+            impl.template RemoveStunned<StunnedSparse>(sel);
         });
         break;
     case Scenario::Churn:
-        bench.batch(n).unit("entity").run(Impl::kName, [&] {
-            impl.spawn2(init);
-            impl.destroyAll();
-            nb::doNotOptimizeAway(impl.aliveCount());
+        bench.batch(n).unit("entity").run(Impl::NAME, [&] {
+            impl.Spawn2(init);
+            impl.DestroyAll();
+            nb::doNotOptimizeAway(impl.AliveCount());
         });
         break;
     }
     // Reading the final state keeps every store of the timed region observable.
-    nb::doNotOptimizeAway(impl.sumPos().hash);
-    // Result::median is seconds per run() iteration; divide by the batch size for per-unit time.
+    nb::doNotOptimizeAway(impl.SumPos().hash);
+    // Result::median is seconds per Run() iteration; divide by the batch size for per-unit time.
     return bench.results().back().median(nb::Result::Measure::elapsed) / bench.batch() * 1e9;
 }
 
@@ -601,7 +601,7 @@ struct Row {
     f64 oop;
 };
 
-const char* getBuildDescription() {
+const char* GetBuildDescription() {
 #if defined(NUTS_BOLTS_ENABLE_ASSERTS)
     return "NUTS_BOLTS_ENABLE_ASSERTS=ON";
 #else
@@ -613,9 +613,9 @@ const char* getBuildDescription() {
 
 int main() {
     namespace nb = ankerl::nanobench;
-    constexpr Scenario kScenarios[] = {Scenario::Iterate2, Scenario::Iterate4, Scenario::ToggleTable,
-                                       Scenario::ToggleSparse, Scenario::Churn};
-    constexpr u32 kSizes[] = {10000, 100000};
+    constexpr Scenario SCENARIOS[] = {Scenario::Iterate2, Scenario::Iterate4, Scenario::ToggleTable,
+                                      Scenario::ToggleSparse, Scenario::Churn};
+    constexpr u32 SIZES[] = {10000, 100000};
 
 #if defined(_MSC_FULL_VER)
     std::printf("compiler: MSVC %d\n", _MSC_FULL_VER);
@@ -625,17 +625,17 @@ int main() {
     std::printf("compiler: gcc %s\n", __VERSION__);
 #endif
 #if defined(NDEBUG)
-    std::printf("build: NDEBUG, %s\n\n", getBuildDescription());
+    std::printf("build: NDEBUG, %s\n\n", GetBuildDescription());
 #else
-    std::printf("build: debug (numbers are meaningless), %s\n\n", getBuildDescription());
+    std::printf("build: debug (numbers are meaningless), %s\n\n", GetBuildDescription());
 #endif
 
     // Correctness gate first: nothing is timed unless all implementations agree.
-    for (const u32 n : kSizes) {
-        const std::vector<InitData> init = makeInitData(n);
-        const std::vector<u32> sel = makeToggleSelection(n);
-        for (const Scenario s : kScenarios) {
-            if (!checkScenario(s, n, init, sel)) {
+    for (const u32 n : SIZES) {
+        const std::vector<InitData> init = MakeInitData(n);
+        const std::vector<u32> sel = MakeToggleSelection(n);
+        for (const Scenario s : SCENARIOS) {
+            if (!CheckScenario(s, n, init, sel)) {
                 return 1;
             }
         }
@@ -643,20 +643,20 @@ int main() {
     std::printf("\n");
 
     std::vector<Row> rows;
-    for (const u32 n : kSizes) {
-        const std::vector<InitData> init = makeInitData(n);
-        const std::vector<u32> sel = makeToggleSelection(n);
-        for (const Scenario s : kScenarios) {
+    for (const u32 n : SIZES) {
+        const std::vector<InitData> init = MakeInitData(n);
+        const std::vector<u32> sel = MakeToggleSelection(n);
+        for (const Scenario s : SCENARIOS) {
             nb::Bench bench;
-            bench.title(std::string(getScenarioName(s)) + " n=" + std::to_string(n))
+            bench.title(std::string(GetScenarioName(s)) + " n=" + std::to_string(n))
                 .relative(true)
                 .warmup(3)
                 .epochs(11)
                 .minEpochTime(std::chrono::milliseconds(40));
             Row row{s, n, 0.0, 0.0, 0.0};
-            row.ecs = runScenario<EcsImpl>(bench, s, init, sel);
-            row.sparse = runScenario<SparseImpl>(bench, s, init, sel);
-            row.oop = runScenario<OopImpl>(bench, s, init, sel);
+            row.ecs = RunScenario<EcsImpl>(bench, s, init, sel);
+            row.sparse = RunScenario<SparseImpl>(bench, s, init, sel);
+            row.oop = RunScenario<OopImpl>(bench, s, init, sel);
             rows.push_back(row);
         }
     }
@@ -665,7 +665,7 @@ int main() {
     std::printf("| scenario | n | nuts_bolts::ecs | baseline_sparse | baseline_oop | oop / ecs |\n");
     std::printf("|---|---:|---:|---:|---:|---:|\n");
     for (const Row& r : rows) {
-        std::printf("| %s | %u | %.2f | %.2f | %.2f | %.2fx |\n", getScenarioName(r.scenario), r.n, r.ecs,
+        std::printf("| %s | %u | %.2f | %.2f | %.2f | %.2fx |\n", GetScenarioName(r.scenario), r.n, r.ecs,
                     r.sparse, r.oop, r.oop / r.ecs);
     }
     return 0;

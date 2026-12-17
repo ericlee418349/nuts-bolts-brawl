@@ -9,10 +9,10 @@ namespace nuts_bolts::ecs {
 // component (docs/coding-standards.md 3.2). Asserts unless exactly one entity has a T.
 // The returned reference is valid until the next structural change.
 template <class T>
-T& getSingleton(World& w) {
+T& GetSingleton(World& w) {
     T* found = nullptr;
     u32 count = 0;
-    w.query<T>().each([&](Entity, T& value) {
+    w.Query<T>().Each([&](Entity, T& value) {
         found = &value;
         ++count;
     });
@@ -22,10 +22,10 @@ T& getSingleton(World& w) {
 
 // The one T, or nullptr if there is none. Asserts if there is more than one.
 template <class T>
-T* findSingleton(World& w) {
+T* FindSingleton(World& w) {
     T* found = nullptr;
     u32 count = 0;
-    w.query<T>().each([&](Entity, T& value) {
+    w.Query<T>().Each([&](Entity, T& value) {
         found = &value;
         ++count;
     });

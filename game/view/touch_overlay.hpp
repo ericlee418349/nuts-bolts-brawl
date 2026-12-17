@@ -9,6 +9,6 @@
 namespace nuts_bolts::game {
 
 // Draws the TouchStick and TouchButton entities of the input World; held buttons are filled.
-void drawTouchOverlay(SDL_Renderer* r, ecs::World& inputWorld);
+void DrawTouchOverlay(SDL_Renderer* r, ecs::World& inputWorld);
 
 } // namespace nuts_bolts::game

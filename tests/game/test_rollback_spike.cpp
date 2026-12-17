@@ -24,20 +24,20 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-f64 getMicrosSince(Clock::time_point start) {
+f64 GetMicrosSince(Clock::time_point start) {
     return std::chrono::duration<f64, std::micro>(Clock::now() - start).count();
 }
 
-std::array<InputFrame, 4> makeFrames(u64 tick, u64 salt) {
+std::array<InputFrame, 4> MakeFrames(u64 tick, u64 salt) {
     std::array<InputFrame, 4> frames{};
     for (u32 p = 0; p < 4; ++p) {
-        frames[p] = createScriptedDriveInput(tick + salt * 37u, p);
+        frames[p] = CreateScriptedDriveInput(tick + salt * 37u, p);
     }
     return frames;
 }
 
 // Steps only Box2D (no game systems), as a rollback's physics half would.
-u64 stepPhysics(b2WorldId id, const Tuning& t, u32 ticks) {
+u64 StepPhysics(b2WorldId id, const Tuning& t, u32 ticks) {
     for (u32 i = 0; i < ticks; ++i) {
         b2World_Step(id, 1.0f / t.physics.tickHz, static_cast<int>(t.physics.subSteps));
     }
@@ -52,21 +52,21 @@ struct EcsSize {
     u32 nonTrivialTypes = 0;
 };
 
-EcsSize measureEcsSize(ecs::World& w) {
+EcsSize MeasureEcsSize(ecs::World& w) {
     EcsSize s;
-    s.entities = w.entityCount();
-    for (u32 a = 0; a < w.archetypeCount(); ++a) {
-        const ecs::Archetype& arch = w.getArchetype(a);
+    s.entities = w.EntityCount();
+    for (u32 a = 0; a < w.ArchetypeCount(); ++a) {
+        const ecs::Archetype& arch = w.GetArchetype(a);
         u64 row = 0;
-        for (const ecs::ComponentId id : arch.componentIds()) {
-            row += w.types().getInfo(id).size;
+        for (const ecs::ComponentId id : arch.ComponentIds()) {
+            row += w.Types().GetInfo(id).size;
         }
         s.tableBytes += row * arch.size();
     }
-    for (u32 id = 0; id < w.types().count(); ++id) {
-        if (!w.types().getInfo(static_cast<ecs::ComponentId>(id)).isTrivial) {
+    for (u32 id = 0; id < w.Types().Count(); ++id) {
+        if (!w.Types().GetInfo(static_cast<ecs::ComponentId>(id)).isTrivial) {
             ++s.nonTrivialTypes;
-            std::printf("  non-trivial: %s\n", w.types().getInfo(static_cast<ecs::ComponentId>(id)).name);
+            std::printf("  non-trivial: %s\n", w.Types().GetInfo(static_cast<ecs::ComponentId>(id)).name);
         }
     }
     return s;
@@ -75,59 +75,59 @@ EcsSize measureEcsSize(ecs::World& w) {
 } // namespace
 
 TEST_CASE("rollback spike: Box2D snapshots restore exactly, and cost", "[.][spike]") {
-    const Tuning t = createDefaultTuning();
-    constexpr u32 kWarmup = 900; // 15 s in: rigs mixed up, parts broken off
-    constexpr u32 kWindow = 8;   // frames a rollback re-simulates
-    for (u32 id = 0; id < kContestCount; ++id) {
+    const Tuning t = CreateDefaultTuning();
+    constexpr u32 WARMUP = 900; // 15 s in: rigs mixed up, parts broken off
+    constexpr u32 WINDOW = 8;   // frames a rollback re-simulates
+    for (u32 id = 0; id < CONTEST_COUNT; ++id) {
         ContestSetup setup;
         setup.contest = static_cast<ContestType>(id);
         setup.playerCount = 4;
         for (u32 p = 0; p < 4; ++p) {
-            setup.designs[p] = createStarterBlueprint(p);
+            setup.designs[p] = CreateStarterBlueprint(p);
         }
         setup.seed = 7;
-        auto arena = createContestArena(t, setup);
-        startContest(*arena);
+        auto arena = CreateContestArena(t, setup);
+        StartContest(*arena);
 
         auto start = Clock::now();
-        for (u64 tick = 0; tick < kWarmup; ++tick) {
-            arena->step(makeFrames(tick, 0));
+        for (u64 tick = 0; tick < WARMUP; ++tick) {
+            arena->Step(MakeFrames(tick, 0));
         }
-        const f64 tickMicros = getMicrosSince(start) / kWarmup;
+        const f64 tickMicros = GetMicrosSince(start) / WARMUP;
 
-        const b2WorldId world = ecs::getSingleton<physics::PhysicsWorld>(arena->world).id;
+        const b2WorldId world = ecs::GetSingleton<physics::PhysicsWorld>(arena->world).id;
         const int bytes = b2World_GetSnapshot(world, nullptr, 0);
         REQUIRE(bytes > 0);
         std::vector<u8> image(static_cast<size_t>(bytes));
 
-        constexpr int kRepeats = 200;
+        constexpr int REPEATS = 200;
         start = Clock::now();
-        for (int i = 0; i < kRepeats; ++i) {
+        for (int i = 0; i < REPEATS; ++i) {
             REQUIRE(b2World_GetSnapshot(world, image.data(), bytes) == bytes);
         }
-        const f64 saveMicros = getMicrosSince(start) / kRepeats;
+        const f64 saveMicros = GetMicrosSince(start) / REPEATS;
 
-        // The reference: the next kWindow physics steps from here.
-        const u64 reference = stepPhysics(world, t, kWindow);
+        // The reference: the next WINDOW physics steps from here.
+        const u64 reference = StepPhysics(world, t, WINDOW);
         // Mispredict (different motors would do the same: the bodies move differently), then
         // restore in place and run the same window again.
         b2Body_ApplyLinearImpulseToCenter(
-            arena->world.get<physics::RigidBody>(findContestant(arena->world, 0)->rig)->id,
+            arena->world.Get<physics::RigidBody>(FindContestant(arena->world, 0)->rig)->id,
             b2Vec2{50.0f, 50.0f}, true);
-        stepPhysics(world, t, kWindow);
+        StepPhysics(world, t, WINDOW);
         start = Clock::now();
         REQUIRE(b2World_RestoreFromSnapshot(world, image.data(), bytes));
-        const f64 restoreMicros = getMicrosSince(start);
-        const u64 again = stepPhysics(world, t, kWindow);
+        const f64 restoreMicros = GetMicrosSince(start);
+        const u64 again = StepPhysics(world, t, WINDOW);
         CHECK(again == reference);
 
         // A fresh world built from the same image must agree too.
         const b2WorldId copy = b2CreateWorldFromSnapshot(image.data(), bytes, 0);
         REQUIRE(B2_IS_NON_NULL(copy));
-        CHECK(stepPhysics(copy, t, kWindow) == reference);
+        CHECK(StepPhysics(copy, t, WINDOW) == reference);
         b2DestroyWorld(copy);
 
-        const EcsSize ecs = measureEcsSize(arena->world);
+        const EcsSize ecs = MeasureEcsSize(arena->world);
         std::printf("event %u: tick %.1f us | box2d snapshot %d B, save %.1f us, restore %.1f us | "
                     "ecs %u entities, ~%llu B in tables, %u non-trivial component types\n",
                     id, tickMicros, bytes, saveMicros, restoreMicros, ecs.entities,

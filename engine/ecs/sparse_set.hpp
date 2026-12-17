@@ -17,107 +17,107 @@ namespace nuts_bolts::ecs {
 class ISparseStorage {
 public:
     virtual ~ISparseStorage() = default;
-    virtual void remove(Entity e) = 0;
-    virtual bool contains(Entity e) const = 0;
+    virtual void Remove(Entity e) = 0;
+    virtual bool Contains(Entity e) const = 0;
     // Move-constructs a value for e from *src (overwriting an existing one), then destroys *src.
-    virtual void emplaceFrom(Entity e, void* src) = 0;
+    virtual void EmplaceFrom(Entity e, void* src) = 0;
 };
 
 // Sparse-set storage for components that are added and removed often.
 //
-//   sparse: entity index -> dense index, allocated lazily in pages of kPageSize slots
-//   dense:  entities_[i] and values_[i] describe the same component, packed contiguously
+//   sparse: entity index -> dense index, allocated lazily in pages of ENTITIES_PER_PAGE slots
+//   dense:  _entities[i] and _values[i] describe the same component, packed contiguously
 //
 // Removal is swap-and-pop, so dense order changes on removal.
 template <class T>
 class SparseSet final : public ISparseStorage {
 public:
-    static constexpr u32 kPageSize = 4096;
+    static constexpr u32 ENTITIES_PER_PAGE = 4096;
 
     // Inserts value for e, or overwrites the existing value if e already has one.
-    T& emplace(Entity e, T value) {
-        NUTS_BOLTS_ASSERT(!e.isNull(), "SparseSet::emplace: null entity");
-        u32& slot = getSlot(e.index());
-        if (slot != kNone) {
-            NUTS_BOLTS_ASSERT(entities_[slot] == e,
+    T& Emplace(Entity e, T value) {
+        NUTS_BOLTS_ASSERT(!e.IsNull(), "SparseSet::emplace: null entity");
+        u32& slot = GetSlot(e.Index());
+        if (slot != NONE) {
+            NUTS_BOLTS_ASSERT(_entities[slot] == e,
                               "SparseSet::emplace: index is held by another generation");
-            values_[slot] = std::move(value);
-            return values_[slot];
+            _values[slot] = std::move(value);
+            return _values[slot];
         }
-        values_.push_back(std::move(value));
+        _values.push_back(std::move(value));
         try {
-            entities_.push_back(e);
+            _entities.push_back(e);
         } catch (...) {
-            values_.pop_back();
+            _values.pop_back();
             throw;
         }
-        slot = static_cast<u32>(values_.size() - 1);
-        return values_.back();
+        slot = static_cast<u32>(_values.size() - 1);
+        return _values.back();
     }
 
-    void emplaceFrom(Entity e, void* src) override {
+    void EmplaceFrom(Entity e, void* src) override {
         T* value = static_cast<T*>(src);
-        emplace(e, std::move(*value));
+        Emplace(e, std::move(*value));
         value->~T();
     }
 
-    T* get(Entity e) {
-        const u32 d = findDenseIndex(e);
-        return d == kNone ? nullptr : &values_[d];
+    T* Get(Entity e) {
+        const u32 d = FindDenseIndex(e);
+        return d == NONE ? nullptr : &_values[d];
     }
 
-    bool contains(Entity e) const override { return findDenseIndex(e) != kNone; }
+    bool Contains(Entity e) const override { return FindDenseIndex(e) != NONE; }
 
     // Does nothing if e has no value here.
-    void remove(Entity e) override {
-        const u32 d = findDenseIndex(e);
-        if (d == kNone) {
+    void Remove(Entity e) override {
+        const u32 d = FindDenseIndex(e);
+        if (d == NONE) {
             return;
         }
         const u32 last = size() - 1;
         if (d != last) {
-            values_[d] = std::move(values_[last]);
-            entities_[d] = entities_[last];
-            getSlot(entities_[d].index()) = d;
+            _values[d] = std::move(_values[last]);
+            _entities[d] = _entities[last];
+            GetSlot(_entities[d].Index()) = d;
         }
-        values_.pop_back();
-        entities_.pop_back();
-        getSlot(e.index()) = kNone;
+        _values.pop_back();
+        _entities.pop_back();
+        GetSlot(e.Index()) = NONE;
     }
 
-    std::span<const Entity> entities() const { return entities_; }
-    std::span<T> values() { return values_; }
-    u32 size() const { return static_cast<u32>(values_.size()); }
+    std::span<const Entity> Entities() const { return _entities; }
+    std::span<T> Values() { return _values; }
+    u32 size() const { return static_cast<u32>(_values.size()); }
 
 private:
-    static constexpr u32 kNone = 0xFFFFFFFF;
+    static constexpr u32 NONE = 0xFFFFFFFF;
 
-    // Dense index of e, or kNone if e (with this exact generation) is not stored.
-    u32 findDenseIndex(Entity e) const {
-        const u32 page = e.index() / kPageSize;
-        if (page >= pages_.size() || pages_[page] == nullptr) {
-            return kNone;
+    // Dense index of e, or NONE if e (with this exact generation) is not stored.
+    u32 FindDenseIndex(Entity e) const {
+        const u32 page = e.Index() / ENTITIES_PER_PAGE;
+        if (page >= _pages.size() || _pages[page] == nullptr) {
+            return NONE;
         }
-        const u32 d = pages_[page][e.index() % kPageSize];
-        return (d != kNone && entities_[d] == e) ? d : kNone;
+        const u32 d = _pages[page][e.Index() % ENTITIES_PER_PAGE];
+        return (d != NONE && _entities[d] == e) ? d : NONE;
     }
 
     // Sparse slot for an entity index, allocating its page on first use.
-    u32& getSlot(u32 index) {
-        const u32 page = index / kPageSize;
-        if (page >= pages_.size()) {
-            pages_.resize(page + 1);
+    u32& GetSlot(u32 index) {
+        const u32 page = index / ENTITIES_PER_PAGE;
+        if (page >= _pages.size()) {
+            _pages.resize(page + 1);
         }
-        if (pages_[page] == nullptr) {
-            pages_[page] = std::make_unique<u32[]>(kPageSize);
-            std::fill_n(pages_[page].get(), kPageSize, kNone);
+        if (_pages[page] == nullptr) {
+            _pages[page] = std::make_unique<u32[]>(ENTITIES_PER_PAGE);
+            std::fill_n(_pages[page].get(), ENTITIES_PER_PAGE, NONE);
         }
-        return pages_[page][index % kPageSize];
+        return _pages[page][index % ENTITIES_PER_PAGE];
     }
 
-    std::vector<std::unique_ptr<u32[]>> pages_;
-    std::vector<Entity> entities_;
-    std::vector<T> values_;
+    std::vector<std::unique_ptr<u32[]>> _pages;
+    std::vector<Entity> _entities;
+    std::vector<T> _values;
 };
 
 } // namespace nuts_bolts::ecs

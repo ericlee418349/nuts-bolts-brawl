@@ -24,93 +24,93 @@ using Entity = u32;
 template <class T>
 class SparseSet {
 public:
-    static constexpr u32 kNone = std::numeric_limits<u32>::max();
+    static constexpr u32 NONE = std::numeric_limits<u32>::max();
 
-    bool contains(Entity e) const { return e < sparse_.size() && sparse_[e] != kNone; }
+    bool Contains(Entity e) const { return e < _sparse.size() && _sparse[e] != NONE; }
 
-    T& get(Entity e) { return values_[sparse_[e]]; }
+    T& Get(Entity e) { return _values[_sparse[e]]; }
 
     // Inserts or overwrites.
-    T& insert(Entity e, T value) {
-        if (e >= sparse_.size()) {
-            sparse_.resize(static_cast<std::size_t>(e) + 1, kNone);
+    T& Insert(Entity e, T value) {
+        if (e >= _sparse.size()) {
+            _sparse.resize(static_cast<std::size_t>(e) + 1, NONE);
         }
-        if (sparse_[e] != kNone) {
-            values_[sparse_[e]] = std::move(value);
-            return values_[sparse_[e]];
+        if (_sparse[e] != NONE) {
+            _values[_sparse[e]] = std::move(value);
+            return _values[_sparse[e]];
         }
-        sparse_[e] = static_cast<u32>(dense_.size());
-        dense_.push_back(e);
-        values_.push_back(std::move(value));
-        return values_.back();
+        _sparse[e] = static_cast<u32>(_dense.size());
+        _dense.push_back(e);
+        _values.push_back(std::move(value));
+        return _values.back();
     }
 
     // Swap-and-pop; does nothing if e is absent.
-    void remove(Entity e) {
-        if (!contains(e)) {
+    void Remove(Entity e) {
+        if (!Contains(e)) {
             return;
         }
-        const u32 d = sparse_[e];
-        const u32 last = static_cast<u32>(dense_.size() - 1);
+        const u32 d = _sparse[e];
+        const u32 last = static_cast<u32>(_dense.size() - 1);
         if (d != last) {
-            dense_[d] = dense_[last];
-            values_[d] = std::move(values_[last]);
-            sparse_[dense_[d]] = d;
+            _dense[d] = _dense[last];
+            _values[d] = std::move(_values[last]);
+            _sparse[_dense[d]] = d;
         }
-        dense_.pop_back();
-        values_.pop_back();
-        sparse_[e] = kNone;
+        _dense.pop_back();
+        _values.pop_back();
+        _sparse[e] = NONE;
     }
 
-    u32 size() const { return static_cast<u32>(dense_.size()); }
-    const std::vector<Entity>& entities() const { return dense_; }
-    T* values() { return values_.data(); }
+    u32 size() const { return static_cast<u32>(_dense.size()); }
+    const std::vector<Entity>& Entities() const { return _dense; }
+    T* Values() { return _values.data(); }
 
 private:
-    std::vector<u32> sparse_; // entity -> dense index
-    std::vector<Entity> dense_;
-    std::vector<T> values_;
+    std::vector<u32> _sparse; // entity -> dense index
+    std::vector<Entity> _dense;
+    std::vector<T> _values;
 };
 
 template <class... Cs>
 class Registry {
 public:
-    Entity create() {
-        if (!free_.empty()) {
-            const Entity e = free_.back();
-            free_.pop_back();
+    Entity Create() {
+        if (!_free.empty()) {
+            const Entity e = _free.back();
+            _free.pop_back();
             return e;
         }
-        return next_++;
+        return _next++;
     }
 
-    void destroy(Entity e) {
-        (std::get<SparseSet<Cs>>(sets_).remove(e), ...);
-        free_.push_back(e);
-    }
-
-    template <class T>
-    T& add(Entity e, T value) {
-        return std::get<SparseSet<T>>(sets_).insert(e, std::move(value));
+    void Destroy(Entity e) {
+        (std::get<SparseSet<Cs>>(_sets).Remove(e), ...);
+        _free.push_back(e);
     }
 
     template <class T>
-    void remove(Entity e) {
-        std::get<SparseSet<T>>(sets_).remove(e);
+    T& Add(Entity e, T value) {
+        return std::get<SparseSet<T>>(_sets).Insert(e, std::move(value));
     }
 
     template <class T>
-    SparseSet<T>& set() {
-        return std::get<SparseSet<T>>(sets_);
+    void Remove(Entity e) {
+        std::get<SparseSet<T>>(_sets).Remove(e);
     }
 
-    u32 aliveCount() const { return next_ - static_cast<u32>(free_.size()); }
+    template <class T>
+    SparseSet<T>& Set() {
+        return std::get<SparseSet<T>>(_sets);
+    }
+
+    u32 AliveCount() const { return _next - static_cast<u32>(_free.size()); }
 
     // fn(Entity, Ts&...) for every entity that has all of Ts. Walks the smallest set in dense
     // order, reads its own value by dense position and checks `contains` only on the others.
     template <class... Ts, class Fn>
-    void each(Fn&& fn) {
-        const std::array<u32, sizeof...(Ts)> sizes{set<Ts>().size()...};
+    void Each(Fn&& fn) {
+        const std::array<u32, sizeof...(Ts)> sizes{Set<Ts>().size()...};
         std::size_t smallest = 0;
         for (std::size_t k = 1; k < sizes.size(); ++k) {
             if (sizes[k] < sizes[smallest]) {
@@ -118,53 +118,53 @@ public:
             }
         }
         [&]<std::size_t... I>(std::index_sequence<I...>) {
-            ((I == smallest ? walk<I, Ts...>(fn) : void()), ...);
+            ((I == smallest ? Walk<I, Ts...>(fn) : void()), ...);
         }(std::index_sequence_for<Ts...>{});
     }
 
 private:
     // Iteration driven by the D-th type of Ts.
     template <std::size_t D, class... Ts, class Fn>
-    void walk(Fn& fn) {
+    void Walk(Fn& fn) {
         using Driver = std::tuple_element_t<D, std::tuple<Ts...>>;
-        SparseSet<Driver>& driver = set<Driver>();
-        const std::vector<Entity>& entities = driver.entities();
-        Driver* values = driver.values();
+        SparseSet<Driver>& driver = Set<Driver>();
+        const std::vector<Entity>& entities = driver.Entities();
+        Driver* values = driver.Values();
         const std::size_t n = entities.size();
         for (std::size_t i = 0; i < n; ++i) {
             const Entity e = entities[i];
-            if (!(otherHas<Driver, Ts>(e) && ...)) {
+            if (!(OtherHas<Driver, Ts>(e) && ...)) {
                 continue;
             }
-            fn(e, valueOf<Driver, Ts>(values, i, e)...);
+            fn(e, ValueOf<Driver, Ts>(values, i, e)...);
         }
     }
 
     template <class Driver, class T>
-    bool otherHas(Entity e) {
+    bool OtherHas(Entity e) {
         if constexpr (std::is_same_v<Driver, T>) {
             (void)e;
             return true;
         } else {
-            return set<T>().contains(e);
+            return Set<T>().Contains(e);
         }
     }
 
     template <class Driver, class T>
-    T& valueOf(Driver* driverValues, std::size_t i, Entity e) {
+    T& ValueOf(Driver* driverValues, std::size_t i, Entity e) {
         if constexpr (std::is_same_v<Driver, T>) {
             (void)e;
             return driverValues[i];
         } else {
             (void)driverValues;
             (void)i;
-            return set<T>().get(e);
+            return Set<T>().Get(e);
         }
     }
 
-    std::tuple<SparseSet<Cs>...> sets_;
-    std::vector<Entity> free_;
-    Entity next_ = 0;
+    std::tuple<SparseSet<Cs>...> _sets;
+    std::vector<Entity> _free;
+    Entity _next = 0;
 };
 
 } // namespace nuts_bolts::bench::sparse

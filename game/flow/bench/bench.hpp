@@ -42,24 +42,24 @@ struct BenchPlayer {
     f32 budget;
     f32 messageSeconds; // seconds left to show message
     u8 player;
-    u8 cursor;       // index into listSlots(design) of the chosen socket
+    u8 cursor;       // index into ListSlots(design) of the chosen socket
     u8 hasSelection; // a socket is chosen (cursor means something)
     PartType preview;
     BenchMessage message;
     u8 needsRebuild; // design changed or reset asked: rebuild the test rig
-    Coupon coupon;   // market pick: the first one bought costs less (computeCouponDiscount)
+    Coupon coupon;   // market pick: the first one bought costs less (ComputeCouponDiscount)
     u8 trayPage;     // the part tray's tab: 0 the common parts, 1 the rest
 };
 
 // The part tray's first tab: parts a new player makes sense of at once. The rest wait on the
 // second tab, so the first build does not start with eleven choices.
-inline constexpr std::array<PartType, 6> kCommonParts{PartType::Wheel,    PartType::Arm,    PartType::Piston,
+inline constexpr std::array<PartType, 6> COMMON_PARTS{PartType::Wheel,    PartType::Arm,    PartType::Piston,
                                                       PartType::Thruster, PartType::Paddle, PartType::Anchor};
-bool isCommonPart(PartType type);
+bool IsCommonPart(PartType type);
 
 // Which of the three steps the player is on: 1 choose a socket, 2 put a part in it, 3 drive
 // the test rig (the chosen socket holds a part).
-u32 getBenchStep(const BenchPlayer& bp);
+u32 GetBenchStep(const BenchPlayer& bp);
 
 // The player's private test arena and the rig in it.
 struct BenchSandbox {
@@ -77,7 +77,7 @@ enum class BenchPhase : u8 { Edit, Simulate, Count };
 
 // One click on the bench screen.
 enum class BenchCommandType : u8 {
-    SelectSocket, // arg: index into listSlots(design)
+    SelectSocket, // arg: index into ListSlots(design)
     ChoosePart,   // arg: PartType; placed in the selected socket (or replacing its part)
     CycleKey,     // arg: action key 0-3 of the selected part: off -> on -> reversed -> off
     Remove,       // arg: socket index; its part and everything on it go (refunded)
@@ -93,16 +93,16 @@ struct BenchCommand {
 };
 // Applies one command to a bench player (pure apart from bp; no physics). A part chosen before
 // any socket only asks for a socket (BenchMessage::PickSocketFirst).
-void applyBenchCommand(BenchPlayer& bp, BenchCommand command, const Tuning& tuning);
+void ApplyBenchCommand(BenchPlayer& bp, BenchCommand command, const Tuning& tuning);
 // The key a newly placed part is bound to: wheels drive on key 1, anything else takes the
 // first of keys 2-4 no part uses yet (key 2 when all are taken).
-u32 suggestKey(const Blueprint& bp, PartType type);
+u32 SuggestKey(const Blueprint& bp, PartType type);
 
 // Edit: counts down every player's message.
-void updateBenchMessageSystem(ecs::World& w, const ecs::TickContext& ctx);
+void UpdateBenchMessageSystem(ecs::World& w, const ecs::TickContext& ctx);
 // Simulate: rebuilds changed or fallen test rigs and steps every sandbox one tick, each rig
 // driven by its player's frame.
-void simulateBenchSystem(ecs::World& w, const ecs::TickContext& ctx);
+void SimulateBenchSystem(ecs::World& w, const ecs::TickContext& ctx);
 
 struct BuildBench {
     ecs::World world;
@@ -113,15 +113,15 @@ struct BuildBench {
     BuildBench(const BuildBench&) = delete;
     BuildBench& operator=(const BuildBench&) = delete;
 
-    void step(std::span<const InputFrame> inputs);
+    void Step(std::span<const InputFrame> inputs);
     // Applies a click on player p's bench at once (between steps).
-    void pushCommand(u32 p, BenchCommand command);
+    void PushCommand(u32 p, BenchCommand command);
     // Entity of player p (BenchPlayer + BenchSandbox).
-    ecs::Entity getPlayerEntity(u32 p) const;
-    void setDesign(u32 p, const Blueprint& bp);
+    ecs::Entity GetPlayerEntity(u32 p) const;
+    void SetDesign(u32 p, const Blueprint& bp);
 
 private:
-    std::array<ecs::Entity, 4> players_{};
+    std::array<ecs::Entity, 4> _players{};
 };
 
 } // namespace nuts_bolts::game

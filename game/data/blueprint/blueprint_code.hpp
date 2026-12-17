@@ -22,8 +22,8 @@ struct DecodedBlueprint {
     CodeError error = CodeError::Empty;
 };
 
-std::string encodeBlueprint(const Blueprint& bp);
+std::string EncodeBlueprint(const Blueprint& bp);
 // Reads a code; anything but CodeError::None leaves design empty. maxParts: the tuning's limit.
-DecodedBlueprint decodeBlueprint(std::string_view code, u32 maxParts);
+DecodedBlueprint DecodeBlueprint(std::string_view code, u32 maxParts);
 
 } // namespace nuts_bolts::game

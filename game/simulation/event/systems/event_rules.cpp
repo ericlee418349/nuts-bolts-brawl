@@ -7,10 +7,10 @@
 
 namespace nuts_bolts::game {
 
-void evaluateContestRulesSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    getContestRules(getContestClock(w).contest).tick(w, ctx);
-    w.query<Contestant>().each([&](ecs::Entity, Contestant& c) {
-        if (const RigDesign* d = w.isAlive(c.rig) ? w.get<RigDesign>(c.rig) : nullptr) {
+void EvaluateContestRulesSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    GetContestRules(GetContestClock(w).contest).tick(w, ctx);
+    w.Query<Contestant>().Each([&](ecs::Entity, Contestant& c) {
+        if (const RigDesign* d = w.IsAlive(c.rig) ? w.Get<RigDesign>(c.rig) : nullptr) {
             c.design = d->blueprint;
         }
     });

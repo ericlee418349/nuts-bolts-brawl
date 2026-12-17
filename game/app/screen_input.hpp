@@ -28,16 +28,16 @@ struct InputContext {
     InputContext(const InputContext&) = delete;
     InputContext& operator=(const InputContext&) = delete;
 
-    std::array<InputFrame, kPlayers> sampleInput();
+    std::array<InputFrame, PLAYERS> SampleInput();
 };
 
 // Gives player the gamepad in slot (taking it from 1P, who only holds the first pad while
 // nobody else plays). Rebinding is changing GamepadBinding components.
-void bindGamepad(InputContext& input, u32 player, u8 slot);
+void BindGamepad(InputContext& input, u32 player, u8 slot);
 // The player the gamepad in slot drives, or -1.
-int findPadPlayer(InputContext& input, u8 slot);
+int FindPadPlayer(InputContext& input, u8 slot);
 // The slot of the n-th connected gamepad (in slot order), or -1.
-int findConnectedPad(InputContext& input, u32 n);
+int FindConnectedPad(InputContext& input, u32 n);
 
 // What the person did to the screen itself while events were pumped: clicks on the controls
 // drawn last frame and the screen shortcuts. GameScreen::handle turns it into commands after
@@ -57,8 +57,8 @@ struct ScreenInput {
     bool isPastePressed = false;            // Ctrl+V: build the blueprint code on the clipboard
     u8 startedPads = 0;                     // a bit per gamepad slot that pressed Start
 
-    ScreenInput() { clicks.reserve(kMaxClicksPerFrame); }
-    void reset() {
+    ScreenInput() { clicks.reserve(MAX_CLICKS_PER_FRAME); }
+    void Reset() {
         clicks.clear();
         isConfirmPressed = isRemovePressed = isMutePressed = isCopyPressed = isPastePressed = false;
         startedPads = 0;
@@ -72,11 +72,11 @@ struct EventSink {
     ScreenInput screen;
 };
 
-// The SDL event callback for Window::pumpEvents: user is an EventSink.
-void handleEvent(void* user, const SDL_Event& ev);
+// The SDL event callback for Window::PumpEvents: user is an EventSink.
+void HandleEvent(void* user, const SDL_Event& ev);
 
 // Animated touches for --record: the stick finger circles, jump is held in two bursts, pick is
 // held once, and the four action buttons are tapped in turn. A pure function of the frame.
-void pushRecordedTouches(const input::TouchLayout& layout, int frame);
+void PushRecordedTouches(const input::TouchLayout& layout, int frame);
 
 } // namespace nuts_bolts::app

@@ -32,21 +32,21 @@ struct GameScreen {
 
     GameScreen(SDL_Renderer* r, const WindowedOptions& opt, const game::Tuning& tuning, u32 version);
 
-    void step(std::span<const InputFrame> frames);
+    void Step(std::span<const InputFrame> frames);
     // A saved tuning.json reaches the bench at once (rebuilt) and a match at its next round;
     // a running contest keeps its numbers, and so does a replay.
-    void retune(const game::Tuning& saved, u32 version);
+    void Retune(const game::Tuning& saved, u32 version);
     // Turns clicks on last frame's controls and the screen shortcuts into commands. A gamepad's
     // Start joins the match on the first contest card (the pad goes to the new seat), else confirms.
-    void handleInput(const ScreenInput& in, InputContext& input);
-    void sendCommand(const game::MatchCommand& c);
+    void HandleInput(const ScreenInput& in, InputContext& input);
+    void SendCommand(const game::MatchCommand& c);
     // The person's bench player while a bench is open, else nullptr.
-    const game::BenchPlayer* findPersonBench();
-    void shareBlueprint(bool shouldCopy);
+    const game::BenchPlayer* FindPersonBench();
+    void ShareBlueprint(bool shouldCopy);
     // Every person after 1P without a gamepad gets the next free connected one (--players, or a
     // pad plugged in late).
-    void seatGamepads(InputContext& input);
-    void render(SDL_Renderer* r, f32 alpha, f32 frameSeconds, const game::Theme& theme);
+    void SeatGamepads(InputContext& input);
+    void Render(SDL_Renderer* r, f32 alpha, f32 frameSeconds, const game::Theme& theme);
 };
 
 } // namespace nuts_bolts::app

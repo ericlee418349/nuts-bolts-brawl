@@ -9,9 +9,9 @@
 
 namespace nuts_bolts::game {
 
-bool parseTheme(const std::string& text, Theme& theme, std::string& error) {
+bool ParseTheme(const std::string& text, Theme& theme, std::string& error) {
     nlohmann::json root;
-    if (!asset::parseObject(text, root, error)) {
+    if (!asset::ParseObject(text, root, error)) {
         return false;
     }
     Theme t; // a key taken out of the file goes back to its default, not to its last value
@@ -36,7 +36,7 @@ bool parseTheme(const std::string& text, Theme& theme, std::string& error) {
         {"outline", &Theme::outline},
     }};
     for (const auto& [key, member] : fields) {
-        if (!asset::readColor(root, key, t.*member, error)) {
+        if (!asset::ReadColor(root, key, t.*member, error)) {
             return false;
         }
     }
@@ -47,7 +47,7 @@ bool parseTheme(const std::string& text, Theme& theme, std::string& error) {
         }
         for (std::size_t i = 0; i < colors->size(); ++i) {
             const nlohmann::json& c = (*colors)[i];
-            if (!c.is_string() || !asset::parseHexColor(c.get<std::string>(), t.players[i])) {
+            if (!c.is_string() || !asset::ParseHexColor(c.get<std::string>(), t.players[i])) {
                 error = "players[" + std::to_string(i) + "] must be a colour like \"#ff8c42\"";
                 return false;
             }
@@ -57,8 +57,8 @@ bool parseTheme(const std::string& text, Theme& theme, std::string& error) {
     return true;
 }
 
-void parseThemeSystem(ecs::World& w, const ecs::TickContext&) {
-    asset::parseChangedAssets<Theme>(w, &parseTheme);
+void ParseThemeSystem(ecs::World& w, const ecs::TickContext&) {
+    asset::ParseChangedAssets<Theme>(w, &ParseTheme);
 }
 
 } // namespace nuts_bolts::game

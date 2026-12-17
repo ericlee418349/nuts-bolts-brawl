@@ -12,43 +12,43 @@ using physics::RigidBody;
 
 namespace {
 
-constexpr f32 kDt = 1.0f / 60.0f;
+constexpr f32 DT = 1.0f / 60.0f;
 
 struct Fixture {
     ecs::World world;
     ecs::Scheduler scheduler;
-    physics::PhysicsWorldOwner owner = physics::PhysicsWorldOwner::create(Vec2{0.0f, -10.0f}, 1.0f);
+    physics::PhysicsWorldOwner owner = physics::PhysicsWorldOwner::Create(Vec2{0.0f, -10.0f}, 1.0f);
 
     Fixture() {
-        physics::registerPhysicsComponents(world);
-        physics::spawnPhysicsSingletons(world, owner.id(), 4, 64);
-        physics::addPhysicsSystems(scheduler);
+        physics::RegisterPhysicsComponents(world);
+        physics::SpawnPhysicsSingletons(world, owner.Id(), 4, 64);
+        physics::AddPhysicsSystems(scheduler);
         b2BodyDef ground = b2DefaultBodyDef();
-        b2BodyId g = b2CreateBody(owner.id(), &ground);
+        b2BodyId g = b2CreateBody(owner.Id(), &ground);
         const b2Polygon box = b2MakeBox(20.0f, 0.5f);
         b2ShapeDef sd = b2DefaultShapeDef();
         b2CreatePolygonShape(g, &sd, &box);
     }
 
-    ecs::Entity dropBox(Vec2 at) {
-        const ecs::Entity e = world.spawn();
+    ecs::Entity DropBox(Vec2 at) {
+        const ecs::Entity e = world.Spawn();
         b2BodyDef bd = b2DefaultBodyDef();
         bd.type = b2_dynamicBody;
-        bd.position = physics::toB2(at);
-        bd.userData = physics::toUserData(e);
-        const b2BodyId body = b2CreateBody(owner.id(), &bd);
+        bd.position = physics::ToB2(at);
+        bd.userData = physics::ToUserData(e);
+        const b2BodyId body = b2CreateBody(owner.Id(), &bd);
         const b2Polygon box = b2MakeBox(0.5f, 0.5f);
         b2ShapeDef sd = b2DefaultShapeDef();
         sd.enableHitEvents = true;
         b2CreatePolygonShape(body, &sd, &box);
-        world.add<RigidBody>(e, RigidBody{body});
-        world.add<Pose>(e, physics::readPose(body));
+        world.Add<RigidBody>(e, RigidBody{body});
+        world.Add<Pose>(e, physics::ReadPose(body));
         return e;
     }
 
-    void runTicks(int ticks) {
+    void RunTicks(int ticks) {
         for (int i = 0; i < ticks; ++i) {
-            scheduler.tick(world, ecs::TickContext{static_cast<u64>(i), kDt, {}});
+            scheduler.Tick(world, ecs::TickContext{static_cast<u64>(i), DT, {}});
         }
     }
 };
@@ -57,21 +57,21 @@ struct Fixture {
 
 TEST_CASE("a dropped box comes to rest on the ground", "[physics]") {
     Fixture f;
-    const ecs::Entity box = f.dropBox(Vec2{0.0f, 5.0f});
-    f.runTicks(180);
-    const Pose& p = *f.world.get<Pose>(box);
+    const ecs::Entity box = f.DropBox(Vec2{0.0f, 5.0f});
+    f.RunTicks(180);
+    const Pose& p = *f.world.Get<Pose>(box);
     CHECK(p.position.y > 0.95f);
     CHECK(p.position.y < 1.05f);
 }
 
 TEST_CASE("hit events name the entities that touched", "[physics]") {
     Fixture f;
-    const ecs::Entity a = f.dropBox(Vec2{0.0f, 2.0f});
-    const ecs::Entity b = f.dropBox(Vec2{0.0f, 6.0f});
+    const ecs::Entity a = f.DropBox(Vec2{0.0f, 2.0f});
+    const ecs::Entity b = f.DropBox(Vec2{0.0f, 6.0f});
     bool hasSeenPair = false;
     for (int i = 0; i < 120 && !hasSeenPair; ++i) {
-        f.runTicks(1);
-        for (const physics::HitEvent& h : ecs::getSingleton<physics::PhysicsEvents>(f.world).hits) {
+        f.RunTicks(1);
+        for (const physics::HitEvent& h : ecs::GetSingleton<physics::PhysicsEvents>(f.world).hits) {
             hasSeenPair = hasSeenPair || (h.a == a && h.b == b) || (h.a == b && h.b == a);
         }
     }
@@ -82,25 +82,25 @@ TEST_CASE("the same setup steps to the same poses", "[physics][determinism]") {
     auto runOnce = [] {
         Fixture f;
         for (int i = 0; i < 8; ++i) {
-            f.dropBox(Vec2{-3.0f + 0.7f * static_cast<f32>(i), 2.0f + 1.3f * static_cast<f32>(i)});
+            f.DropBox(Vec2{-3.0f + 0.7f * static_cast<f32>(i), 2.0f + 1.3f * static_cast<f32>(i)});
         }
-        f.runTicks(240);
+        f.RunTicks(240);
         Fnv1a64 h;
-        f.world.query<Pose>().each([&](ecs::Entity, const Pose& p) {
-            h.addValue(p.position.x);
-            h.addValue(p.position.y);
-            h.addValue(p.angle);
+        f.world.Query<Pose>().Each([&](ecs::Entity, const Pose& p) {
+            h.AddValue(p.position.x);
+            h.AddValue(p.position.y);
+            h.AddValue(p.angle);
         });
-        return h.digest();
+        return h.Digest();
     };
     CHECK(runOnce() == runOnce());
 }
 
 TEST_CASE("destroyBodyEntity removes the body and the entity", "[physics]") {
     Fixture f;
-    const ecs::Entity box = f.dropBox(Vec2{0.0f, 3.0f});
-    const b2BodyId body = f.world.get<RigidBody>(box)->id;
-    physics::destroyBodyEntity(f.world, box);
-    CHECK_FALSE(f.world.isAlive(box));
+    const ecs::Entity box = f.DropBox(Vec2{0.0f, 3.0f});
+    const b2BodyId body = f.world.Get<RigidBody>(box)->id;
+    physics::DestroyBodyEntity(f.world, box);
+    CHECK_FALSE(f.world.IsAlive(box));
     CHECK_FALSE(b2Body_IsValid(body));
 }

@@ -20,11 +20,11 @@ namespace nuts_bolts::game {
 
 // Contest marks drawn over the arena: the bridge's finish band and flags, the heist goals,
 // the ring's hub.
-void drawContestDecor(SDL_Renderer* r, ArenaView& view, ecs::World& arena, const Theme& theme);
+void DrawContestDecor(SDL_Renderer* r, ArenaView& view, ecs::World& arena, const Theme& theme);
 // Where the camera looks: the whole field for the ring and heist, the pack on the bridge.
 // Points the camera at a contest. On the bridge, with a focus seat whose rig is on the field,
-// only rigs within kFocusReach of it are framed, so the person's rig stays big enough to read.
-void frameContest(ArenaView& view, ecs::World& arena, bool shouldSnap,
+// only rigs within FOCUS_REACH of it are framed, so the person's rig stays big enough to read.
+void FrameContest(ArenaView& view, ecs::World& arena, bool shouldSnap,
                   std::optional<u8> focus = std::nullopt);
 
 // Draws whatever the match is doing in the workshop style: the contest card, the person's bench,
@@ -54,10 +54,10 @@ struct MatchView {
     HighlightView highlight; // the Highlight phase (Claude's view/highlight_view)
 
     MatchView(SDL_Renderer* r, f32 width, f32 height);
-    void render(MatchFlow& match, const Theme& theme, f32 alpha, f32 frameSeconds);
+    void Render(MatchFlow& match, const Theme& theme, f32 alpha, f32 frameSeconds);
 
 private:
-    void renderContest(MatchFlow& match, const Theme& theme, f32 alpha, f32 frameSeconds);
+    void RenderContest(MatchFlow& match, const Theme& theme, f32 alpha, f32 frameSeconds);
 };
 
 } // namespace nuts_bolts::game

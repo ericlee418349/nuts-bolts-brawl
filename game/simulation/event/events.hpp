@@ -50,20 +50,20 @@ struct ContestRules {
 };
 
 // The rules of a contest (event/rules/event_rule_table.hpp).
-const ContestRules& getContestRules(ContestType contest);
+const ContestRules& GetContestRules(ContestType contest);
 
 // Seconds of play: durations.contest, cut to finishRush after the first finish.
-f32 getContestTimeLimit(const Tuning& t, const ContestClock& clock);
+f32 GetContestTimeLimit(const Tuning& t, const ContestClock& clock);
 
 // The ring sweeper's angular speed (radians per second) at this many seconds into the contest.
-f32 getSweepSpeed(const RingTuning& r, f32 time);
+f32 GetSweepSpeed(const RingTuning& r, f32 time);
 
 // Who gets credit for a ball touched by the players in touchMask (bit p = player p) this step:
 // the current holder keeps a contested ball, otherwise a random toucher (never by seat number).
-u8 pickToucher(u32 touchMask, u8 holder, Pcg32& rng);
+u8 PickToucher(u32 touchMask, u8 holder, Pcg32& rng);
 
 // nullptr if the player does not take part.
-Contestant* findContestant(ecs::World& w, u8 player);
-ContestClock& getContestClock(ecs::World& w);
+Contestant* FindContestant(ecs::World& w, u8 player);
+ContestClock& GetContestClock(ecs::World& w);
 
 } // namespace nuts_bolts::game

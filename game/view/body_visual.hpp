@@ -30,19 +30,19 @@ struct BodyVisual {
 };
 
 // One collision shape in body space, as drawn.
-inline constexpr u32 kMaxShapePoints = 8;
-inline constexpr u32 kMaxBodyShapes = 8;
+inline constexpr u32 MAX_SHAPE_POINTS = 8;
+inline constexpr u32 MAX_BODY_SHAPES = 8;
 struct ShapeDesc {
-    std::array<Vec2, kMaxShapePoints> points{}; // polygon outline
-    Vec2 center{};                              // circle
-    f32 radius = 0.0f;                          // circle (0: polygon)
-    u8 count = 0;                               // polygon points
+    std::array<Vec2, MAX_SHAPE_POINTS> points{}; // polygon outline
+    Vec2 center{};                               // circle
+    f32 radius = 0.0f;                           // circle (0: polygon)
+    u8 count = 0;                                // polygon points
     u8 sensor = 0;
 };
 
 // Classifies a simulated body for drawing.
-BodyVisual describeBody(ecs::World& sim, ecs::Entity e, b2BodyId body);
+BodyVisual DescribeBody(ecs::World& sim, ecs::Entity e, b2BodyId body);
 // Copies the body's shapes into out (at most out.size()); returns how many.
-u32 captureShapes(b2BodyId body, std::span<ShapeDesc> out);
+u32 CaptureShapes(b2BodyId body, std::span<ShapeDesc> out);
 
 } // namespace nuts_bolts::game

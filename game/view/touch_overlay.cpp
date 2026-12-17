@@ -7,52 +7,52 @@ namespace nuts_bolts::game {
 
 namespace {
 
-const char* getButtonLabel(u8 mask) {
+const char* GetButtonLabel(u8 mask) {
     switch (mask) {
-    case kButtonJump:
+    case ButtonJump:
         return "跳";
-    case kButtonPick:
+    case ButtonPick:
         return "撿";
-    case kButtonAction1:
+    case ButtonAction1:
         return "1";
-    case kButtonAction2:
+    case ButtonAction2:
         return "2";
-    case kButtonAction3:
+    case ButtonAction3:
         return "3";
-    case kButtonAction4:
+    case ButtonAction4:
         return "4";
     default:
         return "";
     }
 }
 
-constexpr Color kOutline{1.0f, 1.0f, 1.0f, 0.55f};
-constexpr Color kIdle{1.0f, 1.0f, 1.0f, 0.2f};
-constexpr Color kPressed{1.0f, 0.62f, 0.26f, 0.75f};
-constexpr f32 kRingWidth = 2.0f;
+constexpr Color OUTLINE{1.0f, 1.0f, 1.0f, 0.55f};
+constexpr Color IDLE{1.0f, 1.0f, 1.0f, 0.2f};
+constexpr Color PRESSED{1.0f, 0.62f, 0.26f, 0.75f};
+constexpr f32 RING_WIDTH = 2.0f;
 
 } // namespace
 
-void drawTouchOverlay(SDL_Renderer* r, ecs::World& inputWorld) {
+void DrawTouchOverlay(SDL_Renderer* r, ecs::World& inputWorld) {
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
 
-    inputWorld.query<input::TouchStick>().each([&](ecs::Entity, input::TouchStick& s) {
+    inputWorld.Query<input::TouchStick>().Each([&](ecs::Entity, input::TouchStick& s) {
         if (s.isActive) {
-            drawRing(r, s.base, s.radius, kRingWidth, kOutline, false);
-            fillDisc(r, s.knob, s.radius * 0.45f, kPressed);
+            DrawRing(r, s.base, s.radius, RING_WIDTH, OUTLINE, false);
+            FillDisc(r, s.knob, s.radius * 0.45f, PRESSED);
         } else {
-            drawRing(r, s.restPosition, s.radius, kRingWidth, kIdle, false); // idle hint
+            DrawRing(r, s.restPosition, s.radius, RING_WIDTH, IDLE, false); // idle hint
         }
     });
 
-    inputWorld.query<input::TouchButton>().each([&](ecs::Entity, input::TouchButton& b) {
+    inputWorld.Query<input::TouchButton>().Each([&](ecs::Entity, input::TouchButton& b) {
         if (b.isHeld) {
-            fillDisc(r, b.center, b.radius, kPressed);
+            FillDisc(r, b.center, b.radius, PRESSED);
         }
-        drawRing(r, b.center, b.radius, kRingWidth, kOutline, false);
-        constexpr f32 kLabelPx = 22.0f;
-        drawText(r, b.center - Vec2{0.0f, kLabelPx * 0.6f}, kLabelPx, Color{1.0f, 1.0f, 1.0f, 1.0f},
-                 getButtonLabel(b.mask), TextAlign::Center);
+        DrawRing(r, b.center, b.radius, RING_WIDTH, OUTLINE, false);
+        constexpr f32 LABEL_PX = 22.0f;
+        DrawUiText(r, b.center - Vec2{0.0f, LABEL_PX * 0.6f}, LABEL_PX, Color{1.0f, 1.0f, 1.0f, 1.0f},
+                   GetButtonLabel(b.mask), TextAlign::Center);
     });
 }
 

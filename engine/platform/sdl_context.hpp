@@ -3,7 +3,7 @@
 namespace nuts_bolts {
 
 // RAII owner of the SDL library: SDL_Init on construction, SDL_Quit on destruction.
-// Move-only. Construction failure is reported through isOk(); the error is logged.
+// Move-only. Construction failure is reported through IsOk(); the error is logged.
 class SdlContext {
 public:
     SdlContext();
@@ -14,10 +14,10 @@ public:
     SdlContext(SdlContext&& other) noexcept;
     SdlContext& operator=(SdlContext&& other) noexcept;
 
-    bool isOk() const { return isActive_; }
+    bool IsOk() const { return _isActive; }
 
 private:
-    bool isActive_ = false;
+    bool _isActive = false;
 };
 
 } // namespace nuts_bolts

@@ -4,7 +4,7 @@
 
 namespace nuts_bolts {
 
-std::optional<Window> Window::create(const char* title, int w, int h) {
+std::optional<Window> Window::Create(const char* title, int w, int h) {
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
     if (!SDL_CreateWindowAndRenderer(title, w, h, 0, &window, &renderer)) {
@@ -23,41 +23,41 @@ std::optional<Window> Window::create(const char* title, int w, int h) {
 }
 
 Window::~Window() {
-    destroy();
+    Destroy();
 }
 
-void Window::destroy() {
-    if (renderer_ != nullptr) {
-        SDL_DestroyRenderer(renderer_);
+void Window::Destroy() {
+    if (_renderer != nullptr) {
+        SDL_DestroyRenderer(_renderer);
     }
-    if (window_ != nullptr) {
-        SDL_DestroyWindow(window_);
+    if (_window != nullptr) {
+        SDL_DestroyWindow(_window);
     }
-    renderer_ = nullptr;
-    window_ = nullptr;
+    _renderer = nullptr;
+    _window = nullptr;
 }
 
-Window::Window(Window&& other) noexcept : window_(other.window_), renderer_(other.renderer_) {
-    other.window_ = nullptr;
-    other.renderer_ = nullptr;
+Window::Window(Window&& other) noexcept : _window(other._window), _renderer(other._renderer) {
+    other._window = nullptr;
+    other._renderer = nullptr;
 }
 
 Window& Window::operator=(Window&& other) noexcept {
     if (this != &other) {
-        destroy();
-        window_ = other.window_;
-        renderer_ = other.renderer_;
-        other.window_ = nullptr;
-        other.renderer_ = nullptr;
+        Destroy();
+        _window = other._window;
+        _renderer = other._renderer;
+        other._window = nullptr;
+        other._renderer = nullptr;
     }
     return *this;
 }
 
-bool Window::pumpEvents(EventHandler handler, void* user) {
+bool Window::PumpEvents(EventHandler handler, void* user) {
     bool isRunning = true;
     SDL_Event ev;
     while (SDL_PollEvent(&ev)) {
-        SDL_ConvertEventToRenderCoordinates(renderer_, &ev);
+        SDL_ConvertEventToRenderCoordinates(_renderer, &ev);
         if (handler != nullptr) {
             handler(user, ev);
         }

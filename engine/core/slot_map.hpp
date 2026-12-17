@@ -20,83 +20,83 @@ public:
 
     // Strong guarantee: every allocation, and the move of value into storage, happens before
     // any bookkeeping changes, so a throw leaves the map unchanged.
-    [[nodiscard]] HandleType insert(T value) {
-        const bool isFresh = freeHead_ == kNoSlot;
+    [[nodiscard]] HandleType Insert(T value) {
+        const bool isFresh = _freeHead == NO_SLOT;
         if (isFresh) {
-            NUTS_BOLTS_ASSERT(slots_.size() <= HandleType::kMaxIndex, "SlotMap index overflow");
-            reserveOneMore(slots_);
+            NUTS_BOLTS_ASSERT(_slots.size() <= HandleType::MAX_INDEX, "SlotMap index overflow");
+            ReserveOneMore(_slots);
         }
-        reserveOneMore(values_);
-        reserveOneMore(denseToSlot_);
-        values_.push_back(std::move(value));
+        ReserveOneMore(_values);
+        ReserveOneMore(_denseToSlot);
+        _values.push_back(std::move(value));
 
         // Nothing below can throw: capacity is reserved.
         u32 slot;
         if (!isFresh) {
-            slot = freeHead_;
-            freeHead_ = slots_[slot].denseOrNextFree;
+            slot = _freeHead;
+            _freeHead = _slots[slot].denseOrNextFree;
         } else {
-            slot = static_cast<u32>(slots_.size());
-            slots_.push_back(Slot{0, 1});
+            slot = static_cast<u32>(_slots.size());
+            _slots.push_back(Slot{0, 1});
         }
-        slots_[slot].denseOrNextFree = static_cast<u32>(values_.size() - 1);
-        denseToSlot_.push_back(slot);
-        return HandleType::make(slot, slots_[slot].generation);
+        _slots[slot].denseOrNextFree = static_cast<u32>(_values.size() - 1);
+        _denseToSlot.push_back(slot);
+        return HandleType::Make(slot, _slots[slot].generation);
     }
 
-    bool remove(HandleType h) {
-        if (!contains(h)) {
+    bool Remove(HandleType h) {
+        if (!Contains(h)) {
             return false;
         }
-        const u32 slot = h.index();
-        const u32 dense = slots_[slot].denseOrNextFree;
-        const u32 last = static_cast<u32>(values_.size()) - 1;
+        const u32 slot = h.Index();
+        const u32 dense = _slots[slot].denseOrNextFree;
+        const u32 last = static_cast<u32>(_values.size()) - 1;
         if (dense != last) {
-            values_[dense] = std::move(values_[last]);
-            const u32 movedSlot = denseToSlot_[last];
-            denseToSlot_[dense] = movedSlot;
-            slots_[movedSlot].denseOrNextFree = dense;
+            _values[dense] = std::move(_values[last]);
+            const u32 movedSlot = _denseToSlot[last];
+            _denseToSlot[dense] = movedSlot;
+            _slots[movedSlot].denseOrNextFree = dense;
         }
-        values_.pop_back();
-        denseToSlot_.pop_back();
-        slots_[slot].generation = getNextGeneration(slots_[slot].generation);
-        slots_[slot].denseOrNextFree = freeHead_;
-        freeHead_ = slot;
+        _values.pop_back();
+        _denseToSlot.pop_back();
+        _slots[slot].generation = GetNextGeneration(_slots[slot].generation);
+        _slots[slot].denseOrNextFree = _freeHead;
+        _freeHead = slot;
         return true;
     }
 
-    T* get(HandleType h) { return contains(h) ? &values_[slots_[h.index()].denseOrNextFree] : nullptr; }
-    const T* get(HandleType h) const {
-        return contains(h) ? &values_[slots_[h.index()].denseOrNextFree] : nullptr;
+    T* Get(HandleType h) { return Contains(h) ? &_values[_slots[h.Index()].denseOrNextFree] : nullptr; }
+    const T* Get(HandleType h) const {
+        return Contains(h) ? &_values[_slots[h.index()].denseOrNextFree] : nullptr;
     }
 
-    bool contains(HandleType h) const {
-        if (h.isNull() || h.index() >= slots_.size()) {
+    bool Contains(HandleType h) const {
+        if (h.IsNull() || h.Index() >= _slots.size()) {
             return false;
         }
-        const Slot& s = slots_[h.index()];
+        const Slot& s = _slots[h.Index()];
         // A free slot's generation was already advanced, so no live handle can match it;
         // the dense back-pointer check guards against hand-forged handles.
-        return s.generation == h.generation() && s.denseOrNextFree < values_.size() &&
-               denseToSlot_[s.denseOrNextFree] == h.index();
+        return s.generation == h.Generation() && s.denseOrNextFree < _values.size() &&
+               _denseToSlot[s.denseOrNextFree] == h.Index();
     }
 
-    u32 size() const { return static_cast<u32>(values_.size()); }
-    std::span<T> values() { return values_; }
-    std::span<const T> values() const { return values_; }
+    u32 size() const { return static_cast<u32>(_values.size()); }
+    std::span<T> Values() { return _values; }
+    std::span<const T> Values() const { return _values; }
 
-    HandleType getHandleAt(u32 denseIndex) const {
-        NUTS_BOLTS_ASSERT(denseIndex < values_.size(), "SlotMap::handleAt out of range");
-        const u32 slot = denseToSlot_[denseIndex];
-        return HandleType::make(slot, slots_[slot].generation);
+    HandleType GetHandleAt(u32 denseIndex) const {
+        NUTS_BOLTS_ASSERT(denseIndex < _values.size(), "SlotMap::handleAt out of range");
+        const u32 slot = _denseToSlot[denseIndex];
+        return HandleType::Make(slot, _slots[slot].generation);
     }
 
 private:
-    static constexpr u32 kNoSlot = 0xFFFFFFFFu;
+    static constexpr u32 NO_SLOT = 0xFFFFFFFFu;
 
     // Ensures one more push_back cannot reallocate (geometric growth).
     template <class V>
-    static void reserveOneMore(V& v) {
+    static void ReserveOneMore(V& v) {
         if (v.size() == v.capacity()) {
             v.reserve(v.empty() ? 8 : v.size() * 2);
         }
@@ -107,10 +107,10 @@ private:
         u32 generation;
     };
 
-    std::vector<T> values_;
-    std::vector<u32> denseToSlot_;
-    std::vector<Slot> slots_;
-    u32 freeHead_ = kNoSlot;
+    std::vector<T> _values;
+    std::vector<u32> _denseToSlot;
+    std::vector<Slot> _slots;
+    u32 _freeHead = NO_SLOT;
 };
 
 } // namespace nuts_bolts

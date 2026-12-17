@@ -14,7 +14,7 @@
 
 namespace nuts_bolts::ecs {
 
-inline constexpr u32 kNoArchetype = 0xFFFFFFFF;
+inline constexpr u32 NO_ARCHETYPE = 0xFFFFFFFF;
 
 // Location of one entity's row: chunk index within the archetype, row within the chunk.
 struct RowSlot {
@@ -42,71 +42,71 @@ public:
     Archetype(Archetype&&) = delete;
     Archetype& operator=(Archetype&&) = delete;
 
-    u32 id() const { return id_; }
-    ComponentMask mask() const { return mask_; }
-    std::span<const ComponentId> componentIds() const { return {ids_.begin(), ids_.end()}; }
+    u32 Id() const { return _id; }
+    ComponentMask Mask() const { return _mask; }
+    std::span<const ComponentId> ComponentIds() const { return {_ids.begin(), _ids.end()}; }
 
-    u32 capacityPerChunk() const { return capacity_; }
-    u32 chunkCount() const { return static_cast<u32>(chunks_.size()); }
-    u32 getRowsInChunk(u32 chunk) const {
-        NUTS_BOLTS_ASSERT(chunk < chunks_.size(), "Archetype chunk index out of range");
-        return chunkRows_[chunk];
+    u32 CapacityPerChunk() const { return _capacity; }
+    u32 ChunkCount() const { return static_cast<u32>(_chunks.size()); }
+    u32 GetRowsInChunk(u32 chunk) const {
+        NUTS_BOLTS_ASSERT(chunk < _chunks.size(), "Archetype chunk index out of range");
+        return _chunkRows[chunk];
     }
-    u32 size() const { return size_; }
+    u32 size() const { return _size; }
 
     // Appends a row for e. Component memory of the new row is left uninitialized;
     // the caller must construct every column's value in place.
-    RowSlot allocateRow(Entity e);
+    RowSlot AllocateRow(Entity e);
 
     // Fills slot with the last row of the last chunk, keeping all chunks dense.
     // Returns the Entity that was moved into slot, or a null Entity if slot was the last row.
     // shouldDestroyComponents=false means the slot's components were already moved out
     // (archetype-to-archetype migration) and must not be destroyed here.
-    Entity removeRow(RowSlot slot, bool shouldDestroyComponents);
+    Entity RemoveRow(RowSlot slot, bool shouldDestroyComponents);
 
-    Entity* getEntities(u32 chunk);
+    Entity* GetEntities(u32 chunk);
     // Returns nullptr if this archetype has no column for id.
-    void* getColumn(u32 chunk, ComponentId id);
+    void* GetColumn(u32 chunk, ComponentId id);
 
     template <class T>
-    std::span<T> getColumnSpan(u32 chunk, ComponentId id) {
-        void* p = getColumn(chunk, id);
+    std::span<T> GetColumnSpan(u32 chunk, ComponentId id) {
+        void* p = GetColumn(chunk, id);
         if (p == nullptr) {
             return {};
         }
-        NUTS_BOLTS_ASSERT(sizeof(T) == infos_[static_cast<u32>(findColumnIndex(id))].size,
+        NUTS_BOLTS_ASSERT(sizeof(T) == _infos[static_cast<u32>(FindColumnIndex(id))].size,
                           "Archetype::span type size mismatch");
-        return {static_cast<T*>(p), chunkRows_[chunk]};
+        return {static_cast<T*>(p), _chunkRows[chunk]};
     }
 
-    // Index of id within componentIds(), or -1 if absent.
-    int findColumnIndex(ComponentId id) const;
+    // Index of id within ComponentIds(), or -1 if absent.
+    int FindColumnIndex(ComponentId id) const;
 
-    u32 getAddEdge(ComponentId id) const;
-    void setAddEdge(ComponentId id, u32 archetype);
-    u32 getRemoveEdge(ComponentId id) const;
-    void setRemoveEdge(ComponentId id, u32 archetype);
+    u32 GetAddEdge(ComponentId id) const;
+    void SetAddEdge(ComponentId id, u32 archetype);
+    u32 GetRemoveEdge(ComponentId id) const;
+    void SetRemoveEdge(ComponentId id, u32 archetype);
 
 private:
-    std::byte* getColumnAt(u32 chunk, u32 column, u32 row) const;
-    void destroyRow(u32 chunk, u32 row);
+    std::byte* GetColumnAt(u32 chunk, u32 column, u32 row) const;
+    void DestroyRow(u32 chunk, u32 row);
 
-    u32 id_;
-    ComponentMask mask_;
-    ChunkAllocator* allocator_;
-    u32 capacity_ = 0;
-    u32 size_ = 0;
+    u32 _id;
+    ComponentMask _mask;
+    ChunkAllocator* _allocator;
+    u32 _capacity = 0;
+    u32 _size = 0;
 
-    FixedVector<ComponentId, kMaxComponents> ids_;
-    FixedVector<ComponentInfo, kMaxComponents> infos_;
-    FixedVector<u32, kMaxComponents> offsets_;  // byte offset of each column within a chunk
-    std::array<i8, kMaxComponents> columnOf_{}; // ComponentId -> column index, -1 if absent
+    FixedVector<ComponentId, MAX_COMPONENTS> _ids;
+    FixedVector<ComponentInfo, MAX_COMPONENTS> _infos;
+    FixedVector<u32, MAX_COMPONENTS> _offsets;  // byte offset of each column within a chunk
+    std::array<i8, MAX_COMPONENTS> _columnOf{}; // ComponentId -> column index, -1 if absent
 
-    std::vector<std::byte*> chunks_;
-    std::vector<u32> chunkRows_;
+    std::vector<std::byte*> _chunks;
+    std::vector<u32> _chunkRows;
 
-    std::array<u32, kMaxComponents> addEdges_{};
-    std::array<u32, kMaxComponents> removeEdges_{};
+    std::array<u32, MAX_COMPONENTS> _addEdges{};
+    std::array<u32, MAX_COMPONENTS> _removeEdges{};
 };
 
 } // namespace nuts_bolts::ecs

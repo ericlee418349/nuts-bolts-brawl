@@ -10,14 +10,14 @@
 namespace nuts_bolts::game {
 
 // Every number that shapes how the game plays, in one place (the C++ side of the
-// prototype's js/tuning.js). Loaded from assets/tuning.json; createDefaultTuning() holds the same
+// prototype's js/tuning.js). Loaded from assets/tuning.json; CreateDefaultTuning() holds the same
 // values so headless runs and tests need no files. Units: metres, seconds, radians, m/s.
 // Forces and torques are per kilogram of the whole rig (*PerKg), capped by *Max.
 //
-// Every field is an f32 so one visitor (visitTuning) can load, override, print and hash
+// Every field is an f32 so one visitor (VisitTuning) can load, override, print and hash
 // all of them without a reflection system.
 
-inline constexpr u32 kPartTypeCount = 14;
+inline constexpr u32 PART_TYPE_COUNT = 14;
 
 struct HitScaleTuning {
     f32 rig = 0, hazard = 0, hazardJoint = 0, ball = 0, debris = 0, ownDebris = 0;
@@ -135,7 +135,7 @@ struct Tuning {
     BudgetTuning budget;
     std::array<f32, 4> placementPoints{};
     PhysicsTuning physics;
-    std::array<PartStats, kPartTypeCount> parts{};
+    std::array<PartStats, PART_TYPE_COUNT> parts{};
     LevelTuning levels;
     SumoTuning sumo;
     HillTuning hill;
@@ -149,38 +149,38 @@ struct Tuning {
 };
 
 // JSON key of each part type, in PartType order.
-inline constexpr std::array<const char*, kPartTypeCount> kPartKeys{
+inline constexpr std::array<const char*, PART_TYPE_COUNT> PART_KEYS{
     "arm",    "wheel", "piston",  "thruster", "paddle", "claw",    "spinner",
     "anchor", "glove", "balloon", "horn",     "magnet", "suction", "tape"};
 
 // Calls v(path, field) for every field, in a fixed order. path is dotted like the JSON,
 // e.g. "core.radius", "parts.wheel.speed", "placementPoints.2".
 template <class V>
-void visitTuning(Tuning& t, V&& v);
+void VisitTuning(Tuning& t, V&& v);
 
 // The values of assets/tuning.json, compiled in.
-Tuning createDefaultTuning();
+Tuning CreateDefaultTuning();
 
 // Reads every field present in json (missing fields keep their value in t). Returns false,
 // leaving t unchanged, with a message naming the path if a field has the wrong type, if a key
-// is no tuning value (a typo would otherwise do nothing), or if validateTuning refuses the result.
-bool parseTuning(const nlohmann::json& json, Tuning& t, std::string& error);
+// is no tuning value (a typo would otherwise do nothing), or if ValidateTuning refuses the result.
+bool ParseTuning(const nlohmann::json& json, Tuning& t, std::string& error);
 
 // Every value finite, and the ones that size buffers, count ticks or become integers within
 // the range the code can take. Checked on every load: the file, overrides and replays.
-bool validateTuning(const Tuning& t, std::string& error);
+bool ValidateTuning(const Tuning& t, std::string& error);
 
 // Applies "a.b=1, c.d=2" (the prototype's PO_TUNE format). Fails, leaving t unchanged, on an
 // unknown path or a value that is not a number, so a typo never silently does nothing.
-bool applyOverrides(std::string_view text, Tuning& t, std::string& error);
+bool ApplyOverrides(std::string_view text, Tuning& t, std::string& error);
 
 // Fields whose value differs from base, as "path=value" pairs joined by commas: the same
-// format applyOverrides reads.
-std::string describeChanges(const Tuning& t, const Tuning& base);
+// format ApplyOverrides reads.
+std::string DescribeChanges(const Tuning& t, const Tuning& base);
 
 // FNV-1a over every field in visit order, recorded with replays so a recording is only
 // replayed with the numbers it was made with.
-u64 hashTuning(const Tuning& t);
+u64 HashTuning(const Tuning& t);
 
 } // namespace nuts_bolts::game
 

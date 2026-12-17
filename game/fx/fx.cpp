@@ -23,20 +23,20 @@ struct MixBlock {
 
 // Each player's voice: the rigs sound like four different little robots.
 // Seats 1-3 match their personas' babble (bot/bot.hpp): the brute low, the coward high.
-constexpr std::array<f32, kMaxContestants> kVoicePitch{1.0f, 0.75f, 1.4f, 1.15f};
+constexpr std::array<f32, MAX_CONTESTANTS> VOICE_PITCH{1.0f, 0.75f, 1.4f, 1.15f};
 
 // Music: the chord roots of the four bars and the triads an octave up.
-constexpr std::array<f32, 4> kBassRoot{130.81f, 110.0f, 87.31f, 98.0f}; // C3, A2, F2, G2
-constexpr std::array<std::array<f32, 3>, 4> kTriad{{
+constexpr std::array<f32, 4> BASS_ROOT{130.81f, 110.0f, 87.31f, 98.0f}; // C3, A2, F2, G2
+constexpr std::array<std::array<f32, 3>, 4> TRIAD{{
     {261.63f, 329.63f, 392.0f}, // C
     {220.0f, 261.63f, 329.63f}, // Am
     {174.61f, 220.0f, 261.63f}, // F
     {196.0f, 246.94f, 293.66f}, // G
 }};
-constexpr u32 kStepsPerBar = 16;
-constexpr f32 kHurrySeconds = 10.0f;
+constexpr u32 STEPS_PER_BAR = 16;
+constexpr f32 HURRY_SECONDS = 10.0f;
 
-f32 nextRandom01(Mixer& m) {
+f32 NextRandom01(Mixer& m) {
     m.seed ^= m.seed << 13;
     m.seed ^= m.seed >> 17;
     m.seed ^= m.seed << 5;
@@ -45,9 +45,9 @@ f32 nextRandom01(Mixer& m) {
 
 // --- Systems ----------------------------------------------------------------------------
 
-void updateMusicSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    Music& music = ecs::getSingleton<Music>(w);
-    Mixer& mixer = ecs::getSingleton<Mixer>(w);
+void UpdateMusicSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    Music& music = ecs::GetSingleton<Music>(w);
+    Mixer& mixer = ecs::GetSingleton<Mixer>(w);
     mixer.musicLevel += (music.level - mixer.musicLevel) * std::min(1.0f, ctx.dt * 3.0f);
     if (mixer.musicLevel < 0.02f) {
         music.stepTimer = 0.0f;
@@ -57,32 +57,32 @@ void updateMusicSystem(ecs::World& w, const ecs::TickContext& ctx) {
     music.stepTimer -= ctx.dt;
     while (music.stepTimer <= 0.0f) {
         music.stepTimer += stepSeconds;
-        const u32 bar = (music.step / kStepsPerBar) % 4;
-        const u32 s = music.step % kStepsPerBar;
+        const u32 bar = (music.step / STEPS_PER_BAR) % 4;
+        const u32 s = music.step % STEPS_PER_BAR;
         const f32 level = mixer.musicLevel;
         // Oom: the root on the beat, the fifth before the half bar.
         if (s == 0 || s == 8) {
-            w.spawnWith(SoundCue{Sound::Bass, kBassRoot[bar], 0.9f * level, 0.0f});
+            w.SpawnWith(SoundCue{Sound::Bass, BASS_ROOT[bar], 0.9f * level, 0.0f});
         } else if (s == 6 || s == 14) {
-            w.spawnWith(SoundCue{Sound::Bass, kBassRoot[bar] * 1.5f, 0.6f * level, 0.0f});
+            w.SpawnWith(SoundCue{Sound::Bass, BASS_ROOT[bar] * 1.5f, 0.6f * level, 0.0f});
         }
         // Pah: the chord on the off-beats, spread a little left and right.
         if (s == 4 || s == 12) {
             for (u32 i = 0; i < 3; ++i) {
                 const f32 pan = (static_cast<f32>(i) - 1.0f) * 0.4f;
-                w.spawnWith(SoundCue{Sound::Pluck, kTriad[bar][i], 0.7f * level, pan});
+                w.SpawnWith(SoundCue{Sound::Pluck, TRIAD[bar][i], 0.7f * level, pan});
             }
         }
         if (music.hasShaker && s % 2 == 0) {
-            w.spawnWith(SoundCue{Sound::Shaker, 1.0f, (s % 4 == 2 ? 1.0f : 0.55f) * level, 0.3f});
+            w.SpawnWith(SoundCue{Sound::Shaker, 1.0f, (s % 4 == 2 ? 1.0f : 0.55f) * level, 0.3f});
         }
-        music.step = (music.step + 1) % (4 * kStepsPerBar);
+        music.step = (music.step + 1) % (4 * STEPS_PER_BAR);
     }
 }
 
 } // namespace
 
-f32 getSoundGap(Sound s) {
+f32 GetSoundGap(Sound s) {
     switch (s) {
     case Sound::Thud:
         return 0.09f;
@@ -97,56 +97,56 @@ f32 getSoundGap(Sound s) {
 
 namespace {
 
-bool isMusic(Sound s) {
+bool IsMusic(Sound s) {
     return s == Sound::Bass || s == Sound::Pluck || s == Sound::Shaker;
 }
 
 // Turns this frame's cues into voices, dropping what would only make mud: a sound that started
 // a moment ago, a fourth copy of one, anything past the voice limit.
-void spawnVoiceSystem(ecs::World& w, const ecs::TickContext&) {
-    Mixer& mixer = ecs::getSingleton<Mixer>(w);
-    std::array<u32, kSoundCount> playing{};
+void SpawnVoiceSystem(ecs::World& w, const ecs::TickContext&) {
+    Mixer& mixer = ecs::GetSingleton<Mixer>(w);
+    std::array<u32, SOUND_COUNT> playing{};
     u32 voices = 0;
-    w.query<Voice>().each([&](ecs::Entity, const Voice& v) {
+    w.Query<Voice>().Each([&](ecs::Entity, const Voice& v) {
         ++playing[static_cast<u32>(v.sound)];
         ++voices;
     });
     std::array<SoundCue, 64> cues{};
     std::array<ecs::Entity, 64> spent{};
     u32 count = 0;
-    w.query<SoundCue>().each([&](ecs::Entity e, const SoundCue& c) {
+    w.Query<SoundCue>().Each([&](ecs::Entity e, const SoundCue& c) {
         if (count < cues.size()) {
             cues[count] = c;
             spent[count] = e;
             ++count;
         } else {
-            w.commands().destroy(e);
+            w.Commands().Destroy(e);
         }
     });
     for (u32 i = 0; i < count; ++i) {
-        w.destroy(spent[i]);
+        w.Destroy(spent[i]);
         const SoundCue& c = cues[i];
         const u32 k = static_cast<u32>(c.sound);
-        const bool isMusicVoice = isMusic(c.sound);
-        if (voices >= kMaxVoices || (!isMusicVoice && playing[k] >= kMaxSameSound) ||
-            (!isMusicVoice && mixer.time - static_cast<f64>(mixer.lastStart[k]) < getSoundGap(c.sound) &&
+        const bool isMusicVoice = IsMusic(c.sound);
+        if (voices >= MAX_VOICES || (!isMusicVoice && playing[k] >= MAX_SAME_SOUND) ||
+            (!isMusicVoice && mixer.time - static_cast<f64>(mixer.lastStart[k]) < GetSoundGap(c.sound) &&
              playing[k] > 0)) {
             continue;
         }
         const f32 gain = c.gain * (isMusicVoice ? mixer.music : 1.0f);
-        w.spawnWith(
-            makeVoice(c.sound, c.pitch, gain, c.pan, kSampleRate, mixer.seed ^ (k * 2654435761u) ^ voices));
-        nextRandom01(mixer);
+        w.SpawnWith(
+            MakeVoice(c.sound, c.pitch, gain, c.pan, SAMPLE_RATE, mixer.seed ^ (k * 2654435761u) ^ voices));
+        NextRandom01(mixer);
         mixer.lastStart[k] = static_cast<f32>(mixer.time);
         ++playing[k];
         ++voices;
     }
 }
 
-void updateHitFeelSystem(ecs::World& w, const ecs::TickContext& ctx) {
-    HitFeel& j = ecs::getSingleton<HitFeel>(w);
+void UpdateHitFeelSystem(ecs::World& w, const ecs::TickContext& ctx) {
+    HitFeel& j = ecs::GetSingleton<HitFeel>(w);
     j.time += ctx.dt;
-    j.trauma = std::max(0.0f, j.trauma - kTraumaFade * ctx.dt);
+    j.trauma = std::max(0.0f, j.trauma - TRAUMA_FADE * ctx.dt);
     if (j.hitstop > 0.0f) {
         j.hitstop = std::max(0.0f, j.hitstop - ctx.dt);
     } else {
@@ -155,30 +155,30 @@ void updateHitFeelSystem(ecs::World& w, const ecs::TickContext& ctx) {
 }
 
 // Renders every voice into the block, then a soft clip so a pile-up saturates instead of cracking.
-void mixVoicesSystem(ecs::World& w, const ecs::TickContext&) {
-    MixBlock& block = ecs::getSingleton<MixBlock>(w);
-    Mixer& mixer = ecs::getSingleton<Mixer>(w);
+void MixVoicesSystem(ecs::World& w, const ecs::TickContext&) {
+    MixBlock& block = ecs::GetSingleton<MixBlock>(w);
+    Mixer& mixer = ecs::GetSingleton<Mixer>(w);
     block.samples.assign(static_cast<std::size_t>(block.frames) * 2, 0.0f);
-    std::array<ecs::Entity, kMaxVoices * 2> done{};
+    std::array<ecs::Entity, MAX_VOICES * 2> done{};
     u32 finished = 0;
-    w.query<Voice>().each([&](ecs::Entity e, Voice& v) {
-        if (!renderVoice(v, block.samples, kSampleRate) && finished < done.size()) {
+    w.Query<Voice>().Each([&](ecs::Entity e, Voice& v) {
+        if (!RenderVoice(v, block.samples, SAMPLE_RATE) && finished < done.size()) {
             done[finished++] = e;
         }
     });
     for (u32 i = 0; i < finished; ++i) {
-        w.destroy(done[i]);
+        w.Destroy(done[i]);
     }
     const f32 master = mixer.isMuted ? 0.0f : mixer.master;
     for (f32& s : block.samples) {
         s = std::tanh(s * master * 1.2f);
     }
-    mixer.time += static_cast<f64>(block.frames) / static_cast<f64>(kSampleRate);
+    mixer.time += static_cast<f64>(block.frames) / static_cast<f64>(SAMPLE_RATE);
 }
 
 // --- Listening to the match ---------------------------------------------------------------
 
-f32 getMusicLevel(MatchPhase p) {
+f32 GetMusicLevel(MatchPhase p) {
     switch (p) {
     case MatchPhase::Brief:
     case MatchPhase::Build:
@@ -199,12 +199,12 @@ f32 getMusicLevel(MatchPhase p) {
     }
 }
 
-bool isPerson(const MatchSoundCursor& cursor, u8 seat) {
-    return seat < kMaxContestants && (cursor.peopleMask & (1u << seat)) != 0;
+bool IsPerson(const MatchSoundCursor& cursor, u8 seat) {
+    return seat < MAX_CONTESTANTS && (cursor.peopleMask & (1u << seat)) != 0;
 }
 
-bool isPersonInvolved(const MatchSoundCursor& cursor, const GameEvent& e) {
-    return isPerson(cursor, e.player) || isPerson(cursor, e.other);
+bool IsPersonInvolved(const MatchSoundCursor& cursor, const GameEvent& e) {
+    return IsPerson(cursor, e.player) || IsPerson(cursor, e.other);
 }
 
 // How an event is heard: live, or in the highlight's slow motion (lower, a little quieter,
@@ -214,25 +214,25 @@ struct SoundPlayback {
     f32 pitch = 1.0f;
     f32 gain = 1.0f;
 };
-constexpr SoundPlayback kLive{};
-constexpr SoundPlayback kSlowMotion{false, kReplayPitch, 0.85f};
+constexpr SoundPlayback LIVE_PLAYBACK{};
+constexpr SoundPlayback SLOW_MOTION_PLAYBACK{false, REPLAY_PITCH, 0.85f};
 
-void playGameEventSound(ecs::World& fx, MatchSoundCursor& cursor, const GameEvent& e,
-                        const SoundPlayback& playback = kLive) {
+void PlayGameEventSound(ecs::World& fx, MatchSoundCursor& cursor, const GameEvent& e,
+                        const SoundPlayback& playback = LIVE_PLAYBACK) {
     if (playback.isLive) {
-        reactToGameEvent(fx, e);
+        ReactToGameEvent(fx, e);
     }
     const auto play = [&](Sound sound, f32 gain, f32 pitch = 1.0f, bool isExact = false) {
-        cueSound(fx, sound, gain * playback.gain, pitch * playback.pitch, isExact);
+        CueSound(fx, sound, gain * playback.gain, pitch * playback.pitch, isExact);
     };
     const auto shakeBy = [&](f32 trauma, f32 hitstop) {
         if (playback.isLive) {
-            addHitFeel(fx, trauma, hitstop);
+            AddHitFeel(fx, trauma, hitstop);
         } else {
-            addHitFeel(fx, 0.5f * trauma, 0.0f);
+            AddHitFeel(fx, 0.5f * trauma, 0.0f);
         }
     };
-    const bool isMine = isPerson(cursor, e.player);
+    const bool isMine = IsPerson(cursor, e.player);
     const f32 near = isMine ? 1.0f : 0.7f;
     switch (e.type) {
     case GameEventType::Jump:
@@ -257,12 +257,12 @@ void playGameEventSound(ecs::World& fx, MatchSoundCursor& cursor, const GameEven
         }
         break;
     case GameEventType::Hit:
-        play(Sound::Thud, isPersonInvolved(cursor, e) ? 1.0f : 0.7f);
-        if (e.player < kMaxContestants && cursor.oofCooldown[e.player] <= 0.0f) {
+        play(Sound::Thud, IsPersonInvolved(cursor, e) ? 1.0f : 0.7f);
+        if (e.player < MAX_CONTESTANTS && cursor.oofCooldown[e.player] <= 0.0f) {
             cursor.oofCooldown[e.player] = 0.3f;
-            play(Sound::Oof, isMine ? 0.9f : 0.6f, kVoicePitch[e.player]);
+            play(Sound::Oof, isMine ? 0.9f : 0.6f, VOICE_PITCH[e.player]);
         }
-        shakeBy(isPersonInvolved(cursor, e) ? 0.3f : 0.18f, 0.0f);
+        shakeBy(IsPersonInvolved(cursor, e) ? 0.3f : 0.18f, 0.0f);
         break;
     case GameEventType::Break:
         play(e.part == static_cast<u8>(PartType::Balloon) ? Sound::Pop : Sound::Snap, isMine ? 1.0f : 0.8f);
@@ -275,8 +275,8 @@ void playGameEventSound(ecs::World& fx, MatchSoundCursor& cursor, const GameEven
         play(Sound::Respawn, 0.7f * near);
         break;
     case GameEventType::Fall:
-        play(Sound::Whistle, isMine ? 0.9f : 0.6f, kVoicePitch[e.player % kMaxContestants]);
-        if (e.other != kNoPlayer) {
+        play(Sound::Whistle, isMine ? 0.9f : 0.6f, VOICE_PITCH[e.player % MAX_CONTESTANTS]);
+        if (e.other != NO_PLAYER) {
             shakeBy(0.7f, 0.09f); // a knockout
         }
         break;
@@ -301,38 +301,38 @@ void playGameEventSound(ecs::World& fx, MatchSoundCursor& cursor, const GameEven
     }
 }
 
-void playPhaseSound(ecs::World& fx, MatchFlow& match, MatchPhase phase) {
-    reactToPhase(fx, match, phase);
-    const MatchSoundCursor& cursor = ecs::getSingleton<MatchSoundCursor>(fx);
-    const MatchState& s = match.state();
+void PlayPhaseSound(ecs::World& fx, MatchFlow& match, MatchPhase phase) {
+    ReactToPhase(fx, match, phase);
+    const MatchSoundCursor& cursor = ecs::GetSingleton<MatchSoundCursor>(fx);
+    const MatchState& s = match.State();
     switch (phase) {
     case MatchPhase::Brief:
     case MatchPhase::Build:
     case MatchPhase::Market:
-        cueSound(fx, Sound::Paper, 0.8f);
+        CueSound(fx, Sound::Paper, 0.8f);
         break;
     case MatchPhase::Play:
-        cueSound(fx, Sound::Go, 0.9f, 1.0f, true);
+        CueSound(fx, Sound::Go, 0.9f, 1.0f, true);
         break;
     case MatchPhase::Outro:
-        cueSound(fx, Sound::Referee, 0.8f, 1.0f, true);
+        CueSound(fx, Sound::Referee, 0.8f, 1.0f, true);
         break;
     case MatchPhase::Highlight:
-        cueSound(fx, Sound::Whistle, 0.6f, 1.6f, true); // a quick rewind swoop
+        CueSound(fx, Sound::Whistle, 0.6f, 1.6f, true); // a quick rewind swoop
         break;
     case MatchPhase::Results:
-        if (s.results[s.round].ranking.count > 0 && isPerson(cursor, s.results[s.round].ranking.order[0])) {
-            cueSound(fx, Sound::Fanfare, 0.8f, 1.0f, true);
+        if (s.results[s.round].ranking.count > 0 && IsPerson(cursor, s.results[s.round].ranking.order[0])) {
+            CueSound(fx, Sound::Fanfare, 0.8f, 1.0f, true);
         } else {
-            cueSound(fx, Sound::Paper, 0.8f);
+            CueSound(fx, Sound::Paper, 0.8f);
         }
         break;
     case MatchPhase::Final:
-        if (const Ranking standing = match.computeStandings();
-            standing.count > 0 && isPerson(cursor, standing.order[0])) {
-            cueSound(fx, Sound::Fanfare, 1.0f, 1.0f, true);
+        if (const Ranking standing = match.ComputeStandings();
+            standing.count > 0 && IsPerson(cursor, standing.order[0])) {
+            CueSound(fx, Sound::Fanfare, 1.0f, 1.0f, true);
         } else {
-            cueSound(fx, Sound::Wah, 0.8f, 1.0f, true);
+            CueSound(fx, Sound::Wah, 0.8f, 1.0f, true);
         }
         break;
     default:
@@ -342,24 +342,24 @@ void playPhaseSound(ecs::World& fx, MatchFlow& match, MatchPhase phase) {
 
 } // namespace
 
-void cueSound(ecs::World& fx, Sound s, f32 gain, f32 pitch, bool isExact) {
-    Mixer& mixer = ecs::getSingleton<Mixer>(fx);
-    const f32 vary = isExact ? 1.0f : 0.93f + 0.14f * nextRandom01(mixer);
-    fx.spawnWith(SoundCue{s, pitch * vary, gain, 0.0f});
+void CueSound(ecs::World& fx, Sound s, f32 gain, f32 pitch, bool isExact) {
+    Mixer& mixer = ecs::GetSingleton<Mixer>(fx);
+    const f32 vary = isExact ? 1.0f : 0.93f + 0.14f * NextRandom01(mixer);
+    fx.SpawnWith(SoundCue{s, pitch * vary, gain, 0.0f});
 }
 
-void addHitFeel(ecs::World& fx, f32 trauma, f32 hitstop) {
-    HitFeel& j = ecs::getSingleton<HitFeel>(fx);
+void AddHitFeel(ecs::World& fx, f32 trauma, f32 hitstop) {
+    HitFeel& j = ecs::GetSingleton<HitFeel>(fx);
     j.trauma = std::min(1.0f, j.trauma + trauma);
     if (hitstop > 0.0f && j.hitstop <= 0.0f && j.cooldown <= 0.0f) {
         j.hitstop = hitstop;
-        j.cooldown = kHitstopCooldown;
+        j.cooldown = HITSTOP_COOLDOWN;
     }
 }
 
-void listenToReplay(ecs::World& fx, const SoundFeed& feed) {
-    MatchSoundCursor& cursor = ecs::getSingleton<MatchSoundCursor>(fx);
-    ReplaySoundCursor& replay = ecs::getSingleton<ReplaySoundCursor>(fx);
+void ListenToReplay(ecs::World& fx, const SoundFeed& feed) {
+    MatchSoundCursor& cursor = ecs::GetSingleton<MatchSoundCursor>(fx);
+    ReplaySoundCursor& replay = ecs::GetSingleton<ReplaySoundCursor>(fx);
     if (!replay.isListening) {
         replay.isListening = true; // a new highlight: anything left from the last one is stale
         replay.serial = feed.serial;
@@ -373,22 +373,22 @@ void listenToReplay(ecs::World& fx, const SoundFeed& feed) {
     for (u32 serial = from; serial <= feed.serial && serial != 0; ++serial) {
         const SoundEvent& item = feed.items[serial % size];
         if (item.serial == serial) {
-            playGameEventSound(fx, cursor, item.event, kSlowMotion);
+            PlayGameEventSound(fx, cursor, item.event, SLOW_MOTION_PLAYBACK);
         }
     }
     replay.serial = feed.serial;
 }
 
-void listenToMatch(ecs::World& fx, MatchFlow& match) {
-    MatchSoundCursor& cursor = ecs::getSingleton<MatchSoundCursor>(fx);
+void ListenToMatch(ecs::World& fx, MatchFlow& match) {
+    MatchSoundCursor& cursor = ecs::GetSingleton<MatchSoundCursor>(fx);
     u8 peopleMask = 0;
-    for (u32 p = 0; p < match.playerCount(); ++p) {
-        peopleMask = static_cast<u8>(peopleMask | (match.getPlayer(p).isHuman != 0 ? 1u << p : 0u));
+    for (u32 p = 0; p < match.PlayerCount(); ++p) {
+        peopleMask = static_cast<u8>(peopleMask | (match.GetPlayer(p).isHuman != 0 ? 1u << p : 0u));
     }
     cursor.peopleMask = peopleMask;
-    ecs::getSingleton<BanterState>(fx).peopleMask = peopleMask;
-    const SoundFeed& feed = ecs::getSingleton<SoundFeed>(match.world);
-    const MatchState& s = match.state();
+    ecs::GetSingleton<BanterState>(fx).peopleMask = peopleMask;
+    const SoundFeed& feed = ecs::GetSingleton<SoundFeed>(match.world);
+    const MatchState& s = match.State();
     if (!cursor.isPrimed) {
         // Join a match already under way without replaying its history.
         cursor.isPrimed = true;
@@ -405,7 +405,7 @@ void listenToMatch(ecs::World& fx, MatchFlow& match) {
     for (u32 serial = from; serial <= feed.serial && serial != 0; ++serial) {
         const SoundEvent& item = feed.items[serial % size];
         if (item.serial == serial) {
-            playGameEventSound(fx, cursor, item.event);
+            PlayGameEventSound(fx, cursor, item.event);
         }
     }
     cursor.soundSerial = feed.serial;
@@ -415,108 +415,108 @@ void listenToMatch(ecs::World& fx, MatchFlow& match) {
         cursor.lastCountdownSecond = -1;
         cursor.marketTakenCount = 0;
         cursor.awardsShownCount = 0;
-        playPhaseSound(fx, match, s.phase);
+        PlayPhaseSound(fx, match, s.phase);
     }
     cursor.round = s.round;
     if (s.phase == MatchPhase::Countdown) {
         const i32 whole = static_cast<i32>(std::ceil(s.timer));
         if (whole != cursor.lastCountdownSecond && whole >= 1 && whole <= 3) {
-            cueSound(fx, Sound::Beep, 0.8f, 1.0f, true);
+            CueSound(fx, Sound::Beep, 0.8f, 1.0f, true);
         }
         cursor.lastCountdownSecond = whole;
     }
     if (s.phase == MatchPhase::Market) {
-        const MarketState& market = ecs::getSingleton<MarketState>(match.world);
+        const MarketState& market = ecs::GetSingleton<MarketState>(match.world);
         u32 taken = 0;
         for (const u8 by : market.takenBy) {
-            taken += by != kNoPlayer ? 1u : 0u;
+            taken += by != NO_PLAYER ? 1u : 0u;
         }
         if (taken > cursor.marketTakenCount) {
-            cueSound(fx, Sound::Tape, 0.9f);
+            CueSound(fx, Sound::Tape, 0.9f);
         }
         cursor.marketTakenCount = taken;
     }
     if (s.phase == MatchPhase::Awards) {
-        const AwardState& awards = ecs::getSingleton<AwardState>(match.world);
+        const AwardState& awards = ecs::GetSingleton<AwardState>(match.world);
         const u32 shown =
-            std::min<u32>(awards.count, static_cast<u32>(awards.time / kAwardRevealSeconds) + 1u);
+            std::min<u32>(awards.count, static_cast<u32>(awards.time / AWARD_REVEAL_SECONDS) + 1u);
         if (shown > cursor.awardsShownCount && awards.count > 0) {
-            cueSound(fx, Sound::Ding, 0.8f, 0.75f + 0.12f * static_cast<f32>(shown), true);
+            CueSound(fx, Sound::Ding, 0.8f, 0.75f + 0.12f * static_cast<f32>(shown), true);
         }
         cursor.awardsShownCount = shown;
     }
 
-    Music& music = ecs::getSingleton<Music>(fx);
-    music.level = getMusicLevel(s.phase);
+    Music& music = ecs::GetSingleton<Music>(fx);
+    music.level = GetMusicLevel(s.phase);
     music.hasShaker = s.phase == MatchPhase::Play;
-    music.isHurrying = s.phase == MatchPhase::Play && s.timer < kHurrySeconds;
+    music.isHurrying = s.phase == MatchPhase::Play && s.timer < HURRY_SECONDS;
 }
 
 FxContext::FxContext() {
-    world.registerComponent<SoundCue>("SoundCue");
-    world.registerComponent<Voice>("Voice");
-    world.registerComponent<Mixer>("Mixer");
-    world.registerComponent<Music>("Music");
-    world.registerComponent<MatchSoundCursor>("MatchEar");
-    world.registerComponent<ReplaySoundCursor>("ReplayEar");
-    world.registerComponent<HitFeel>("Juice");
-    world.registerComponent<MixBlock>("MixBlock");
-    world.spawnWith(Mixer{});
-    world.spawnWith(Music{});
-    world.spawnWith(MatchSoundCursor{});
-    world.spawnWith(ReplaySoundCursor{});
-    world.spawnWith(HitFeel{});
-    world.spawnWith(MixBlock{});
-    registerBanter(world);
-    scheduler.add(FxPhase::Banter, "UpdateBanter", &updateBanterSystem);
-    scheduler.add(FxPhase::Music, "UpdateMusic", &updateMusicSystem);
-    scheduler.add(FxPhase::Voices, "SpawnVoice", &spawnVoiceSystem);
-    scheduler.add(FxPhase::Juice, "UpdateHitFeel", &updateHitFeelSystem);
-    scheduler.add(FxPhase::Mix, "MixVoices", &mixVoicesSystem);
+    world.RegisterComponent<SoundCue>("SoundCue");
+    world.RegisterComponent<Voice>("Voice");
+    world.RegisterComponent<Mixer>("Mixer");
+    world.RegisterComponent<Music>("Music");
+    world.RegisterComponent<MatchSoundCursor>("MatchEar");
+    world.RegisterComponent<ReplaySoundCursor>("ReplayEar");
+    world.RegisterComponent<HitFeel>("Juice");
+    world.RegisterComponent<MixBlock>("MixBlock");
+    world.SpawnWith(Mixer{});
+    world.SpawnWith(Music{});
+    world.SpawnWith(MatchSoundCursor{});
+    world.SpawnWith(ReplaySoundCursor{});
+    world.SpawnWith(HitFeel{});
+    world.SpawnWith(MixBlock{});
+    RegisterBanter(world);
+    scheduler.Add(FxPhase::Banter, "UpdateBanter", &UpdateBanterSystem);
+    scheduler.Add(FxPhase::Music, "UpdateMusic", &UpdateMusicSystem);
+    scheduler.Add(FxPhase::Voices, "SpawnVoice", &SpawnVoiceSystem);
+    scheduler.Add(FxPhase::Juice, "UpdateHitFeel", &UpdateHitFeelSystem);
+    scheduler.Add(FxPhase::Mix, "MixVoices", &MixVoicesSystem);
 }
 
-std::span<const f32> FxContext::update(MatchFlow* match, f32 seconds, u32 frames, const SoundFeed* replay) {
-    MatchSoundCursor& cursor = ecs::getSingleton<MatchSoundCursor>(world);
+std::span<const f32> FxContext::Update(MatchFlow* match, f32 seconds, u32 frames, const SoundFeed* replay) {
+    MatchSoundCursor& cursor = ecs::GetSingleton<MatchSoundCursor>(world);
     for (f32& c : cursor.oofCooldown) {
         c -= seconds;
     }
     if (match != nullptr) {
-        listenToMatch(world, *match);
+        ListenToMatch(world, *match);
         if (replay != nullptr) {
-            listenToReplay(world, *replay);
+            ListenToReplay(world, *replay);
         } else {
-            ecs::getSingleton<ReplaySoundCursor>(world).isListening = false;
+            ecs::GetSingleton<ReplaySoundCursor>(world).isListening = false;
         }
     } else {
-        ecs::getSingleton<Music>(world).level = 0.0f;
+        ecs::GetSingleton<Music>(world).level = 0.0f;
     }
-    MixBlock& block = ecs::getSingleton<MixBlock>(world);
+    MixBlock& block = ecs::GetSingleton<MixBlock>(world);
     block.frames = frames;
     block.seconds = seconds;
-    scheduler.tick(world, ecs::TickContext{frame++, seconds, {}});
-    mix = ecs::getSingleton<MixBlock>(world).samples;
+    scheduler.Tick(world, ecs::TickContext{frame++, seconds, {}});
+    mix = ecs::GetSingleton<MixBlock>(world).samples;
     return mix;
 }
 
-bool FxContext::isFrozen() {
-    return ecs::getSingleton<HitFeel>(world).hitstop > 0.0f;
+bool FxContext::IsFrozen() {
+    return ecs::GetSingleton<HitFeel>(world).hitstop > 0.0f;
 }
 
-Vec2 FxContext::shakeOffset() {
-    const HitFeel& j = ecs::getSingleton<HitFeel>(world);
-    const f32 amount = kShakePixels * j.trauma * j.trauma;
+Vec2 FxContext::ShakeOffset() {
+    const HitFeel& j = ecs::GetSingleton<HitFeel>(world);
+    const f32 amount = SHAKE_PIXELS * j.trauma * j.trauma;
     // Two incommensurate wobbles per axis: looks random, costs nothing, stays smooth.
     const f32 x = 0.5f * (std::sin(j.time * 47.0f) + std::sin(j.time * 83.0f + 1.3f));
     const f32 y = 0.5f * (std::sin(j.time * 59.0f + 0.7f) + std::sin(j.time * 97.0f + 2.1f));
     return Vec2{amount * x, amount * y};
 }
 
-void FxContext::setMuted(bool shouldMute) {
-    ecs::getSingleton<Mixer>(world).isMuted = shouldMute;
+void FxContext::SetMuted(bool shouldMute) {
+    ecs::GetSingleton<Mixer>(world).isMuted = shouldMute;
 }
 
-bool FxContext::isMuted() {
-    return ecs::getSingleton<Mixer>(world).isMuted;
+bool FxContext::IsMuted() {
+    return ecs::GetSingleton<Mixer>(world).isMuted;
 }
 
 } // namespace nuts_bolts::game

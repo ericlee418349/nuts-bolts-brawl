@@ -13,16 +13,16 @@ namespace nuts_bolts::game {
 
 namespace {
 
-constexpr f32 kCostSlack = 1e-4f;
+constexpr f32 COST_SLACK = 1e-4f;
 
 // How well each archetype does in each contest: its win rate in percent against the other
 // archetypes (nb_sim archetypes suite, 200 seeds x 4 mutators, docs/balance/2026-12-13-bot-budget.md),
 // in ContestType order: bridge, ring, heist, sumo, hill.
 struct ArchetypeWinRates {
     std::string_view name;
-    std::array<u8, kContestCount> winRateByContest;
+    std::array<u8, CONTEST_COUNT> winRateByContest;
 };
-constexpr std::array<ArchetypeWinRates, 10> kArchetypeWinRates{{
+constexpr std::array<ArchetypeWinRates, 10> ARCHETYPE_WIN_RATES{{
     {"blender", {27, 21, 29, 19, 43}},
     {"bruiser", {16, 28, 34, 33, 25}},
     {"crawler", {15, 30, 16, 15, 8}},
@@ -34,31 +34,31 @@ constexpr std::array<ArchetypeWinRates, 10> kArchetypeWinRates{{
     {"rocket", {69, 36, 27, 39, 35}},
     {"speedster", {27, 21, 24, 22, 28}},
 }};
-constexpr u8 kStarterWinRate = 20; // the dealt starter, never measured against the archetypes
+constexpr u8 STARTER_WIN_RATE = 20; // the dealt starter, never measured against the archetypes
 
 // Two archetypes per pool, chosen so every pool has a good pick for some contests and no pool
 // is best everywhere (each pool's best win rate summed over the four contests is 101-111).
 // Rocket is left out: it wins 69% of bridges, and the bot dealt it won 41-43% of matches
 // even when it was not allowed to build it twice.
-constexpr std::array<std::array<std::string_view, 2>, kBotPools> kPools{{
+constexpr std::array<std::array<std::string_view, 2>, BOT_POOLS> POOLS{{
     {"crawler", "speedster"},
     {"bruiser", "grabber"},
     {"blender", "magneto"},
     {"prankster", "pogo"},
 }};
 
-u8 findWinRate(std::string_view name, ContestType contest) {
-    for (const ArchetypeWinRates& f : kArchetypeWinRates) {
+u8 FindWinRate(std::string_view name, ContestType contest) {
+    for (const ArchetypeWinRates& f : ARCHETYPE_WIN_RATES) {
         if (f.name == name) {
             return f.winRateByContest[static_cast<u32>(contest)];
         }
     }
-    return kStarterWinRate;
+    return STARTER_WIN_RATE;
 }
 
-const Blueprint* findArchetype(std::string_view name) {
-    static const std::vector<Archetype> kAllEntries = createBuiltinArchetypes();
-    for (const Archetype& a : kAllEntries) {
+const Blueprint* FindArchetype(std::string_view name) {
+    static const std::vector<Archetype> ALL_ENTRIES = CreateBuiltinArchetypes();
+    for (const Archetype& a : ALL_ENTRIES) {
         if (a.name == name) {
             return &a.blueprint;
         }
@@ -66,7 +66,7 @@ const Blueprint* findArchetype(std::string_view name) {
     return nullptr;
 }
 
-bool isLeaf(const Blueprint& bp, u32 node) {
+bool IsLeaf(const Blueprint& bp, u32 node) {
     for (u32 i = node + 1; i < bp.count; ++i) {
         if (bp.nodes[i].parent == static_cast<i8>(node)) {
             return false;
@@ -77,18 +77,18 @@ bool isLeaf(const Blueprint& bp, u32 node) {
 
 } // namespace
 
-f32 computeCostWithCoupon(const Blueprint& bp, const Tuning& t, const Coupon& coupon) {
-    return computeTotalCost(bp, t) - computeCouponDiscount(bp, t, coupon);
+f32 ComputeCostWithCoupon(const Blueprint& bp, const Tuning& t, const Coupon& coupon) {
+    return ComputeTotalCost(bp, t) - ComputeCouponDiscount(bp, t, coupon);
 }
 
-Blueprint trimToBudget(Blueprint bp, f32 budget, const Tuning& t, const Coupon& coupon) {
-    while (bp.count > 0 && computeCostWithCoupon(bp, t, coupon) > budget + kCostSlack) {
-        i32 drop = kNoNode;
+Blueprint TrimToBudget(Blueprint bp, f32 budget, const Tuning& t, const Coupon& coupon) {
+    while (bp.count > 0 && ComputeCostWithCoupon(bp, t, coupon) > budget + COST_SLACK) {
+        i32 drop = NO_NODE;
         for (u32 i = 0; i < bp.count; ++i) {
-            if (!isLeaf(bp, i)) {
+            if (!IsLeaf(bp, i)) {
                 continue;
             }
-            if (drop == kNoNode) {
+            if (drop == NO_NODE) {
                 drop = static_cast<i32>(i);
                 continue;
             }
@@ -96,36 +96,36 @@ Blueprint trimToBudget(Blueprint bp, f32 budget, const Tuning& t, const Coupon& 
             const PartNode& b = bp.nodes[static_cast<u32>(drop)];
             const bool isWheelA = a.type == PartType::Wheel;
             const bool isWheelB = b.type == PartType::Wheel;
-            const f32 aCost = getPartStats(t, a.type).cost;
-            const f32 bCost = getPartStats(t, b.type).cost;
+            const f32 aCost = GetPartStats(t, a.type).cost;
+            const f32 bCost = GetPartStats(t, b.type).cost;
             // Later leaves win ties: the parts added last are the least essential.
             if (isWheelA != isWheelB ? isWheelB : aCost >= bCost) {
                 drop = static_cast<i32>(i);
             }
         }
-        removeSubtree(bp, drop, nullptr, nullptr);
+        RemoveSubtree(bp, drop, nullptr, nullptr);
     }
     return bp;
 }
 
-BotDesign createBotDesign(u32 pool, u32 starterVariant, ContestType contest, f32 budget, const Coupon& coupon,
+BotDesign CreateBotDesign(u32 pool, u32 starterVariant, ContestType contest, f32 budget, const Coupon& coupon,
                           const Tuning& t, const PoolUse& used) {
     struct DesignOption {
         Blueprint design;
         i32 rate;
         u8 optionIndex;
     };
-    std::array<DesignOption, kPoolOptions> options{};
+    std::array<DesignOption, POOL_OPTIONS> options{};
     u32 count = 0;
     const auto add = [&](const Blueprint& bp, u8 rate, u8 optionIndex) {
         options[count++] = DesignOption{
-            bp, static_cast<i32>(rate) - static_cast<i32>(kRepeatPenalty) * used[optionIndex], optionIndex};
+            bp, static_cast<i32>(rate) - static_cast<i32>(REPEAT_PENALTY) * used[optionIndex], optionIndex};
     };
-    add(createStarterBlueprint(starterVariant), kStarterWinRate, 0);
+    add(CreateStarterBlueprint(starterVariant), STARTER_WIN_RATE, 0);
     u8 optionIndex = 1;
-    for (std::string_view name : kPools[pool % kBotPools]) {
-        if (const Blueprint* bp = findArchetype(name)) {
-            add(*bp, findWinRate(name, contest), optionIndex);
+    for (std::string_view name : POOLS[pool % BOT_POOLS]) {
+        if (const Blueprint* bp = FindArchetype(name)) {
+            add(*bp, FindWinRate(name, contest), optionIndex);
         }
         ++optionIndex;
     }
@@ -136,7 +136,7 @@ BotDesign createBotDesign(u32 pool, u32 starterVariant, ContestType contest, f32
         if (o.rate > bestAny->rate) {
             bestAny = &o;
         }
-        if (computeCostWithCoupon(o.design, t, coupon) <= budget + kCostSlack &&
+        if (ComputeCostWithCoupon(o.design, t, coupon) <= budget + COST_SLACK &&
             (best == nullptr || o.rate > best->rate)) {
             best = &o;
         }
@@ -145,7 +145,7 @@ BotDesign createBotDesign(u32 pool, u32 starterVariant, ContestType contest, f32
     if (best != nullptr) {
         return BotDesign{best->design, rateOf(*best), best->optionIndex, false};
     }
-    return BotDesign{trimToBudget(bestAny->design, budget, t, coupon), rateOf(*bestAny), bestAny->optionIndex,
+    return BotDesign{TrimToBudget(bestAny->design, budget, t, coupon), rateOf(*bestAny), bestAny->optionIndex,
                      true};
 }
 

@@ -17,21 +17,21 @@
 
 namespace nuts_bolts::game {
 
-void enterLobby(ecs::World& w) {
-    MatchState& s = getMatchState(w);
-    const Tuning& t = getMatchTuning(w);
+void EnterLobby(ecs::World& w) {
+    MatchState& s = GetMatchState(w);
+    const Tuning& t = GetMatchTuning(w);
     s.round = 0;
     s.hash = 0;
     s.results = {};
     // A fresh contest order every match.
     Pcg32 rng(s.seed, 0x6f72646572ull);
-    std::array<ContestType, kContestCount> pool{ContestType::Bridge, ContestType::Ring, ContestType::Heist,
+    std::array<ContestType, CONTEST_COUNT> pool{ContestType::Bridge, ContestType::Ring, ContestType::Heist,
                                                 ContestType::Sumo, ContestType::Hill};
-    for (u32 i = kContestCount - 1; i > 0; --i) {
-        std::swap(pool[i], pool[rng.nextBelow(i + 1)]);
+    for (u32 i = CONTEST_COUNT - 1; i > 0; --i) {
+        std::swap(pool[i], pool[rng.NextBelow(i + 1)]);
     }
     std::copy(pool.begin(), pool.begin() + s.rounds, s.order.begin());
-    forEachSeat(w, [&](MatchPlayer& mp) {
+    ForEachSeat(w, [&](MatchPlayer& mp) {
         mp.design = Blueprint{};
         mp.budget = t.budget.initial;
         mp.poolUse = {};
@@ -45,27 +45,27 @@ void enterLobby(ecs::World& w) {
         mp.longestAir = 0.0f;
         mp.isHuman = s.isBotsOnly == 0 && mp.player < s.peopleCount ? 1 : 0;
     });
-    s.screenSeat = kHumanSeat;
+    s.screenSeat = HUMAN_SEAT;
     s.nextPhase = MatchPhase::Brief; // nothing to wait for: the lobby only resets
 }
 
-void tickLobby(ecs::World&, const ecs::TickContext&) {}
+void TickLobby(ecs::World&, const ecs::TickContext&) {}
 
-void exitLobby(ecs::World& w) {
-    ecs::getSingleton<HighlightReel>(w).lastMoment = HighlightMoment{}; // a new match repeats nothing
-    const MatchState& s = getMatchState(w);
-    std::array<ecs::Entity, kMaxContestants> seats{};
+void ExitLobby(ecs::World& w) {
+    ecs::GetSingleton<HighlightReel>(w).lastMoment = HighlightMoment{}; // a new match repeats nothing
+    const MatchState& s = GetMatchState(w);
+    std::array<ecs::Entity, MAX_CONTESTANTS> seats{};
     u32 n = 0;
-    w.query<MatchPlayer>().each([&](ecs::Entity e, MatchPlayer&) { seats[n++] = e; });
+    w.Query<MatchPlayer>().Each([&](ecs::Entity e, MatchPlayer&) { seats[n++] = e; });
     for (u32 i = 0; i < n; ++i) {
-        const MatchPlayer& mp = *w.get<MatchPlayer>(seats[i]);
+        const MatchPlayer& mp = *w.Get<MatchPlayer>(seats[i]);
         const bool isBot = mp.isHuman == 0;
-        if (isBot && !w.has<BotBrain>(seats[i])) {
-            BotBrain brain = makeBot(s.botType, mp.player, s.seed);
-            brain.persona = getSeatPersona(mp.player); // the match's computers have characters
-            w.add<BotBrain>(seats[i], brain);
-        } else if (!isBot && w.has<BotBrain>(seats[i])) {
-            w.remove<BotBrain>(seats[i]);
+        if (isBot && !w.Has<BotBrain>(seats[i])) {
+            BotBrain brain = MakeBot(s.botType, mp.player, s.seed);
+            brain.persona = GetSeatPersona(mp.player); // the match's computers have characters
+            w.Add<BotBrain>(seats[i], brain);
+        } else if (!isBot && w.Has<BotBrain>(seats[i])) {
+            w.Remove<BotBrain>(seats[i]);
         }
     }
 }

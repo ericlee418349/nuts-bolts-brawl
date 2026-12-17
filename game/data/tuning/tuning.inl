@@ -1,6 +1,6 @@
 #pragma once
 
-// Field list for visitTuning. The order is part of the replay format (hashTuning), so new
+// Field list for VisitTuning. The order is part of the replay format (HashTuning), so new
 // fields go at the end of their group.
 
 #include <string>
@@ -8,7 +8,7 @@
 namespace nuts_bolts::game {
 
 template <class V>
-void visitTuning(Tuning& t, V&& v) {
+void VisitTuning(Tuning& t, V&& v) {
     v("gravity", t.gravity);
     v("maxLinearSpeed", t.maxLinearSpeed);
     v("maxAngularSpeed", t.maxAngularSpeed);
@@ -60,9 +60,9 @@ void visitTuning(Tuning& t, V&& v) {
     v("physics.tickHz", t.physics.tickHz);
     v("physics.subSteps", t.physics.subSteps);
     v("physics.hitEventThreshold", t.physics.hitEventThreshold);
-    for (u32 i = 0; i < kPartTypeCount; ++i) {
+    for (u32 i = 0; i < PART_TYPE_COUNT; ++i) {
         PartStats& p = t.parts[i];
-        const std::string base = std::string("parts.") + kPartKeys[i] + ".";
+        const std::string base = std::string("parts.") + PART_KEYS[i] + ".";
         v((base + "cost").c_str(), p.cost);
         v((base + "density").c_str(), p.density);
         v((base + "friction").c_str(), p.friction);

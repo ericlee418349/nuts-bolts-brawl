@@ -7,13 +7,13 @@
 
 namespace nuts_bolts::game {
 
-void enterOutro(ecs::World& w) {
-    getMatchState(w).timer = getMatchTuning(w).durations.outro;
+void EnterOutro(ecs::World& w) {
+    GetMatchState(w).timer = GetMatchTuning(w).durations.outro;
 }
 
-void tickOutro(ecs::World& w, const ecs::TickContext& ctx) {
-    MatchState& s = getMatchState(w);
-    getMatchStage(w).arena->step(getSeatFrames(w, createNeutralFrames()));
+void TickOutro(ecs::World& w, const ecs::TickContext& ctx) {
+    MatchState& s = GetMatchState(w);
+    GetMatchStage(w).arena->Step(GetSeatFrames(w, CreateNeutralFrames()));
     s.timer -= ctx.dt;
     if (s.timer <= 0.0f) {
         s.nextPhase = MatchPhase::Highlight;

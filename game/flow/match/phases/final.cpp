@@ -9,20 +9,20 @@
 
 namespace nuts_bolts::game {
 
-void enterFinal(ecs::World& w) {
-    getMatchState(w).timer = kFinalSeconds;
+void EnterFinal(ecs::World& w) {
+    GetMatchState(w).timer = FINAL_SECONDS;
 }
 
-void tickFinal(ecs::World& w, const ecs::TickContext& ctx) {
-    MatchState& s = getMatchState(w);
+void TickFinal(ecs::World& w, const ecs::TickContext& ctx) {
+    MatchState& s = GetMatchState(w);
     bool shouldLeave = false;
-    forEachSeat(w, [&](MatchPlayer& mp) {
-        const InputFrame now = ctx.getInput(mp.player);
+    ForEachSeat(w, [&](MatchPlayer& mp) {
+        const InputFrame now = ctx.GetInput(mp.player);
         shouldLeave =
-            shouldLeave || (mp.isHuman != 0 && isJustPressed(now, mp.lastFrame, getActionButton(0)));
+            shouldLeave || (mp.isHuman != 0 && IsJustPressed(now, mp.lastFrame, GetActionButton(0)));
     });
-    for (const MatchCommand& c : getCommands(w)) {
-        shouldLeave = shouldLeave || (c.type == MatchCommandType::Continue && getPeopleMask(w) != 0);
+    for (const MatchCommand& c : GetCommands(w)) {
+        shouldLeave = shouldLeave || (c.type == MatchCommandType::Continue && GetPeopleMask(w) != 0);
     }
     s.timer -= ctx.dt;
     const bool hasHuman = s.isBotsOnly == 0;

@@ -5,34 +5,34 @@
 namespace nuts_bolts::test {
 
 // Number of global operator new calls on the current thread (all forms).
-u64 getAllocationCount();
+u64 GetAllocationCount();
 // Bytes asked for by the newest of those calls (for failure messages).
-u64 getLastAllocationSize();
+u64 GetLastAllocationSize();
 
 // While true, every throwing operator new on this thread throws std::bad_alloc (the nothrow
 // forms are unaffected). Returns the previous setting.
-bool setFailAllocations(bool shouldFail);
+bool SetFailAllocations(bool shouldFail);
 
 // Makes throwing operator new fail on this thread for the scope's lifetime.
 class FailAllocationsScope {
 public:
-    FailAllocationsScope() : previous_(setFailAllocations(true)) {}
-    ~FailAllocationsScope() { setFailAllocations(previous_); }
+    FailAllocationsScope() : _previous(SetFailAllocations(true)) {}
+    ~FailAllocationsScope() { SetFailAllocations(_previous); }
     FailAllocationsScope(const FailAllocationsScope&) = delete;
     FailAllocationsScope& operator=(const FailAllocationsScope&) = delete;
 
 private:
-    bool previous_;
+    bool _previous;
 };
 
-// Counts operator new calls on this thread between construction and countSinceStart().
+// Counts operator new calls on this thread between construction and CountSinceStart().
 class AllocScope {
 public:
-    AllocScope() : start_(getAllocationCount()) {}
-    u64 countSinceStart() const { return getAllocationCount() - start_; }
+    AllocScope() : _start(GetAllocationCount()) {}
+    u64 CountSinceStart() const { return GetAllocationCount() - _start; }
 
 private:
-    u64 start_;
+    u64 _start;
 };
 
 } // namespace nuts_bolts::test

@@ -4,7 +4,7 @@ namespace nuts_bolts::asset {
 
 namespace {
 
-int parseHexDigit(char c) {
+int ParseHexDigit(char c) {
     if (c >= '0' && c <= '9') {
         return c - '0';
     }
@@ -17,20 +17,20 @@ int parseHexDigit(char c) {
     return -1;
 }
 
-std::string formatFieldName(const std::string& where, const char* key) {
+std::string FormatFieldName(const std::string& where, const char* key) {
     return where.empty() ? std::string(key) : where + "." + key;
 }
 
 } // namespace
 
-bool parseHexColor(const std::string& s, Color& out) {
+bool ParseHexColor(const std::string& s, Color& out) {
     if ((s.size() != 7 && s.size() != 9) || s[0] != '#') {
         return false;
     }
     f32 channels[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     for (std::size_t i = 0; i * 2 + 1 < s.size(); ++i) {
-        const int hi = parseHexDigit(s[1 + i * 2]);
-        const int lo = parseHexDigit(s[2 + i * 2]);
+        const int hi = ParseHexDigit(s[1 + i * 2]);
+        const int lo = ParseHexDigit(s[2 + i * 2]);
         if (hi < 0 || lo < 0) {
             return false;
         }
@@ -40,34 +40,34 @@ bool parseHexColor(const std::string& s, Color& out) {
     return true;
 }
 
-bool readNumber(const nlohmann::json& obj, const char* key, f32& value, std::string& error,
+bool ReadNumber(const nlohmann::json& obj, const char* key, f32& value, std::string& error,
                 const std::string& where) {
     const auto it = obj.find(key);
     if (it == obj.end()) {
         return true;
     }
     if (!it->is_number()) {
-        error = formatFieldName(where, key) + " must be a number";
+        error = FormatFieldName(where, key) + " must be a number";
         return false;
     }
     value = it->get<f32>();
     return true;
 }
 
-bool readColor(const nlohmann::json& obj, const char* key, Color& value, std::string& error,
+bool ReadColor(const nlohmann::json& obj, const char* key, Color& value, std::string& error,
                const std::string& where) {
     const auto it = obj.find(key);
     if (it == obj.end()) {
         return true;
     }
-    if (!it->is_string() || !parseHexColor(it->get<std::string>(), value)) {
-        error = formatFieldName(where, key) + " must be a colour like \"#ff8c42\"";
+    if (!it->is_string() || !ParseHexColor(it->get<std::string>(), value)) {
+        error = FormatFieldName(where, key) + " must be a colour like \"#ff8c42\"";
         return false;
     }
     return true;
 }
 
-bool parseObject(const std::string& text, nlohmann::json& out, std::string& error) {
+bool ParseObject(const std::string& text, nlohmann::json& out, std::string& error) {
     out = nlohmann::json::parse(text, nullptr, /*allow_exceptions=*/false, /*ignore_comments=*/true);
     if (out.is_discarded()) {
         error = "not valid JSON";

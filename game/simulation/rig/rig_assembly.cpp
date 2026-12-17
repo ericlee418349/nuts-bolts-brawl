@@ -18,10 +18,10 @@ namespace {
 using physics::Pose;
 using physics::RigidBody;
 
-constexpr i32 kDebrisGroupBase = 100;
-constexpr i32 kDebrisGroupSpan = 20000;
+constexpr i32 DEBRIS_GROUP_BASE = 100;
+constexpr i32 DEBRIS_GROUP_SPAN = 20000;
 
-void disableMotor(b2JointId joint) {
+void DisableMotor(b2JointId joint) {
     if (!b2Joint_IsValid(joint)) {
         return;
     }
@@ -39,43 +39,43 @@ void disableMotor(b2JointId joint) {
 
 } // namespace
 
-ecs::Entity detachPart(ecs::World& w, ecs::Entity part) {
-    const Tuning& t = getActiveTuning(w);
-    ArenaState& arena = ecs::getSingleton<ArenaState>(w);
-    const RigPart start = *w.get<RigPart>(part);
-    NUTS_BOLTS_ASSERT(start.node != kCoreParent, "the core cannot break off");
+ecs::Entity DetachPart(ecs::World& w, ecs::Entity part) {
+    const Tuning& t = GetActiveTuning(w);
+    ArenaState& arena = ecs::GetSingleton<ArenaState>(w);
+    const RigPart start = *w.Get<RigPart>(part);
+    NUTS_BOLTS_ASSERT(start.node != CORE_PARENT, "the core cannot break off");
     const ecs::Entity rig = start.owner;
-    const u8 player = w.get<Rig>(rig)->player;
-    if (const PartJoint* j = w.get<PartJoint>(part); j != nullptr && b2Joint_IsValid(j->id)) {
+    const u8 player = w.Get<Rig>(rig)->player;
+    if (const PartJoint* j = w.Get<PartJoint>(part); j != nullptr && b2Joint_IsValid(j->id)) {
         b2DestroyJoint(j->id);
     }
-    w.get<PartJoint>(part)->id = b2_nullJointId;
+    w.Get<PartJoint>(part)->id = b2_nullJointId;
 
-    Blueprint& design = w.get<RigDesign>(rig)->blueprint;
+    Blueprint& design = w.Get<RigDesign>(rig)->blueprint;
     const u32 oldCount = design.count;
     Blueprint sub;
     NodeRemap remap{};
-    removeSubtree(design, start.node, &sub, &remap);
+    RemoveSubtree(design, start.node, &sub, &remap);
     NodeRemap toSub{};
     i8 next = 0;
     for (u32 i = 0; i < oldCount; ++i) {
-        toSub[i] = remap[i] == kNoNode ? next++ : static_cast<i8>(kNoNode);
+        toSub[i] = remap[i] == NO_NODE ? next++ : static_cast<i8>(NO_NODE);
     }
 
     const i32 group =
-        -(kDebrisGroupBase + static_cast<i32>(arena.nextClusterId++ % static_cast<u32>(kDebrisGroupSpan)));
+        -(DEBRIS_GROUP_BASE + static_cast<i32>(arena.nextClusterId++ % static_cast<u32>(DEBRIS_GROUP_SPAN)));
     const u64 bornTick = arena.tick;
     // No component reference is held past this point: spawn and add are structural changes.
-    const ecs::Entity cluster = w.spawn();
+    const ecs::Entity cluster = w.Spawn();
 
-    std::array<ecs::Entity, kMaxParts> moved{};
+    std::array<ecs::Entity, MAX_PARTS> moved{};
     u32 movedCount = 0;
-    w.query<RigPart, RigidBody>().each([&](ecs::Entity e, RigPart& p, const RigidBody& rb) {
-        if (p.owner != rig || p.node == kCoreParent) {
+    w.Query<RigPart, RigidBody>().Each([&](ecs::Entity e, RigPart& p, const RigidBody& rb) {
+        if (p.owner != rig || p.node == CORE_PARENT) {
             return;
         }
         const u32 old = static_cast<u32>(p.node);
-        if (remap[old] != kNoNode) {
+        if (remap[old] != NO_NODE) {
             p.node = remap[old];
             return;
         }
@@ -85,33 +85,33 @@ ecs::Entity detachPart(ecs::World& w, ecs::Entity part) {
         if (e == part) {
             p.parent = ecs::Entity{};
         }
-        setGroup(rb.id, group);
+        SetGroup(rb.id, group);
         moved[movedCount++] = e;
     });
     for (u32 i = 0; i < movedCount; ++i) {
         const ecs::Entity e = moved[i];
-        if (const PartJoint* j = w.get<PartJoint>(e)) {
-            disableMotor(j->id);
+        if (const PartJoint* j = w.Get<PartJoint>(e)) {
+            DisableMotor(j->id);
         }
-        if (Grip* g = w.get<Grip>(e)) {
-            releaseGrip(*g);
+        if (Grip* g = w.Get<Grip>(e)) {
+            ReleaseGrip(*g);
             g->isClosed = 0;
         }
-        w.get<PartStress>(e)->stress = 0.0f;
-        w.add<Debris>(e);
+        w.Get<PartStress>(e)->stress = 0.0f;
+        w.Add<Debris>(e);
     }
-    w.add<DebrisCluster>(cluster, DebrisCluster{sub, part, bornTick, group, player});
+    w.Add<DebrisCluster>(cluster, DebrisCluster{sub, part, bornTick, group, player});
 
-    recomputeRigMass(w, rig);
-    ++w.get<Rig>(rig)->breakCount;
-    pushRigEvent(w, GameEventType::Break, player, w.get<Pose>(part)->position,
-                 static_cast<u8>(w.get<RigPart>(part)->type));
+    RecomputeRigMass(w, rig);
+    ++w.Get<Rig>(rig)->breakCount;
+    PushRigEvent(w, GameEventType::Break, player, w.Get<Pose>(part)->position,
+                 static_cast<u8>(w.Get<RigPart>(part)->type));
 
     // Keep the number of clusters bounded so Box2D's own allocations stay bounded (spec 3.7).
     u32 clusters = 0;
     ecs::Entity oldest;
     u64 oldestTick = ~u64{0};
-    w.query<DebrisCluster>().each([&](ecs::Entity e, const DebrisCluster& dc) {
+    w.Query<DebrisCluster>().Each([&](ecs::Entity e, const DebrisCluster& dc) {
         ++clusters;
         if (dc.bornTick < oldestTick) {
             oldestTick = dc.bornTick;
@@ -119,41 +119,41 @@ ecs::Entity detachPart(ecs::World& w, ecs::Entity part) {
         }
     });
     if (clusters > static_cast<u32>(t.maxDebrisClusters) && oldest != cluster) {
-        destroyAssembly(w, oldest);
+        DestroyAssembly(w, oldest);
     }
     return cluster;
 }
 
-bool attachCluster(ecs::World& w, ecs::Entity rig, ecs::Entity cluster) {
-    const Tuning& t = getActiveTuning(w);
-    Blueprint& design = w.get<RigDesign>(rig)->blueprint;
-    const DebrisCluster dc = *w.get<DebrisCluster>(cluster);
+bool AttachCluster(ecs::World& w, ecs::Entity rig, ecs::Entity cluster) {
+    const Tuning& t = GetActiveTuning(w);
+    Blueprint& design = w.Get<RigDesign>(rig)->blueprint;
+    const DebrisCluster dc = *w.Get<DebrisCluster>(cluster);
     if (static_cast<u32>(design.count) + dc.blueprint.count >
-        std::min(kMaxParts, static_cast<u32>(t.maxParts))) {
+        std::min(MAX_PARTS, static_cast<u32>(t.maxParts))) {
         return false;
     }
-    const Vec2 target = w.get<Pose>(dc.root)->position;
-    i32 bestParent = kNoNode;
+    const Vec2 target = w.Get<Pose>(dc.root)->position;
+    i32 bestParent = NO_NODE;
     u32 bestSocket = 0;
     f32 bestD = 1e30f;
     bool isFound = false;
-    std::array<ecs::Entity, kMaxParts + 1> bodies{};
+    std::array<ecs::Entity, MAX_PARTS + 1> bodies{};
     u32 n = 0;
-    w.query<RigPart>().each([&](ecs::Entity e, const RigPart& p) {
+    w.Query<RigPart>().Each([&](ecs::Entity e, const RigPart& p) {
         if (p.owner == rig) {
             bodies[n++] = e;
         }
     });
     for (u32 b = 0; b < n; ++b) {
-        const i32 node = w.get<RigPart>(bodies[b])->node;
-        const u32 sockets = getSocketCount(design, node);
+        const i32 node = w.Get<RigPart>(bodies[b])->node;
+        const u32 sockets = GetSocketCount(design, node);
         for (u32 s = 0; s < sockets; ++s) {
-            if (findChildAt(design, node, s) != kNoNode) {
+            if (FindChildAt(design, node, s) != NO_NODE) {
                 continue;
             }
-            const Vec2 d = getSocketPose(w, bodies[b], s).position - target;
-            if (lengthSq(d) < bestD) {
-                bestD = lengthSq(d);
+            const Vec2 d = GetSocketPose(w, bodies[b], s).position - target;
+            if (LengthSq(d) < bestD) {
+                bestD = LengthSq(d);
                 bestParent = node;
                 bestSocket = s;
                 isFound = true;
@@ -164,21 +164,21 @@ bool attachCluster(ecs::World& w, ecs::Entity rig, ecs::Entity cluster) {
         return false;
     }
     Blueprint piece = dc.blueprint;
-    const u8 picker = w.get<Rig>(rig)->player;
+    const u8 picker = w.Get<Rig>(rig)->player;
     if (dc.formerOwner != picker) {
-        markPartsFree(piece); // scavenged: someone else paid for it. Your own parts back cost as before.
+        MarkPartsFree(piece); // scavenged: someone else paid for it. Your own parts back cost as before.
     }
-    if (isActuated(piece.nodes[0].type) && !hasBinding(piece.nodes[0])) {
-        piece.nodes[0].bind[findLeastUsedKey(design)] = 1;
+    if (IsActuated(piece.nodes[0].type) && !HasBinding(piece.nodes[0])) {
+        piece.nodes[0].bind[FindLeastUsedKey(design)] = 1;
     }
-    i32 root = kNoNode;
-    if (graftSubtree(design, bestParent, bestSocket, piece, &root) != EditResult::Ok) {
+    i32 root = NO_NODE;
+    if (GraftSubtree(design, bestParent, bestSocket, piece, &root) != EditResult::Ok) {
         return false;
     }
-    destroyAssembly(w, cluster);
-    spawnRigNodes(w, rig, root);
-    recomputeRigMass(w, rig);
-    pushRigEvent(w, GameEventType::Attach, picker, target);
+    DestroyAssembly(w, cluster);
+    SpawnRigNodes(w, rig, root);
+    RecomputeRigMass(w, rig);
+    PushRigEvent(w, GameEventType::Attach, picker, target);
     return true;
 }
 

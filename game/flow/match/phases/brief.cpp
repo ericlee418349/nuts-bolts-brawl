@@ -21,23 +21,23 @@ namespace {
 
 // Join: the lowest bot seat becomes a person's, on the first contest card only (the bots have
 // built nothing yet, so nobody takes over a half-played design).
-void addPerson(ecs::World& w) {
-    MatchState& s = getMatchState(w);
+void AddPerson(ecs::World& w) {
+    MatchState& s = GetMatchState(w);
     if (s.round != 0 || s.isBotsOnly != 0 ||
-        s.peopleCount >= ecs::getSingleton<MatchSettings>(w).playerCount) {
+        s.peopleCount >= ecs::GetSingleton<MatchSettings>(w).playerCount) {
         return;
     }
-    std::array<ecs::Entity, kMaxContestants> seats{};
+    std::array<ecs::Entity, MAX_CONTESTANTS> seats{};
     u32 n = 0;
-    w.query<MatchPlayer>().each([&](ecs::Entity e, MatchPlayer&) { seats[n++] = e; });
+    w.Query<MatchPlayer>().Each([&](ecs::Entity e, MatchPlayer&) { seats[n++] = e; });
     for (u32 i = 0; i < n; ++i) {
-        MatchPlayer& mp = *w.get<MatchPlayer>(seats[i]);
+        MatchPlayer& mp = *w.Get<MatchPlayer>(seats[i]);
         if (mp.player == s.peopleCount) {
             mp.isHuman = 1;
             mp.choiceIndex = 0;
             mp.isReady = 0;
-            if (w.has<BotBrain>(seats[i])) {
-                w.remove<BotBrain>(seats[i]);
+            if (w.Has<BotBrain>(seats[i])) {
+                w.Remove<BotBrain>(seats[i]);
             }
         }
     }
@@ -46,43 +46,43 @@ void addPerson(ecs::World& w) {
 
 } // namespace
 
-void enterBrief(ecs::World& w) {
-    MatchState& s = getMatchState(w);
-    if (MatchSettings& settings = ecs::getSingleton<MatchSettings>(w); settings.pendingTuning.has_value()) {
+void EnterBrief(ecs::World& w) {
+    MatchState& s = GetMatchState(w);
+    if (MatchSettings& settings = ecs::GetSingleton<MatchSettings>(w); settings.pendingTuning.has_value()) {
         settings.tuning = *settings.pendingTuning;
         settings.pendingTuning.reset();
     }
-    const Tuning& t = getMatchTuning(w);
-    forEachSeat(w, [&](MatchPlayer& mp) {
+    const Tuning& t = GetMatchTuning(w);
+    ForEachSeat(w, [&](MatchPlayer& mp) {
         if (s.round > 0) {
             mp.budget += t.budget.perRound;
         }
         mp.choiceIndex = 0;
         mp.isReady = 0;
     });
-    s.screenSeat = kHumanSeat;
-    if (findHumanSeat(w) == nullptr) {
+    s.screenSeat = HUMAN_SEAT;
+    if (FindHumanSeat(w) == nullptr) {
         s.nextPhase = MatchPhase::Build; // nobody to brief
     }
 }
 
-void tickBrief(ecs::World& w, const ecs::TickContext&) {
-    MatchState& s = getMatchState(w);
-    MatchPlayer* person = findHumanSeat(w);
+void TickBrief(ecs::World& w, const ecs::TickContext&) {
+    MatchState& s = GetMatchState(w);
+    MatchPlayer* person = FindHumanSeat(w);
     if (person == nullptr) {
         s.nextPhase = MatchPhase::Build;
         return;
     }
-    for (const MatchCommand& c : getCommands(w)) {
+    for (const MatchCommand& c : GetCommands(w)) {
         if (c.type == MatchCommandType::Join && s.nextPhase == MatchPhase::Brief) {
-            addPerson(w);
+            AddPerson(w);
             continue;
         }
-        person = findHumanSeat(w);
+        person = FindHumanSeat(w);
         if (person == nullptr) {
             break;
         }
-        const BriefOptions options = createBriefOptions(w, person->player);
+        const BriefOptions options = CreateBriefOptions(w, person->player);
         if (c.type == MatchCommandType::Choose && c.arg < options.count) {
             person->choiceIndex = c.arg;
         } else if (c.type == MatchCommandType::Ready && s.nextPhase == MatchPhase::Brief) {
@@ -94,8 +94,8 @@ void tickBrief(ecs::World& w, const ecs::TickContext&) {
             }
             person->isReady = 1;
             // Each person picks in turn at the shared screen; the last one starts the build.
-            const u8 next = findNextPerson(w, person->player, true);
-            if (next == kNoPlayer) {
+            const u8 next = FindNextPerson(w, person->player, true);
+            if (next == NO_PLAYER) {
                 s.nextPhase = MatchPhase::Build;
             } else {
                 s.screenSeat = next;

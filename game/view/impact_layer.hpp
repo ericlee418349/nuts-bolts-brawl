@@ -26,9 +26,9 @@ struct ImpactLayer {
     u32 seenSerial = 0; // EffectFeed serial taken so far
 
     // Forgets every spark and starts from the feed's newest serial (a new contest).
-    void reset(const EffectFeed& feed);
-    void takeImpacts(const EffectFeed& feed);
-    void render(SDL_Renderer* r, const ArenaCamera& cam, const Theme& theme, f32 frameSeconds);
+    void Reset(const EffectFeed& feed);
+    void TakeImpacts(const EffectFeed& feed);
+    void Render(SDL_Renderer* r, const ArenaCamera& cam, const Theme& theme, f32 frameSeconds);
 };
 
 } // namespace nuts_bolts::game

@@ -28,7 +28,7 @@ struct Layer {
     bool canUseSdl;               // may include SDL
 };
 
-constexpr std::array<Layer, 9> kLayers{{
+constexpr std::array<Layer, 9> LAYERS{{
     {"engine", "engine", "engine", "", false},
     {"platform", "engine/platform", "engine", "engine", true},
     {"data", "game/data", "game/data", "engine", false},
@@ -42,7 +42,7 @@ constexpr std::array<Layer, 9> kLayers{{
 
 // The simulation's modules, each built on the ones before it. arena puts them together, so the
 // modules before it know the World but no Arena.
-constexpr std::array<std::string_view, 7> kSimulationOrder{"level", "rig",   "event",  "replay",
+constexpr std::array<std::string_view, 7> SIMULATION_ORDER{"level", "rig",   "event",  "replay",
                                                            "bot",   "arena", "sandbox"};
 
 struct Include {
@@ -52,14 +52,14 @@ struct Include {
     bool isSystem;      // <...>
 };
 
-bool isUnder(std::string_view path, std::string_view folder) {
+bool IsUnder(std::string_view path, std::string_view folder) {
     return path.size() > folder.size() && path.starts_with(folder) && path[folder.size()] == '/';
 }
 
-const Layer* findLayer(std::string_view path) {
+const Layer* FindLayer(std::string_view path) {
     const Layer* best = nullptr;
-    for (const Layer& l : kLayers) {
-        if (isUnder(path, l.folder) && (best == nullptr || l.folder.size() > best->folder.size())) {
+    for (const Layer& l : LAYERS) {
+        if (IsUnder(path, l.folder) && (best == nullptr || l.folder.size() > best->folder.size())) {
             best = &l;
         }
     }
@@ -67,14 +67,14 @@ const Layer* findLayer(std::string_view path) {
 }
 
 // The folder under the layer's include root ("rig", "match"), or the layer for a file right in it.
-std::string getModule(std::string_view path) {
-    const Layer& layer = *findLayer(path);
+std::string GetModule(std::string_view path) {
+    const Layer& layer = *FindLayer(path);
     const std::string_view inside = path.substr(layer.includeRoot.size() + 1);
     const std::size_t slash = inside.find('/');
     return std::string(slash == std::string_view::npos ? layer.name : inside.substr(0, slash));
 }
 
-bool canUse(const Layer& from, const Layer& to) {
+bool CanUse(const Layer& from, const Layer& to) {
     if (from.name == to.name) {
         return true;
     }
@@ -83,10 +83,10 @@ bool canUse(const Layer& from, const Layer& to) {
 }
 
 // The file an include names, or nothing when no layer's root has it.
-std::optional<std::string> resolveInclude(const fs::path& root, const std::string& target) {
-    for (const Layer& l : kLayers) {
+std::optional<std::string> ResolveInclude(const fs::path& root, const std::string& target) {
+    for (const Layer& l : LAYERS) {
         const std::string path = std::string(l.includeRoot) + "/" + target;
-        const Layer* owner = findLayer(path);
+        const Layer* owner = FindLayer(path);
         if (owner != nullptr && owner->includeRoot == l.includeRoot && fs::exists(root / path)) {
             return path;
         }
@@ -94,7 +94,7 @@ std::optional<std::string> resolveInclude(const fs::path& root, const std::strin
     return std::nullopt;
 }
 
-std::vector<Include> readIncludes(const fs::path& root) {
+std::vector<Include> ReadIncludes(const fs::path& root) {
     std::vector<std::string> files;
     for (const char* top : {"engine", "game"}) {
         for (const fs::directory_entry& e : fs::recursive_directory_iterator(root / top)) {
@@ -110,14 +110,14 @@ std::vector<Include> readIncludes(const fs::path& root) {
         std::ifstream in(root / file);
         std::string line;
         for (std::size_t n = 1; std::getline(in, line); ++n) {
-            constexpr std::string_view kIncludeDirective = "#include ";
-            if (!line.starts_with(kIncludeDirective) || line.size() < kIncludeDirective.size() + 2) {
+            constexpr std::string_view INCLUDE_DIRECTIVE = "#include ";
+            if (!line.starts_with(INCLUDE_DIRECTIVE) || line.size() < INCLUDE_DIRECTIVE.size() + 2) {
                 continue;
             }
-            const bool isSystem = line[kIncludeDirective.size()] == '<';
-            const std::size_t end = line.find(isSystem ? '>' : '"', kIncludeDirective.size() + 1);
+            const bool isSystem = line[INCLUDE_DIRECTIVE.size()] == '<';
+            const std::size_t end = line.find(isSystem ? '>' : '"', INCLUDE_DIRECTIVE.size() + 1);
             if (end != std::string::npos) {
-                const std::size_t start = kIncludeDirective.size() + 1;
+                const std::size_t start = INCLUDE_DIRECTIVE.size() + 1;
                 out.push_back(Include{file, n, line.substr(start, end - start), isSystem});
             }
         }
@@ -125,11 +125,11 @@ std::vector<Include> readIncludes(const fs::path& root) {
     return out;
 }
 
-std::string formatInclude(const Include& i) {
+std::string FormatInclude(const Include& i) {
     return i.from + ":" + std::to_string(i.line) + " includes " + i.target;
 }
 
-std::string joinLines(const std::vector<std::string>& lines) {
+std::string JoinLines(const std::vector<std::string>& lines) {
     std::string all;
     for (const std::string& l : lines) {
         all += "\n  " + l;
@@ -141,7 +141,7 @@ std::string joinLines(const std::vector<std::string>& lines) {
 using ModuleGraph = std::map<std::string, std::map<std::string, std::string>>;
 
 // Depth-first search; adds the include behind every edge that closes a cycle.
-void findCycles(const ModuleGraph& graph, const std::string& at, std::vector<std::string>& path,
+void FindCycles(const ModuleGraph& graph, const std::string& at, std::vector<std::string>& path,
                 std::set<std::string>& done, std::vector<std::string>& found) {
     path.push_back(at);
     if (const auto edges = graph.find(at); edges != graph.end()) {
@@ -154,7 +154,7 @@ void findCycles(const ModuleGraph& graph, const std::string& at, std::vector<std
                 }
                 found.push_back(cycle + to + " (" + example + ")");
             } else if (!done.contains(to)) {
-                findCycles(graph, to, path, done, found);
+                FindCycles(graph, to, path, done, found);
             }
         }
     }
@@ -162,44 +162,44 @@ void findCycles(const ModuleGraph& graph, const std::string& at, std::vector<std
     done.insert(at);
 }
 
-const std::vector<Include>& getAllIncludes() {
-    static const std::vector<Include> kAllEntries = readIncludes(NUTS_BOLTS_TEST_SOURCE_DIR);
-    return kAllEntries;
+const std::vector<Include>& GetAllIncludes() {
+    static const std::vector<Include> ALL_ENTRIES = ReadIncludes(NUTS_BOLTS_TEST_SOURCE_DIR);
+    return ALL_ENTRIES;
 }
 
 } // namespace
 
 TEST_CASE("architecture: includes only go down the layers", "[architecture]") {
     const fs::path root = NUTS_BOLTS_TEST_SOURCE_DIR;
-    REQUIRE(getAllIncludes().size() > 500); // the scan found the sources
+    REQUIRE(GetAllIncludes().size() > 500); // the scan found the sources
     std::vector<std::string> wrong;
-    for (const Include& i : getAllIncludes()) {
+    for (const Include& i : GetAllIncludes()) {
         if (i.isSystem) {
             continue;
         }
-        const std::optional<std::string> to = resolveInclude(root, i.target);
+        const std::optional<std::string> to = ResolveInclude(root, i.target);
         if (!to.has_value()) {
-            wrong.push_back(formatInclude(i) + ": not a path from a layer's include root");
+            wrong.push_back(FormatInclude(i) + ": not a path from a layer's include root");
             continue;
         }
-        const Layer& from = *findLayer(i.from);
-        const Layer& used = *findLayer(*to);
-        if (!canUse(from, used)) {
-            wrong.push_back(formatInclude(i) + ": " + std::string(from.name) + " must not use " +
+        const Layer& from = *FindLayer(i.from);
+        const Layer& used = *FindLayer(*to);
+        if (!CanUse(from, used)) {
+            wrong.push_back(FormatInclude(i) + ": " + std::string(from.name) + " must not use " +
                             std::string(used.name));
         }
     }
-    INFO(joinLines(wrong));
+    INFO(JoinLines(wrong));
     REQUIRE(wrong.empty());
 }
 
 TEST_CASE("architecture: modules have no cycles", "[architecture]") {
     const fs::path root = NUTS_BOLTS_TEST_SOURCE_DIR;
     ModuleGraph graph;
-    for (const Include& i : getAllIncludes()) {
-        const std::optional<std::string> to = i.isSystem ? std::nullopt : resolveInclude(root, i.target);
-        if (to.has_value() && getModule(i.from) != getModule(*to)) {
-            graph[getModule(i.from)].try_emplace(getModule(*to), formatInclude(i));
+    for (const Include& i : GetAllIncludes()) {
+        const std::optional<std::string> to = i.isSystem ? std::nullopt : ResolveInclude(root, i.target);
+        if (to.has_value() && GetModule(i.from) != GetModule(*to)) {
+            graph[GetModule(i.from)].try_emplace(GetModule(*to), FormatInclude(i));
         }
     }
     std::vector<std::string> cycles;
@@ -207,42 +207,42 @@ TEST_CASE("architecture: modules have no cycles", "[architecture]") {
     std::set<std::string> done;
     for (const auto& [name, edges] : graph) {
         if (!done.contains(name)) {
-            findCycles(graph, name, path, done, cycles);
+            FindCycles(graph, name, path, done, cycles);
         }
     }
-    INFO(joinLines(cycles));
+    INFO(JoinLines(cycles));
     REQUIRE(cycles.empty());
 }
 
 TEST_CASE("architecture: simulation modules only use the ones before them", "[architecture]") {
     const fs::path root = NUTS_BOLTS_TEST_SOURCE_DIR;
     const auto rankOf = [](const std::string& module) {
-        return std::find(kSimulationOrder.begin(), kSimulationOrder.end(), module) - kSimulationOrder.begin();
+        return std::find(SIMULATION_ORDER.begin(), SIMULATION_ORDER.end(), module) - SIMULATION_ORDER.begin();
     };
     std::vector<std::string> wrong;
-    for (const Include& i : getAllIncludes()) {
-        if (findLayer(i.from)->name != "simulation") {
+    for (const Include& i : GetAllIncludes()) {
+        if (FindLayer(i.from)->name != "simulation") {
             continue;
         }
-        INFO(getModule(i.from) << " belongs in kSimulationOrder");
-        REQUIRE(rankOf(getModule(i.from)) < static_cast<std::ptrdiff_t>(kSimulationOrder.size()));
-        const std::optional<std::string> to = i.isSystem ? std::nullopt : resolveInclude(root, i.target);
-        if (to.has_value() && findLayer(*to)->name == "simulation" &&
-            rankOf(getModule(*to)) > rankOf(getModule(i.from))) {
-            wrong.push_back(formatInclude(i));
+        INFO(GetModule(i.from) << " belongs in SIMULATION_ORDER");
+        REQUIRE(rankOf(GetModule(i.from)) < static_cast<std::ptrdiff_t>(SIMULATION_ORDER.size()));
+        const std::optional<std::string> to = i.isSystem ? std::nullopt : ResolveInclude(root, i.target);
+        if (to.has_value() && FindLayer(*to)->name == "simulation" &&
+            rankOf(GetModule(*to)) > rankOf(GetModule(i.from))) {
+            wrong.push_back(FormatInclude(i));
         }
     }
-    INFO(joinLines(wrong));
+    INFO(JoinLines(wrong));
     REQUIRE(wrong.empty());
 }
 
 TEST_CASE("architecture: only the platform, the view and the program know SDL", "[architecture]") {
     std::vector<std::string> wrong;
-    for (const Include& i : getAllIncludes()) {
-        if (i.isSystem && i.target.starts_with("SDL3/") && !findLayer(i.from)->canUseSdl) {
-            wrong.push_back(formatInclude(i));
+    for (const Include& i : GetAllIncludes()) {
+        if (i.isSystem && i.target.starts_with("SDL3/") && !FindLayer(i.from)->canUseSdl) {
+            wrong.push_back(FormatInclude(i));
         }
     }
-    INFO(joinLines(wrong));
+    INFO(JoinLines(wrong));
     REQUIRE(wrong.empty());
 }

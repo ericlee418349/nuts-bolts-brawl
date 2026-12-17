@@ -13,22 +13,22 @@ namespace nuts_bolts::game {
 namespace {
 
 // In ContestType order.
-constexpr std::array<const ContestRules*, kContestCount> kRules{&kBridgeRules, &kRingRules, &kHeistRules,
-                                                                &kSumoRules, &kHillRules};
+constexpr std::array<const ContestRules*, CONTEST_COUNT> RULES{&BRIDGE_RULES, &RING_RULES, &HEIST_RULES,
+                                                               &SUMO_RULES, &HILL_RULES};
 
 } // namespace
 
-const ContestRules& getContestRules(ContestType contest) {
-    return *kRules[static_cast<u32>(contest) % kContestCount];
+const ContestRules& GetContestRules(ContestType contest) {
+    return *RULES[static_cast<u32>(contest) % CONTEST_COUNT];
 }
 
-ContestClock& getContestClock(ecs::World& w) {
-    return ecs::getSingleton<ContestClock>(w);
+ContestClock& GetContestClock(ecs::World& w) {
+    return ecs::GetSingleton<ContestClock>(w);
 }
 
-Contestant* findContestant(ecs::World& w, u8 player) {
+Contestant* FindContestant(ecs::World& w, u8 player) {
     Contestant* found = nullptr;
-    w.query<Contestant>().each([&](ecs::Entity, Contestant& c) {
+    w.Query<Contestant>().Each([&](ecs::Entity, Contestant& c) {
         if (c.player == player) {
             found = &c;
         }
@@ -36,7 +36,7 @@ Contestant* findContestant(ecs::World& w, u8 player) {
     return found;
 }
 
-f32 getContestTimeLimit(const Tuning& t, const ContestClock& clock) {
+f32 GetContestTimeLimit(const Tuning& t, const ContestClock& clock) {
     if (clock.firstFinishTime < 0.0f) {
         return t.durations.event;
     }

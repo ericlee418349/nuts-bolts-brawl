@@ -17,23 +17,23 @@ namespace nuts_bolts::game {
 // counted. Independent of everything else, so trials run in parallel, one World each.
 
 enum class TrialSuite : u8 { Archetypes, Floor, Random, Skill, Count };
-inline constexpr std::array<const char*, static_cast<u32>(TrialSuite::Count)> kSuiteNames{
+inline constexpr std::array<const char*, static_cast<u32>(TrialSuite::Count)> SUITE_NAMES{
     "archetypes", "floor", "random", "skill"};
-inline constexpr std::array<const char*, kContestCount> kContestKeys{"bridge", "ring", "heist", "sumo",
+inline constexpr std::array<const char*, CONTEST_COUNT> CONTEST_KEYS{"bridge", "ring", "heist", "sumo",
                                                                      "hill"};
-inline constexpr std::array<const char*, kMutatorCount> kMutatorKeys{"none", "lowgrav", "ice", "wind"};
+inline constexpr std::array<const char*, MUTATOR_COUNT> MUTATOR_KEYS{"none", "lowgrav", "ice", "wind"};
 
 // designIds: an archetype index, or one of these.
-inline constexpr i16 kRandomWild = -1;
-inline constexpr i16 kRandomSensible = -2;
+inline constexpr i16 RANDOM_WILD = -1;
+inline constexpr i16 RANDOM_SENSIBLE = -2;
 
 struct TrialSpec {
     TrialSuite suite = TrialSuite::Archetypes;
     ContestType contest = ContestType::Bridge;
-    u32 playerCount = kMaxContestants;
-    std::array<Blueprint, kMaxContestants> designs{};
-    std::array<i16, kMaxContestants> designIds{};
-    std::array<BotType, kMaxContestants> botTypes{};
+    u32 playerCount = MAX_CONTESTANTS;
+    std::array<Blueprint, MAX_CONTESTANTS> designs{};
+    std::array<i16, MAX_CONTESTANTS> designIds{};
+    std::array<BotType, MAX_CONTESTANTS> botTypes{};
     u64 seed = 1;
     Mutator mutator = Mutator::None;
     f32 seconds = 60.0f; // play time limit (the bridge also ends finishRush after the first finish)
@@ -54,21 +54,21 @@ struct SeatResult {
 };
 
 struct TrialResult {
-    std::array<SeatResult, kMaxContestants> seats{};
+    std::array<SeatResult, MAX_CONTESTANTS> seats{};
     u64 ticks = 0;
     u64 hash = 0;
     f32 seconds = 0.0f;
     u8 isSuspicious = 0; // a Utility bot spent most of the contest stuck
 };
 
-inline constexpr f32 kStuckSpeed = 0.25f;     // m/s
-inline constexpr f32 kSuspiciousStuck = 0.8f; // share of the contest
+inline constexpr f32 STUCK_SPEED = 0.25f;     // m/s
+inline constexpr f32 SUSPICIOUS_STUCK = 0.8f; // share of the contest
 
 // Runs the trial. With log, also records an input log of it (for saving suspicious trials).
-TrialResult runTrial(const Tuning& tuning, const TrialSpec& spec, InputLog* log = nullptr);
+TrialResult RunTrial(const Tuning& tuning, const TrialSpec& spec, InputLog* log = nullptr);
 
 // One JSONL line. names: archetype names by index.
-std::string formatTrialJson(const TrialSpec& spec, const TrialResult& result,
+std::string FormatTrialJson(const TrialSpec& spec, const TrialResult& result,
                             std::span<const std::string> names);
 
 } // namespace nuts_bolts::game

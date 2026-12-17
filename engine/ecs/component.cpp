@@ -4,18 +4,18 @@
 
 namespace nuts_bolts::ecs {
 
-const ComponentInfo& ComponentTypes::getInfo(ComponentId id) const {
-    NUTS_BOLTS_ASSERT(id < infos_.size(), "component id not registered");
-    return infos_[id];
+const ComponentInfo& ComponentTypes::GetInfo(ComponentId id) const {
+    NUTS_BOLTS_ASSERT(id < _infos.size(), "component id not registered");
+    return _infos[id];
 }
 
-u32 ComponentTypes::count() const {
-    return static_cast<u32>(infos_.size());
+u32 ComponentTypes::Count() const {
+    return static_cast<u32>(_infos.size());
 }
 
 namespace detail {
 
-u32 allocateTypeIndex() {
+u32 AllocateTypeIndex() {
     static std::atomic<u32> next{0};
     return next.fetch_add(1, std::memory_order_relaxed);
 }

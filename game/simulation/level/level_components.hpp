@@ -19,7 +19,7 @@ struct StaticBox {
     f32 angle;
 };
 
-void registerLevelComponents(ecs::World& w);
+void RegisterLevelComponents(ecs::World& w);
 
 struct StaticBoxDef {
     Vec2 center;
@@ -29,6 +29,6 @@ struct StaticBoxDef {
     f32 angle = 0.0f;
 };
 // Adds a static box to the level.
-ecs::Entity spawnStaticBox(ecs::World& w, const StaticBoxDef& def);
+ecs::Entity SpawnStaticBox(ecs::World& w, const StaticBoxDef& def);
 
 } // namespace nuts_bolts::game

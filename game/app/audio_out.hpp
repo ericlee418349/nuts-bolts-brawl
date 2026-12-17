@@ -10,9 +10,9 @@
 namespace nuts_bolts::app {
 
 // The sound card: an SDL audio stream fed from the main thread each frame. Keeps about
-// kAudioLeadSeconds queued, so a late frame does not starve it and a cue is heard within
+// AUDIO_LEAD_SECONDS queued, so a late frame does not starve it and a cue is heard within
 // that long. Without an audio device the game runs silent.
-inline constexpr f32 kAudioLeadSeconds = 0.06f;
+inline constexpr f32 AUDIO_LEAD_SECONDS = 0.06f;
 
 class AudioOut {
 public:
@@ -21,14 +21,14 @@ public:
     AudioOut(const AudioOut&) = delete;
     AudioOut& operator=(const AudioOut&) = delete;
 
-    bool isOk() const { return stream_ != nullptr; }
-    // Stereo frames to mix this frame to stay kAudioLeadSeconds ahead.
-    u32 countFramesWanted() const;
-    void push(std::span<const f32> interleaved);
+    bool IsOk() const { return _stream != nullptr; }
+    // Stereo frames to mix this frame to stay AUDIO_LEAD_SECONDS ahead.
+    u32 CountFramesWanted() const;
+    void Push(std::span<const f32> interleaved);
 
 private:
-    SDL_AudioStream* stream_ = nullptr;
-    u32 rate_;
+    SDL_AudioStream* _stream = nullptr;
+    u32 _rate;
 };
 
 // A 16-bit stereo WAV written as it goes; the sizes in the header are filled in at the end.
@@ -39,12 +39,12 @@ public:
     WavFile(const WavFile&) = delete;
     WavFile& operator=(const WavFile&) = delete;
 
-    bool isOk() const { return static_cast<bool>(out_); }
-    void write(std::span<const f32> interleaved);
+    bool IsOk() const { return static_cast<bool>(_out); }
+    void Write(std::span<const f32> interleaved);
 
 private:
-    std::ofstream out_;
-    u32 bytes_ = 0;
+    std::ofstream _out;
+    u32 _bytes = 0;
 };
 
 } // namespace nuts_bolts::app

@@ -13,7 +13,7 @@ namespace nuts_bolts::game {
 
 // The Highlight phase on screen: re-simulates the finished contest from its input log in a
 // private arena (the match's own arena is never stepped again), catches up to the picked
-// window a few hundred ticks a frame, then plays the window at kHighlightSpeed with a film
+// window a few hundred ticks a frame, then plays the window at HIGHLIGHT_SPEED with a film
 // strip look, a caption and a ring round the player the moment is about (ADR 0013).
 struct HighlightView {
     std::unique_ptr<Arena> arena;
@@ -27,7 +27,7 @@ struct HighlightView {
     // never the catch-up, and the serial keeps counting across highlights.
     SoundFeed sounds;
 
-    void render(SDL_Renderer* r, MatchFlow& match, SDL_FRect screen, const Theme& theme, f32 frameSeconds);
+    void Render(SDL_Renderer* r, MatchFlow& match, SDL_FRect screen, const Theme& theme, f32 frameSeconds);
 };
 
 } // namespace nuts_bolts::game

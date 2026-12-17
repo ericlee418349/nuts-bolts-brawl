@@ -31,17 +31,17 @@ constexpr Vec2& operator+=(Vec2& a, Vec2 b) {
     return a;
 }
 
-constexpr f32 dot(Vec2 a, Vec2 b) {
+constexpr f32 Dot(Vec2 a, Vec2 b) {
     return a.x * b.x + a.y * b.y;
 }
-constexpr f32 lengthSq(Vec2 v) {
-    return dot(v, v);
+constexpr f32 LengthSq(Vec2 v) {
+    return Dot(v, v);
 }
 
 // Wraps v into [lo, hi) by adding or subtracting the span (hi - lo) once. Assumes v is less
 // than one span outside the range, which holds for per-tick movement. Exact float arithmetic
 // keeps the result deterministic.
-constexpr f32 wrap(f32 v, f32 lo, f32 hi) {
+constexpr f32 Wrap(f32 v, f32 lo, f32 hi) {
     const f32 span = hi - lo;
     if (v >= hi) return v - span;
     if (v < lo) return v + span;

@@ -37,10 +37,10 @@ enum class Sound : u8 {
     Shaker,  // music: a soft tick
     Count
 };
-inline constexpr u32 kSoundCount = static_cast<u32>(Sound::Count);
+inline constexpr u32 SOUND_COUNT = static_cast<u32>(Sound::Count);
 
 // How long a sound plays at pitch 1, in seconds.
-f32 getSoundSeconds(Sound s);
+f32 GetSoundSeconds(Sound s);
 
 // One playing sound: which, how, and how far along. Plain data; the oscillator phases and
 // filter states live here so a voice renders the same samples however the mix is chunked.
@@ -58,9 +58,9 @@ struct Voice {
 };
 
 // A voice for sound s, ready to render at the given sample rate. seed varies the noise.
-Voice makeVoice(Sound s, f32 pitch, f32 gain, f32 pan, u32 rate, u32 seed);
+Voice MakeVoice(Sound s, f32 pitch, f32 gain, f32 pan, u32 rate, u32 seed);
 // Adds the voice's next frames into out (interleaved stereo, out.size() / 2 frames) and
 // advances it. Returns false once it has played to its end.
-bool renderVoice(Voice& v, std::span<f32> out, u32 rate);
+bool RenderVoice(Voice& v, std::span<f32> out, u32 rate);
 
 } // namespace nuts_bolts::game

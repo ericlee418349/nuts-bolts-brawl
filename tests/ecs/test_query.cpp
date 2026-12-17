@@ -20,34 +20,34 @@ using nuts_bolts::test::Vel;
 
 namespace {
 
-void registerAll(World& w) {
-    w.registerComponent<Pos>("Pos");
-    w.registerComponent<Vel>("Vel");
-    w.registerComponent<Big>("Big");
-    w.registerComponent<Stunned>("Stunned");
+void RegisterAll(World& w) {
+    w.RegisterComponent<Pos>("Pos");
+    w.RegisterComponent<Vel>("Vel");
+    w.RegisterComponent<Big>("Big");
+    w.RegisterComponent<Stunned>("Stunned");
 }
 
 } // namespace
 
 TEST_CASE("Query visits matching archetypes only", "[ecs][query]") {
     World w;
-    registerAll(w);
+    RegisterAll(w);
     for (int i = 0; i < 3; ++i) {
-        w.spawnWith(Pos{});
+        w.SpawnWith(Pos{});
     }
     for (int i = 0; i < 2; ++i) {
-        w.spawnWith(Pos{}, Vel{});
+        w.SpawnWith(Pos{}, Vel{});
     }
-    w.spawnWith(Vel{});
+    w.SpawnWith(Vel{});
 
-    REQUIRE(w.query<Pos>().count() == 5);
-    REQUIRE(w.query<Pos, Vel>().count() == 2);
-    REQUIRE(w.query<Pos>(Without<Vel>{}).count() == 3);
+    REQUIRE(w.Query<Pos>().Count() == 5);
+    REQUIRE(w.Query<Pos, Vel>().Count() == 2);
+    REQUIRE(w.Query<Pos>(Without<Vel>{}).Count() == 3);
 
     u32 visited = 0;
-    w.query<Pos, Vel>().each([&](Entity e, Pos&, Vel&) {
-        REQUIRE(w.has<Pos>(e));
-        REQUIRE(w.has<Vel>(e));
+    w.Query<Pos, Vel>().Each([&](Entity e, Pos&, Vel&) {
+        REQUIRE(w.Has<Pos>(e));
+        REQUIRE(w.Has<Vel>(e));
         ++visited;
     });
     REQUIRE(visited == 2);
@@ -55,35 +55,35 @@ TEST_CASE("Query visits matching archetypes only", "[ecs][query]") {
 
 TEST_CASE("Query cache picks up archetypes created later", "[ecs][query]") {
     World w;
-    registerAll(w);
+    RegisterAll(w);
     for (int i = 0; i < 3; ++i) {
-        w.spawnWith(Pos{});
+        w.SpawnWith(Pos{});
     }
-    REQUIRE(w.query<Pos>().count() == 3);
-    const u64 scannedBefore = w.queryCacheStats().archetypesScanned;
-    const u32 archetypesBefore = w.archetypeCount();
+    REQUIRE(w.Query<Pos>().Count() == 3);
+    const u64 scannedBefore = w.GetQueryCacheStats().archetypesScanned;
+    const u32 archetypesBefore = w.ArchetypeCount();
 
-    const Entity late = w.spawnWith(Pos{}, Big{});
-    const u32 created = w.archetypeCount() - archetypesBefore;
+    const Entity late = w.SpawnWith(Pos{}, Big{});
+    const u32 created = w.ArchetypeCount() - archetypesBefore;
     REQUIRE(created == 1);
 
-    REQUIRE(w.query<Pos>().count() == 4);
-    REQUIRE(w.queryCacheStats().archetypesScanned - scannedBefore == created);
+    REQUIRE(w.Query<Pos>().Count() == 4);
+    REQUIRE(w.GetQueryCacheStats().archetypesScanned - scannedBefore == created);
 
     bool hasSeenLate = false;
-    w.query<Pos>().each([&](Entity e, Pos&) { hasSeenLate = hasSeenLate || e == late; });
+    w.Query<Pos>().Each([&](Entity e, Pos&) { hasSeenLate = hasSeenLate || e == late; });
     REQUIRE(hasSeenLate);
     // No new archetype since the last scan: nothing is rescanned.
-    REQUIRE(w.queryCacheStats().archetypesScanned - scannedBefore == created);
+    REQUIRE(w.GetQueryCacheStats().archetypesScanned - scannedBefore == created);
 }
 
 TEST_CASE("eachChunk yields contiguous spans", "[ecs][query]") {
     World w;
-    registerAll(w);
-    constexpr u32 kCount = 10000;
+    RegisterAll(w);
+    constexpr u32 COUNT = 10000;
     Entity first;
-    for (u32 i = 0; i < kCount; ++i) {
-        const Entity e = w.spawnWith(Pos{0.0f, 0.0f}, Vel{static_cast<float>(i), 1.0f});
+    for (u32 i = 0; i < COUNT; ++i) {
+        const Entity e = w.SpawnWith(Pos{0.0f, 0.0f}, Vel{static_cast<float>(i), 1.0f});
         if (i == 0) {
             first = e;
         }
@@ -91,7 +91,7 @@ TEST_CASE("eachChunk yields contiguous spans", "[ecs][query]") {
 
     u32 chunks = 0;
     u32 total = 0;
-    w.query<Pos, Vel>().eachChunk([&](std::span<const Entity> ents, std::span<Pos> pos, std::span<Vel> vel) {
+    w.Query<Pos, Vel>().EachChunk([&](std::span<const Entity> ents, std::span<Pos> pos, std::span<Vel> vel) {
         REQUIRE(ents.size() == pos.size());
         REQUIRE(pos.size() == vel.size());
         for (std::size_t i = 0; i < pos.size(); ++i) {
@@ -101,73 +101,73 @@ TEST_CASE("eachChunk yields contiguous spans", "[ecs][query]") {
         ++chunks;
     });
 
-    const u32 capacity = w.getArchetype(w.getArchetypeId(first)).capacityPerChunk();
-    REQUIRE(total == kCount);
-    REQUIRE(chunks == (kCount + capacity - 1) / capacity);
+    const u32 capacity = w.GetArchetype(w.GetArchetypeId(first)).CapacityPerChunk();
+    REQUIRE(total == COUNT);
+    REQUIRE(chunks == (COUNT + capacity - 1) / capacity);
 
     u32 checked = 0;
-    w.query<Pos, Vel>().each([&](Entity, Pos& p, Vel& v) {
+    w.Query<Pos, Vel>().Each([&](Entity, Pos& p, Vel& v) {
         if (p.x == v.x) {
             ++checked;
         }
     });
-    REQUIRE(checked == kCount);
+    REQUIRE(checked == COUNT);
 }
 
 TEST_CASE("Structural change during iteration asserts", "[ecs][query]") {
     World w;
-    registerAll(w);
-    const Entity e = w.spawnWith(Pos{});
+    RegisterAll(w);
+    const Entity e = w.SpawnWith(Pos{});
     {
         ScopedThrowingAsserts g;
-        REQUIRE_THROWS_AS(w.query<Pos>().each([&](Entity, Pos&) { w.add<Vel>(e, Vel{}); }), AssertFailure);
-        REQUIRE_THROWS_AS(w.query<Pos>().each([&](Entity, Pos&) { w.remove<Pos>(e); }), AssertFailure);
-        REQUIRE_THROWS_AS(w.query<Pos>().each([&](Entity, Pos&) { w.spawn(); }), AssertFailure);
-        REQUIRE_THROWS_AS(w.query<Pos>().each([&](Entity, Pos&) { w.destroy(e); }), AssertFailure);
-        REQUIRE_THROWS_AS(w.query<Pos>().eachChunk(
-                              [&](std::span<const Entity>, std::span<Pos>) { w.add<Stunned>(e, Stunned{}); }),
+        REQUIRE_THROWS_AS(w.Query<Pos>().Each([&](Entity, Pos&) { w.Add<Vel>(e, Vel{}); }), AssertFailure);
+        REQUIRE_THROWS_AS(w.Query<Pos>().Each([&](Entity, Pos&) { w.Remove<Pos>(e); }), AssertFailure);
+        REQUIRE_THROWS_AS(w.Query<Pos>().Each([&](Entity, Pos&) { w.Spawn(); }), AssertFailure);
+        REQUIRE_THROWS_AS(w.Query<Pos>().Each([&](Entity, Pos&) { w.Destroy(e); }), AssertFailure);
+        REQUIRE_THROWS_AS(w.Query<Pos>().EachChunk(
+                              [&](std::span<const Entity>, std::span<Pos>) { w.Add<Stunned>(e, Stunned{}); }),
                           AssertFailure);
     }
 
     // The guard unwound with the exception: the World is unchanged and accepts structural changes again.
-    REQUIRE(w.isAlive(e));
-    REQUIRE_FALSE(w.has<Vel>(e));
-    REQUIRE_FALSE(w.has<Stunned>(e));
-    REQUIRE(w.entityCount() == 1);
-    w.add<Vel>(e, Vel{1.0f, 2.0f});
-    REQUIRE(w.query<Pos, Vel>().count() == 1);
+    REQUIRE(w.IsAlive(e));
+    REQUIRE_FALSE(w.Has<Vel>(e));
+    REQUIRE_FALSE(w.Has<Stunned>(e));
+    REQUIRE(w.EntityCount() == 1);
+    w.Add<Vel>(e, Vel{1.0f, 2.0f});
+    REQUIRE(w.Query<Pos, Vel>().Count() == 1);
 }
 
 TEST_CASE("Mixed sparse/table query filters by sparse membership", "[ecs][query][sparse]") {
     World w;
-    registerAll(w);
+    RegisterAll(w);
     Entity es[5];
     for (Entity& e : es) {
-        e = w.spawnWith(Pos{});
+        e = w.SpawnWith(Pos{});
     }
-    w.add<Stunned>(es[1], Stunned{1.0f});
-    w.add<Stunned>(es[3], Stunned{3.0f});
+    w.Add<Stunned>(es[1], Stunned{1.0f});
+    w.Add<Stunned>(es[3], Stunned{3.0f});
 
-    REQUIRE(w.query<Pos, Stunned>().count() == 2);
-    REQUIRE(w.query<Stunned>().count() == 2);
-    REQUIRE(w.query<Pos>(Without<Stunned>{}).count() == 3);
+    REQUIRE(w.Query<Pos, Stunned>().Count() == 2);
+    REQUIRE(w.Query<Stunned>().Count() == 2);
+    REQUIRE(w.Query<Pos>(Without<Stunned>{}).Count() == 3);
 
     float sum = 0.0f;
-    w.query<Pos, Stunned>().each([&](Entity, Pos&, Stunned& s) { sum += s.t; });
+    w.Query<Pos, Stunned>().Each([&](Entity, Pos&, Stunned& s) { sum += s.t; });
     REQUIRE(sum == 4.0f);
 }
 
 TEST_CASE("Iteration over existing archetypes does not allocate", "[ecs][query][alloc]") {
     World w;
-    registerAll(w);
+    RegisterAll(w);
     for (int i = 0; i < 100; ++i) {
-        w.spawnWith(Pos{}, Vel{1.0f, 1.0f});
-        w.spawnWith(Pos{});
+        w.SpawnWith(Pos{}, Vel{1.0f, 1.0f});
+        w.SpawnWith(Pos{});
     }
     auto step = [](Entity, Pos& p, Vel& v) { p.x += v.x; };
-    w.query<Pos, Vel>().each(step); // warm-up: creates the cache entry
+    w.Query<Pos, Vel>().Each(step); // warm-up: creates the cache entry
 
     AllocScope scope;
-    w.query<Pos, Vel>().each(step);
-    REQUIRE(scope.countSinceStart() == 0);
+    w.Query<Pos, Vel>().Each(step);
+    REQUIRE(scope.CountSinceStart() == 0);
 }

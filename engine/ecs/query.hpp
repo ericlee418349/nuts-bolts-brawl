@@ -48,33 +48,33 @@ class QueryView {
 public:
     // fn(Entity, Ts&...)
     template <class Fn>
-    void each(Fn&& fn);
+    void Each(Fn&& fn);
     // fn(std::span<const Entity>, std::span<Ts>...), once per non-empty chunk. Table components
     // only. The entity span is read-only: rewriting it would desynchronize the World's records.
     template <class Fn>
-    void eachChunk(Fn&& fn);
-    u32 count();
+    void EachChunk(Fn&& fn);
+    u32 Count();
 
 private:
     friend class World;
 
-    static constexpr bool kAllSparse = ((kComponentStorage<Ts> == Storage::Sparse) && ...);
-    static constexpr bool kAnySparse = ((kComponentStorage<Ts> == Storage::Sparse) || ...);
+    static constexpr bool ALL_SPARSE = ((COMPONENT_STORAGE<Ts> == Storage::Sparse) && ...);
+    static constexpr bool ANY_SPARSE = ((COMPONENT_STORAGE<Ts> == Storage::Sparse) || ...);
 
     QueryView(World& world, ComponentMask excludeTable, ComponentMask excludeSparse);
 
     // True if e is in none of the excluded sparse storages.
-    bool passesSparseExclusions(Entity e) const;
+    bool PassesSparseExclusions(Entity e) const;
     template <class Fn>
-    void eachInArchetypes(Fn& fn);
+    void EachInArchetypes(Fn& fn);
     template <class Fn>
-    void eachInSmallestSparse(Fn& fn);
+    void EachInSmallestSparse(Fn& fn);
 
-    World* world_;
-    std::array<ComponentId, sizeof...(Ts)> ids_;
-    ComponentMask includeTable_;
-    ComponentMask excludeTable_;
-    ComponentMask excludeSparse_;
+    World* _world;
+    std::array<ComponentId, sizeof...(Ts)> _ids;
+    ComponentMask _includeTable;
+    ComponentMask _excludeTable;
+    ComponentMask _excludeSparse;
 };
 
 } // namespace nuts_bolts::ecs

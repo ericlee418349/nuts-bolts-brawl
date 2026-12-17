@@ -18,31 +18,31 @@ std::atomic<u64> gArenaSerial{0};
 } // namespace
 
 Arena::Arena(const Tuning& tuning, const ArenaOptions& options)
-    : physics(physics::PhysicsWorldOwner::create(Vec2{0.0f, -options.gravity},
+    : physics(physics::PhysicsWorldOwner::Create(Vec2{0.0f, -options.gravity},
                                                  tuning.physics.hitEventThreshold)) {
-    registerSimulationComponents(world);
-    physics::spawnPhysicsSingletons(world, physics.id(), static_cast<i32>(tuning.physics.subSteps), 256);
-    world.spawnWith(ActiveTuning{tuning});
-    world.spawnWith(ArenaState{0, options.killY, 1});
+    RegisterSimulationComponents(world);
+    physics::SpawnPhysicsSingletons(world, physics.Id(), static_cast<i32>(tuning.physics.subSteps), 256);
+    world.SpawnWith(ActiveTuning{tuning});
+    world.SpawnWith(ArenaState{0, options.killY, 1});
     GameEvents events;
     events.events.reserve(options.eventCapacity);
-    world.spawnWith(std::move(events));
-    addSimulationSystems(scheduler, options);
+    world.SpawnWith(std::move(events));
+    AddSimulationSystems(scheduler, options);
     serial = gArenaSerial.fetch_add(1, std::memory_order_relaxed) + 1;
 }
 
-void Arena::step(std::span<const InputFrame> inputs) {
-    const f32 dt = 1.0f / ecs::getSingleton<ActiveTuning>(world).value.physics.tickHz;
-    scheduler.tick(world, ecs::TickContext{tick, dt, inputs});
+void Arena::Step(std::span<const InputFrame> inputs) {
+    const f32 dt = 1.0f / ecs::GetSingleton<ActiveTuning>(world).value.physics.tickHz;
+    scheduler.Tick(world, ecs::TickContext{tick, dt, inputs});
     ++tick;
 }
 
-u64 Arena::computeStateHash() {
-    return computeSimulationHash(world);
+u64 Arena::ComputeStateHash() {
+    return ComputeSimulationHash(world);
 }
 
-ecs::Entity addStaticBox(Arena& arena, Vec2 center, Vec2 halfSize, f32 friction, f32 angle) {
-    return spawnStaticBox(arena.world, StaticBoxDef{center, halfSize, friction, 0.0f, angle});
+ecs::Entity AddStaticBox(Arena& arena, Vec2 center, Vec2 halfSize, f32 friction, f32 angle) {
+    return SpawnStaticBox(arena.world, StaticBoxDef{center, halfSize, friction, 0.0f, angle});
 }
 
 } // namespace nuts_bolts::game

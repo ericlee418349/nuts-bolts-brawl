@@ -6,7 +6,7 @@
 
 namespace nuts_bolts::app {
 
-bool saveScreenshot(SDL_Renderer* r, const char* path) {
+bool SaveScreenshot(SDL_Renderer* r, const char* path) {
     SDL_Surface* surface = SDL_RenderReadPixels(r, nullptr);
     if (surface == nullptr) {
         SDL_Log("SDL_RenderReadPixels failed: %s", SDL_GetError());
@@ -20,14 +20,14 @@ bool saveScreenshot(SDL_Renderer* r, const char* path) {
     return isOk;
 }
 
-bool writeVideoFrame(SDL_Renderer* r, std::ofstream& out) {
+bool WriteVideoFrame(SDL_Renderer* r, std::ofstream& out) {
     SDL_Surface* shot = SDL_RenderReadPixels(r, nullptr);
     if (shot == nullptr) {
         SDL_Log("SDL_RenderReadPixels failed: %s", SDL_GetError());
         return false;
     }
-    if (shot->w != kWindowWidth || shot->h != kWindowHeight) {
-        SDL_Surface* sized = SDL_ScaleSurface(shot, kWindowWidth, kWindowHeight, SDL_SCALEMODE_LINEAR);
+    if (shot->w != WINDOW_WIDTH || shot->h != WINDOW_HEIGHT) {
+        SDL_Surface* sized = SDL_ScaleSurface(shot, WINDOW_WIDTH, WINDOW_HEIGHT, SDL_SCALEMODE_LINEAR);
         SDL_DestroySurface(shot);
         shot = sized;
     }

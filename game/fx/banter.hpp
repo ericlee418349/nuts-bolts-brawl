@@ -30,37 +30,37 @@ enum class Quip : u8 {
     Haunt,           // as a ghost it dropped something
     Count
 };
-inline constexpr u32 kQuipCount = static_cast<u32>(Quip::Count);
-inline constexpr u32 kQuipVariants = 3; // lines per persona and quip (view/labels)
+inline constexpr u32 QUIP_COUNT = static_cast<u32>(Quip::Count);
+inline constexpr u32 QUIP_VARIANTS = 3; // lines per persona and quip (view/labels)
 
-inline constexpr f32 kChatterSeconds = 2.4f; // a line stays up this long
-inline constexpr f32 kSeatQuiet = 2.5f;      // a computer says nothing again for this long
-inline constexpr f32 kRoomQuiet = 1.0f;      // and nobody else starts talking for this long
-inline constexpr u32 kMaxChatter = 3;        // lines on screen at once
+inline constexpr f32 CHATTER_SECONDS = 2.4f; // a line stays up this long
+inline constexpr f32 SEAT_QUIET = 2.5f;      // a computer says nothing again for this long
+inline constexpr f32 ROOM_QUIET = 1.0f;      // and nobody else starts talking for this long
+inline constexpr u32 MAX_CHATTER = 3;        // lines on screen at once
 
 // One line being said: entity per line.
 struct BanterLine {
     u8 seat;
     Quip quip;
-    u8 variantIndex; // which of the kQuipVariants
+    u8 variantIndex; // which of the QUIP_VARIANTS
     f32 ageSeconds;
 };
 
 // Singleton: who may talk and who holds a grudge against the person.
 struct BanterState {
-    std::array<f32, kMaxContestants> quietSeconds{}; // seconds until each seat may talk
+    std::array<f32, MAX_CONTESTANTS> quietSeconds{}; // seconds until each seat may talk
     f32 roomQuietSeconds = 0.0f;
-    std::array<u8, kMaxContestants> grudgeCounts{}; // knockouts by a person not yet paid back
+    std::array<u8, MAX_CONTESTANTS> grudgeCounts{}; // knockouts by a person not yet paid back
     u32 seed = 0x6a09e667u;
-    u8 peopleMask = 1u << kHumanSeat; // a bit per seat a person plays: computers talk, people do not
+    u8 peopleMask = 1u << HUMAN_SEAT; // a bit per seat a person plays: computers talk, people do not
 };
 
-void registerBanter(ecs::World& fx);
-// Reacts to one match event (from listenToMatch).
-void reactToGameEvent(ecs::World& fx, const GameEvent& e);
+void RegisterBanter(ecs::World& fx);
+// Reacts to one match event (from ListenToMatch).
+void ReactToGameEvent(ecs::World& fx, const GameEvent& e);
 // Reacts to entering a match phase.
-void reactToPhase(ecs::World& fx, MatchFlow& match, MatchPhase phase);
+void ReactToPhase(ecs::World& fx, MatchFlow& match, MatchPhase phase);
 // Ages the lines on screen and drops finished ones.
-void updateBanterSystem(ecs::World& fx, const ecs::TickContext& ctx);
+void UpdateBanterSystem(ecs::World& fx, const ecs::TickContext& ctx);
 
 } // namespace nuts_bolts::game

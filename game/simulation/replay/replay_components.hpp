@@ -14,11 +14,11 @@ namespace nuts_bolts::game {
 // phase systems fill them. Every arena registers them, so component ids never depend on
 // whether an arena records.
 
-inline constexpr u32 kNotStarted = ~0u;
+inline constexpr u32 NOT_STARTED = ~0u;
 
 // One tick of a contest: every seat's input and the state hash after the tick.
 struct TickRecord {
-    std::array<InputFrame, kMaxContestants> frames{};
+    std::array<InputFrame, MAX_CONTESTANTS> frames{};
     u64 hash = 0;
 };
 
@@ -26,7 +26,7 @@ struct TickRecord {
 struct InputLog {
     ContestSetup setup;
     Tuning tuning{};
-    u32 playStart = kNotStarted; // first tick with the contest started (startContest before it)
+    u32 playStart = NOT_STARTED; // first tick with the contest started (StartContest before it)
     u8 isTruncated = 0;          // ran out of reserved ticks: the tail was not recorded
     std::vector<TickRecord> ticks;
 };

@@ -10,33 +10,33 @@
 
 namespace nuts_bolts::game {
 
-bool loseLife(ecs::World& w, Contestant& c, u8 attacker) {
+bool LoseLife(ecs::World& w, Contestant& c, u8 attacker) {
     if (c.lives > 0) {
         --c.lives;
     }
-    if (attacker != kNoPlayer) {
-        if (Contestant* a = findContestant(w, attacker)) {
+    if (attacker != NO_PLAYER) {
+        if (Contestant* a = FindContestant(w, attacker)) {
             ++a->ringKnockouts;
         }
     }
     if (c.lives > 0) {
         return true;
     }
-    c.eliminatedOrder = ++getContestClock(w).eliminations;
+    c.eliminatedOrder = ++GetContestClock(w).eliminations;
     return false;
 }
 
-bool isLastStanding(ecs::World& w) {
+bool IsLastStanding(ecs::World& w) {
     u32 total = 0;
     u32 standing = 0;
-    w.query<Contestant>().each([&](ecs::Entity, const Contestant& c) {
+    w.Query<Contestant>().Each([&](ecs::Entity, const Contestant& c) {
         ++total;
         standing += c.isEliminated == 0 ? 1u : 0u;
     });
     return total > 1 && standing <= 1;
 }
 
-bool hasSurvivedLonger(const Contestant& a, const Contestant& b) {
+bool HasSurvivedLonger(const Contestant& a, const Contestant& b) {
     if (a.isEliminated != b.isEliminated) {
         return a.isEliminated == 0;
     }
@@ -49,7 +49,7 @@ bool hasSurvivedLonger(const Contestant& a, const Contestant& b) {
     return a.ringKnockouts > b.ringKnockouts;
 }
 
-void describeLives(const Contestant& c, char* out, std::size_t size) {
+void DescribeLives(const Contestant& c, char* out, std::size_t size) {
     if (c.isEliminated != 0) {
         std::snprintf(out, size, "OUT  KO %u", static_cast<unsigned>(c.ringKnockouts));
     } else {

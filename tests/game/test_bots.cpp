@@ -31,62 +31,62 @@ struct Result {
 };
 
 // types[p] < 0: idle player.
-Result playContest(ContestType contest, std::array<int, 4> types, u32 playerCount, u32 seconds,
+Result PlayContest(ContestType contest, std::array<int, 4> types, u32 playerCount, u32 seconds,
                    bool hasStarters, u64 seed = 3) {
     ContestSetup s;
     s.contest = contest;
     s.playerCount = playerCount;
     for (u32 p = 0; p < playerCount; ++p) {
-        s.designs[p] = hasStarters ? createStarterBlueprint(p) : Blueprint{};
+        s.designs[p] = hasStarters ? CreateStarterBlueprint(p) : Blueprint{};
     }
     s.seed = seed;
     // The test's own limit decides how long they play, not the contest clock or the finish rush.
-    Tuning tuning = createDefaultTuning();
+    Tuning tuning = CreateDefaultTuning();
     tuning.durations.event = std::max(tuning.durations.event, static_cast<f32>(seconds));
     tuning.durations.finishRush = tuning.durations.event;
-    auto arena = createContestArena(tuning, s);
-    startContest(*arena);
+    auto arena = CreateContestArena(tuning, s);
+    StartContest(*arena);
     std::vector<BotBrain> bots;
     bots.reserve(playerCount);
     for (u32 p = 0; p < playerCount; ++p) {
-        bots.push_back(makeBot(types[p] == 1 ? BotType::Utility : BotType::Masher, static_cast<u8>(p), seed));
+        bots.push_back(MakeBot(types[p] == 1 ? BotType::Utility : BotType::Masher, static_cast<u8>(p), seed));
     }
     std::array<InputFrame, 4> frames{};
     Result r;
-    for (u32 t = 0; t < seconds * 60 && !isContestOver(*arena); ++t) {
+    for (u32 t = 0; t < seconds * 60 && !IsContestOver(*arena); ++t) {
         for (u32 p = 0; p < playerCount; ++p) {
-            frames[p] = types[p] < 0 ? InputFrame{} : thinkBot(arena->world, bots[p], 1.0f / 60.0f);
+            frames[p] = types[p] < 0 ? InputFrame{} : ThinkBot(arena->world, bots[p], 1.0f / 60.0f);
         }
-        arena->step(std::span<const InputFrame>(frames.data(), playerCount));
+        arena->Step(std::span<const InputFrame>(frames.data(), playerCount));
     }
     for (u32 p = 0; p < playerCount; ++p) {
-        const Contestant& c = *findContestant(arena->world, static_cast<u8>(p));
+        const Contestant& c = *FindContestant(arena->world, static_cast<u8>(p));
         r.progress[p] = c.progress;
         r.kos[p] = c.ringKnockouts;
         r.goals[p] = c.goals;
         r.falls[p] = c.falls;
         r.eliminated += c.isEliminated;
     }
-    r.isOver = isContestOver(*arena);
-    r.time = getContestClock(arena->world).time;
+    r.isOver = IsContestOver(*arena);
+    r.time = GetContestClock(arena->world).time;
     return r;
 }
 
 } // namespace
 
-f32 computeMean(const std::array<f32, 4>& v) {
+f32 ComputeMean(const std::array<f32, 4>& v) {
     return (v[0] + v[1] + v[2] + v[3]) * 0.25f;
 }
 
 TEST_CASE("bots: utility bots get much further over the bridge than mashers or idlers", "[game][bot]") {
     for (const bool hasStarters : {false, true}) {
-        const Result idle = playContest(ContestType::Bridge, {-1, -1, -1, -1}, 4, 40, hasStarters);
-        const Result mash = playContest(ContestType::Bridge, {0, 0, 0, 0}, 4, 40, hasStarters);
-        const Result util = playContest(ContestType::Bridge, {1, 1, 1, 1}, 4, 40, hasStarters);
-        INFO("starters " << hasStarters << ": idle " << computeMean(idle.progress) << " mash "
-                         << computeMean(mash.progress) << " util " << computeMean(util.progress));
-        REQUIRE(computeMean(util.progress) > computeMean(mash.progress) + 20.0f);
-        REQUIRE(computeMean(mash.progress) > computeMean(idle.progress));
+        const Result idle = PlayContest(ContestType::Bridge, {-1, -1, -1, -1}, 4, 40, hasStarters);
+        const Result mash = PlayContest(ContestType::Bridge, {0, 0, 0, 0}, 4, 40, hasStarters);
+        const Result util = PlayContest(ContestType::Bridge, {1, 1, 1, 1}, 4, 40, hasStarters);
+        INFO("starters " << hasStarters << ": idle " << ComputeMean(idle.progress) << " mash "
+                         << ComputeMean(mash.progress) << " util " << ComputeMean(util.progress));
+        REQUIRE(ComputeMean(util.progress) > ComputeMean(mash.progress) + 20.0f);
+        REQUIRE(ComputeMean(mash.progress) > ComputeMean(idle.progress));
         for (const f32 p : util.progress) {
             REQUIRE(p > 40.0f); // every utility bot clears the first gap and the conveyor
         }
@@ -94,26 +94,26 @@ TEST_CASE("bots: utility bots get much further over the bridge than mashers or i
 }
 
 TEST_CASE("bots: four utility bots finish a ring match by knockouts", "[game][bot]") {
-    const Result r = playContest(ContestType::Ring, {1, 1, 1, 1}, 4, 90, true);
+    const Result r = PlayContest(ContestType::Ring, {1, 1, 1, 1}, 4, 90, true);
     REQUIRE(r.isOver);
     REQUIRE(r.eliminated == 3);
     REQUIRE(r.kos[0] + r.kos[1] + r.kos[2] + r.kos[3] >= 3);
 }
 
 TEST_CASE("bots: utility bots score in the heist", "[game][bot]") {
-    const Result r = playContest(ContestType::Heist, {1, 1, 1, 1}, 4, 60, false);
+    const Result r = PlayContest(ContestType::Heist, {1, 1, 1, 1}, 4, 60, false);
     REQUIRE(r.goals[0] + r.goals[1] + r.goals[2] + r.goals[3] >= 2);
 }
 
 TEST_CASE("bots: nothing is pressed before the contest starts", "[game][bot]") {
     ContestSetup s;
     s.playerCount = 2;
-    auto arena = createContestArena(createDefaultTuning(), s);
-    BotBrain utility = makeBot(BotType::Utility, 0, 1);
-    BotBrain masher = makeBot(BotType::Masher, 1, 1);
+    auto arena = CreateContestArena(CreateDefaultTuning(), s);
+    BotBrain utility = MakeBot(BotType::Utility, 0, 1);
+    BotBrain masher = MakeBot(BotType::Masher, 1, 1);
     for (int i = 0; i < 30; ++i) {
-        const InputFrame a = thinkBot(arena->world, utility, 1.0f / 60.0f);
-        const InputFrame b = thinkBot(arena->world, masher, 1.0f / 60.0f);
+        const InputFrame a = ThinkBot(arena->world, utility, 1.0f / 60.0f);
+        const InputFrame b = ThinkBot(arena->world, masher, 1.0f / 60.0f);
         REQUIRE(a.moveX == 0);
         REQUIRE(a.buttons == 0);
         REQUIRE(b.buttons == 0);
@@ -124,8 +124,8 @@ TEST_CASE("bots: wheel keys are held the way the bot steers, never against it", 
     // Two wheels: key 1 rolls them right, key 2 rolls them left.
     Blueprint bp;
     for (const u32 socket : {5u, 7u}) {
-        i32 node = kNoNode;
-        REQUIRE(addPart(bp, kCoreParent, socket, PartType::Wheel, &node) == EditResult::Ok);
+        i32 node = NO_NODE;
+        REQUIRE(AddPart(bp, CORE_PARENT, socket, PartType::Wheel, &node) == EditResult::Ok);
         bp.nodes[static_cast<u32>(node)].bind[0] = 1;
         bp.nodes[static_cast<u32>(node)].bind[1] = -1;
     }
@@ -134,20 +134,20 @@ TEST_CASE("bots: wheel keys are held the way the bot steers, never against it", 
     s.playerCount = 1;
     s.designs[0] = bp;
     s.seed = 3;
-    auto arena = createContestArena(createDefaultTuning(), s);
-    startContest(*arena);
-    BotBrain bot = makeBot(BotType::Utility, 0, 3);
+    auto arena = CreateContestArena(CreateDefaultTuning(), s);
+    StartContest(*arena);
+    BotBrain bot = MakeBot(BotType::Utility, 0, 3);
     u32 rightward = 0;
     u32 withSteer = 0;
     u32 againstSteer = 0;
     for (int i = 0; i < 240; ++i) {
-        const InputFrame f = thinkBot(arena->world, bot, 1.0f / 60.0f);
+        const InputFrame f = ThinkBot(arena->world, bot, 1.0f / 60.0f);
         if (f.moveX > 0) {
             ++rightward;
-            withSteer += (f.buttons & getActionButton(0)) != 0 ? 1u : 0u;
-            againstSteer += (f.buttons & getActionButton(1)) != 0 ? 1u : 0u;
+            withSteer += (f.buttons & GetActionButton(0)) != 0 ? 1u : 0u;
+            againstSteer += (f.buttons & GetActionButton(1)) != 0 ? 1u : 0u;
         }
-        arena->step(std::span<const InputFrame>(&f, 1));
+        arena->Step(std::span<const InputFrame>(&f, 1));
     }
     REQUIRE(rightward > 200);
     CHECK(withSteer == rightward);
@@ -155,8 +155,8 @@ TEST_CASE("bots: wheel keys are held the way the bot steers, never against it", 
 }
 
 TEST_CASE("bots: the same seed makes the same match", "[game][bot][determinism]") {
-    const Result a = playContest(ContestType::Heist, {1, 0, 1, 0}, 4, 20, true, 11);
-    const Result b = playContest(ContestType::Heist, {1, 0, 1, 0}, 4, 20, true, 11);
+    const Result a = PlayContest(ContestType::Heist, {1, 0, 1, 0}, 4, 20, true, 11);
+    const Result b = PlayContest(ContestType::Heist, {1, 0, 1, 0}, 4, 20, true, 11);
     REQUIRE(a.goals == b.goals);
     REQUIRE(a.falls == b.falls);
     REQUIRE(a.time == b.time);
@@ -166,14 +166,14 @@ TEST_CASE("bots: a sloppy bot looks at the arena only every reaction time", "[ga
     ContestSetup s;
     s.contest = ContestType::Bridge;
     s.playerCount = 1;
-    auto arena = createContestArena(createDefaultTuning(), s);
-    startContest(*arena);
-    BotBrain sloppy = makeBot(BotType::Sloppy, 0, 3);
+    auto arena = CreateContestArena(CreateDefaultTuning(), s);
+    StartContest(*arena);
+    BotBrain sloppy = MakeBot(BotType::Sloppy, 0, 3);
     const f32 dt = 1.0f / 60.0f;
     std::vector<u32> looks; // ticks where it re-thought (its wait went back up)
     f32 wait = sloppy.moveTime;
     for (u32 tick = 0; tick < 120; ++tick) {
-        thinkBot(arena->world, sloppy, dt);
+        ThinkBot(arena->world, sloppy, dt);
         if (sloppy.moveTime > wait) {
             looks.push_back(tick);
         }
@@ -189,8 +189,8 @@ TEST_CASE("bots: a sloppy bot looks at the arena only every reaction time", "[ga
 
 namespace {
 
-Blueprint findArchetype(const char* name) {
-    for (const Archetype& a : createBuiltinArchetypes()) {
+Blueprint FindArchetype(const char* name) {
+    for (const Archetype& a : CreateBuiltinArchetypes()) {
         if (a.name == name) {
             return a.blueprint;
         }
@@ -205,23 +205,23 @@ struct ClawState {
     bool isHoldingRival = false;
     bool isHoldingOther = false;
 };
-ClawState readClaws(ecs::World& w, u8 player) {
+ClawState ReadClaws(ecs::World& w, u8 player) {
     ClawState s;
-    const Contestant* c = findContestant(w, player);
-    if (c == nullptr || !w.isAlive(c->rig)) {
+    const Contestant* c = FindContestant(w, player);
+    if (c == nullptr || !w.IsAlive(c->rig)) {
         return s;
     }
-    w.query<RigPart, Grip>().each([&](ecs::Entity, const RigPart& p, const Grip& g) {
+    w.Query<RigPart, Grip>().Each([&](ecs::Entity, const RigPart& p, const Grip& g) {
         if (p.owner != c->rig) {
             return;
         }
         s.isClosed = s.isClosed || g.isClosed != 0;
         if (B2_IS_NON_NULL(g.joint) && b2Joint_IsValid(g.joint)) {
-            ecs::Entity e = physics::getBodyEntity(b2Joint_GetBodyB(g.joint));
-            if (const RigPart* held = w.isAlive(e) ? w.get<RigPart>(e) : nullptr) {
+            ecs::Entity e = physics::GetBodyEntity(b2Joint_GetBodyB(g.joint));
+            if (const RigPart* held = w.IsAlive(e) ? w.Get<RigPart>(e) : nullptr) {
                 e = held->owner;
             }
-            const Rig* rig = w.isAlive(e) ? w.get<Rig>(e) : nullptr;
+            const Rig* rig = w.IsAlive(e) ? w.Get<Rig>(e) : nullptr;
             (rig != nullptr && rig->player != player ? s.isHoldingRival : s.isHoldingOther) = true;
         }
     });
@@ -238,19 +238,19 @@ TEST_CASE("bots: a grabber grabs rivals in the sumo ring and never stays shut on
         ContestSetup s;
         s.contest = ContestType::Sumo;
         s.playerCount = 2;
-        s.designs[0] = findArchetype("grabber");
-        s.designs[1] = createStarterBlueprint(1);
+        s.designs[0] = FindArchetype("grabber");
+        s.designs[1] = CreateStarterBlueprint(1);
         s.seed = seed;
-        auto arena = createContestArena(createDefaultTuning(), s);
-        startContest(*arena);
-        BotBrain bot = makeBot(BotType::Utility, 0, seed);
+        auto arena = CreateContestArena(CreateDefaultTuning(), s);
+        StartContest(*arena);
+        BotBrain bot = MakeBot(BotType::Utility, 0, seed);
         std::array<InputFrame, 2> frames{};
         u32 empty = 0;
         u32 other = 0;
-        for (u32 t = 0; t < 20 * 60 && !isContestOver(*arena); ++t) {
-            frames[0] = thinkBot(arena->world, bot, 1.0f / 60.0f);
-            arena->step(frames);
-            const ClawState c = readClaws(arena->world, 0);
+        for (u32 t = 0; t < 20 * 60 && !IsContestOver(*arena); ++t) {
+            frames[0] = ThinkBot(arena->world, bot, 1.0f / 60.0f);
+            arena->Step(frames);
+            const ClawState c = ReadClaws(arena->world, 0);
             holding += c.isHoldingRival ? 1u : 0u;
             empty = c.isClosed && !c.isHoldingRival && !c.isHoldingOther ? empty + 1 : 0;
             other = c.isHoldingOther ? other + 1 : 0;
@@ -266,43 +266,43 @@ TEST_CASE("bots: a grabber grabs rivals in the sumo ring and never stays shut on
 }
 
 TEST_CASE("bots: a bot builds its pool's best design for the contest that fits the budget", "[game][bot]") {
-    const Tuning t = createDefaultTuning();
+    const Tuning t = CreateDefaultTuning();
     const Coupon none{};
     // Pool 3 is prankster + pogo: prankster (49% of sumos, costs 7) when it can pay for it.
-    const BotDesign rich = createBotDesign(3, 0, ContestType::Sumo, 12.0f, none, t);
+    const BotDesign rich = CreateBotDesign(3, 0, ContestType::Sumo, 12.0f, none, t);
     REQUIRE_FALSE(rich.isTrimmed);
     REQUIRE(rich.optionIndex == 1);
-    REQUIRE(computeTotalCost(rich.design, t) == computeTotalCost(findArchetype("prankster"), t));
+    REQUIRE(ComputeTotalCost(rich.design, t) == ComputeTotalCost(FindArchetype("prankster"), t));
     // On 6 it settles for something it can afford, whole.
-    const BotDesign poor = createBotDesign(3, 0, ContestType::Sumo, 6.0f, none, t);
+    const BotDesign poor = CreateBotDesign(3, 0, ContestType::Sumo, 6.0f, none, t);
     REQUIRE_FALSE(poor.isTrimmed);
-    REQUIRE(computeCostWithCoupon(poor.design, t, none) <= 6.0f);
+    REQUIRE(ComputeCostWithCoupon(poor.design, t, none) <= 6.0f);
     REQUIRE(poor.winRate < rich.winRate);
     // A glove coupon takes 2 off the prankster's glove, which brings it within 6.
-    const BotDesign coupon = createBotDesign(3, 0, ContestType::Sumo, 6.0f, Coupon{PartType::Glove, 0}, t);
+    const BotDesign coupon = CreateBotDesign(3, 0, ContestType::Sumo, 6.0f, Coupon{PartType::Glove, 0}, t);
     REQUIRE(coupon.optionIndex == 1);
-    REQUIRE(computeCostWithCoupon(coupon.design, t, Coupon{PartType::Glove, 0}) <= 6.0f);
+    REQUIRE(ComputeCostWithCoupon(coupon.design, t, Coupon{PartType::Glove, 0}) <= 6.0f);
     // Built three times already, it counts 30 points less and the pool's other options win.
-    const BotDesign repeat = createBotDesign(3, 0, ContestType::Sumo, 12.0f, none, t, PoolUse{0, 3, 0});
+    const BotDesign repeat = CreateBotDesign(3, 0, ContestType::Sumo, 12.0f, none, t, PoolUse{0, 3, 0});
     REQUIRE(repeat.optionIndex != 1);
     // On 2 nothing fits: the best design is cut down to the budget.
-    const BotDesign broke = createBotDesign(3, 0, ContestType::Sumo, 2.0f, none, t);
+    const BotDesign broke = CreateBotDesign(3, 0, ContestType::Sumo, 2.0f, none, t);
     REQUIRE(broke.isTrimmed);
-    REQUIRE(computeCostWithCoupon(broke.design, t, none) <= 2.0f);
-    REQUIRE(isValidBlueprint(broke.design, kMaxParts));
+    REQUIRE(ComputeCostWithCoupon(broke.design, t, none) <= 2.0f);
+    REQUIRE(IsValidBlueprint(broke.design, MAX_PARTS));
 }
 
 TEST_CASE("bots: trimming a design drops the dearest leaves and keeps the wheels", "[game][bot]") {
-    const Tuning t = createDefaultTuning();
-    const Blueprint rocket = findArchetype("rocket"); // 2 wheels, 2 thrusters, a balloon: 7
-    const Blueprint trimmed = trimToBudget(rocket, 3.0f, t, Coupon{});
-    REQUIRE(computeTotalCost(trimmed, t) <= 3.0f);
-    REQUIRE(isValidBlueprint(trimmed, kMaxParts));
+    const Tuning t = CreateDefaultTuning();
+    const Blueprint rocket = FindArchetype("rocket"); // 2 wheels, 2 thrusters, a balloon: 7
+    const Blueprint trimmed = TrimToBudget(rocket, 3.0f, t, Coupon{});
+    REQUIRE(ComputeTotalCost(trimmed, t) <= 3.0f);
+    REQUIRE(IsValidBlueprint(trimmed, MAX_PARTS));
     u32 wheels = 0;
     for (u32 i = 0; i < trimmed.count; ++i) {
         wheels += trimmed.nodes[i].type == PartType::Wheel ? 1u : 0u;
     }
     REQUIRE(wheels == 2);
-    REQUIRE(trimToBudget(rocket, 0.0f, t, Coupon{}).count == 0);
-    REQUIRE(trimToBudget(rocket, 7.0f, t, Coupon{}).count == rocket.count); // already fits
+    REQUIRE(TrimToBudget(rocket, 0.0f, t, Coupon{}).count == 0);
+    REQUIRE(TrimToBudget(rocket, 7.0f, t, Coupon{}).count == rocket.count); // already fits
 }

@@ -8,21 +8,21 @@ namespace nuts_bolts::app {
 
 // Runs the test-drive sandbox with every player's starter rig and a fixed input script on the
 // built-in tuning, and prints the final state hash. Two runs must print the same line.
-int runHeadless(u64 ticks);
+int RunHeadless(u64 ticks);
 
 // Plays a whole bots-only match on the built-in tuning and prints the scores and state hash.
 // With a record directory, also saves every contest's input log there (one .nbrec per contest),
 // creating the directory if needed.
-int runHeadlessMatch(u64 seed, const char* recordDir);
+int RunHeadlessMatch(u64 seed, const char* recordDir);
 
 // Plays a bots-only match and reports how long the simulation takes: every tick of the
 // contests timed (mean, p99, worst) and each arena system's share. Run it on a Release build.
-int runProfileMatch(u64 seed);
+int RunProfileMatch(u64 seed);
 
 // Re-simulates a saved input log and checks every tick's hash against the recording.
-int verifyReplay(const char* path);
+int VerifyReplay(const char* path);
 
 // Prints the blueprint code of every built-in design, one "name code" line each.
-int printBlueprintCodes();
+int PrintBlueprintCodes();
 
 } // namespace nuts_bolts::app

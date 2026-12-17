@@ -17,16 +17,16 @@ namespace {
 using physics::Pose;
 using physics::RigidBody;
 
-bool isFinite(Vec2 v) {
+bool IsFinite(Vec2 v) {
     return std::isfinite(v.x) && std::isfinite(v.y);
 }
 
 } // namespace
 
-void enforceBodyLimitsSystem(ecs::World& w, const ecs::TickContext&) {
-    const Tuning& t = getActiveTuning(w);
-    const f32 killY = ecs::getSingleton<ArenaState>(w).killY;
-    w.query<RigidBody>().each([&](ecs::Entity, const RigidBody& rb) {
+void EnforceBodyLimitsSystem(ecs::World& w, const ecs::TickContext&) {
+    const Tuning& t = GetActiveTuning(w);
+    const f32 killY = ecs::GetSingleton<ArenaState>(w).killY;
+    w.Query<RigidBody>().Each([&](ecs::Entity, const RigidBody& rb) {
         if (b2Body_GetType(rb.id) != b2_dynamicBody) {
             return;
         }
@@ -43,17 +43,17 @@ void enforceBodyLimitsSystem(ecs::World& w, const ecs::TickContext&) {
     });
     std::array<ecs::Entity, 32> lost{};
     u32 lostCount = 0;
-    w.query<DebrisCluster>().each([&](ecs::Entity e, const DebrisCluster& dc) {
-        const Pose* p = w.get<Pose>(dc.root);
-        if ((p == nullptr || p->position.y < killY || !isFinite(p->position)) && lostCount < lost.size()) {
+    w.Query<DebrisCluster>().Each([&](ecs::Entity e, const DebrisCluster& dc) {
+        const Pose* p = w.Get<Pose>(dc.root);
+        if ((p == nullptr || p->position.y < killY || !IsFinite(p->position)) && lostCount < lost.size()) {
             lost[lostCount++] = e;
         }
     });
     for (u32 i = 0; i < lostCount; ++i) {
-        destroyAssembly(w, lost[i]);
+        DestroyAssembly(w, lost[i]);
     }
-    w.query<Rig, Pose>().each([&](ecs::Entity, Rig& rig, const Pose& p) {
-        if (p.position.y < killY || !isFinite(p.position)) {
+    w.Query<Rig, Pose>().Each([&](ecs::Entity, Rig& rig, const Pose& p) {
+        if (p.position.y < killY || !IsFinite(p.position)) {
             rig.needsRespawn = 1;
         }
     });

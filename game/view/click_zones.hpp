@@ -28,19 +28,19 @@ struct ClickZones {
     Vec2 pointer{-1.0f, -1.0f}; // the mouse in screen pixels (off screen: none)
 
     ClickZones();
-    void clear() { items.clear(); }
-    void add(SDL_FRect rect, MatchCommand leftCommand,
+    void Clear() { items.clear(); }
+    void Add(SDL_FRect rect, MatchCommand leftCommand,
              std::optional<MatchCommand> rightCommand = std::nullopt);
-    bool isHovered(SDL_FRect rect) const;
+    bool IsHovered(SDL_FRect rect) const;
     // The command a click at p means: the zone added last wins where zones overlap.
-    std::optional<MatchCommand> click(Vec2 p, bool isRightButton) const;
+    std::optional<MatchCommand> FindCommandAt(Vec2 p, bool isRightButton) const;
 };
 
-bool isInside(SDL_FRect rect, Vec2 p);
+bool IsInside(SDL_FRect rect, Vec2 p);
 
 // A paper button: a card that lifts off its shadow under the pointer, filled with accent when
 // on, with a centred label px pixels tall, and its click zone.
-void drawButton(SDL_Renderer* r, ClickZones& zones, SDL_FRect rect, std::string_view label, f32 px,
+void DrawButton(SDL_Renderer* r, ClickZones& zones, SDL_FRect rect, std::string_view label, f32 px,
                 const Theme& theme, Color accent, bool isOn, MatchCommand command);
 
 } // namespace nuts_bolts::game

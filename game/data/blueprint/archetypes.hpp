@@ -15,14 +15,14 @@ struct Archetype {
     Blueprint blueprint;
 };
 
-inline constexpr const char* kArchetypesFile = "archetypes.json";
+inline constexpr const char* ARCHETYPES_FILE = "archetypes.json";
 
 // Reads {"archetypes":[{"name","kind","parts":[{"type","parent","socket","bind"}]}]}. parent
 // is the index of an earlier part of the same rig, or -1 for the core. Errors name the rig
 // and the part.
-bool parseArchetypes(const std::string& text, std::vector<Archetype>& out, std::string& error);
+bool ParseArchetypes(const std::string& text, std::vector<Archetype>& out, std::string& error);
 
 // The contents of assets/archetypes.json, compiled in (used when the file cannot be read).
-std::vector<Archetype> createBuiltinArchetypes();
+std::vector<Archetype> CreateBuiltinArchetypes();
 
 } // namespace nuts_bolts::game

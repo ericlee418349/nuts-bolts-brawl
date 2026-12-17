@@ -17,9 +17,9 @@ namespace nuts_bolts::game {
 // rig) as cards to click, each showing its rig. 開始組裝！ (or Enter) starts the build from
 // the chosen card.
 struct BriefView {
-    std::array<std::unique_ptr<RigPreview>, kBriefOptions> previews;
+    std::array<std::unique_ptr<RigPreview>, BRIEF_OPTIONS> previews;
 
-    void render(SDL_Renderer* r, MatchFlow& match, SDL_FRect screen, const Theme& theme, ClickZones& zones);
+    void Render(SDL_Renderer* r, MatchFlow& match, SDL_FRect screen, const Theme& theme, ClickZones& zones);
 };
 
 } // namespace nuts_bolts::game

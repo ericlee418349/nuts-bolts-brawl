@@ -8,13 +8,13 @@
 
 using nuts_bolts::Color;
 using nuts_bolts::f32;
-using nuts_bolts::game::parseTheme;
+using nuts_bolts::game::ParseTheme;
 using nuts_bolts::game::Theme;
 
 TEST_CASE("parseTheme overrides only the listed fields", "[game][asset]") {
     Theme t;
     std::string error;
-    REQUIRE(parseTheme(R"({"players": ["#000000"], "cursor": "#ffffff"})", t, error));
+    REQUIRE(ParseTheme(R"({"players": ["#000000"], "cursor": "#ffffff"})", t, error));
     REQUIRE(t.players[0].r == 0.0f);
     REQUIRE(t.players[1].b == Theme{}.players[1].b); // untouched
     REQUIRE(t.cursor.g == 1.0f);
@@ -23,18 +23,18 @@ TEST_CASE("parseTheme overrides only the listed fields", "[game][asset]") {
 TEST_CASE("parseTheme puts a field taken out of the file back to its default", "[game][asset]") {
     Theme t;
     std::string error;
-    REQUIRE(parseTheme(R"({"cursor": "#000000"})", t, error));
+    REQUIRE(ParseTheme(R"({"cursor": "#000000"})", t, error));
     REQUIRE(t.cursor.g == 0.0f);
-    REQUIRE(parseTheme("{}", t, error));
+    REQUIRE(ParseTheme("{}", t, error));
     REQUIRE(t.cursor.g == Theme{}.cursor.g);
 }
 
 TEST_CASE("parseTheme rejects bad values and leaves the theme unchanged", "[game][asset]") {
     Theme t;
     std::string error;
-    REQUIRE_FALSE(parseTheme(R"({"terrain": "grey"})", t, error));
+    REQUIRE_FALSE(ParseTheme(R"({"terrain": "grey"})", t, error));
     REQUIRE(error == "terrain must be a colour like \"#ff8c42\"");
-    REQUIRE_FALSE(parseTheme(R"({"players": ["#000000", 3]})", t, error));
+    REQUIRE_FALSE(ParseTheme(R"({"players": ["#000000", 3]})", t, error));
     REQUIRE(error == "players[1] must be a colour like \"#ff8c42\"");
     REQUIRE(t.players[0].r == Theme{}.players[0].r);
 }
@@ -42,10 +42,10 @@ TEST_CASE("parseTheme rejects bad values and leaves the theme unchanged", "[game
 TEST_CASE("the shipped theme.json matches the built-in defaults", "[game][asset]") {
     std::string text;
     std::string error;
-    REQUIRE(nuts_bolts::asset::readTextFile(std::filesystem::path(NUTS_BOLTS_TEST_ASSET_DIR) / "theme.json",
+    REQUIRE(nuts_bolts::asset::ReadTextFile(std::filesystem::path(NUTS_BOLTS_TEST_ASSET_DIR) / "theme.json",
                                             text, error));
     Theme fromFile;
-    REQUIRE(parseTheme(text, fromFile, error));
+    REQUIRE(ParseTheme(text, fromFile, error));
     const Theme defaults;
     auto near = [](f32 a, f32 b) { return std::fabs(a - b) < 1.0f / 255.0f; };
     const std::array<Color Theme::*, 18> colors{
