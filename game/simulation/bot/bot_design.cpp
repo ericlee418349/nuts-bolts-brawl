@@ -8,7 +8,6 @@
 #include "blueprint/archetypes.hpp"
 #include "blueprint/starter_blueprint.hpp"
 #include "parts/part_catalog.hpp"
-#include "sandbox/sandbox_level.hpp"
 
 namespace nuts_bolts::game {
 

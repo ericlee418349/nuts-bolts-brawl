@@ -13,7 +13,6 @@
 
 #include "arena/event_arena.hpp"
 #include "blueprint/starter_blueprint.hpp"
-#include "sandbox/sandbox_level.hpp"
 #include <box2d/box2d.h>
 
 using namespace nuts_bolts;

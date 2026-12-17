@@ -24,7 +24,6 @@
 #include "match/autopilot.hpp"
 #include "platform/sdl_context.hpp"
 #include "platform/window.hpp"
-#include "sandbox/sandbox_level.hpp"
 #include "view/banter_layer.hpp"
 #include "view/draw2d.hpp"
 #include "view/font.hpp"

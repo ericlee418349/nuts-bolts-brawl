@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -38,6 +39,11 @@ constexpr std::array<Layer, 9> kLayers{{
     {"view", "game/view", "game", "engine data simulation flow fx", true},
     {"app", "game", "game", "engine platform data simulation flow fx view", true}, // main.cpp too
 }};
+
+// The simulation's modules, each built on the ones before it. arena puts them together, so the
+// modules before it know the World but no Arena.
+constexpr std::array<std::string_view, 7> kSimulationOrder{"level", "rig",   "event",  "replay",
+                                                           "bot",   "arena", "sandbox"};
 
 struct Include {
     std::string from; // file, relative to the repository
@@ -206,6 +212,28 @@ TEST_CASE("architecture: modules have no cycles", "[architecture]") {
     }
     INFO(joined(cycles));
     REQUIRE(cycles.empty());
+}
+
+TEST_CASE("architecture: simulation modules only use the ones before them", "[architecture]") {
+    const fs::path root = NUTS_BOLTS_TEST_SOURCE_DIR;
+    const auto rankOf = [](const std::string& module) {
+        return std::find(kSimulationOrder.begin(), kSimulationOrder.end(), module) - kSimulationOrder.begin();
+    };
+    std::vector<std::string> wrong;
+    for (const Include& i : allIncludes()) {
+        if (layerOf(i.from)->name != "simulation") {
+            continue;
+        }
+        INFO(moduleOf(i.from) << " belongs in kSimulationOrder");
+        REQUIRE(rankOf(moduleOf(i.from)) < static_cast<std::ptrdiff_t>(kSimulationOrder.size()));
+        const std::optional<std::string> to = i.system ? std::nullopt : resolve(root, i.target);
+        if (to.has_value() && layerOf(*to)->name == "simulation" &&
+            rankOf(moduleOf(*to)) > rankOf(moduleOf(i.from))) {
+            wrong.push_back(where(i));
+        }
+    }
+    INFO(joined(wrong));
+    REQUIRE(wrong.empty());
 }
 
 TEST_CASE("architecture: only the platform, the view and the program know SDL", "[architecture]") {

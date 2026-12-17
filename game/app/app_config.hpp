@@ -5,7 +5,7 @@
 #include "match/match.hpp"
 
 // The executable's settings: window size, scripted-run lengths and the command-line options of
-// a windowed run. Everything under game/app/ is the program around the game library: command
+// a windowed run. Everything under game/app/ is the program around the game: command
 // line modes, the window loop and what the person does to the screen.
 namespace nuts_bolts::app {
 

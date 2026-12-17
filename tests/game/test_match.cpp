@@ -14,7 +14,6 @@
 #include "physics/physics_components.hpp"
 #include "rig/rig_assembly.hpp"
 #include "rig/rig_components.hpp"
-#include "sandbox/sandbox_level.hpp"
 
 using namespace nuts_bolts;
 using namespace nuts_bolts::game;
