@@ -17,8 +17,8 @@
 
 #include <nlohmann/json.hpp>
 
-#include "batch/balance.hpp"
-#include "tuning/tuning.hpp"
+#include "Batch/Balance.hpp"
+#include "Tuning/Tuning.hpp"
 
 #ifndef NUTS_BOLTS_DEFAULT_ASSET_DIR
 #define NUTS_BOLTS_DEFAULT_ASSET_DIR "assets"
@@ -29,7 +29,7 @@ using namespace nuts_bolts::game;
 
 namespace {
 
-bool readFile(const std::filesystem::path& p, std::string& out) {
+bool ReadFile(const std::filesystem::path& p, std::string& out) {
     std::ifstream in(p, std::ios::binary);
     if (!in) {
         return false;
@@ -40,16 +40,16 @@ bool readFile(const std::filesystem::path& p, std::string& out) {
     return true;
 }
 
-int run(int argc, char** argv) {
+int Run(int argc, char** argv) {
     std::filesystem::path in, out, assets = NUTS_BOLTS_DEFAULT_ASSET_DIR;
     std::string title = "（未命名）";
-    bool strict = false;
-    bool usage = false;
-    for (int i = 1; i < argc && !usage; ++i) {
+    bool isStrict = false;
+    bool shouldPrintUsage = false;
+    for (int i = 1; i < argc && !shouldPrintUsage; ++i) {
         const std::string a = argv[i];
         const bool hasValue = i + 1 < argc;
         if (a == "--strict") {
-            strict = true;
+            isStrict = true;
         } else if (a == "--in" && hasValue) {
             in = argv[++i];
         } else if (a == "--out" && hasValue) {
@@ -59,10 +59,10 @@ int run(int argc, char** argv) {
         } else if (a == "--assets" && hasValue) {
             assets = argv[++i];
         } else {
-            usage = true;
+            shouldPrintUsage = true;
         }
     }
-    if (usage || in.empty() || out.empty()) {
+    if (shouldPrintUsage || in.empty() || out.empty()) {
         std::fprintf(stderr,
                      "usage: balance_report --in results.jsonl --out report.md [--title T] [--assets DIR] "
                      "[--strict]\n");
@@ -70,20 +70,20 @@ int run(int argc, char** argv) {
     }
 
     std::string text, error;
-    Tuning tuning = defaultTuning();
-    if (readFile(assets / "tuning.json", text)) {
+    Tuning tuning = CreateDefaultTuning();
+    if (ReadFile(assets / "tuning.json", text)) {
         const nlohmann::json json = nlohmann::json::parse(text, nullptr, false);
-        if (json.is_discarded() || !parseTuning(json, tuning, error)) {
+        if (json.is_discarded() || !ParseTuning(json, tuning, error)) {
             std::fprintf(stderr, "tuning.json: %s\n", error.c_str());
             return 1;
         }
     }
     BalanceTargets targets;
-    if (!readFile(assets / kBalanceTargetsFile, text) || !parseBalanceTargets(text, targets, error)) {
-        std::fprintf(stderr, "%s: %s\n", kBalanceTargetsFile, error.empty() ? "cannot read" : error.c_str());
+    if (!ReadFile(assets / BALANCE_TARGETS_FILE, text) || !ParseBalanceTargets(text, targets, error)) {
+        std::fprintf(stderr, "%s: %s\n", BALANCE_TARGETS_FILE, error.empty() ? "cannot read" : error.c_str());
         return 1;
     }
-    if (!readFile(in, text)) {
+    if (!ReadFile(in, text)) {
         std::fprintf(stderr, "cannot read %s\n", in.string().c_str());
         return 1;
     }
@@ -96,26 +96,26 @@ int run(int argc, char** argv) {
         lines.push_back(std::move(line));
     }
 
-    const BalanceMetrics m = computeMetrics(lines, tuning);
-    std::array<BalanceMetrics, kMutatorCount> byMutator;
-    for (u32 k = 0; k < kMutatorCount; ++k) {
-        byMutator[k] = computeMetrics(linesWithMutator(lines, static_cast<Mutator>(k)), tuning);
+    const BalanceMetrics m = ComputeMetrics(lines, tuning);
+    std::array<BalanceMetrics, MUTATOR_COUNT> byMutator;
+    for (u32 k = 0; k < MUTATOR_COUNT; ++k) {
+        byMutator[k] = ComputeMetrics(FilterLinesByMutator(lines, static_cast<Mutator>(k)), tuning);
     }
     if (out.has_parent_path()) {
         std::filesystem::create_directories(out.parent_path());
     }
     std::ofstream file(out, std::ios::binary);
-    file << renderReport(m, targets, title) << renderMutatorSection(byMutator, targets);
+    file << RenderReport(m, targets, title) << RenderMutatorSection(byMutator, targets);
     if (!file) {
         std::fprintf(stderr, "cannot write %s\n", out.string().c_str());
         return 1;
     }
     std::printf("balance_report: %u trials -> %s\n", m.trials, out.string().c_str());
-    const std::vector<std::string> failures = gatedFailures(m, targets);
+    const std::vector<std::string> failures = ListGatedFailures(m, targets);
     for (const std::string& key : failures) {
         std::fprintf(stderr, "out of range: %s\n", key.c_str());
     }
-    return strict && !failures.empty() ? 3 : 0;
+    return isStrict && !failures.empty() ? 3 : 0;
 }
 
 } // namespace
@@ -124,7 +124,7 @@ int run(int argc, char** argv) {
 // instead of std::terminate.
 int main(int argc, char** argv) {
     try {
-        return run(argc, argv);
+        return Run(argc, argv);
     } catch (const std::exception& e) {
         std::fprintf(stderr, "error: %s\n", e.what());
         return 1;

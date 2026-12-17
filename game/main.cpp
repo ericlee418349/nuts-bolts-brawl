@@ -8,18 +8,18 @@
 #include <cstring>
 #include <string>
 
-#include "app/app_config.hpp"
-#include "app/cli_modes.hpp"
-#include "app/window_loop.hpp"
-#include "core/types.hpp"
-#include "match/match.hpp"
+#include "App/AppConfig.hpp"
+#include "App/CliModes.hpp"
+#include "App/WindowLoop.hpp"
+#include "Core/Types.hpp"
+#include "Match/MatchFlow.hpp"
 
-// The command line: picks a mode in game/app/ and hands it the parsed options.
+// The command line: picks a mode in game/App/ and hands it the parsed options.
 namespace {
 
 using namespace nuts_bolts::app;
 
-int usage() {
+int PrintUsage() {
     std::fprintf(
         stderr,
         "usage: nuts_bolts [--assets DIR] [--bots-only | --bench] [--seed N] [--rounds 1-4] "
@@ -41,20 +41,20 @@ int usage() {
     return 2;
 }
 
-// usage() after saying which argument was wrong and why.
-int badArgument(const char* arg, const char* why = "expected a whole number of 1 or more") {
+// PrintUsage() after saying which argument was wrong and why.
+int ReportBadArgument(const char* arg, const char* why = "expected a whole number of 1 or more") {
     std::fprintf(stderr, "bad argument: %s (%s)\n", arg != nullptr ? arg : "(missing)", why);
-    return usage();
+    return PrintUsage();
 }
 
 // What an option that takes a value accepts, for the error message; null for an unknown option.
 // Options without a value never fail, so they are not listed.
-const char* valueRule(const char* option) {
-    struct Rule {
+const char* FindValueRule(const char* option) {
+    struct OptionRule {
         const char* option;
         const char* rule;
     };
-    static constexpr std::array<Rule, 10> kRules{{
+    static constexpr std::array<OptionRule, 10> RULES{{
         {"--seed", "a whole number of 1 or more"},
         {"--rounds", "1 to 4"},
         {"--players", "1 to 4"},
@@ -66,7 +66,7 @@ const char* valueRule(const char* option) {
         {"--screenshot", "a file"},
         {"--replay", "a file"},
     }};
-    for (const Rule& r : kRules) {
+    for (const OptionRule& r : RULES) {
         if (std::strcmp(option, r.option) == 0) {
             return r.rule;
         }
@@ -74,7 +74,7 @@ const char* valueRule(const char* option) {
     return nullptr;
 }
 
-bool parsePositive(const char* s, nuts_bolts::u64& out) {
+bool ParsePositive(const char* s, nuts_bolts::u64& out) {
     if (s == nullptr || *s < '0' || *s > '9') {
         return false; // also rejects signs and leading whitespace
     }
@@ -94,13 +94,13 @@ bool parsePositive(const char* s, nuts_bolts::u64& out) {
 struct HeadlessArgs {
     std::array<char*, 8> argv{};
     int argc = 0;
-    bool droppedAssets = false;
+    bool hasDroppedAssets = false;
 };
-HeadlessArgs withoutAssets(int argc, char** argv) {
+HeadlessArgs RemoveAssetsArgument(int argc, char** argv) {
     HeadlessArgs out;
     for (int i = 0; i < argc; ++i) {
         if (i > 0 && std::strcmp(argv[i], "--assets") == 0 && i + 1 < argc) {
-            out.droppedAssets = true;
+            out.hasDroppedAssets = true;
             ++i;
             continue;
         }
@@ -113,7 +113,7 @@ HeadlessArgs withoutAssets(int argc, char** argv) {
     return out;
 }
 
-bool isHeadless(const char* a) {
+bool IsHeadless(const char* a) {
     return std::strcmp(a, "--headless-ticks") == 0 || std::strcmp(a, "--headless-match") == 0 ||
            std::strcmp(a, "--profile-match") == 0 || std::strcmp(a, "--verify-replay") == 0 ||
            std::strcmp(a, "--blueprint-codes") == 0;
@@ -123,37 +123,37 @@ bool isHeadless(const char* a) {
 
 int main(int rawArgc, char** rawArgv) {
     // Headless runs never read data files: they must hash the same on every machine.
-    HeadlessArgs headless = withoutAssets(rawArgc, rawArgv);
-    const bool runHeadlessMode = headless.argc >= 2 && isHeadless(headless.argv[1]);
-    if (runHeadlessMode && headless.droppedAssets) {
+    HeadlessArgs headless = RemoveAssetsArgument(rawArgc, rawArgv);
+    const bool shouldRunHeadless = headless.argc >= 2 && IsHeadless(headless.argv[1]);
+    if (shouldRunHeadless && headless.hasDroppedAssets) {
         std::fprintf(stderr, "note: %s ignores --assets and uses the built-in data\n", headless.argv[1]);
     }
-    int argc = runHeadlessMode ? headless.argc : rawArgc;
-    char** argv = runHeadlessMode ? headless.argv.data() : rawArgv;
+    int argc = shouldRunHeadless ? headless.argc : rawArgc;
+    char** argv = shouldRunHeadless ? headless.argv.data() : rawArgv;
     if (argc == 3 && std::strcmp(argv[1], "--headless-ticks") == 0) {
         nuts_bolts::u64 ticks = 0;
-        return parsePositive(argv[2], ticks) ? runHeadless(ticks) : badArgument(argv[2]);
+        return ParsePositive(argv[2], ticks) ? RunHeadless(ticks) : ReportBadArgument(argv[2]);
     }
     if ((argc == 3 || argc == 5) && std::strcmp(argv[1], "--headless-match") == 0) {
         nuts_bolts::u64 seed = 0;
-        const bool records = argc == 5 && std::strcmp(argv[3], "--save-records") == 0;
-        if (!parsePositive(argv[2], seed)) {
-            return badArgument(argv[2]);
+        const bool isRecording = argc == 5 && std::strcmp(argv[3], "--save-records") == 0;
+        if (!ParsePositive(argv[2], seed)) {
+            return ReportBadArgument(argv[2]);
         }
-        if (argc == 5 && !records) {
-            return badArgument(argv[3]);
+        if (argc == 5 && !isRecording) {
+            return ReportBadArgument(argv[3]);
         }
-        return runHeadlessMatch(seed, records ? argv[4] : nullptr);
+        return RunHeadlessMatch(seed, isRecording ? argv[4] : nullptr);
     }
     if (argc == 3 && std::strcmp(argv[1], "--profile-match") == 0) {
         nuts_bolts::u64 seed = 0;
-        return parsePositive(argv[2], seed) ? runProfileMatch(seed) : badArgument(argv[2]);
+        return ParsePositive(argv[2], seed) ? RunProfileMatch(seed) : ReportBadArgument(argv[2]);
     }
     if (argc == 3 && std::strcmp(argv[1], "--verify-replay") == 0) {
-        return verifyReplay(argv[2]);
+        return VerifyReplay(argv[2]);
     }
     if (argc == 2 && std::strcmp(argv[1], "--blueprint-codes") == 0) {
-        return printBlueprintCodes();
+        return PrintBlueprintCodes();
     }
     WindowedOptions opt;
     for (int i = 1; i < argc; ++i) {
@@ -163,35 +163,35 @@ int main(int rawArgc, char** rawArgv) {
         if (std::strcmp(a, "--assets") == 0 && hasValue) {
             opt.assetDir = argv[++i];
         } else if (std::strcmp(a, "--touch") == 0) {
-            opt.touchOverlay = true;
+            opt.hasTouchOverlay = true;
         } else if (std::strcmp(a, "--bots-only") == 0) {
-            opt.botsOnly = true;
+            opt.isBotsOnly = true;
         } else if (std::strcmp(a, "--bench") == 0) {
-            opt.benchOnly = true;
+            opt.isBenchOnly = true;
         } else if (std::strcmp(a, "--demo") == 0) {
-            opt.demo = true;
+            opt.isDemo = true;
         } else if (std::strcmp(a, "--video") == 0 && hasValue) {
             opt.videoPath = argv[++i];
         } else if (std::strcmp(a, "--audio") == 0 && hasValue) {
             opt.audioPath = argv[++i];
         } else if (std::strcmp(a, "--mute") == 0) {
-            opt.mute = true;
+            opt.isMuted = true;
         } else if (std::strcmp(a, "--brief") == 0) {
-            opt.briefShot = true;
-        } else if (std::strcmp(a, "--seed") == 0 && hasValue && parsePositive(argv[i + 1], n)) {
+            opt.isBriefShot = true;
+        } else if (std::strcmp(a, "--seed") == 0 && hasValue && ParsePositive(argv[i + 1], n)) {
             opt.seed = n;
             ++i;
-        } else if (std::strcmp(a, "--rounds") == 0 && hasValue && parsePositive(argv[i + 1], n) &&
-                   n <= nuts_bolts::game::kMaxRounds) {
+        } else if (std::strcmp(a, "--rounds") == 0 && hasValue && ParsePositive(argv[i + 1], n) &&
+                   n <= nuts_bolts::game::MAX_ROUNDS) {
             opt.rounds = static_cast<nuts_bolts::u32>(n);
             ++i;
-        } else if (std::strcmp(a, "--players") == 0 && hasValue && parsePositive(argv[i + 1], n) &&
-                   n <= nuts_bolts::app::kPlayers) {
-            opt.people = static_cast<nuts_bolts::u32>(n);
+        } else if (std::strcmp(a, "--players") == 0 && hasValue && ParsePositive(argv[i + 1], n) &&
+                   n <= nuts_bolts::app::PLAYERS) {
+            opt.peopleCount = static_cast<nuts_bolts::u32>(n);
             ++i;
         } else if (std::strcmp(a, "--record") == 0 && hasValue) {
             opt.recordDir = argv[++i];
-        } else if (std::strcmp(a, "--frames") == 0 && hasValue && parsePositive(argv[i + 1], n) &&
+        } else if (std::strcmp(a, "--frames") == 0 && hasValue && ParsePositive(argv[i + 1], n) &&
                    n <= 36000) {
             opt.recordFrames = static_cast<int>(n);
             ++i;
@@ -199,43 +199,43 @@ int main(int rawArgc, char** rawArgv) {
             opt.replayPath = argv[++i];
         } else if (std::strcmp(a, "--screenshot") == 0 && hasValue) {
             opt.screenshotPath = argv[++i];
-        } else if (std::strcmp(a, "--frame") == 0 && hasValue && parsePositive(argv[i + 1], n) &&
+        } else if (std::strcmp(a, "--frame") == 0 && hasValue && ParsePositive(argv[i + 1], n) &&
                    n < 100000) {
             opt.screenshotFrame = static_cast<int>(n);
             ++i;
         } else {
-            const char* rule = valueRule(a);
+            const char* rule = FindValueRule(a);
             if (rule == nullptr) {
-                return badArgument(a, "unknown option");
+                return ReportBadArgument(a, "unknown option");
             }
             if (!hasValue) {
-                return badArgument(a, "needs a value");
+                return ReportBadArgument(a, "needs a value");
             }
             const std::string why = std::string("expected ") + rule;
-            return badArgument((std::string(a) + " " + argv[i + 1]).c_str(), why.c_str());
+            return ReportBadArgument((std::string(a) + " " + argv[i + 1]).c_str(), why.c_str());
         }
     }
     if (opt.audioPath != nullptr && opt.videoPath == nullptr) {
-        return usage(); // the sound track goes with the video
+        return PrintUsage(); // the sound track goes with the video
     }
-    if (opt.videoPath != nullptr && !opt.demo) {
-        return usage(); // the video is of the demo match
+    if (opt.videoPath != nullptr && !opt.isDemo) {
+        return PrintUsage(); // the video is of the demo match
     }
-    if (opt.demo && (opt.benchOnly || opt.botsOnly || opt.briefShot || opt.replayPath != nullptr ||
-                     opt.screenshotPath != nullptr || opt.recordDir != nullptr)) {
-        return usage(); // the demo is the person's match, played through
+    if (opt.isDemo && (opt.isBenchOnly || opt.isBotsOnly || opt.isBriefShot || opt.replayPath != nullptr ||
+                       opt.screenshotPath != nullptr || opt.recordDir != nullptr)) {
+        return PrintUsage(); // the demo is the person's match, played through
     }
-    if (opt.replayPath != nullptr && (opt.benchOnly || opt.botsOnly || opt.recordDir != nullptr)) {
-        return usage(); // a replay plays what it recorded: no bench, no bots, no recording
+    if (opt.replayPath != nullptr && (opt.isBenchOnly || opt.isBotsOnly || opt.recordDir != nullptr)) {
+        return PrintUsage(); // a replay plays what it recorded: no bench, no bots, no recording
     }
-    if (opt.recordDir != nullptr && !opt.botsOnly) {
-        opt.benchOnly = true; // touches drive player 1 on the bench
+    if (opt.recordDir != nullptr && !opt.isBotsOnly) {
+        opt.isBenchOnly = true; // touches drive player 1 on the bench
     }
-    if (opt.briefShot && (opt.screenshotPath == nullptr || opt.benchOnly || opt.botsOnly)) {
-        return usage(); // the event card is only on screen while the person's match waits
+    if (opt.isBriefShot && (opt.screenshotPath == nullptr || opt.isBenchOnly || opt.isBotsOnly)) {
+        return PrintUsage(); // the contest card is only on screen while the person's match waits
     }
-    if (opt.screenshotPath != nullptr && !opt.benchOnly && !opt.briefShot && opt.replayPath == nullptr) {
-        opt.botsOnly = true; // a scripted match: nobody to press anything
+    if (opt.screenshotPath != nullptr && !opt.isBenchOnly && !opt.isBriefShot && opt.replayPath == nullptr) {
+        opt.isBotsOnly = true; // a scripted match: nobody to press anything
     }
-    return runWindowed(opt);
+    return RunWindowed(opt);
 }

@@ -23,12 +23,12 @@ ECS 本身的基準（archetype vs sparse-set vs OOP）在 [benchmarks.md](bench
 
 | 系統 | µs / tick | 占比 |
 |---|---:|---:|
-| `physicsStep`（Box2D，4 個子步） | 10.31 | 56.3% |
-| `recordInput`（輸入紀錄 + 狀態 hash） | 1.48 | 8.1% |
-| `partDrive`（4 鍵巨集 → 馬達、推力、出拳、浮力） | 0.77 | 4.2% |
-| `hitAccumulate`（接觸事件 → 撞擊應力） | 0.61 | 3.3% |
-| `break`（零件斷裂） | 0.49 | 2.7% |
-| `poseReadback`、`rigGround`、`cleanup` | 各約 0.4 | 合計 6.2% |
+| `StepPhysics`（Box2D，4 個子步） | 10.31 | 56.3% |
+| `RecordInput`（輸入紀錄 + 狀態 hash） | 1.48 | 8.1% |
+| `DrivePart`（4 鍵巨集 → 馬達、推力、出拳、浮力） | 0.77 | 4.2% |
+| `AccumulateHit`（接觸事件 → 撞擊應力） | 0.61 | 3.3% |
+| `BreakPart`（零件斷裂） | 0.49 | 2.7% |
+| `SyncPose`、`UpdateRigGrounded`、`EnforceBodyLimits` | 各約 0.4 | 合計 6.2% |
 | 其餘系統 | 各 < 0.3 | 合計約 19% |
 
 結論：物理占一半以上，遊戲邏輯全部加起來每 tick 不到 7 µs。重播需要的「每 tick 狀態 hash」是最貴的玩法系統，但也只有約 1.5 µs（把燃料、冷卻與應力也算進 hash 之後，從 1.2 µs 漲了約 0.3 µs），所以沒有理由為了效能把它關掉。

@@ -11,9 +11,9 @@
 
 | 時間 | 看什麼 | 從哪裡開始 |
 |---|---|---|
-| 2 分 | **ECS 與資料佈局**：16 KiB chunk 的 SoA archetype、可選 sparse 儲存、CommandBuffer、分階段排程；附與 sparse-set、OOP 的基準比較 | [engine/ecs/world.hpp](engine/ecs/world.hpp)、[docs/benchmarks.md](docs/benchmarks.md)、[ADR 0001](docs/adr/0001-archetype-ecs.md) |
-| 3 分 | **確定性與重播**：只錄輸入加每 tick 狀態 hash；`--verify-replay` 指出第一個不一致的 tick；`--replay` 開視窗看重跑 | [game/simulation/replay/input_log.hpp](game/simulation/replay/input_log.hpp)、[ADR 0004](docs/adr/0004-determinism-by-input-log.md) |
-| 3 分 | **玩法系統全是表格與元件**：比賽 11 個階段是一張函式表，5 個項目是另一張；零件是元件 + `DriveKind`，市集、頒獎、鬼魂都在 M5 以「加一列」的方式加入 | [game/flow/match/match_flow.cpp](game/flow/match/match_flow.cpp)、[game/simulation/event/rules/](game/simulation/event/rules/)、[一個 tick 的系統清單](game/simulation/arena/simulation_startup.cpp)、[ADR 0005](docs/adr/0005-phase-and-rule-tables.md) |
+| 2 分 | **ECS 與資料佈局**：16 KiB chunk 的 SoA archetype、可選 sparse 儲存、CommandBuffer、分階段排程；附與 sparse-set、OOP 的基準比較 | [engine/Ecs/World.hpp](engine/Ecs/World.hpp)、[docs/benchmarks.md](docs/benchmarks.md)、[ADR 0001](docs/adr/0001-archetype-ecs.md) |
+| 3 分 | **確定性與重播**：只錄輸入加每 tick 狀態 hash；`--verify-replay` 指出第一個不一致的 tick；`--replay` 開視窗看重跑 | [game/Simulation/Replay/InputLog.hpp](game/Simulation/Replay/InputLog.hpp)、[ADR 0004](docs/adr/0004-determinism-by-input-log.md) |
+| 3 分 | **玩法系統全是表格與元件**：比賽 11 個階段是一張函式表，5 個項目是另一張；零件是元件 + `DriveType`，市集、頒獎、鬼魂都在 M5 以「加一列」的方式加入 | [game/Flow/Match/UpdateMatchPhaseSystem.cpp](game/Flow/Match/UpdateMatchPhaseSystem.cpp)、[game/Simulation/Contest/Rules/](game/Simulation/Contest/Rules/)、[一個 tick 的系統清單](game/Simulation/Arena/SimulationStartup.cpp)、[ADR 0005](docs/adr/0005-phase-and-rule-tables.md) |
 | 2 分 | **用工具做平衡**：`nb_sim` 在 8 個執行緒上 2.6 秒跑 480 場（輸出與執行緒數無關），`balance_report` 對照目標產生報告，每週 CI 自動跑 | [tools/nb_sim/main.cpp](tools/nb_sim/main.cpp)、[docs/balance/README.md](docs/balance/README.md) |
 
 其他文件：
@@ -109,7 +109,7 @@ build/windows-msvc-debug/tools/Debug/balance_report.exe --in results/results.jso
 
 其他選項：`--seed N`（項目順序與機器人的亂數種子）、`--rounds 1-3`（比賽輪數）。`--screenshot` 搭配 `--bench` 時拍組裝台（預設第 120 幀），搭配 `--brief` 時拍第一回合的項目卡，否則拍機器人比賽（預設第 600 幀）。CI 的 linux-clang 工作每次都會拍這三張，放在 `screenshots` 產物裡。
 
-`--demo` 讓遊戲自己玩你的座位一整場（`match/autopilot.hpp`：每個畫面停一下讓人看清楚，第一回合在組裝台加一個零件、翻一下「更多零件」再試走）。加上 `--video FILE` 會把每兩個 tick 的畫面以 1280×720、30 fps 的原始 RGB24 寫進 FILE，打完就結束，給 ffmpeg 轉成 MP4。CI 只在分支名稱含 `record` 或手動 Run workflow 時錄，放在 `demo-video` 產物裡。
+`--demo` 讓遊戲自己玩你的座位一整場（`Match/Autopilot.hpp`：每個畫面停一下讓人看清楚，第一回合在組裝台加一個零件、翻一下「更多零件」再試走）。加上 `--video FILE` 會把每兩個 tick 的畫面以 1280×720、30 fps 的原始 RGB24 寫進 FILE，打完就結束，給 ffmpeg 轉成 MP4。CI 只在分支名稱含 `record` 或手動 Run workflow 時錄，放在 `demo-video` 產物裡。
 
 ### 調整資料檔
 
@@ -177,8 +177,8 @@ cmake --build --preset ios-device      # 未簽章的實機版本
 
 ## 架構摘要
 
-- `engine/`（不認識任何遊戲概念）：`nuts_bolts_engine` 有 `core/` 基礎型別與容器、`ecs/` 實體元件系統、`input/` 輸入元件與觸控系統、`physics/` Box2D 包裝、`asset/` 資料檔 World；SDL3 包裝另外放在 `nuts_bolts_platform`（`platform/`）。
-- `game/` 分層，只能往下用，每層一個 CMake target（[ADR 0016](docs/adr/0016-layered-modules.md)）：`data/` 數值、零件與藍圖 → `simulation/` 機體、項目、鬼魂、機器人與重播紀錄 → `flow/` 建造台與比賽階段 → `fx/` 音效與打擊感 → `view/` 繪圖 → `app/` 視窗與命令列。`batch/` 是批次模擬與平衡指標，給 `tools/` 的 `nb_sim` 與 `balance_report` 用。
+- `engine/`（不認識任何遊戲概念）：`nuts_bolts_engine` 有 `Core/` 基礎型別與容器、`Ecs/` 實體元件系統、`Input/` 輸入元件與觸控系統、`Physics/` Box2D 包裝、`Asset/` 資料檔 World；SDL3 包裝另外放在 `nuts_bolts_platform`（`Platform/`）。
+- `game/` 分層，只能往下用，每層一個 CMake target（[ADR 0016](docs/adr/0016-layered-modules.md)）：`Data/` 數值、零件與藍圖 → `Simulation/` 機體、項目、鬼魂、機器人與重播紀錄 → `Flow/` 建造台與比賽階段 → `Fx/` 音效與打擊感 → `View/` 繪圖 → `App/` 視窗與命令列。`Batch/` 是批次模擬與平衡指標，給 `tools/` 的 `nb_sim` 與 `balance_report` 用。
 - 五個 World：模擬（固定 60 Hz，唯一參與確定性 hash）、輸入、畫面、資料檔，加上音效與打擊感的 FX World（[ADR 0011](docs/adr/0011-sound-and-hit-feel.md)）。模擬 World 不知道畫面存在，畫面與 FX World 唯讀地看著它。
 - 固定步長 60 Hz 模擬，模擬與呈現分離；模擬使用明確種子的 PCG32，不開 fast-math，目標是可重播、可無畫面批次模擬。
 - ECS：預設把元件以 SoA 存在 16 KiB 的 chunk（archetype），常常加上／拿掉的元件可標成 `Storage::Sparse`。結構變更在遍歷期間寫進 `CommandBuffer`，tick 結束時統一套用。
