@@ -8,13 +8,13 @@
 #include <cstring>
 #include <string>
 
-#include "app/app_config.hpp"
-#include "app/cli_modes.hpp"
-#include "app/window_loop.hpp"
-#include "core/types.hpp"
-#include "match/match.hpp"
+#include "App/AppConfig.hpp"
+#include "App/CliModes.hpp"
+#include "App/WindowLoop.hpp"
+#include "Core/Types.hpp"
+#include "Match/MatchFlow.hpp"
 
-// The command line: picks a mode in game/app/ and hands it the parsed options.
+// The command line: picks a mode in game/App/ and hands it the parsed options.
 namespace {
 
 using namespace nuts_bolts::app;

@@ -1,20 +1,20 @@
 # The layers (docs/architecture.md): engine <- data <- simulation <- flow <- fx <- view <- app.
 # Only the platform library, the view and the program know SDL; nothing below them can include it.
 add_library(nuts_bolts_engine STATIC
-    asset/asset_systems.cpp
-    asset/json_fields.cpp
-    core/assert.cpp
-    core/fixed_step_clock.cpp
-    core/frame_arena.cpp
-    ecs/archetype.cpp
-    ecs/chunk_allocator.cpp
-    ecs/command_buffer.cpp
-    ecs/component.cpp
-    ecs/scheduler.cpp
-    ecs/world.cpp
-    input/player_input.cpp
-    input/touch_systems.cpp
-    physics/physics_systems.cpp)
+    Asset/AssetSystems.cpp
+    Asset/JsonFields.cpp
+    Core/Assert.cpp
+    Core/FixedStepClock.cpp
+    Core/FrameArena.cpp
+    Ecs/Archetype.cpp
+    Ecs/ChunkAllocator.cpp
+    Ecs/CommandBuffer.cpp
+    Ecs/Component.cpp
+    Ecs/Scheduler.cpp
+    Ecs/World.cpp
+    Input/PlayerInput.cpp
+    Input/TouchSystems.cpp
+    Physics/PhysicsSystems.cpp)
 target_include_directories(nuts_bolts_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(nuts_bolts_engine PUBLIC cxx_std_20)
 target_link_libraries(nuts_bolts_engine PUBLIC nlohmann_json::nlohmann_json box2d::box2d)
@@ -27,8 +27,8 @@ endif()
 
 # The window, the devices and SDL itself.
 add_library(nuts_bolts_platform STATIC
-    platform/input_devices.cpp
-    platform/sdl_context.cpp
-    platform/window.cpp)
+    Platform/InputDevices.cpp
+    Platform/SdlContext.cpp
+    Platform/Window.cpp)
 target_link_libraries(nuts_bolts_platform PUBLIC nuts_bolts_engine SDL3::SDL3-static)
 nuts_bolts_set_warnings(nuts_bolts_platform)

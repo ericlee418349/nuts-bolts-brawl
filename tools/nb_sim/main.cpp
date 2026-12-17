@@ -24,12 +24,12 @@
 
 #include <nlohmann/json.hpp>
 
-#include "match/match.hpp"
-#include "replay/input_log.hpp"
-#include "blueprint/archetypes.hpp"
-#include "batch/random_blueprint.hpp"
-#include "batch/trial.hpp"
-#include "tuning/tuning.hpp"
+#include "Match/MatchFlow.hpp"
+#include "Replay/InputLog.hpp"
+#include "Blueprint/Archetypes.hpp"
+#include "Batch/RandomBlueprint.hpp"
+#include "Batch/Trial.hpp"
+#include "Tuning/Tuning.hpp"
 
 #ifndef NUTS_BOLTS_DEFAULT_ASSET_DIR
 #define NUTS_BOLTS_DEFAULT_ASSET_DIR "assets"
@@ -342,7 +342,7 @@ std::string FormatMatchJson(u64 seed, const MatchSummary& m) {
     j["scoreAfter"] = std::move(after);
     j["budget"] = std::move(budget); // per round, per seat: the build budget
     j["spent"] = std::move(spent);   // and what the design cost (coupon taken off)
-    j["pool"] = m.pool;              // each seat's dealt design pool (bot/bot_design.cpp POOLS)
+    j["pool"] = m.pool;              // each seat's dealt design pool (Bot/BotDesign.cpp POOLS)
     j["scores"] = m.scores;
     nlohmann::json titles = nlohmann::json::array();
     for (u32 i = 0; i < m.awards; ++i) {
