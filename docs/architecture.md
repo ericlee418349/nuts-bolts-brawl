@@ -10,7 +10,7 @@
 flowchart LR
     subgraph frame["每個繪製幀"]
         dev["鍵盤 / 手把 / 觸控"] --> inw["輸入 World<br/>→ 玩家的 InputFrame"]
-        mouse["滑鼠點擊 / 快捷鍵"] --> zones["ClickZones<br/>→ MatchCommand"]
+        mouse["滑鼠點擊 / 快捷鍵"] --> zones["ClickZones<br/>→ MatchRequest"]
         assets["assets/*.json"] --> aw["資料檔 World<br/>（熱重載）"]
     end
     subgraph tick["固定 60 Hz"]
@@ -35,7 +35,7 @@ flowchart LR
 
 - 模擬 World 不知道畫面、裝置或檔案的存在：它只吃 `InputFrame` 和開場時的 `Tuning`，所以同一份程式碼可以開視窗玩、無畫面跑 CI、在 8 個執行緒上批次模擬，也能逐 tick 重播。
 - 機器人和玩家都只產生 `InputFrame`，在比賽 World 合流；鬼魂也用同一條路（[ADR 0008](adr/0008-ghosts-in-the-simulation.md)）。
-- 人坐前面的座位（一個人時是 1 號位；多人時 1P 用鍵盤滑鼠、2P–4P 用手把，[ADR 0014](adr/0014-local-multiplayer.md)），電腦坐其他位置（[ADR 0009](adr/0009-single-player.md)）。滑鼠點的是畫面上的按鈕，不是模擬的輸入：點擊變成 `MatchCommand` 排進佇列，下一個 tick 由當時的階段處理，只會改到藍圖、準備好與市集，項目開始後就沒有作用，所以輸入紀錄不必記錄它。
+- 人坐前面的座位（一個人時是 1 號位；多人時 1P 用鍵盤滑鼠、2P–4P 用手把，[ADR 0014](adr/0014-local-multiplayer.md)），電腦坐其他位置（[ADR 0009](adr/0009-single-player.md)）。滑鼠點的是畫面上的按鈕，不是模擬的輸入：點擊變成一個 `MatchRequest` 實體，下一個 tick 由當時的階段處理，只會改到藍圖、準備好與市集，項目開始後就沒有作用，所以輸入紀錄不必記錄它。
 
 ### 比賽階段
 
@@ -121,7 +121,8 @@ graph LR
 | 機體的新系統 | `Rig/Systems/` 加一檔、`RigSystems.hpp` 加宣告、`SimulationStartup.cpp` 加一行 |
 | 新項目 | `Contest/Rules/` 加一檔、`ContestRuleTable.hpp` 與 `ContestRules.cpp` 的表各加一行、`ContestType` 加一個值 |
 | 新的比賽階段 | `Match/Phases/` 加一檔、`MatchPhases.hpp` 加宣告、`UpdateMatchPhaseSystem.cpp` 的 `PHASES` 加一列 |
-| 比賽要用新的場地事件 | `Match/ArenaEventReaders.cpp` 加一個讀取函式與清單裡的一行 |
+| 新的場地事件 | `RigEvents.hpp` 或 `ContestEvents.hpp` 加一個型別並註冊、`Arena/GameEvents.hpp` 的 `GameEvent` 加一項；`FxContext.cpp` 沒有處理它就編譯不過 |
+| 比賽要用場地事件 | `Match/ArenaEventReaders.cpp` 加一個讀取函式與清單裡的一行 |
 
 ## 輸入
 
@@ -148,6 +149,18 @@ graph LR
 | 畫面 | `ArenaViewPhase::Sync`，之後依序繪製 | 每個繪製幀 | 模擬實體的「畫面分身」與前後兩個姿勢、攝影機 |
 | 資料檔 | `AssetPhase`：Watch → Parse | 每個繪製幀（每 30 幀才真的查一次檔案） | 每個資料檔一個實體 |
 | FX | `FxPhase`：Banter → Music → Voices → Juice → Mix | 每個繪製幀，在步進之後 | 聲音請求與正在播的聲音、音樂、頓格與震動、電腦的垃圾話（[ADR 0011](adr/0011-sound-and-hit-feel.md)、[0012](adr/0012-bot-personas-and-banter.md)） |
+
+每個 `Arena` 的模擬 World 旁邊另有一個**事件 World**，只裝這個 tick 發生的事，沒有自己的階段與系統。
+
+### 事件與請求
+
+事件和請求都是只活一個 tick 的實體（[ADR 0018](adr/0018-events-as-entities.md)）：
+
+- **事件說發生了什麼。** 每種事件有自己的型別：機體的在 `Rig/RigEvents.hpp`（`BreakEvent`、`RigHitEvent`…），項目的在 `Contest/ContestEvents.hpp`（`FallEvent`、`FinishEvent`…），Box2D 的撞擊是 `physics::HitEvent`。系統用 `ecs::SendEvent(world, event)` 送出，讀取的人用 `ecs::ForEachEvent<FallEvent, BreakEvent>(world, fn)` 只拿需要的種類，順序就是發生的順序。
+- **事件不放在模擬 World。** 它們送出時系統常常正在走訪模擬 World，不能新增實體；分開放也保證事件不會占用模擬的實體編號、改變遍歷順序或 hash。
+- **存活時間。** `BeginTickSystem` 在每個 tick 開頭刪掉上一個 tick 的事件，`StepPhysicsSystem` 在每次推進物理前刪掉上一次的 `HitEvent`，所以 `Arena::Step` 之後還讀得到。一個 tick 最多留 256 個遊戲事件，多的丟掉；`RigHitEvent` 只用到一半，不會擠掉其他事件。
+- **要留更久的人自己保存。** 畫面一幀可能跑好幾個 tick，所以比賽把事件複製進 `SoundFeed`、`MatchFeed` 等環形緩衝。保存時用 `std::variant`（`GameEvent` 是全部種類），讀取用 `std::visit`，漏掉一種就編譯不過。
+- **請求說想要什麼。** 點擊變成比賽 World 裡的 `MatchRequest`，由當時的階段處理，tick 結束時刪掉。
 
 ### 模擬與畫面分開
 
@@ -186,7 +199,7 @@ InputFrame ──▶ Input:   BeginTick、ReadPlayerInput（PlayerInput{current,
 
 方括號裡的只有項目的場地才跑（`ApplyWind` 只在強風變異時，`RecordInput` 只在有紀錄時）；建造台的試走道只跑機體系統。順序寫在 `Arena/SimulationStartup.cpp`。
 
-- **Box2D 只是儲存體。** 物理世界的擁有者是 `PhysicsWorldOwner`（RAII、只能移動），ECS 裡的 `PhysicsWorld` 單例只存 id。每個剛體實體有 `RigidBody{b2BodyId}` 與 `Pose`；Box2D 的 userData 存回 Entity，接觸事件因此能直接換成實體。睡眠關閉、`workerCount = 1`，確定性由 `ComputeStateHash()`（Pose 加上 `b2World_GetStateHash`）檢查。
+- **Box2D 只是儲存體。** 物理世界的擁有者是 `PhysicsWorldOwner`（RAII、只能移動），ECS 裡的 `PhysicsWorld` 單例只存 id 與設定。每個剛體實體有 `RigidBody{b2BodyId}` 與 `Pose`；Box2D 的 userData 存回 Entity，接觸事件因此能直接換成實體。睡眠關閉、`workerCount = 1`，確定性由 `ComputeStateHash()`（Pose 加上 `b2World_GetStateHash`）檢查。
 - **藍圖是扁平陣列。** `Blueprint{PartNode[16], count}`，父節點索引一定比自己小，所以組裝是一次往前掃，整份藍圖可以直接 memcpy（之後的重播檔案用）。編輯都是純函式（`AddPart`、`RemoveSubtree`、`GraftSubtree`、`ReplacePart`、`CycleBinding`），測試不需要物理。
 - **零件 = 實體。** 核心實體帶 `Rig`、`RigDesign`、`PlayerInput`；每個零件一個實體，帶 `RigPart{owner, parent, node}`、`PartJoint`、`PartStress`，依種類多掛 `Thruster` 或 `Grip`。驅動方式是封閉集合（`DriveType`），在 `DrivePartSystem` 用 switch 分派，不用虛擬函式。
 - **斷裂。** 關節應力 = 約束力 × dt ÷（較重一側質量 × breakDv）；撞擊應力 = 縮放後的接觸衝量 ÷（質量 × hitDv）。每個機體每 tick 最多斷最受力的一個零件；斷下的子樹變成 `DebrisCluster`（帶自己的藍圖），按住「撿」靠近就用 `GraftSubtree` 接回原機體。
@@ -212,8 +225,8 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 - **機器人和玩家走同一條路。** `ThinkBot` 只讀 Arena、輸出 `InputFrame`，和鍵盤輸入在 `MatchFrames` 合流，所以重播（M3）只要錄 `InputFrame`。
 - **項目卡與範本。** `CreateBriefOptions` 依項目從原型機體挑三台範本（第一回合）或「我的機體」加兩台範本（之後的回合），只留買得起的；`Choose` 選卡、`Ready` 把選的設計放上組裝台再進 `Build`。組裝時限 0 代表不限時，等玩家按準備好。
 - **畫面只讀比賽。** `MatchView` 依階段畫項目卡（`BriefView`）、玩家的組裝台（`BenchPane`，全螢幕）、項目（`ArenaView` 加上 HUD 與撞擊星星）、結果、市集、頒獎與總結算；階段改變時 `Transition` 用一張牛皮紙蓋住再滑開。擊倒、完賽、進球由比賽寫進 `MatchFeed` 環形緩衝（每筆有遞增的序號），畫面記住看過的序號，所以一幀跑好幾個 tick 也不會漏掉橫幅。
-- **場地事件的讀者。** `TickPlay` 推進場地後呼叫 `ReadArenaEvents`，依清單執行每個讀取函式：精彩時刻、音效、零件統計、頒獎統計、公告、撞擊特效、行進距離。每個函式只寫自己的那份資料，彼此不讀對方的結果，場地只被讀取。
-- **點擊回到比賽的路。** 畫面每幀重建 `ClickZones`（矩形 + 左鍵指令 + 可選的右鍵指令），所以能點的永遠是畫面上看得到的東西。主程式在處理事件後、推進模擬前，用上一幀的區域把點擊換成 `MatchCommand`，交給 `MatchFlow::PushCommand`；Enter、Delete、左右方向鍵與手把的 Start 是同一批指令的快捷鍵。佇列在每個 tick 結束時清空，不屬於當時階段的指令直接作廢。
+- **場地事件的讀者。** `TickPlay` 推進場地後呼叫 `ReadArenaEvents`，依清單執行每個讀取函式，各自只拿需要的[事件型別](#事件與請求)：精彩時刻、音效、零件統計、頒獎統計、公告、撞擊特效、行進距離。每個函式只寫自己的那份資料，彼此不讀對方的結果，場地只被讀取。
+- **點擊回到比賽的路。** 畫面每幀重建 `ClickZones`（矩形 + 左鍵的請求 + 可選的右鍵請求），所以能點的永遠是畫面上看得到的東西。主程式在處理事件後、推進模擬前，用上一幀的區域把點擊換成 `MatchRequest`，交給 `MatchFlow::PushRequest` 生成實體；Enter、Delete、左右方向鍵與手把的 Start 是同一批請求的快捷鍵。請求在每個 tick 結束時刪掉，不屬於當時階段的直接作廢；同一個 tick 最多 8 個。
 - **無頭比賽。** `RunHeadlessMatch` 跑完整場機器人比賽，回傳分數與每個項目結束時 Arena 狀態 hash 的組合；`--headless-match SEED` 印出來，同一個種子永遠得到相同結果。
 
 ## 確定性與重播（M3）
@@ -241,7 +254,7 @@ MatchFlow World（單例：MatchState、MatchStage、MatchSettings、MatchFrames
 - **相撲沿用擂台的規則函式**（`LoseLife`、`IsLastStanding`、`HasSurvivedLonger`），只換場地與命數：規則表的設計讓新項目大多是組合既有函式。相撲台和擂台一樣會縮（`SumoState` 記目前寬度，`TickSumo` 重建地板形狀並把兩條擋條移進來）。
 - **出生不重疊。** 每個項目的 `spawnRoom` 給出生範圍；建場時依每台機體所有剛體的實際寬度，把重疊的機體往兩邊推開（保留左右順序、留 0.3 公尺），超出範圍的再推回來。
 - **變異是 `ContestSetup` 的一部分**，所以輸入紀錄能重播（紀錄格式因此升到版本 2）。比賽替每個項目擲一次骰，種子來自比賽種子與回合。
-- **市集與頒獎是比賽狀態機的兩列。** 打折用「優惠券」表示：組裝時第一個該種零件打折，組裝結束時把省下的錢加進預算，之後的回合照原價算也不會超支。頒獎的統計（斷肢、摔落、擊倒、滯空、鬼魂丟的次數）在比賽過程中從每 tick 的 `GameEvents` 與 `Contestant` 累計：滯空時間由 `UpdateContestantLifeSystem` 依機體是否著地計算（落地時超過 1.2 秒才算一次飛行），擊倒數在任何項目裡「被打後不久掉下去」就記給出手的人。最佳配角是「沒贏過項目、擊倒最多」的人。
+- **市集與頒獎是比賽狀態機的兩列。** 打折用「優惠券」表示：組裝時第一個該種零件打折，組裝結束時把省下的錢加進預算，之後的回合照原價算也不會超支。頒獎的統計（斷肢、摔落、擊倒、滯空、鬼魂丟的次數）在比賽過程中從每 tick 的事件與 `Contestant` 累計：滯空時間由 `UpdateContestantLifeSystem` 依機體是否著地計算（落地時超過 1.2 秒才算一次飛行），擊倒數在任何項目裡「被打後不久掉下去」就記給出手的人。最佳配角是「沒贏過項目、擊倒最多」的人。
 - **鬼魂在模擬 World 裡。** 鬼魂的位置用座位的輸入移動，所以輸入紀錄會自動包含鬼魂的行為，重播結果相同；丟出的干擾物是普通的物理物體，最多 6 個，超過時最舊的消失。鬼魂本身不是物理物體，畫面直接讀 `Ghost` 元件畫在剛體上面。
 
 ## 項目的結束點

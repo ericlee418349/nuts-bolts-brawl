@@ -213,7 +213,8 @@ constexpr f32 Wrap(f32 v, f32 lo, f32 hi);     // 讓值落在 [lo, hi)
 | namespace、頂層資料夾 | 小寫 | `nuts_bolts::ecs`、`engine/` |
 
 - **名稱要說出存的是什麼**：寫 `halfWidth` 而不是 `half`、`playerCount` 而不是 `players`（如果存的是人數）。時間帶單位：`remainingSeconds`。
-- **`Event` 只指剛發生的事**（`GameEvent`、`HitEvent`）；窄橋、擂台這些比賽項目叫 `Contest`。
+- **`Event` 只指剛發生的事**（`FallEvent`、`HitEvent`）；窄橋、擂台這些比賽項目叫 `Contest`。想要某件事發生叫 `Request`（`MatchRequest`）。
+- **一種事件一個型別**：欄位的意思不能隨種類改變，也不用特殊數值表示「沒有」，改用 `std::optional` 或列舉。
 - **全專案通用的短名可以用**：`w`（World）、`t`（Tuning）、`e`（Entity）、`dt`。縮寫當成一般單字：`Sdl`、`Json`。
 - **C++ 的限制**：私有方法不加底線，因為底線加大寫開頭的名稱保留給編譯器；公開欄位用 camelCase，因為成員不能和它的型別同名；範圍 `for` 與標準函式庫會呼叫的方法（`begin`、`end`、`size`、`empty`、`push_back`、`pop_back`、`emplace_back`、`back`）維持小寫。
 
