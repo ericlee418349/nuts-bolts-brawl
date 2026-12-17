@@ -1,6 +1,6 @@
 # 分層與模組切分：設計
 
-狀態：採用（2026-12-17）。參考專案是 majo 的 `docs/ecs`（Core → SimulationModules → Simulation → View）。
+狀態：採用（2026-12-17）。
 
 ## 為什麼
 
@@ -29,7 +29,7 @@
 | 做法 | 內容 | 取捨 |
 |---|---|---|
 | **A（採用）** | 分層、拆 target、拆大檔，系統順序集中 | 邊界由編譯器與測試守住；行為不變，可以逐位元驗證 |
-| B | A 再加上 majo 的 Request → System → Event 實體 | 每個事件多一次結構變更，會改變遍歷順序與 hash，舊紀錄失效；目前的 `GameEvents` 緩衝已經夠用 |
+| B | A 再加上 Request → System → Event 實體 | 每個事件多一次結構變更，會改變遍歷順序與 hash，舊紀錄失效；目前的 `GameEvents` 緩衝已經夠用 |
 | C | 只搬資料夾 | 最快，但沒有東西阻止循環再長回來 |
 
 ## 結構
@@ -52,7 +52,7 @@ game/
 
 `data`、`simulation`、`flow` 各自是 include 的根，所以標頭的寫法仍是 `"rig/rig_components.hpp"`，和原本一樣；沒有連結某一層就找不到它的標頭。
 
-### 模擬層的模組（對應 majo 的 SimulationModules 與 Simulation 傘層）
+### 模擬層的模組
 
 ```
 level → rig → event → replay → arena → sandbox
