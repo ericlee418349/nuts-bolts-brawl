@@ -14,12 +14,17 @@ using GameEvent =
     std::variant<JumpEvent, PartFiredEvent, GrabEvent, BreakEvent, AttachEvent, RigHitEvent, FallEvent,
                  EliminatedEvent, RespawnEvent, FinishEvent, GoalEvent, OwnGoalEvent, GhostDropEvent>;
 
+// A named concept, because MSVC 19.44 gets "requires { e.player; }" wrong for some events when it
+// is written inside the lambda of a template with a parameter pack.
+template <class Event>
+concept HasEventPlayer = requires(const Event& e) { e.player; };
+
 // The seat an event happened to, or NO_PLAYER when it is nobody's (an own goal).
 template <class... Events>
 u8 GetEventPlayer(const std::variant<Events...>& event) {
     return std::visit(
-        [](const auto& e) {
-            if constexpr (requires { e.player; }) {
+        []<class Event>(const Event& e) -> u8 {
+            if constexpr (HasEventPlayer<Event>) {
                 return e.player;
             } else {
                 return NO_PLAYER;
