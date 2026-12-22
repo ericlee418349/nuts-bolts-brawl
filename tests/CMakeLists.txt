@@ -54,6 +54,7 @@ target_compile_definitions(nuts_bolts_tests PRIVATE
     NUTS_BOLTS_TEST_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_include_directories(nuts_bolts_tests PRIVATE Support)
 nuts_bolts_set_warnings(nuts_bolts_tests)
+nuts_bolts_list_headers(nuts_bolts_tests Architecture Asset Ecs Game Input Physics Unit Support)
 
 catch_discover_tests(nuts_bolts_tests)
 

@@ -66,6 +66,7 @@
 
 Windows / MSVC：最簡單是在專案資料夾執行 `build.bat`（會自己找到 Visual Studio 附的 CMake；第一次會先 configure 並下載相依套件）。
 `build.bat debug` 建 Debug 版、`build.bat all` 連測試與工具一起建、`build.bat clean` 先刪掉建置資料夾、`build.bat run` 建完直接開遊戲，選項可以組合。
+只想在 Rider 或 Visual Studio 看程式、跳轉語法時執行 `build.bat sln`：只下載相依套件並產生 `build\windows-msvc-release\NutsBolts.sln`，不編譯。`.sln` 不進版控（裡面是該台電腦的路徑），每台電腦各產生一次；新增檔案或改了 `CMakeLists.txt` 後再跑一次即可。需要 Visual Studio 2022 或 Build Tools。
 也可以手動執行：
 
 ```

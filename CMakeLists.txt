@@ -15,6 +15,7 @@ set(NUTS_BOLTS_IOS_BUNDLE_ID "com.example.nutsbolts" CACHE STRING "iOS bundle id
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_SOURCE_DIR}/cmake)
 include(CompilerWarnings)
 include(Dependencies)
+include(IdeSources)
 
 if(NUTS_BOLTS_ENABLE_ASAN AND NOT MSVC)
     # UBSan findings abort the process (no recovery) so they fail the test instead of only logging.
@@ -24,6 +25,7 @@ endif()
 
 add_subdirectory(engine)
 add_subdirectory(game)
+set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT nuts_bolts)
 
 option(NUTS_BOLTS_BUILD_TOOLS "Build the batch simulator and balance report" ON)
 if(NUTS_BOLTS_BUILD_TOOLS AND NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")

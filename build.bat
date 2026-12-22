@@ -6,6 +6,7 @@ rem   build.bat debug        Debug game executable
 rem   build.bat all          every target (game, tests, tools, bench)
 rem   build.bat clean        delete the build folder of the chosen config first
 rem   build.bat run          start the game after a successful build
+rem   build.bat sln          only generate NutsBolts.sln for an IDE, without compiling
 rem
 rem Options can be combined in any order, e.g. "build.bat debug all run".
 
@@ -17,6 +18,7 @@ set "PRESET=windows-msvc-release"
 set "TARGET=--target nuts_bolts"
 set "CLEAN="
 set "RUN="
+set "SLN="
 
 :args
 if "%~1"=="" goto args_done
@@ -25,8 +27,9 @@ if /i "%~1"=="debug" set "CONFIG=Debug"& set "PRESET=windows-msvc-debug"& goto n
 if /i "%~1"=="all" set "TARGET="& goto next_arg
 if /i "%~1"=="clean" set "CLEAN=1"& goto next_arg
 if /i "%~1"=="run" set "RUN=1"& goto next_arg
+if /i "%~1"=="sln" set "SLN=1"& goto next_arg
 echo Unknown option: %~1
-echo Usage: build.bat [release^|debug] [all] [clean] [run]
+echo Usage: build.bat [release^|debug] [all] [clean] [run] [sln]
 exit /b 2
 :next_arg
 shift
@@ -61,10 +64,16 @@ echo Deleting %BUILD_DIR%
 rmdir /s /q "%BUILD_DIR%" || exit /b 1
 
 :configure
-rem Configure only when the build folder has never been generated.
+rem Configure only when the build folder has never been generated, or to refresh the solution.
+if defined SLN goto generate
 if exist "%BUILD_DIR%\CMakeCache.txt" goto build
+:generate
 echo Configuring %PRESET% (the first run downloads SDL3, Box2D and the other dependencies)...
 "%CMAKE%" --preset %PRESET% || goto failed
+if not defined SLN goto build
+echo.
+echo Solution ready: %CD%\%BUILD_DIR%\NutsBolts.sln
+exit /b 0
 
 :build
 echo Building %CONFIG%...

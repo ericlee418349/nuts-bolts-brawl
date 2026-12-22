@@ -14,6 +14,7 @@ add_library(nuts_bolts_data STATIC
 target_include_directories(nuts_bolts_data PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Data)
 target_link_libraries(nuts_bolts_data PUBLIC nuts_bolts_engine)
 nuts_bolts_set_warnings(nuts_bolts_data)
+nuts_bolts_list_headers(nuts_bolts_data Data)
 
 # What one arena tick does; Arena/ puts the other modules together.
 add_library(nuts_bolts_simulation STATIC
@@ -72,6 +73,7 @@ add_library(nuts_bolts_simulation STATIC
 target_include_directories(nuts_bolts_simulation PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Simulation)
 target_link_libraries(nuts_bolts_simulation PUBLIC nuts_bolts_data)
 nuts_bolts_set_warnings(nuts_bolts_simulation)
+nuts_bolts_list_headers(nuts_bolts_simulation Simulation)
 
 # The match around the arenas: build bench, phases, market, awards.
 add_library(nuts_bolts_flow STATIC
@@ -103,6 +105,7 @@ add_library(nuts_bolts_flow STATIC
 target_include_directories(nuts_bolts_flow PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/Flow)
 target_link_libraries(nuts_bolts_flow PUBLIC nuts_bolts_simulation)
 nuts_bolts_set_warnings(nuts_bolts_flow)
+nuts_bolts_list_headers(nuts_bolts_flow Flow)
 
 # Offline trials for nb_sim and balance_report; no window, no SDL.
 add_library(nuts_bolts_batch STATIC
@@ -112,6 +115,7 @@ add_library(nuts_bolts_batch STATIC
 target_include_directories(nuts_bolts_batch PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(nuts_bolts_batch PUBLIC nuts_bolts_flow)
 nuts_bolts_set_warnings(nuts_bolts_batch)
+nuts_bolts_list_headers(nuts_bolts_batch Batch)
 
 # Sounds, hit feel and the computers' talk, made from the match without drawing or playing them.
 add_library(nuts_bolts_fx STATIC
@@ -121,6 +125,7 @@ add_library(nuts_bolts_fx STATIC
 target_include_directories(nuts_bolts_fx PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(nuts_bolts_fx PUBLIC nuts_bolts_flow)
 nuts_bolts_set_warnings(nuts_bolts_fx)
+nuts_bolts_list_headers(nuts_bolts_fx Fx)
 
 # Drawing.
 add_library(nuts_bolts_view STATIC
@@ -143,6 +148,7 @@ add_library(nuts_bolts_view STATIC
     View/Transition.cpp)
 target_link_libraries(nuts_bolts_view PUBLIC nuts_bolts_fx SDL3::SDL3-static PRIVATE nuts_bolts_stb)
 nuts_bolts_set_warnings(nuts_bolts_view)
+nuts_bolts_list_headers(nuts_bolts_view View)
 
 set(NUTS_BOLTS_ASSET_DIR ${PROJECT_SOURCE_DIR}/assets)
 file(GLOB NUTS_BOLTS_ASSET_FILES CONFIGURE_DEPENDS ${NUTS_BOLTS_ASSET_DIR}/*.json)
@@ -172,6 +178,7 @@ add_library(nuts_bolts_app STATIC
     App/WindowLoop.cpp)
 target_link_libraries(nuts_bolts_app PUBLIC nuts_bolts_view nuts_bolts_platform)
 nuts_bolts_set_warnings(nuts_bolts_app)
+nuts_bolts_list_headers(nuts_bolts_app App)
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     # Development builds read the source tree's assets/ directly, so saving a file there
     # reloads it in the running game.
